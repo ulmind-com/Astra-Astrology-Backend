@@ -321,6 +321,7 @@ class AstrologerFilters(BaseModel):
     mode: ConsultationMode | None = None
     online_only: bool = False
     featured_only: bool = False
+    has_appointment_slots: bool = False
     min_experience: int | None = None
     max_coins_per_minute: int | None = None
 

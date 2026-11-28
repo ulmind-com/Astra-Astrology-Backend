@@ -22,6 +22,7 @@ from app.models.appointment import (
 )
 from app.models.astrologer import Astrologer
 from app.models.user import User
+from app.schemas.astrologer import AstrologerPublic
 from app.schemas.appointment import (
     AbuseReportOut,
     AppointmentCardOut,
@@ -601,6 +602,49 @@ async def get_google_calendar_status(
 
 
 # ================================================================ the user's
+@router.get(
+    "/astrologers",
+    response_model=ApiResponse[list[AstrologerPublic]],
+    summary="List only astrologers who have created appointment slots",
+)
+async def list_appointment_astrologers() -> ApiResponse[list[AstrologerPublic]]:
+    """Returns only active, listed astrologers who have created availability windows/slots and enabled appointments."""
+    from app.services import astrologer as astrologer_service
+    from app.services import settings as settings_service
+
+    # Find distinct astrologer IDs with availability windows
+    window_astrologer_ids = await AvailabilityWindow.distinct("astrologer_id")
+    if not window_astrologer_ids:
+        return ApiResponse(message="No astrologers with appointment slots found.", data=[])
+
+    platform = await settings_service.get_settings()
+    astrologers = (
+        await Astrologer.find(
+            Astrologer.is_listed == True,  # noqa: E712
+            Astrologer.appointment.enabled == True,  # noqa: E712
+            Astrologer.appointment.price_paise > 0,
+            In(Astrologer.id, window_astrologer_ids),
+        )
+        .sort(
+            -Astrologer.availability.is_online,
+            -Astrologer.is_featured,
+            Astrologer.display_order,
+            -Astrologer.rating.average,
+        )
+        .to_list()
+    )
+
+    public_list = [
+        await astrologer_service.to_public(astro, platform=platform, hydrate_stats=False)
+        for astro in astrologers
+    ]
+
+    return ApiResponse(
+        message=f"{len(public_list)} astrologer(s) with appointment slots found.",
+        data=public_list,
+    )
+
+
 @router.get(
     "/astrologers/{astrologer_id}/day",
     response_model=ApiResponse[DayView],

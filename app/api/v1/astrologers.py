@@ -345,6 +345,9 @@ async def list_astrologers(
     mode: Annotated[ConsultationMode | None, Query()] = None,
     online_only: Annotated[bool, Query()] = False,
     featured_only: Annotated[bool, Query()] = False,
+    has_appointment_slots: Annotated[
+        bool, Query(description="Only astrologers with created appointment slots")
+    ] = False,
     min_experience: Annotated[int | None, Query(ge=0, le=90)] = None,
     max_coins_per_minute: Annotated[
         int | None, Query(ge=1, description="Chat rate ceiling, in coins a minute")
@@ -359,6 +362,7 @@ async def list_astrologers(
         mode=mode,
         online_only=online_only,
         featured_only=featured_only,
+        has_appointment_slots=has_appointment_slots,
         min_experience=min_experience,
         max_coins_per_minute=max_coins_per_minute,
     )
