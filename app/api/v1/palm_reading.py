@@ -112,6 +112,14 @@ async def _read_image_payload(request: Request) -> tuple[bytes, dict | None]:
                 "longitude": float(form.get("longitude") or 88.3639),
                 "timezone_offset": float(form.get("timezone_offset") or 5.5),
             }
+        if form.get("name"):
+            if not birth_details:
+                birth_details = {}
+            birth_details["name"] = str(form.get("name"))
+        if form.get("language"):
+            if not birth_details:
+                birth_details = {}
+            birth_details["language"] = str(form.get("language"))
         if field is not None and hasattr(field, "read"):
             data = await field.read()  # type: ignore[union-attr]
             return data, birth_details
@@ -255,7 +263,19 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[PalmScanRespo
         or getattr(user, "first_name", None)
         or ""
     )
-    name_vibration = generate_name_vibration_insight(subject_name)
+    req_lang = (
+        (birth_details.get("language") if birth_details else None)
+        or getattr(user, "preferred_language", None)
+        or request.headers.get("accept-language", "bn")
+        or "bn"
+    )
+    chosen_lang = "bn"
+    if "hi" in req_lang.lower():
+        chosen_lang = "hi"
+    elif "en" in req_lang.lower():
+        chosen_lang = "en"
+
+    name_vibration = generate_name_vibration_insight(subject_name, language=chosen_lang)
 
     if not sections:
         # A scan that passes the gates but matches no rule is a fault on our side,

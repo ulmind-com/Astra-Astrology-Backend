@@ -289,7 +289,19 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
         or getattr(user, "first_name", None)
         or ""
     )
-    name_vib = generate_name_vibration_insight(subject_name)
+    req_lang = (
+        (birth_details.get("language") if birth_details else None)
+        or getattr(user, "preferred_language", None)
+        or request.headers.get("accept-language", "bn")
+        or "bn"
+    )
+    chosen_lang = "bn"
+    if "hi" in req_lang.lower():
+        chosen_lang = "hi"
+    elif "en" in req_lang.lower():
+        chosen_lang = "en"
+
+    name_vib = generate_name_vibration_insight(subject_name, language=chosen_lang)
 
     reading = FaceReading(
         user_id=user.id,

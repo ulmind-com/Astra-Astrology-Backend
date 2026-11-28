@@ -2497,6 +2497,7 @@ def generate_name_vibration_insight(name_or_initial: str, language: str = "bn") 
     Extracts name vibration archetype, planet, element, vastu bedroom, seating posture,
     health vulnerabilities, behavioral traits, active sutras, and sound vibrations
     based strictly on client's authoritative research in `name sound.docx`.
+    Supports full trilingual localization across "bn", "hi", and "en".
     Can be linked into Palm Reading, Face Reading, and Kundli profiles.
     """
     if not name_or_initial or not isinstance(name_or_initial, str):
@@ -2505,26 +2506,16 @@ def generate_name_vibration_insight(name_or_initial: str, language: str = "bn") 
     if not clean:
         return {}
     first_char = clean[0]
-    profile = LETTER_PROFILES.get(first_char)
-    if not profile:
-        return {}
 
-    # Extract 14 Master Sutras applicable to this letter/name
-    active_sutras: list[str] = []
-    if first_char in ("P", "F"):
-        active_sutras.append("P/F ক্ষতচিহ্ন সূত্র (Scar Mark): শৈশব বা কৈশোরে হাত, হাঁটু বা কপালে কাটাছেঁড়া বা চোটের স্থায়ী দাগ থাকে।")
-    if first_char in ("O", "Z"):
-        active_sutras.append("O/Z ষষ্ঠ ইন্দ্রি সূত্র (Sixth Sense): প্রখর অন্তর্দৃষ্টি ও আসন্ন বিপদ বা শুভ সুযোগের নির্ভুল পূর্বাভাস পাওয়ার সহজাত ক্ষমতা।")
-    if first_char in ("D", "M"):
-        active_sutras.append("D/M গ্যাস্ট্রো-স্ট্রেস অক্ষ (Gastro-Stress Axis): অতিরিক্ত মানসিক চাপে পেটে গ্যাস, অম্লতা বা মাইগ্রেনের সমস্যা হতে পারে।")
-    if first_char in ("S", "G"):
-        active_sutras.append("S/G মুদ্রা স্থায়িত্ব ত্রুটি (Posture Locking): গভীর মনোযোগ দিয়ে কাজ করার সময় দীর্ঘক্ষণ একই ভঙ্গিমায় বসে থাকার কারণে ঘাড় বা পিঠে টান সৃষ্টি হতে পারে।")
-    if first_char in ("H", "T"):
-        active_sutras.append("H/T পারিবারিক দায়িত্বের বোঝা (Family Anchor): পরিবারের মূল স্তম্ভ হয়ে দায়িত্ব বহন ও কাঁধের ব্যথার প্রবণতা।")
-    if first_char in ("C", "G"):
-        active_sutras.append("C/G অযাচিত পরামর্শের অপযশ (Unsolicited Advice Pitfall): অযাচিত উপদেশ দিলে নিজের গুরুত্ব হ্রাস পায় ও উল্টো অপযশ হয়।")
-    if first_char in ("A", "E", "I", "O", "U"):
-        active_sutras.append("স্বরবর্ণ আদ্যক্ষরের আকস্মিক উত্থান (Vocalic Sudden Rise): জীবনের মধ্যপর্বে হঠাৎ কোনো অভাবনীয় সুবর্ণ সুযোগে ভাগ্যোন্নতি।")
+    from app.services.astrology.name_vibration_i18n import (
+        get_letter_profile_i18n,
+        get_sound_meaning_i18n,
+        get_localized_sutras_for_letter,
+    )
+
+    norm_lang = "bn" if "bn" in (language or "bn") else ("hi" if "hi" in (language or "") else "en")
+    profile = get_letter_profile_i18n(first_char, lang=norm_lang)
+    active_sutras = get_localized_sutras_for_letter(first_char, lang=norm_lang)
 
     # Evaluate sound vibrations if full name is provided
     good_sounds: list[dict[str, str]] = []
@@ -2534,34 +2525,36 @@ def generate_name_vibration_insight(name_or_initial: str, language: str = "bn") 
         auspicious_items, inauspicious_items, score = evaluate_sound_vibrations(clean)
         sound_score = score
         for a in auspicious_items:
+            i18n_meta = get_sound_meaning_i18n(a.cluster, lang=norm_lang)
             good_sounds.append({
                 "cluster": a.cluster,
-                "category": a.category,
-                "meaning": a.meaning,
+                "category": i18n_meta.get("category", a.category),
+                "meaning": i18n_meta.get("meaning", a.meaning),
                 "power_rating": a.power_rating,
             })
         for b in inauspicious_items:
+            i18n_meta = get_sound_meaning_i18n(b.cluster, lang=norm_lang)
             bad_sounds.append({
                 "cluster": b.cluster,
-                "category": b.category,
-                "hazard": b.hazard,
-                "remedy": b.remedy,
+                "category": i18n_meta.get("category", b.category),
+                "hazard": i18n_meta.get("hazard", b.hazard),
+                "remedy": i18n_meta.get("remedy", b.remedy),
             })
 
     return {
         "initial_letter": first_char,
         "clean_name": clean,
         "ruling_graha": profile.get("ruling_graha", "Sun"),
-        "sound_element": profile.get("element", "Ether"),
-        "archetype_title": profile.get("archetype", ""),
-        "personality_traits": profile.get("vibration", ""),
-        "vastu_bedroom_rule": profile.get("vastu", ""),
-        "seating_posture_rule": profile.get("seating", ""),
-        "health_tendency": profile.get("health", ""),
-        "progeny_family_rule": profile.get("progeny", ""),
-        "behavioral_quirks": profile.get("quirks", ""),
-        "correction_warning": profile.get("warning", ""),
-        "direction_affinity": profile.get("direction", "East"),
+        "sound_element": profile.get("sound_element", "Ether"),
+        "archetype_title": profile.get("archetype_title", ""),
+        "personality_traits": profile.get("personality_traits", ""),
+        "vastu_bedroom_rule": profile.get("vastu_bedroom_rule", ""),
+        "seating_posture_rule": profile.get("seating_posture_rule", ""),
+        "health_tendency": profile.get("health_tendency", ""),
+        "progeny_family_rule": profile.get("progeny_family_rule", ""),
+        "behavioral_quirks": profile.get("behavioral_quirks", ""),
+        "correction_warning": profile.get("correction_warning", ""),
+        "direction_affinity": profile.get("direction_affinity", "East"),
         "active_sutras": active_sutras,
         "good_sounds": good_sounds,
         "bad_sounds": bad_sounds,
