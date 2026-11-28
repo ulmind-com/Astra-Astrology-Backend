@@ -50,7 +50,43 @@ def test_name_numerology_chaldean():
     assert res.compound_number == 32
     assert "Magnetic Word" in res.compound_name
     assert len(res.letters) == 13
-    assert len(res.negative_syllables_found) == 0
+    # "RA" is detected as auspicious authority sound from name sound.docx
+    assert any(a.cluster == "RA" for a in res.auspicious_sounds)
+    # "RAN" is detected as heavy struggle sound from name sound.docx line 72
+    assert "RAN" in res.negative_syllables_found
+    # First letter 'S' triggers Sutra 6 (Postural Immobility Trap)
+    assert any(s.sutra_id == 6 for s in res.active_sutras)
+
+
+def test_name_sound_canon_features():
+    # 1. Test Auspicious Sound Detection: Pravin Jayam
+    res_ausp = calculate_name_numerology("Pravin Jayam", mulank=1, bhagyank=5)
+    ausp_clusters = [a.cluster for a in res_ausp.auspicious_sounds]
+    assert "VIN" in ausp_clusters  # Pravin has VIN (Victory & Power)
+    assert "JAYA" in ausp_clusters or "JAI" in ausp_clusters or "JOY" in ausp_clusters or "RA" in ausp_clusters
+    # Initial P triggers Sutra 1 (Cut/Scar Mark) and Sutra 8 (Ergonomic Strain)
+    assert any(s.sutra_id == 1 for s in res_ausp.active_sutras)
+    assert any(s.sutra_id == 8 for s in res_ausp.active_sutras)
+
+    # 2. Test Inauspicious Sound Detection: Maheswari Nilesh
+    res_inausp = calculate_name_numerology("Maheswari Nilesh", mulank=5, bhagyank=6)
+    inausp_clusters = [ina.cluster for ina in res_inausp.inauspicious_sounds]
+    assert "WARI" in inausp_clusters  # Maheswari has WARI (Conflict & Stress)
+    assert "NIL" in inausp_clusters   # Nilesh has NIL (Loss & Void)
+    assert res_inausp.is_favorable_compound is False
+
+    # 3. Test Sutra 11: Vowel initial + two consonants (e.g. Ankur)
+    res_ankur = calculate_name_numerology("Ankur Sharma", mulank=1, bhagyank=1)
+    assert any(s.sutra_id == 11 for s in res_ankur.active_sutras)  # Vowel + 2 consonants blockage
+
+    # 4. Test Sutra 2: 6th Sense / Clairvoyance (e.g. Omkar or Zoya)
+    res_om = calculate_name_numerology("Omkar Gupta", mulank=7, bhagyank=7)
+    assert any(s.sutra_id == 2 for s in res_om.active_sutras)
+
+    # 5. Test Sutra 4: Multiple Nicknames Energy Dissipation
+    res_nick = calculate_name_numerology("Rahul Kumar", mulank=5, bhagyank=1, calling_names_count=3)
+    assert any(s.sutra_id == 4 for s in res_nick.active_sutras)
+    assert res_nick.calling_names_warning is not None
 
 
 def test_name_numerology_negative_syllable():
