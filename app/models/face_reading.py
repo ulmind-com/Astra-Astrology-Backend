@@ -149,6 +149,7 @@ class FaceReading(TimestampedDocument):
     tri_zone_analysis: dict[str, Any] | None = None
     pancha_mahabhuta: dict[str, Any] | None = None
     kundli_sync: dict[str, Any] | None = None
+    name_vibration_insight: dict = Field(default_factory=dict)
 
     expires_at: datetime | None = None
 

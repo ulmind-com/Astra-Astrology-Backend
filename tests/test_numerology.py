@@ -225,3 +225,45 @@ async def test_api_endpoints_numerology(client):
     assert resp.status_code == 200
     assert resp.json()["data"]["safety_rating"] != ""
 
+
+def test_name_vibration_cross_linking():
+    from app.services.astrology.numerology_engine import generate_name_vibration_insight
+    from app.schemas.palm_reading import PalmScanResponse
+    from app.schemas.face_reading import FaceScanResponse, QualityChecksOut
+
+    # 1. Somya ('S' initial - Jupiter / Aggressive & Respect Archetype)
+    somya_insight = generate_name_vibration_insight("Somya")
+    assert somya_insight["initial_letter"] == "S"
+    assert "Jupiter" in somya_insight["ruling_graha"]
+    assert "Respected Luminary" in somya_insight["archetype_title"]
+    assert any("Posture Locking" in s for s in somya_insight["active_sutras"])
+    assert len(somya_insight["personality_traits"]) > 50
+
+    # 2. Rahul ('R' initial - Moon / Compassionate Guardian)
+    rahul_insight = generate_name_vibration_insight("Rahul")
+    assert rahul_insight["initial_letter"] == "R"
+    assert "Moon" in rahul_insight["ruling_graha"]
+    assert "Compassionate Guardian" in rahul_insight["archetype_title"]
+
+    # 3. Graceful handling of empty or invalid input
+    assert generate_name_vibration_insight("") == {}
+    assert generate_name_vibration_insight("123#$") == {}
+
+    # 4. Schema verification in PalmScanResponse
+    palm_resp = PalmScanResponse(
+        scan_id="test_palm_scan",
+        status="ok",
+        name_vibration_insight=somya_insight,
+    )
+    assert palm_resp.name_vibration_insight["initial_letter"] == "S"
+
+    # 5. Schema verification in FaceScanResponse
+    face_resp = FaceScanResponse(
+        scan_id="test_face_scan",
+        status="ACCEPTED",
+        quality_checks=QualityChecksOut(),
+        name_vibration_insight=somya_insight,
+    )
+    assert face_resp.name_vibration_insight["initial_letter"] == "S"
+
+

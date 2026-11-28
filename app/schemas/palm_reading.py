@@ -107,6 +107,7 @@ class PalmScanResponse(BaseModel):
     fingers_thumb_analysis: dict[str, Any] = Field(default_factory=dict)
     timeline_1year_summary: dict[str, Any] = Field(default_factory=dict)
     dual_hand_synastry: dict[str, Any] = Field(default_factory=dict)
+    name_vibration_insight: dict[str, Any] = Field(default_factory=dict)
 
     #: The traced overlay, so the reading can be checked against what was read.
     overlay_image: str | None = None
@@ -147,6 +148,7 @@ class PalmReadingOut(BaseModel):
     fingers_thumb_analysis: dict[str, Any] = Field(default_factory=dict)
     timeline_1year_summary: dict[str, Any] = Field(default_factory=dict)
     dual_hand_synastry: dict[str, Any] = Field(default_factory=dict)
+    name_vibration_insight: dict[str, Any] = Field(default_factory=dict)
 
     overlay_image: str | None = None
     coins_charged: int = 0

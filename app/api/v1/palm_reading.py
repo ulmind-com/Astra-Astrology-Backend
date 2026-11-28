@@ -87,6 +87,7 @@ def _reading_out(reading: PalmReading) -> PalmReadingOut:
         fingers_thumb_analysis=getattr(reading, "fingers_thumb_analysis", {}),
         timeline_1year_summary=getattr(reading, "timeline_1year_summary", {}),
         dual_hand_synastry=getattr(reading, "dual_hand_synastry", {}),
+        name_vibration_insight=getattr(reading, "name_vibration_insight", {}) or {},
         overlay_image=reading.overlay_image,
         coins_charged=reading.coins_charged,
         quality_score=reading.quality_score,
@@ -245,6 +246,17 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[PalmScanRespo
     rules = await palm_service.load_rules()
     sections, skipped = palm_service.build_reading(scan_dict, rules)
 
+    from app.services.astrology.numerology_engine import generate_name_vibration_insight
+    subject_name = (
+        (birth_details.get("name") if birth_details else None)
+        or (birth_details.get("full_name") if birth_details else None)
+        or getattr(user, "numerology_name", None)
+        or getattr(user, "full_name", None)
+        or getattr(user, "first_name", None)
+        or ""
+    )
+    name_vibration = generate_name_vibration_insight(subject_name)
+
     if not sections:
         # A scan that passes the gates but matches no rule is a fault on our side,
         # not the user's, so it is not charged for either.
@@ -308,6 +320,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[PalmScanRespo
         fingers_thumb_analysis=result.fingers_thumb_analysis,
         timeline_1year_summary=result.timeline_1year_summary,
         dual_hand_synastry=result.dual_hand_synastry,
+        name_vibration_insight=name_vibration,
         sections=sections,
         skipped=skipped,
         overlay_image=result.overlay_image,
@@ -353,6 +366,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[PalmScanRespo
             fingers_thumb_analysis=result.fingers_thumb_analysis,
             timeline_1year_summary=result.timeline_1year_summary,
             dual_hand_synastry=result.dual_hand_synastry,
+            name_vibration_insight=name_vibration,
             overlay_image=result.overlay_image,
             response_image=result.response_image,
             coins_charged=charged,

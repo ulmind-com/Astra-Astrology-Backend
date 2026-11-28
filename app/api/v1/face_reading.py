@@ -52,6 +52,7 @@ def _out(reading: FaceReading) -> FaceReadingOut:
         tri_zone_analysis=reading.tri_zone_analysis,
         pancha_mahabhuta=reading.pancha_mahabhuta,
         kundli_sync=reading.kundli_sync,
+        name_vibration_insight=getattr(reading, "name_vibration_insight", {}) or {},
     )
 
 
@@ -279,6 +280,17 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
                 birth_time_str=str(birth_details.get("tob", "12:00")),
             )
 
+    from app.services.astrology.numerology_engine import generate_name_vibration_insight
+    subject_name = (
+        (birth_details.get("name") if birth_details else None)
+        or (birth_details.get("full_name") if birth_details else None)
+        or getattr(user, "numerology_name", None)
+        or getattr(user, "full_name", None)
+        or getattr(user, "first_name", None)
+        or ""
+    )
+    name_vib = generate_name_vibration_insight(subject_name)
+
     reading = FaceReading(
         user_id=user.id,
         measurements=cv_result.measurements,
@@ -288,6 +300,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
         tri_zone_analysis=cv_result.tri_zone_analysis,
         pancha_mahabhuta=cv_result.pancha_mahabhuta,
         kundli_sync=kundli_sync_dict,
+        name_vibration_insight=name_vib,
     )
     await reading.insert()
 
@@ -346,6 +359,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
             ayurvedic_prakriti=cv_result.ayurvedic_prakriti,
             timeline_100_summary=cv_result.timeline_100_summary,
             birth_rectification=birth_rect_dict,
+            name_vibration_insight=name_vib,
             landmark_mapping_version=cv_result.landmark_mapping_version,
             model_version=cv_result.model_version,
             processing_duration_ms=cv_result.processing_duration_ms,

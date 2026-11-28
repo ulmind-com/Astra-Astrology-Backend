@@ -139,6 +139,7 @@ async def create(
     tri_zone_analysis: dict[str, Any] | None = None,
     pancha_mahabhuta: dict[str, Any] | None = None,
     kundli_sync: dict[str, Any] | None = None,
+    name_vibration_insight: dict[str, Any] | None = None,
 ) -> FaceReading:
     """Reads a face, charges for it, and keeps the result."""
     from typing import Any
@@ -182,6 +183,18 @@ async def create(
             mahabhuta=pancha_mahabhuta,
         )
 
+    if name_vibration_insight is None:
+        from app.services.astrology.numerology_engine import generate_name_vibration_insight
+        subject_name = (
+            (birth_details.get("name") if birth_details else None)
+            or (birth_details.get("full_name") if birth_details else None)
+            or getattr(user, "numerology_name", None)
+            or getattr(user, "full_name", None)
+            or getattr(user, "first_name", None)
+            or ""
+        )
+        name_vibration_insight = generate_name_vibration_insight(subject_name)
+
     reading = FaceReading(
         user_id=user.id,
         measurements=measurements,
@@ -191,6 +204,7 @@ async def create(
         tri_zone_analysis=tri_zone_analysis,
         pancha_mahabhuta=pancha_mahabhuta,
         kundli_sync=kundli_sync,
+        name_vibration_insight=name_vibration_insight,
     )
     # Inserted first so the charge can carry its id, which is what makes the
     # debit idempotent — a retried request cannot be billed twice.
