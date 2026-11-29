@@ -143,13 +143,13 @@ async def invalidate_cache(key: str) -> None:
             logger.debug("Failed to delete Redis key {}: {}", key, exc)
 
 
-async def redis_ping() -> bool:
+async def redis_ping(timeout: float = 5.0) -> bool:
     """Checks Upstash Redis connection health."""
     client = get_redis()
     if client is None:
         return False
     try:
-        res = await asyncio.wait_for(client.ping(), timeout=2.0)
+        res = await asyncio.wait_for(client.ping(), timeout=timeout)
         return res in ("PONG", True)
     except Exception as exc:
         logger.warning("Upstash Redis ping failed: {}", exc)

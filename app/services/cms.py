@@ -117,10 +117,15 @@ _HOMEPAGE_CACHE_TTL_SECONDS: float = 120.0
 
 
 def invalidate_homepage_cache() -> None:
-    """Invalidates the in-memory homepage CMS cache upon admin updates."""
+    """Invalidates the in-memory and Upstash Redis homepage CMS cache upon admin updates."""
     global _cached_homepage, _cached_homepage_time
     _cached_homepage = None
     _cached_homepage_time = 0.0
+    try:
+        from app.core.redis import invalidate_cache
+        asyncio.create_task(invalidate_cache("ast:cms:homepage"))
+    except Exception:
+        pass
 
 
 async def get_or_create_homepage(force_refresh: bool = False) -> HomePageCMS:
@@ -130,6 +135,22 @@ async def get_or_create_homepage(force_refresh: bool = False) -> HomePageCMS:
     if not force_refresh and _cached_homepage is not None and (now - _cached_homepage_time < _HOMEPAGE_CACHE_TTL_SECONDS):
         return _cached_homepage
 
+    # 1. Try Upstash Redis L2 cache (absorbs DB failovers and keeps homepage lightning fast)
+    if not force_refresh:
+        try:
+            from app.core.redis import get_redis
+            client = get_redis()
+            if client is not None:
+                cached_raw = await client.get("ast:cms:homepage")
+                if cached_raw:
+                    doc = HomePageCMS.model_validate_json(cached_raw)
+                    _cached_homepage = doc
+                    _cached_homepage_time = now
+                    return doc
+        except Exception:
+            pass
+
+    # 2. Fetch from MongoDB
     try:
         doc = await HomePageCMS.find_one(HomePageCMS.key == CMS_KEY_HOMEPAGE)
         if doc is None:
@@ -137,6 +158,16 @@ async def get_or_create_homepage(force_refresh: bool = False) -> HomePageCMS:
             await doc.insert()
         _cached_homepage = doc
         _cached_homepage_time = now
+
+        # 3. Store in Upstash Redis L2 asynchronously
+        try:
+            from app.core.redis import get_redis
+            client = get_redis()
+            if client is not None:
+                asyncio.create_task(client.set("ast:cms:homepage", doc.model_dump_json(), ex=1800))
+        except Exception:
+            pass
+
         return doc
     except Exception as exc:
         logger.warning("Could not load homepage CMS from database ({}). Returning memory defaults.", exc)
