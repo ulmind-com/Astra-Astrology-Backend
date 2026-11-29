@@ -16,6 +16,7 @@ check) hit, so they follow three rules:
 from fastapi import APIRouter, Response
 
 from app.core.config import settings
+from app.core.redis import redis_ping
 from app.db import mongodb
 from app.schemas.common import ApiResponse, HealthStatus
 from app.services import firebase
@@ -49,6 +50,7 @@ async def health(response: Response) -> ApiResponse[HealthStatus]:
             database="connected" if db_ok else "disconnected",
             services={
                 "mongodb": db_ok,
+                "redis": await redis_ping() if settings.UPSTASH_REDIS_REST_URL else True,
                 "firebase": firebase.is_enabled(),
                 "cloudinary": settings.cloudinary_configured,
                 "resend": settings.resend_configured,

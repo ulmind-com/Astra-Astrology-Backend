@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     MONGODB_HEARTBEAT_FREQUENCY_MS: int = 10_000
     MONGODB_WAIT_QUEUE_TIMEOUT_MS: int = 5_000
 
+    # ------------------------------------------------------ upstash redis
+    UPSTASH_REDIS_REST_URL: str = ""
+    UPSTASH_REDIS_REST_TOKEN: str = ""
+
     # ------------------------------------------------------------- health
     # Keep the health check fast so uptime monitors never time out on it.
     HEALTH_DB_TIMEOUT_SECONDS: float = 3.0
