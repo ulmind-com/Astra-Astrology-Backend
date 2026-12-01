@@ -281,6 +281,7 @@ class PalmReading(TimestampedDocument):
     timeline_1year_summary: dict = Field(default_factory=dict)
     dual_hand_synastry: dict = Field(default_factory=dict)
     name_vibration_insight: dict = Field(default_factory=dict)
+    height_prediction: dict = Field(default_factory=dict)
 
     sections: list[ReadingSection] = Field(default_factory=list)
     skipped: list[SkippedFeature] = Field(default_factory=list)
