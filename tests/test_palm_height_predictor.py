@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from app.api.v1.palm_reading import height_chart, height_prediction
+from app.api.v1.palm_reading import _safe_float, height_chart, height_prediction
 from app.schemas.palm_reading import HeightPredictionRequest, PalmScanResponse
 from app.services.palm_cv.height_predictor import (
     build_reference_chart,
@@ -206,3 +206,11 @@ async def test_height_prediction_endpoints_and_validation() -> None:
         HeightPredictionRequest(hand_length_cm=5.0, gender="male")
     with pytest.raises(ValidationError):
         HeightPredictionRequest(hand_length_cm=45.0, gender="female")
+
+
+def test_safe_float_payload_guards() -> None:
+    assert _safe_float("22.5726", 1.0) == 22.5726
+    assert _safe_float("invalid", 5.5) == 5.5
+    assert _safe_float(None, 5.5) == 5.5
+    assert _safe_float(float("nan"), 5.5) == 5.5
+    assert _safe_float(float("inf"), 5.5) == 5.5

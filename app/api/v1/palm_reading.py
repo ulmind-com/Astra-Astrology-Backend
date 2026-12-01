@@ -103,6 +103,14 @@ def _reading_out(reading: PalmReading) -> PalmReadingOut:
     )
 
 
+def _safe_float(raw: Any, default: float) -> float:
+    try:
+        val = float(raw)
+        return val if val == val and abs(val) != float("inf") else default
+    except (TypeError, ValueError):
+        return default
+
+
 async def _read_image_payload(request: Request) -> tuple[bytes, dict | None]:
     """Accept the image and optional birth details as multipart, JSON base64, or raw body."""
     content_type = request.headers.get("content-type", "")
@@ -115,14 +123,16 @@ async def _read_image_payload(request: Request) -> tuple[bytes, dict | None]:
             birth_details = {
                 "birth_date": str(form.get("birth_date")),
                 "birth_time": str(form.get("birth_time") or "12:00"),
-                "latitude": float(form.get("latitude") or 22.5726),
-                "longitude": float(form.get("longitude") or 88.3639),
-                "timezone_offset": float(form.get("timezone_offset") or 5.5),
+                "latitude": _safe_float(form.get("latitude"), 22.5726),
+                "longitude": _safe_float(form.get("longitude"), 88.3639),
+                "timezone_offset": _safe_float(form.get("timezone_offset"), 5.5),
             }
         if form.get("name"):
-            if not birth_details:
-                birth_details = {}
-            birth_details["name"] = str(form.get("name"))
+            cleaned_name = str(form.get("name")).strip()
+            if cleaned_name:
+                if not birth_details:
+                    birth_details = {}
+                birth_details["name"] = cleaned_name
         if form.get("language"):
             if not birth_details:
                 birth_details = {}
@@ -155,18 +165,24 @@ async def _read_image_payload(request: Request) -> tuple[bytes, dict | None]:
             raise BadRequestError("The request body was not valid JSON.", error_code="invalid_json")
         value = body.get("image") or body.get("image_base64")
         if body.get("birth_details") and isinstance(body.get("birth_details"), dict):
-            birth_details = body.get("birth_details")
+            birth_details = dict(body.get("birth_details"))
         elif body.get("birth_date"):
             birth_details = {
                 "birth_date": str(body.get("birth_date")),
                 "birth_time": str(body.get("birth_time", "12:00")),
-                "latitude": float(body.get("latitude", 22.5726)),
-                "longitude": float(body.get("longitude", 88.3639)),
-                "timezone_offset": float(body.get("timezone_offset", 5.5)),
+                "latitude": _safe_float(body.get("latitude"), 22.5726),
+                "longitude": _safe_float(body.get("longitude"), 88.3639),
+                "timezone_offset": _safe_float(body.get("timezone_offset"), 5.5),
             }
-        if body.get("gender") or body.get("hand_length_cm") is not None:
+        if body.get("name") or body.get("language") or body.get("gender") or body.get("hand_length_cm") is not None:
             if not birth_details:
                 birth_details = {}
+            if body.get("name") and not birth_details.get("name"):
+                cleaned_name = str(body.get("name")).strip()
+                if cleaned_name:
+                    birth_details["name"] = cleaned_name
+            if body.get("language") and not birth_details.get("language"):
+                birth_details["language"] = str(body.get("language"))
             if body.get("gender") and not birth_details.get("gender"):
                 birth_details["gender"] = str(body.get("gender"))
             if body.get("hand_length_cm") is not None and birth_details.get("hand_length_cm") is None:
