@@ -17,11 +17,44 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
+
+
+def _inspect_fingertip_nails(
+    image_rgb: np.ndarray | None,
+    landmarks_norm: list[tuple[float, float, float]] | None,
+) -> tuple[bool, float]:
+    """Inspect fingertip patches for pale/white spots (Leukonychia) & brightness dryness."""
+    if image_rgb is None or not landmarks_norm or len(landmarks_norm) < 21:
+        return False, 0.0
+    h, w = image_rgb.shape[:2]
+    if h < 20 or w < 20:
+        return False, 0.0
+    tip_indices = (4, 8, 12, 16, 20)
+    high_white_ratios: list[float] = []
+    dry_stds: list[float] = []
+    for idx in tip_indices:
+        nx, ny = float(landmarks_norm[idx][0]), float(landmarks_norm[idx][1])
+        px = int(np.clip(round(nx * w), 4, w - 5))
+        py = int(np.clip(round(ny * h), 4, h - 5))
+        patch = image_rgb[py - 4 : py + 5, px - 4 : px + 5].astype(np.float32)
+        if patch.size == 0:
+            continue
+        luma = patch.mean(axis=2)
+        dry_stds.append(float(luma.std()))
+        bright_spots = float(np.mean(luma > float(np.median(luma)) + 26.0))
+        high_white_ratios.append(bright_spots)
+    leukonychia = bool(high_white_ratios and max(high_white_ratios) >= 0.14)
+    dryness_idx = round(float(np.mean(dry_stds)) / 30.0, 2) if dry_stds else 0.0
+    return leukonychia, min(1.0, dryness_idx)
+
 
 def analyze_fingers_thumb_and_nails(
     measurements: dict[str, float] | None = None,
     metrics_3d: dict[str, Any] | None = None,
     skin_vitality: dict[str, Any] | None = None,
+    landmarks_norm: list[tuple[float, float, float]] | None = None,
+    image_rgb: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Calculate comprehensive finger, thumb, and nail chirology metrics."""
     m = measurements or {}
@@ -159,20 +192,80 @@ def analyze_fingers_thumb_and_nails(
         else "सटी हुई उंगलियां (सतर्क व संयमी): मितव्ययी और गोपनीयता बनाए रखने वाले।"
     )
 
-    # 4. Nail Health & Lunula Analysis (From Health palmistry.docx)
-    lunula_score = int(min(98, max(75, 88 + (thumb_ratio - 0.65) * 20)))
-    nail_color = (skin_vitality or {}).get("flush_tone", "Rosy Pink")
-    nail_desc_en = (
-        f"Pink lustrous nail beds with visible crescent lunulas. Lunula Vitality Index: {lunula_score}%. "
-        "Indicates optimal cellular metabolism, balanced lipid transport, and pure Ojas vitality."
+    # 4. Nail Health, Leukonychia & Lunula Analysis (Health palmistry.docx & Arun Pandit)
+    leukonychia_found, tip_dryness = _inspect_fingertip_nails(image_rgb, landmarks_norm)
+    flush_lower = str((skin_vitality or {}).get("flush_tone", "Rosy Pink")).lower()
+    raw_vit = float((skin_vitality or {}).get("vitality_score", 88))
+    lunula_score = int(
+        min(
+            98,
+            max(
+                52,
+                raw_vit * 0.78
+                + (thumb_ratio - 0.60) * 28.0
+                - (8.0 if leukonychia_found else 0.0)
+                - (4.0 if "fair" in flush_lower else 0.0),
+            ),
+        )
     )
-    nail_desc_bn = (
-        f"গোলাপি উজ্জ্বল নখ এবং দৃশ্যমান অর্ধচন্দ্র (Lunula)। নখের ওজস জীবনীশক্তি স্কোর: {lunula_score}%। "
-        "স্বাস্থ্য হস্তরেখা অনুসারে এটি নিখুঁত হজমক্ষমতা, রক্তের সতেজতা ও শারীরিক তেজ নির্দেশ করে।"
+
+    if leukonychia_found:
+        nail_desc_en = (
+            f"Leukonychia spots/mineral variance noticed on distal nail zones (Lunula Index: {lunula_score}%). "
+            "Health palmistry links white spots to mild zinc/calcium mineral deficits; fading lunula from pinky to thumb tracks lipid metabolism."
+        )
+        nail_desc_bn = (
+            f"নখের অংশে সাদা ছোপ/লিউকোনিচিয়া বা খনিজ তারতম্য সনাক্ত (অর্ধচন্দ্র স্কোর: {lunula_score}%)। "
+            "স্বাস্থ্য শাস্ত্রে এটি জিঙ্ক/ক্যালসিয়ামের ঘাটতি বা হজম-বিপাক (Triglycerides/Lipids) যত্নের ইঙ্গিত দেয়।"
+        )
+        nail_desc_hi = (
+            f"नाखून क्षेत्र में सफेद धब्बे/ल्यूकोनीकिया या खनिज कमी के संकेत (अर्धचंद्र सूचकांक: {lunula_score}%)। "
+            "जिंक व कैल्शियम संतुलन तथा पाचन/लिपिड प्रोफाइल पर ध्यान दें।"
+        )
+    else:
+        nail_desc_en = (
+            f"Pink lustrous nail beds without visible leukonychia markings (Lunula Index: {lunula_score}%). "
+            "Indicates active cellular metabolism, steady lipid transport, and balanced Zinc/Calcium assimilation."
+        )
+        nail_desc_bn = (
+            f"গোলাপি উজ্জ্বল নখ ও দৃশ্যমান অর্ধচন্দ্র (Lunula) জীবনীশক্তি স্কোর: {lunula_score}%। "
+            "স্বাস্থ্য হস্তরেখা অনুসারে এটি নিখুঁত হজমক্ষমতা, লিপিড ভারসাম্য ও শারীরিক তেজ নির্দেশ করে।"
+        )
+        nail_desc_hi = (
+            f"गुलाबी चमकदार नाखून व स्पष्ट अर्धचंद्र (Lunula सूचकांक: {lunula_score}%)। "
+            "उत्तम पाचन शक्ति, जिंक संतुलन और शारीरिक स्फूर्ति का परिचायक।"
+        )
+
+    # 5. Phalange Elemental Shape & Cognitive Pace (Jupiter finger.docx / Fingers & Thumb.docx)
+    finger_palm_ratio = float(m.get("finger_palm_ratio", 0.94))
+    finger_thickness = float(m.get("finger_thickness", 0.25))
+    phal_first = float(m.get("middle_phalange_first", 0.25))
+    if phal_first >= 0.28:
+        phal_shape_en = "Conic / Intuitive Top Phalange (Water Element)"
+        phal_shape_bn = "শঙ্কু-শীর্ষ আঙুল (জল তত্ত্ব — আধ্যাত্মিক ও শৈল্পিক)"
+        phal_shape_hi = "शंक्वाकार शीर्ष पोर (जल तत्व — आध्यात्मिक व कलात्मक)"
+    elif finger_thickness >= 0.265:
+        phal_shape_en = "Square / Pragmatic Field Phalange (Earth Element)"
+        phal_shape_bn = "চৌকো কর্মঠ আঙুল (পৃথ্বী তত্ত্ব — ব্যবহারিক ও মাঠপর্যায়ের কাজ)"
+        phal_shape_hi = "वर्गाकार पोर (पृथ्वी तत्व — व्यावहारिक व परिश्रमी)"
+    elif dorsiflexion >= 30.0:
+        phal_shape_en = "Spatulate / Inventive Action Phalange (Fire Element)"
+        phal_shape_bn = "স্প্যাটুলেট উদ্যমী আঙুল (অগ্নি তত্ত্ব — উদ্ভাবনী ও ক্রীড়ামুখী)"
+        phal_shape_hi = "स्पैचुलेट पोर (अग्नि तत्व — ऊर्जावान व नवप्रवर्तक)"
+    else:
+        phal_shape_en = "Round / Analytical Intellect Phalange (Air Element)"
+        phal_shape_bn = "গোলাকার বুদ্ধিবৃত্তিক আঙুল (বায়ু তত্ত্ব — যুক্তিবাদী ও অনুসন্ধিৎসু)"
+        phal_shape_hi = "गोलाकार पोर (वायु तत्व — तार्किक व विश्लेषणात्मक)"
+
+    pace_en = (
+        "Long Investigative Fingers (Shaq / Methodical Researcher — verifies before trusting)"
+        if finger_palm_ratio >= 0.96
+        else "Short Swift Fingers (First-Responder Instinct — rapid execution & intuitive speed)"
     )
-    nail_desc_hi = (
-        f"गुलाबी चमकदार नाखून व स्पष्ट अर्धचंद्र (Lunula)। नाखून ओजस सूचकांक: {lunula_score}%। "
-        "उत्तम पाचन शक्ति और शारीरिक स्फूर्ति का परिचायक।"
+    pace_bn = (
+        "দীর্ঘ অনুসন্ধিৎসু আঙুল (যাচাই না করে বিশ্বাস করেন না, গভীর গবেষণাধর্মী)"
+        if finger_palm_ratio >= 0.96
+        else "ক্ষিপ্র ও চটপটে আঙুল (তাৎক্ষণিক সিদ্ধান্ত গ্রহণ ও দ্রুত কর্মসম্পাদন)"
     )
 
     return {
@@ -198,6 +291,13 @@ def analyze_fingers_thumb_and_nails(
         "spread_stance_en": spread_en,
         "spread_stance_bn": spread_bn,
         "spread_stance_hi": spread_hi,
+        "phalange_shape_en": phal_shape_en,
+        "phalange_shape_bn": phal_shape_bn,
+        "phalange_shape_hi": phal_shape_hi,
+        "cognitive_pace_en": pace_en,
+        "cognitive_pace_bn": pace_bn,
+        "leukonychia_detected": leukonychia_found,
+        "tip_dryness_index": tip_dryness,
         "lunula_score": lunula_score,
         "nail_health_en": nail_desc_en,
         "nail_health_bn": nail_desc_bn,

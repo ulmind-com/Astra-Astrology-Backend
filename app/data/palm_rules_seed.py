@@ -447,6 +447,26 @@ PALM_RULES_SEED: list[dict[str, Any]] = [
         ),
     },
     {
+        "feature": PalmFeature.HEART_LINE.value, "option": "suwon_crease_active",
+        "label": "Suwon Crease (Passionate & Outspoken Extrovert)",
+        "conditions": [{"metric": "suwon_crease", "min": 0.5}],
+        "requires": HEART, "area": "Relationships", "source": "Heart line.docx", "priority": 12,
+        "meaning": (
+            "Client's Heart line notes call this the Suwon Crease: outspoken, fearless risk-taker, confident, "
+            "and high emotional-material expectation ('Pehle paisa fir pyaar')."
+        ),
+    },
+    {
+        "feature": PalmFeature.HEART_LINE.value, "option": "board_of_director_offshoot",
+        "label": "Board of Director Water Offshoot (Apex Office Yoga)",
+        "conditions": [{"metric": "board_of_director_score", "min": 0.25}],
+        "requires": HEART, "area": "Career", "source": "Heart line.docx Pic 4", "priority": 13,
+        "meaning": (
+            "An offshoot rising from the Water Line below Saturn up to the Mount of Jupiter denotes high executive elevation—"
+            "reaching apex directorship or leadership roles."
+        ),
+    },
+    {
         "feature": PalmFeature.HEART_LINE.value, "option": "heart_deep_clear",
         "label": "Deep & Resilient Water Line",
         "conditions": [{"metric": "heart_line.contrast", "min": 3.0}],
@@ -595,6 +615,33 @@ PALM_RULES_SEED: list[dict[str, Any]] = [
         "meaning": (
             "The Earth Line sweeps cleanly into the base of the palm towards the wrist bracelets, signifying long-term vitality, "
             "a deep connection to ancestral roots, and steady lifetime resilience."
+        ),
+    },
+    {
+        "feature": PalmFeature.LIFE_LINE.value, "option": "earth_foreign_settlement",
+        "label": "Foreign Settlement Earth Path (Lunar Sweep #3)",
+        "conditions": [{"metric": "earth_variation", "equals": "3_foreign_settlement"}],
+        "requires": LIFE, "area": "Vitality", "source": "Earth line.docx #3", "priority": 11,
+        "meaning": (
+            "Earth line sweeping outward to Mount Moon signals permanent settlement in a distant land or profound cultural transformation."
+        ),
+    },
+    {
+        "feature": PalmFeature.LIFE_LINE.value, "option": "earth_return_homeland",
+        "label": "Homing Arc Earth Path (Returns to Homeland #4)",
+        "conditions": [{"metric": "earth_variation", "equals": "4_return_homeland"}],
+        "requires": LIFE, "area": "Vitality", "source": "Earth line.docx #4", "priority": 11,
+        "meaning": (
+            "An expansive Earth Line that curves back toward Venus signifies rewarding global experience followed by a joyful return to one's native roots."
+        ),
+    },
+    {
+        "feature": PalmFeature.LIFE_LINE.value, "option": "earth_short_fertility_focus",
+        "label": "Self-Paced Vitality Earth Path (#5)",
+        "conditions": [{"metric": "earth_variation", "equals": "5_short_vitality_fertility"}],
+        "requires": LIFE, "area": "Vitality", "source": "Earth line.docx #5", "priority": 11,
+        "meaning": (
+            "Earth line notes affirm a compact Earth line does NOT imply short life; rather it reflects quiet restraint and mindful reproductive & digestive energy management."
         ),
     },
     {
@@ -1025,6 +1072,24 @@ PALM_RULES_SEED: list[dict[str, Any]] = [
         ),
     },
     {
+        "feature": PalmFeature.SACRED_MARKS.value, "option": "mark_brihaspati_valaya_active",
+        "label": "Brihaspati Valaya (Ring of Solomon & Ethical Mastery)",
+        "conditions": [{"metric": "mark_brihaspati_valaya", "min": 0.5}],
+        "requires": GEOMETRY, "area": "Spirituality", "source": "Arun Pandit E-Book Ch 11", "priority": 14,
+        "meaning": (
+            "The Ring of Solomon circling Jupiter signifies intuitive wisdom, high institutional honor, teaching gift, and spiritual authority."
+        ),
+    },
+    {
+        "feature": PalmFeature.SACRED_MARKS.value, "option": "mark_dhwaj_active",
+        "label": "Vijaya Dhwaj (Royal Flag of Triumph)",
+        "conditions": [{"metric": "mark_dhwaj_flag", "min": 0.5}],
+        "requires": GEOMETRY, "area": "Destiny", "source": "Arun Pandit E-Book Ch 12", "priority": 15,
+        "meaning": (
+            "Arun Pandit Samudrika Shastra celebrates the Dhwaj Flag sign as universal victory in enterprise, public prestige, and steady comfort."
+        ),
+    },
+    {
         "feature": PalmFeature.SACRED_MARKS.value, "option": "mark_standard_flow",
         "label": "Unencumbered Pranic Geometry",
         "requires": GEOMETRY, "is_default": True, "area": "Spirituality", "source": "Palmistry Notes Astro Rahul Sharma",
@@ -1275,6 +1340,26 @@ PALM_RULES_SEED: list[dict[str, Any]] = [
     # ======================================================================
     # 27. Medical Chirology & Ayurvedic Constitution [Health palmistry.docx]
     # ======================================================================
+    {
+        "feature": PalmFeature.MEDICAL_CONSTITUTION.value, "option": "med_simian_or_sydney_alert",
+        "label": "Simian / Sydney Line Intensity Marker (Stress Mind-Care)",
+        "conditions": [{"metric": "simian_crease", "min": 0.5}],
+        "requires": GEOMETRY, "area": "Constitution", "source": "Health palmistry.docx", "priority": 15,
+        "meaning": (
+            "Health palmistry identifies this single-crease convergence as intense emotional-rational concentration: balance enthusiasm "
+            "with daily Pranayama to calm overstimulation and anxiety."
+        ),
+    },
+    {
+        "feature": PalmFeature.MEDICAL_CONSTITUTION.value, "option": "med_sydney_line_alert",
+        "label": "Sydney Brain Line (Hyper-Restless Drive)",
+        "conditions": [{"metric": "sydney_line", "min": 0.5}],
+        "requires": GEOMETRY, "area": "Constitution", "source": "Health palmistry.docx", "priority": 14,
+        "meaning": (
+            "A full-width straight Air line spanning to percussion signals ceaseless mental activity and restlessness; "
+            "digital downtime before sleep brings optimal calm."
+        ),
+    },
     {
         "feature": PalmFeature.MEDICAL_CONSTITUTION.value, "option": "med_serotonin_resilient",
         "label": "Stable Serotonin Secretion & Grounded Fortitude",

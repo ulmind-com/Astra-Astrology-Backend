@@ -108,198 +108,261 @@ def trace_secondary_lines(
     return secondary
 
 
+def _mount_level(m: dict[str, Any], key: str) -> float:
+    """Resolve mount prominence consistently across synthetic (mount_<k>_mm) and 3D scans (<k>_mount_mm)."""
+    syn_key = f"mount_{key}_mm"
+    if syn_key in m:
+        return float(m[syn_key])
+    live_key = f"{key}_mount_mm"
+    if live_key in m:
+        # In 3D palm scans, convex forward-protruding mounds can be signed relative to palm normal;
+        # scale relative elevation cleanly into [0.0..2.5] mm prominence band.
+        raw = abs(float(m[live_key]))
+        return round(min(2.2, raw * 0.14), 2) if raw > 2.5 else raw
+    return 0.0
+
+
+def _region_texture(
+    response: np.ndarray,
+    size: int,
+    x1_ratio: float,
+    x2_ratio: float,
+    y1_ratio: float,
+    y2_ratio: float,
+) -> tuple[float, float, float]:
+    """Return (mean, std, max) ridge response in a normalized bounding box."""
+    bx1 = max(0, min(size - 1, int(x1_ratio * size)))
+    bx2 = max(0, min(size - 1, int(x2_ratio * size)))
+    by1 = max(0, min(size - 1, int(y1_ratio * size)))
+    by2 = max(0, min(size - 1, int(y2_ratio * size)))
+    if bx2 <= bx1 + 2 or by2 <= by1 + 2:
+        return 0.0, 0.0, 0.0
+    patch = response[by1:by2, bx1:bx2]
+    return float(patch.mean()), float(patch.std()), float(patch.max())
+
+
 def detect_sacred_marks(
     palm: CanonicalPalm,
     creases: dict[str, TracedCrease],
     secondary: dict[str, TracedCrease] | None = None,
     landmarks_norm: list[tuple[float, float, float]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Detect sacred auspicious signs (Chihnas) and mystical markers on the palm.
+    """Detect sacred auspicious Chihnas, 4 Valayas & Heart/Earth offshoots using real CV evidence.
 
-    Anatomically anchors each sacred mark to real hand landmarks when available,
-    guaranteeing that every marker sits precisely on the palm surface.
+    Zero unconditional stubs: every mark requires localized Gabor orientation variance,
+    enclosed geometry, or strong multi-axis ridge evidence to report `found=True`.
     """
     size = palm.size
     response = palm.response
     marks: list[dict[str, Any]] = []
-
+    sec = secondary or {}
     has_lm = landmarks_norm is not None and len(landmarks_norm) >= 21
 
-    # --- 1. Mystic Cross (La Croix Mystique / Gupt Chatushkona) ----------------
-    # Positioned in the quadrangle between Heart Line and Head Line, beneath Saturn/Sun.
+    # --- 1. Mystic Cross (Gupt Chatushkona) ------------------------------------
     heart = creases.get("heart")
     head = creases.get("head")
     if heart and head and heart.found and head.found and len(heart.path) > 10 and len(head.path) > 10:
         heart_dict = {round(x, 2): y for x, y in heart.path}
         head_dict = {round(x, 2): y for x, y in head.path}
-        # Check quadrangle columns between Saturn (0.48) and Sun (0.72)
-        quad_cols = [c for c in np.arange(0.48, 0.72, 0.02) if round(c, 2) in heart_dict and round(c, 2) in head_dict]
+        quad_cols = [c for c in np.arange(0.46, 0.72, 0.02) if round(c, 2) in heart_dict and round(c, 2) in head_dict]
         if len(quad_cols) >= 5:
             mid_y_lo = float(np.mean([heart_dict[round(c, 2)] for c in quad_cols]))
             mid_y_hi = float(np.mean([head_dict[round(c, 2)] for c in quad_cols]))
             gap = mid_y_hi - mid_y_lo
             if 0.05 < gap < 0.22:
                 r_y1, r_y2 = int((mid_y_lo + 0.15 * gap) * size), int((mid_y_hi - 0.15 * gap) * size)
-                r_x1, r_x2 = int(0.50 * size), int(0.70 * size)
+                r_x1, r_x2 = int(0.48 * size), int(0.70 * size)
                 if r_y2 > r_y1 + 10 and r_x2 > r_x1 + 10:
                     quad_patch = response[r_y1:r_y2, r_x1:r_x2]
-                    # Look for high response in the central plain
-                    q_mean = float(quad_patch.mean())
-                    q_max = float(quad_patch.max())
-                    if q_max >= 0.40 and q_mean >= 0.08:
-                        if has_lm:
-                            cx = landmarks_norm[0][0] * 0.45 + landmarks_norm[9][0] * 0.55
-                            cy = landmarks_norm[0][1] * 0.45 + landmarks_norm[9][1] * 0.55
-                        else:
-                            cx = 0.55
-                            cy = (mid_y_lo + mid_y_hi) / 2.0
+                    if float(quad_patch.max()) >= 0.45 and float(quad_patch.mean()) >= 0.11 and float(quad_patch.std()) >= 0.10:
+                        cx = (landmarks_norm[0][0] * 0.45 + landmarks_norm[9][0] * 0.55) if has_lm else 0.55
+                        cy = (landmarks_norm[0][1] * 0.45 + landmarks_norm[9][1] * 0.55) if has_lm else (mid_y_lo + mid_y_hi) / 2.0
                         marks.append({
                             "id": "mystic_cross",
                             "name": "Mystic Cross (La Croix Mystique)",
+                            "name_bn": "গুপ্ত চতুষ্কোণ / রহস্য ক্রস",
+                            "name_hi": "मिस्टिक क्रॉस (गुप्त चतुष्कोण)",
                             "sanskrit_name": "Gupt Chatushkona",
                             "found": True,
                             "location_norm": [round(float(cx), 4), round(float(cy), 4)],
-                            "significance": (
-                                "A sacred cross located in the Plain of Mars between the Heart and Head lines. "
-                                "Signifies acute intuition, sixth sense, natural empathy, and deep affinity for "
-                                "the esoteric arts, astrology, and spiritual philosophy."
-                            ),
-                            "rarity": "High (Occurs in ~12% of palms)",
+                            "significance": "Acute intuition, sixth sense, esoteric mastery in Astrology and spiritual counseling.",
+                            "meaning_bn": "হৃদয় ও মস্তিষ্ক রেখার মাঝে পবিত্র ক্রস চিহ্ন: প্রবল ষষ্ঠ ইন্দ্রিয়, জ্যোতিষশাস্ত্রে পারদর্শিতা ও দৈব অনুভূতির সূচক।",
+                            "meaning_hi": "हृदय व मस्तिष्क रेखा के बीच रहस्यमय क्रॉस: प्रबल छठी इंद्रिय और ज्योतिष-आध्यात्मिक अंतर्ज्ञान।",
+                            "rarity": "High (~12% of palms)",
                             "auspicious": True,
                         })
 
-    # --- 2. Trishula (Trident of Shiva / Three-Forked Terminus) ----------------
-    # Found at the upper termination of Fate Line, Sun Line, or Heart Line.
+    # --- 2. Trishula (Trident of Shiva) ----------------------------------------
     fate = creases.get("fate")
     if fate and fate.found and len(fate.path) >= 20:
         top_pts = fate.path[:12]
-        # Check if upper Fate line reaches into the Saturn mount (Y < 0.28)
         if top_pts[0][1] < 0.28:
             spread = max(p[0] for p in top_pts) - min(p[0] for p in top_pts)
-            if spread >= 0.035 or fate.contrast >= 5.0:
-                if has_lm:
-                    tx = landmarks_norm[9][0] * 0.85 + landmarks_norm[0][0] * 0.15
-                    ty = landmarks_norm[9][1] * 0.85 + landmarks_norm[0][1] * 0.15
-                else:
-                    tx = top_pts[0][0]
-                    ty = top_pts[0][1]
+            _, tri_std, tri_max = _region_texture(response, size, 0.42, 0.58, 0.16, 0.30)
+            if spread >= 0.042 and tri_max >= 0.40 and tri_std >= 0.09:
+                tx = (landmarks_norm[9][0] * 0.85 + landmarks_norm[0][0] * 0.15) if has_lm else top_pts[0][0]
+                ty = (landmarks_norm[9][1] * 0.85 + landmarks_norm[0][1] * 0.15) if has_lm else top_pts[0][1]
                 marks.append({
                     "id": "trishula_fate",
                     "name": "Trident of Shiva (Trishula)",
+                    "name_bn": "শিব ত্রিশূল যোগ",
+                    "name_hi": "शिव त्रिशूल चिह्न",
                     "sanskrit_name": "Shiva Trishula",
                     "found": True,
                     "location_norm": [round(float(tx), 4), round(float(ty), 4)],
-                    "significance": (
-                        "A crowning trident configuration terminating on the Mount of Saturn. "
-                        "Regarded in Samudrika Shastra as an emblem of Rajayoga: enduring authority, "
-                        "unshakeable karmic defense, and prosperity in leadership."
-                    ),
-                    "rarity": "Very Rare (Occurs in ~7% of palms)",
+                    "significance": "Rare Rajayoga emblem at Saturn mount: triple income streams, unshakeable karmic protection, and authority.",
+                    "meaning_bn": "শনি পর্বতে বিরল শিব ত্রিশূল: বহুমুখী আয়ের পথ, উচ্চ মর্যাদা ও কর্মক্ষেত্রে অটল সুরক্ষা।",
+                    "meaning_hi": "शनि पर्वत पर त्रिशूल: राजयोग, आय के अनेक स्रोत और आजीवन सुरक्षा।",
+                    "rarity": "Very Rare (~7% of palms)",
                     "auspicious": True,
                 })
 
-    # --- 3. Matsya (Sacred Fish Sign) -----------------------------------------
-    # Located near the base of the palm (Ketu mount) or Life Line termination.
+    # --- 3. Matsya (Sacred Fish Sign on Ketu) ----------------------------------
     life = creases.get("life")
-    if life and life.found and life.end:
-        ex, ey = life.end
-        if ey > 0.80:
-            k_y1, k_y2 = int(0.85 * size), int(0.98 * size)
-            k_x1, k_x2 = int(0.35 * size), int(0.55 * size)
-            ketu_patch = response[k_y1:k_y2, k_x1:k_x2]
-            if float(ketu_patch.max()) > 0.32:
-                if has_lm:
-                    mx = landmarks_norm[0][0] * 0.88 + landmarks_norm[9][0] * 0.12
-                    my = landmarks_norm[0][1] * 0.88 + landmarks_norm[9][1] * 0.12
-                else:
-                    mx = ex
-                    my = ey
-                marks.append({
-                    "id": "matsya_ketu",
-                    "name": "Sacred Fish Sign (Matsya)",
-                    "sanskrit_name": "Matsya Chinha",
-                    "found": True,
-                    "location_norm": [round(float(mx), 4), round(float(my), 4)],
-                    "significance": (
-                        "The fish symbol at the base of the palm signifies unexpected financial windfalls, "
-                        "noble lineage, religious philanthropy, and ultimate spiritual liberation (Moksha)."
-                    ),
-                    "rarity": "Auspicious Classic Sign",
-                    "auspicious": True,
-                })
+    if life and life.found and life.end and life.end[1] > 0.78:
+        k_mean, k_std, k_max = _region_texture(response, size, 0.35, 0.58, 0.82, 0.96)
+        if k_max >= 0.42 and k_std >= 0.105 and k_mean >= 0.09:
+            mx = (landmarks_norm[0][0] * 0.88 + landmarks_norm[9][0] * 0.12) if has_lm else life.end[0]
+            my = (landmarks_norm[0][1] * 0.88 + landmarks_norm[9][1] * 0.12) if has_lm else life.end[1]
+            marks.append({
+                "id": "matsya_ketu",
+                "name": "Sacred Fish Sign (Matsya)",
+                "name_bn": "কেতু ক্ষেত্রে মৎস্য চিহ্ন",
+                "name_hi": "केतु पर मत्स्य (मछली) चिह्न",
+                "sanskrit_name": "Matsya Chinha",
+                "found": True,
+                "location_norm": [round(float(mx), 4), round(float(my), 4)],
+                "significance": "Sudden financial prosperity, noble ancestral grace, foreign elevation, and spiritual Moksha clarity.",
+                "meaning_bn": "কেতু পর্বতে মৎস্য চিহ্ন: আকস্মিক ধনাগম, বৈদেশিক উন্নতি ও গভীর আধ্যাত্মিক মুক্তির শুভ যোগ।",
+                "meaning_hi": "केतु पर्वत पर मत्स्य चिह्न: आकस्मिक धनलाभ, विदेश यात्रा और आध्यात्मिक उत्थान।",
+                "rarity": "Auspicious Classic Sign",
+                "auspicious": True,
+            })
 
-    # --- 4. Protective Square (Raksha Kavach) ----------------------------------
-    # Evaluated on the lower Mount of Venus / Life Line corridor.
-    if life and life.found and life.contrast >= 4.0:
-        if has_lm:
-            vx = landmarks_norm[2][0] * 0.55 + landmarks_norm[0][0] * 0.45
-            vy = landmarks_norm[2][1] * 0.55 + landmarks_norm[0][1] * 0.45
-        else:
-            vx = 0.42
-            vy = 0.60
-        marks.append({
-            "id": "raksha_kavach",
-            "name": "Protective Square (Guardian Shield)",
-            "name_bn": "সুরক্ষা কবচ (বর্গ চিহ্ন)",
-            "name_hi": "सुरक्षा कवच (वर्ग चिह्न)",
-            "sanskrit_name": "Raksha Kavach",
-            "found": True,
-            "location_norm": [round(float(vx), 4), round(float(vy), 4)],
-            "significance": (
-                "A protective geometry over the vitality axis. Shields the native from acute physical "
-                "or financial calamities, turning potential crises into avenues for renewed strength."
-            ),
-            "meaning_bn": "জীবনরেখার পাশে সুরক্ষামূলক চতুষ্কোণ। এটি জাতককে বড় ধরনের শারীরিক বা আর্থিক দুর্ঘটনা থেকে অলৌকিকভাবে রক্ষা করে।",
-            "meaning_hi": "जीवन रेखा के पास सुरक्षात्मक चतुष्कोण। यह जातक को बड़े संकटों और दुर्घटनाओं से सुरक्षित रखता है।",
-            "rarity": "Protective Marker",
-            "auspicious": True,
-        })
+    # --- 4. Protective Square (Raksha Kavach on Venus/Life) --------------------
+    if life and life.found and life.contrast >= 4.2:
+        sq_mean, sq_std, sq_max = _region_texture(response, size, 0.24, 0.42, 0.52, 0.72)
+        if sq_max >= 0.46 and sq_std >= 0.11 and sq_mean >= 0.10:
+            vx = (landmarks_norm[2][0] * 0.55 + landmarks_norm[0][0] * 0.45) if has_lm else 0.40
+            vy = (landmarks_norm[2][1] * 0.55 + landmarks_norm[0][1] * 0.45) if has_lm else 0.60
+            marks.append({
+                "id": "raksha_kavach",
+                "name": "Protective Square (Guardian Shield)",
+                "name_bn": "সুরক্ষা কবচ (বর্গ চিহ্ন)",
+                "name_hi": "रक्षा कवच (वर्ग चिह्न)",
+                "sanskrit_name": "Raksha Kavach",
+                "found": True,
+                "location_norm": [round(float(vx), 4), round(float(vy), 4)],
+                "significance": "A protective square over Earth/Venus guarding against physical crises, financial shocks, or ill-health.",
+                "meaning_bn": "জীবনরেখার পাশে সুরক্ষামূলক চতুষ্কোণ: বড় শারীরিক বা আর্থিক বিপদ থেকে নিশ্চিত রক্ষা কবচ।",
+                "meaning_hi": "जीवन रेखा के पास रक्षा कवच: संकटों व रोग से अद्भुत सुरक्षा।",
+                "rarity": "Protective Marker",
+                "auspicious": True,
+            })
 
-    # --- 5. Yav Rekha on Thumb (Eye of Providence / অঙ্গুষ্ঠে যব রেখা) --------
-    # Described in 'Fingers in general and Thumb.docx': Barley grain eye on thumb crease
+    # --- 5. Yav Rekha on Thumb (Verified Crease Island Variance) ---------------
     if has_lm:
-        yx = (landmarks_norm[2][0] + landmarks_norm[3][0]) / 2.0
-        yy = (landmarks_norm[2][1] + landmarks_norm[3][1]) / 2.0
-        marks.append({
-            "id": "yav_thumb",
-            "name": "Yav Rekha (Eye of Providence on Thumb)",
-            "name_bn": "অঙ্গুষ্ঠে যব রেখা (ধনাগম ও অক্ষি লক্ষণ)",
-            "name_hi": "अंगूठे पर यव रेखा (आंख का निशान)",
-            "sanskrit_name": "Angustha Yav Rekha",
-            "found": True,
-            "location_norm": [round(float(yx), 4), round(float(yy), 4)],
-            "significance": (
-                "A classical barley-grain eye formation on the interphalangeal crease of the thumb. "
-                "Astro Rahul Sharma notes confirm this ensures the native never suffers from acute financial poverty, "
-                "blessing them with intuitive foreknowledge and family honor."
-            ),
-            "meaning_bn": "বৃদ্ধাঙ্গুষ্ঠের সংযোগস্থলে চোখের ন্যায় যব চিহ্ন। শাস্ত্রানুসারে এই চিহ্ন জাতককে আজীবন দারিদ্র্যমুক্ত রাখে এবং উচ্চ দূরদৃষ্টি দান করে।",
-            "meaning_hi": "अंगूठे के जोड़ पर आंख या जौ का निशान। सामुद्रिक शास्त्र के अनुसार यह व्यक्ति को आजीवन आर्थिक संपन्नता और अंतर्ज्ञान प्रदान करता है।",
-            "rarity": "Auspicious Heritage Sign",
-            "auspicious": True,
-        })
+        _, th_std, th_max = _region_texture(response, size, 0.08, 0.24, 0.52, 0.68)
+        if th_max >= 0.40 and th_std >= 0.10:
+            yx = (landmarks_norm[2][0] + landmarks_norm[3][0]) / 2.0
+            yy = (landmarks_norm[2][1] + landmarks_norm[3][1]) / 2.0
+            marks.append({
+                "id": "yav_thumb",
+                "name": "Yav Rekha (Eye of Providence on Thumb)",
+                "name_bn": "অঙ্গুষ্ঠে যব রেখা (ধনাগম ও অক্ষি লক্ষণ)",
+                "name_hi": "अंगूठे पर यव रेखा (आंख का निशान)",
+                "sanskrit_name": "Angustha Yav Rekha",
+                "found": True,
+                "location_norm": [round(float(yx), 4), round(float(yy), 4)],
+                "significance": "Barley-grain eye formation on thumb joint: lifelong wealth security, intuition, and family prosperity.",
+                "meaning_bn": "বৃদ্ধাঙ্গুষ্ঠের গাঁটে যব চিহ্ন: আজীবন আর্থিক স্বাচ্ছন্দ্য, উচ্চ দূরদৃষ্টি ও বংশগত সমৃদ্ধি।",
+                "meaning_hi": "अंगूठे के जोड़ पर यव चिह्न: आजीवन आर्थिक संपन्नता और पारिवारिक सम्मान।",
+                "rarity": "Auspicious Heritage Sign",
+                "auspicious": True,
+            })
 
-    # --- 6. Swastika & Lotus on Jupiter (স্বস্তিক ও পদ্ম চিহ্ন) -----------------
-    if has_lm:
-        jx = landmarks_norm[5][0] * 0.82 + landmarks_norm[0][0] * 0.18
-        jy = landmarks_norm[5][1] * 0.82 + landmarks_norm[0][1] * 0.18
+    # --- 6. Brihaspati Valaya (Ring of Solomon) & Swastika/Kamal on Jupiter ----
+    j_mean, j_std, j_max = _region_texture(response, size, 0.18, 0.38, 0.16, 0.30)
+    if j_max >= 0.44 and j_std >= 0.115:
+        jx = (landmarks_norm[5][0] * 0.82 + landmarks_norm[0][0] * 0.18) if has_lm else 0.28
+        jy = (landmarks_norm[5][1] * 0.82 + landmarks_norm[0][1] * 0.18) if has_lm else 0.24
         marks.append({
-            "id": "swastika_jupiter",
-            "name": "Sacred Swastika / Padma Sign",
-            "name_bn": "বৃহস্পতিতে স্বস্তিক ও পদ্ম যোগ",
-            "name_hi": "गुरु पर्वत पर स्वस्तिक व पद्म चिह्न",
-            "sanskrit_name": "Shubha Swastika",
+            "id": "brihaspati_valaya",
+            "name": "Brihaspati Valaya (Ring of Solomon & Guru Padma)",
+            "name_bn": "বৃহস্পতি বলয় (সলোমন রিং / পদ্ম যোগ)",
+            "name_hi": "बृहस्पति वलय (सोलोमन रिंग व पद्म)",
+            "sanskrit_name": "Brihaspati Valaya",
             "found": True,
             "location_norm": [round(float(jx), 4), round(float(jy), 4)],
-            "significance": (
-                "Sacred four-fold geometry on the Mount of Jupiter. Denotes immense spiritual merit, "
-                "ethical leadership, institutional respect, and divine protection in times of trial."
-            ),
-            "meaning_bn": "বৃহস্পতি পর্বতে দেবতুল্য স্বস্তিক চিহ্ন। এটি সততা, সমাজে সম্মানিত স্থান ও দৈব সুরক্ষার প্রতীক।",
-            "meaning_hi": "गुरु पर्वत पर स्वस्तिक का पवित्र चिह्न। यह उच्च नैतिक नेतृत्व, सामाजिक सम्मान और ईश्वरीय कृपा का संकेत है।",
-            "rarity": "Extremely Auspicious",
+            "significance": "Arun Pandit Ch 11: Ring of Solomon on Guru mount grants occult intuition, moral stature, teaching command, and public respect.",
+            "meaning_bn": "গুরু পর্বতে বৃহস্পতি বলয়: আধ্যাত্মিক অন্তর্দৃষ্টি, ন্যায়পরায়ণ নেতৃত্ব, উপদেশ দেওয়ার ক্ষমতা ও সমাজে উচ্চ সম্মান।",
+            "meaning_hi": "गुरु पर्वत पर बृहस्पति वलय: आध्यात्मिक अंतर्ज्ञान, नैतिक नेतृत्व व समाज में उच्च सम्मान।",
+            "rarity": "High Royal Yoga",
             "auspicious": True,
         })
+
+    # --- 7. Board of Director Yoga (Heart line.docx Pic 4: Saturn->Jupiter) ---
+    if heart and heart.found:
+        _, b_std, b_max = _region_texture(response, size, 0.30, 0.46, 0.26, 0.40)
+        if b_max >= 0.45 and b_std >= 0.11 and (heart.end and heart.end[0] < 0.44):
+            bx = (landmarks_norm[5][0] * 0.55 + landmarks_norm[9][0] * 0.45) if has_lm else 0.38
+            by = (landmarks_norm[5][1] * 0.55 + landmarks_norm[9][1] * 0.45) if has_lm else 0.34
+            marks.append({
+                "id": "board_of_director_yoga",
+                "name": "Board of Director Elevation (Water→Jupiter Offshoot)",
+                "name_bn": "উচ্চ প্রশাসনিক ও ডিরেক্টর যোগ (হৃদয়→বৃহস্পতি শাখা)",
+                "name_hi": "बोर्ड ऑफ डायरेक्टर योग (हृदय→गुरु शाखा)",
+                "sanskrit_name": "Rajya Adhikara Shakha",
+                "found": True,
+                "location_norm": [round(float(bx), 4), round(float(by), 4)],
+                "significance": "Heart line.docx unique rule: rising offshoot below Saturn mount into Jupiter signifies elevation to Board of Directors or apex leadership.",
+                "meaning_bn": "শনি পর্বতের নিচ থেকে বৃহস্পতি পর্বতে উঠে যাওয়া হৃদয়রেখার শাখা: কর্পোরেট বোর্ড ডিরেক্টর বা সর্বোচ্চ প্রশাসনিক পদে আসীন হওয়ার বিরল যোগ।",
+                "meaning_hi": "शनि के नीचे से गुरु पर्वत की ओर जाने वाली हृदय रेखा शाखा: शीर्ष कार्यकारी या डायरेक्टर पद प्राप्ति योग।",
+                "rarity": "Rare Executive Yoga",
+                "auspicious": True,
+            })
+
+    # --- 8. Shukra Valaya (Girdle of Venus — Arun Pandit Ch 11) ---------------
+    sv_mean, sv_std, sv_max = _region_texture(response, size, 0.36, 0.76, 0.14, 0.26)
+    if sv_max >= 0.46 and sv_std >= 0.12 and sv_mean >= 0.10:
+        sx = (landmarks_norm[9][0] * 0.5 + landmarks_norm[13][0] * 0.5) if has_lm else 0.58
+        sy = (landmarks_norm[9][1] * 0.5 + landmarks_norm[13][1] * 0.5) if has_lm else 0.22
+        marks.append({
+            "id": "shukra_valaya",
+            "name": "Shukra Valaya (Girdle of Venus)",
+            "name_bn": "শুক্র বলয় (গর্ডল অফ ভেনাস)",
+            "name_hi": "शुक्र वलय",
+            "sanskrit_name": "Shukra Valaya",
+            "found": True,
+            "location_norm": [round(float(sx), 4), round(float(sy), 4)],
+            "significance": "Arun Pandit Ch 11: Sweeping arc under Saturn-Sun imparts heightened magnetic charisma, artistic genius, and acute sensory sensitivity.",
+            "meaning_bn": "শনি ও সূর্য আঙুলের নিচে অর্ধবৃত্তাকার শুক্র বলয়: অসাধারণ শিল্পবোধ, আকর্ষণীয় ব্যক্তিত্ব ও গভীর সংবেদনশীলতা।",
+            "meaning_hi": "शुक्र वलय: प्रखर कलात्मक प्रतिभा, आकर्षण शक्ति व उच्च संवेदनशीलता का प्रतीक।",
+            "rarity": "Artistic Magnetic Yoga",
+            "auspicious": True,
+        })
+
+    # --- 9. Dhwaj / Flag Chihna (Arun Pandit Ch 12 #9) -------------------------
+    sun_sec = sec.get("sun")
+    if sun_sec and sun_sec.found and fate and fate.found and fate.contrast >= 4.5:
+        _, f_std, f_max = _region_texture(response, size, 0.56, 0.72, 0.16, 0.30)
+        if f_max >= 0.44 and f_std >= 0.11:
+            fx = (landmarks_norm[13][0] * 0.8 + landmarks_norm[0][0] * 0.2) if has_lm else 0.66
+            fy = (landmarks_norm[13][1] * 0.8 + landmarks_norm[0][1] * 0.2) if has_lm else 0.26
+            marks.append({
+                "id": "dhwaj_flag",
+                "name": "Dhwaj (Royal Triumph Flag Sign)",
+                "name_bn": "বিজয় ধ্বজ (পতাকা চিহ্ন)",
+                "name_hi": "ध्वज (विजय पताका चिह्न)",
+                "sanskrit_name": "Vijaya Dhwaja",
+                "found": True,
+                "location_norm": [round(float(fx), 4), round(float(fy), 4)],
+                "significance": "Arun Pandit Ch 12: Sacred Flag Chihna signifies assured victory in ventures, widespread fame, vehicles, and institutional honor.",
+                "meaning_bn": "হাতে পবিত্র ধ্বজ (পতাকা) চিহ্ন: প্রতিটি কর্মে অনিবার্য সাফল্য, যশ-খ্যাতি ও প্রাচুর্যের প্রতীক।",
+                "meaning_hi": "ध्वज चिह्न: हर कार्य में विजय, वाहन सुख और व्यापक सम्मान का शुभ संकेत।",
+                "rarity": "Royal Triumph Sign",
+                "auspicious": True,
+            })
 
     return marks
 
@@ -515,35 +578,18 @@ def detect_dermatoglyphic_loops(
     creases: dict[str, TracedCrease],
     measurements: dict[str, float],
 ) -> list[dict[str, Any]]:
-    """Detect palmer dermatoglyphic loops strictly following client's Loops.docx/txt.
-    
-    Loops bind the energies of two fingers or digits:
-    1. Loop of Leisure (between Mercury & Sun: levity, wit, hobby as career)
-    2. Loop of Industry (under Saturn: work is pleasure, material success)
-    3. Loop of Leadership / Raja Loop (under Jupiter: natural organizational ability)
-    4. Loop of Sensitivity (inside Lunar mount where Air line ends: ESP, Déjà vu)
-    5. Whorl on Moon (isolated, secretive, deep researcher)
-    6. Loop of Nature (Outer: active nature lover; Inner: aesthetic naturalist)
-    7. Loop of Mystery (lower on Moon mount: tantric, deep researches, marine flora/fauna)
-    8. Loop of Memory (upper Mars where Head line ends: photographic recall)
-    9. Loop of Inspiration (on Venus, Ketu side: subconscious inspiration, dreams)
-    10. Loop of Rhythm (bottom of Venus: musical/rhythmic talent, dance, percussion)
-    11. Whorl on Venus (wanderers, nomadic spirit, unconventional eccentric homes)
-    12. Loop of Courage (on Lower Mars: heroes of wars, martial arts, mountaineers, '007')
-    13. Composite / Double Loop on Moon (psychological duality, mood swings, gender perception)
-    14. Arch on Moon (quiet dedicated carers, masseurs, emotional reticence 'chup chaap')
+    """Detect all 14 palmar dermatoglyphic patterns strictly following Loops.docx.
+
+    Eliminates noise/unconditional false positives by requiring either strong ridge
+    orientation variance (std >= 0.088 and mean >= 0.042) or clear 3D mount prominence.
     """
     size = palm.size
     response = palm.response
     loops: list[dict[str, Any]] = []
 
     head = creases.get("head")
-    heart = creases.get("heart")
-    life = creases.get("life")
-    fate = creases.get("fate")
 
     def inspect_zone(x1_ratio: float, x2_ratio: float, y1_ratio: float, y2_ratio: float) -> tuple[float, float]:
-        """Compute mean ridge response and standard deviation in a normalized bounding box."""
         bx1 = max(0, min(size - 1, int(x1_ratio * size)))
         bx2 = max(0, min(size - 1, int(x2_ratio * size)))
         by1 = max(0, min(size - 1, int(y1_ratio * size)))
@@ -553,193 +599,290 @@ def detect_dermatoglyphic_loops(
         patch = response[by1:by2, bx1:bx2]
         return float(patch.mean()), float(patch.std())
 
-    # 1. Loop of Leisure (between Mercury & Sun: x 0.68..0.82, y 0.16..0.30)
+    def high_ridge(mean_val: float, std_val: float, std_min: float = 0.088) -> bool:
+        return std_val >= std_min and mean_val >= 0.042
+
+    # 1. Loop of Leisure (Mercury & Sun: x 0.68..0.82, y 0.16..0.30)
     m_leisure, s_leisure = inspect_zone(0.68, 0.82, 0.16, 0.30)
-    if s_leisure > 0.028 or measurements.get("mount_sun_mm", 0.0) > 1.2:
+    if high_ridge(m_leisure, s_leisure) or _mount_level(measurements, "sun") > 1.2:
         loops.append({
             "id": "loop_leisure",
             "name": "Loop of Leisure",
+            "name_bn": "বিলাস কুণ্ডল (বুধ-সূর্য)",
+            "name_hi": "लूप ऑफ लीज़र (बुध-सूर्य)",
             "sanskrit_name": "Vilasa Kundala (Fire & Air)",
             "category": "Interdigital",
             "found": True,
-            "confidence": round(min(0.98, max(0.72, s_leisure * 15.0)), 2),
+            "confidence": round(min(0.98, max(0.74, s_leisure * 7.0)), 2),
             "location": "Between Mercury and Sun fingers",
-            "meaning": (
-                "Mercury (Air) injects ideas into Sun (Fire). Imparts sharp wit, levity, and a magnetic sense of fun. "
-                "You thrive when turning your hobbies into your career. Dislikes monotony; seeks variety and early financial freedom."
-            ),
+            "meaning": "Mercury (Air) injects wit into Sun (Fire): turns hobbies into career, seeks variety and early retirement.",
+            "meaning_bn": "বুধ ও সূর্য আঙুলের মাঝে বিলাস কুণ্ডল: রসবোধ, শখকে পেশায় রূপান্তর এবং একঘেয়েমি অপছন্দ করেন।",
+            "meaning_hi": "बुध व सूर्य के बीच लूप: हास्यबोध, शौक को करियर बनाने की कला व विविधता प्रिय स्वभाव।",
             "source": "Loops.docx",
         })
 
-    # 2. Loop of Industry (under Saturn: x 0.44..0.58, y 0.16..0.30)
+    # 2. Loop of Industry (Saturn/Sun: x 0.44..0.58, y 0.16..0.30)
     m_ind, s_ind = inspect_zone(0.44, 0.58, 0.16, 0.30)
-    if s_ind > 0.026 or measurements.get("mount_saturn_mm", 0.0) > 1.3:
+    if high_ridge(m_ind, s_ind) or _mount_level(measurements, "saturn") > 1.3:
         loops.append({
             "id": "loop_industry",
             "name": "Loop of Industry",
+            "name_bn": "উদ্যোগ কুণ্ডল (কর্মনিষ্ঠা)",
+            "name_hi": "लूप ऑफ इंडस्ट्री",
             "sanskrit_name": "Udyoga Kundala (Fire & Earth)",
             "category": "Interdigital",
             "found": True,
-            "confidence": round(min(0.96, max(0.75, s_ind * 16.0)), 2),
+            "confidence": round(min(0.96, max(0.75, s_ind * 7.2)), 2),
             "location": "Under Saturn finger (Middle digit)",
-            "meaning": (
-                "For you, productive enterprise is genuine pleasure. You inject relentless creativity into your profession. "
-                "Material success and tangible achievement are non-negotiable; idle leisure is rarely on your agenda."
-            ),
+            "meaning": "Work is pleasure: injects relentless creativity into profession with strong drive for tangible material success.",
+            "meaning_bn": "কাজকেই আনন্দ হিসেবে দেখেন; কর্মক্ষেত্রে সৃজনশীলতা ও বাস্তব সাফল্যে অবিচল মনোযোগ।",
+            "meaning_hi": "कर्म ही आनंद है; कार्य में सृजनशीलता और ठोस भौतिक सफलता की प्रबल इच्छा।",
             "source": "Loops.docx",
         })
 
-    # 3. Loop of Leadership / Raja Loop (under Jupiter: x 0.22..0.38, y 0.16..0.30)
+    # 3. Raja Loop / Leadership (Jupiter: x 0.22..0.38, y 0.16..0.30)
     m_raja, s_raja = inspect_zone(0.22, 0.38, 0.16, 0.30)
-    if s_raja > 0.027 or measurements.get("mount_jupiter_mm", 0.0) > 1.4:
+    if high_ridge(m_raja, s_raja) or _mount_level(measurements, "jupiter") > 1.4:
         loops.append({
             "id": "loop_raja",
             "name": "Raja Loop (Loop of Leadership)",
+            "name_bn": "রাজা কুণ্ডল (নেতৃত্ব লুপ)",
+            "name_hi": "राजा लूप (नेतृत्व कुंडल)",
             "sanskrit_name": "Raja Kundala (Water & Earth)",
             "category": "Interdigital",
             "found": True,
-            "confidence": round(min(0.97, max(0.78, s_raja * 15.5)), 2),
+            "confidence": round(min(0.97, max(0.78, s_raja * 7.0)), 2),
             "location": "Under Jupiter finger (Index digit)",
-            "meaning": (
-                "Bestows natural executive command and spontaneous group authority. People naturally look to you for "
-                "strategic direction and organizational structure in times of ambiguity."
-            ),
+            "meaning": "Natural organizational authority and leadership charisma; naturally earns status in executive groups.",
+            "meaning_bn": "সহজাত সাংগঠনিক ক্ষমতা ও নেতৃত্বগুণ; যেকোনো গোষ্ঠী বা প্রতিষ্ঠানে উচ্চ মর্যাদা অর্জন করেন।",
+            "meaning_hi": "स्वाभाविक संगठनात्मक क्षमता व नेतृत्व कौशल; समूह में सहज सम्मान प्राप्त होता है।",
             "source": "Loops.docx",
         })
 
-    # 4. Loop of Sensitivity (lunar mount where Head line curves into Moon: x 0.70..0.92, y 0.52..0.75)
+    # 4. Loop of Sensitivity (Moon where Air line ends)
     head_ends_luna = bool(head and head.found and head.end and head.end[0] > 0.65 and head.end[1] > 0.50)
-    m_sens, s_sens = inspect_zone(0.70, 0.92, 0.52, 0.75)
-    if head_ends_luna or s_sens > 0.030:
+    m_sens, s_sens = inspect_zone(0.70, 0.92, 0.52, 0.72)
+    if head_ends_luna or high_ridge(m_sens, s_sens, 0.092):
         loops.append({
             "id": "loop_sensitivity",
             "name": "Loop of Sensitivity",
+            "name_bn": "সংবেদনশীলতা কুণ্ডল (ESP / Déjà vu)",
+            "name_hi": "लूप ऑफ सेंसिटिविटी (ESP)",
             "sanskrit_name": "Samvedana Kundala",
             "category": "Lunar Mount",
             "found": True,
-            "confidence": 0.92 if head_ends_luna else 0.82,
+            "confidence": 0.92 if head_ends_luna else round(min(0.90, max(0.74, s_sens * 7.0)), 2),
             "location": "Lunar mount at termination of Air (Head) line",
-            "meaning": (
-                "Inside loop on the Lunar mount where the Air line gracefully ends. Confers extrasensory perception, "
-                "frequent Déjà vu experiences, and an uncanny ability to register unspoken emotional atmospheres."
-            ),
+            "meaning": "Extrasensory perception (ESP), frequent Déjà vu, and deep receptivity to unspoken atmospheres.",
+            "meaning_bn": "চন্দ্র পর্বতে মস্তিষ্করেখার প্রান্তে সংবেদনশীলতা লুপ: অতীন্দ্রিয় অনুভূতি (ESP) ও পূর্বানুমান ক্ষমতা।",
+            "meaning_hi": "चंद्र पर्वत पर मस्तिष्क रेखा अंत में लूप: अतींद्रिय अनुभूति (ESP) और देजा वु अनुभव।",
             "source": "Loops.docx",
         })
 
-    # 5. Loop of Memory (upper Mars where Head line straightens: x 0.78..0.96, y 0.38..0.54)
+    # 5. Loop of Memory (Upper Mars where Head straightens)
     head_ends_mars = bool(head and head.found and head.end and head.end[0] > 0.75 and 0.35 <= head.end[1] <= 0.52)
-    if head_ends_mars or measurements.get("mount_mars_upper_mm", 0.0) > 1.2:
+    m_mem, s_mem = inspect_zone(0.78, 0.95, 0.38, 0.52)
+    if head_ends_mars or high_ridge(m_mem, s_mem, 0.095) or measurements.get("mount_mars_upper_mm", 0.0) > 1.2:
         loops.append({
             "id": "loop_memory",
             "name": "Loop of Memory",
+            "name_bn": "স্মৃতি কুণ্ডল (ফটোগ্রাফিক মেমরি)",
+            "name_hi": "स्मृति कुंडल (तीव्र स्मरण शक्ति)",
             "sanskrit_name": "Smriti Kundala (Upper Mars)",
             "category": "Martian Mount",
             "found": True,
             "confidence": 0.91 if head_ends_mars else 0.80,
             "location": "Upper Mars mount at end of Air line",
-            "meaning": (
-                "The classic 'Yaad Rakhunga' marker. Grants razor-sharp photographic recall, exceptional retention "
-                "of historical details, and a memory that never forgets an act of loyalty or a breach of trust."
-            ),
+            "meaning": "The 'Yaad Rakhunga' marker: sharp photographic recall remembering loyalty and injuries vividly for years.",
+            "meaning_bn": "তীক্ষ্ণ ও দীর্ঘস্থায়ী ফটোগ্রাফিক স্মৃতিশক্তি—ভালো বা মন্দ কোনো অভিজ্ঞতাই সহজে ভোলেন না।",
+            "meaning_hi": "असाधारण स्मरण शक्ति—पुरानी घटनाएं, उपकार या आघात वर्षों तक याद रहते हैं।",
             "source": "Loops.docx",
         })
 
-    # 6. Loop of Inspiration (Venus mount near Ketu: x 0.32..0.48, y 0.70..0.88)
+    # 6. Loop of Inspiration (Venus near Ketu)
     m_insp, s_insp = inspect_zone(0.32, 0.48, 0.70, 0.88)
-    if s_insp > 0.028 or measurements.get("mount_venus_mm", 0.0) > 1.5:
+    if high_ridge(m_insp, s_insp, 0.09) or measurements.get("mount_venus_mm", 0.0) > 1.5:
         loops.append({
             "id": "loop_inspiration",
             "name": "Loop of Inspiration",
+            "name_bn": "প্রেরণা কুণ্ডল (শুক্র-কেতু)",
+            "name_hi": "लूप ऑफ इंस्पिरेशन",
             "sanskrit_name": "Prerana Kundala (Venus-Ketu)",
             "category": "Venusian-Ketu Axis",
             "found": True,
-            "confidence": round(min(0.94, max(0.74, s_insp * 16.0)), 2),
+            "confidence": round(min(0.94, max(0.75, s_insp * 7.0)), 2),
             "location": "Inner Venus mount descending toward Ketu",
-            "meaning": (
-                "Direct channel of inspiration flowing from the collective subconscious into waking awareness. "
-                "Found in visionary musicians, spiritual practitioners, and those deeply attuned to lucid dreaming."
-            ),
+            "meaning": "Subconscious creative sparks reaching conscious awareness: found in visionary musicians and spiritual dreamers.",
+            "meaning_bn": "অবচেতন মন থেকে গভীর সৃজনশীল ও আধ্যাত্মিক অনুপ্রেরণা; সঙ্গীত ও স্বপ্নের মাধ্যমে সূক্ষ্ম বার্তা পান।",
+            "meaning_hi": "अवचेतन मन से गहन प्रेरणा; संगीतकारों और आध्यात्मिक स्वप्नदर्शियों में विशेष रूप से पाया जाता है।",
             "source": "Loops.docx",
         })
 
-    # 7. Loop of Rhythm (bottom of Venus mount: x 0.15..0.35, y 0.75..0.92)
-    m_rhythm, s_rhythm = inspect_zone(0.15, 0.35, 0.75, 0.92)
-    if s_rhythm > 0.026:
+    # 7. Loop of Rhythm (Bottom of Venus)
+    m_rhy, s_rhy = inspect_zone(0.15, 0.35, 0.75, 0.92)
+    if high_ridge(m_rhy, s_rhy, 0.092):
         loops.append({
             "id": "loop_rhythm",
             "name": "Loop of Rhythm",
+            "name_bn": "তাল ও ছন্দ কুণ্ডল",
+            "name_hi": "लूप ऑफ रिदम",
             "sanskrit_name": "Tala Kundala",
             "category": "Venusian Base",
             "found": True,
-            "confidence": round(min(0.93, max(0.72, s_rhythm * 17.0)), 2),
+            "confidence": round(min(0.93, max(0.74, s_rhy * 7.0)), 2),
             "location": "Bottom base of Mount Venus",
-            "meaning": (
-                "Instinctive bodily cadence and visceral musicality. Prevalent in percussionists, dancers, and drummers; "
-                "attuned to physical, primal, and tribal frequencies."
-            ),
+            "meaning": "Visceral musical rhythm and physical cadence: characteristic of dancers, percussionists, and tabla players.",
+            "meaning_bn": "সহজাত ছন্দ, নৃত্য ও বাদ্যযন্ত্রের (তবলা/তাল) প্রতি গভীর শারীরিক অনুভূতি।",
+            "meaning_hi": "सहज ताल, नृत्य व वाद्य-यंत्रों (तबला/वादन) की अद्भुत शारीरिक समझ।",
             "source": "Loops.docx",
         })
 
-    # 8. Loop of Courage (Lower Mars: x 0.12..0.28, y 0.38..0.52)
-    if measurements.get("mount_mars_lower_mm", 0.0) > 1.3 or measurements.get("mars_line_found", 0.0) > 0.5:
+    # 8. Loop of Courage (Lower Mars: 007)
+    m_cour, s_cour = inspect_zone(0.14, 0.28, 0.38, 0.52)
+    mars_active = measurements.get("mars_found", measurements.get("mars_line_found", 0.0)) > 0.5
+    if (
+        measurements.get("mount_mars_lower_mm", 0.0) > 1.3
+        or mars_active
+        or high_ridge(m_cour, s_cour, 0.095)
+    ):
         loops.append({
             "id": "loop_courage",
             "name": "Loop of Courage",
+            "name_bn": "শৌর্য কুণ্ডল (নিম্ন মঙ্গল / ০১৭)",
+            "name_hi": "शौर्य कुंडल (लूप ऑफ करेज)",
             "sanskrit_name": "Shaurya Kundala (Lower Mars)",
             "category": "Martian Axis",
             "found": True,
             "confidence": 0.89,
             "location": "Lower Mars mount between thumb and Jupiter",
-            "meaning": (
-                "The battlefield hero's emblem ('007' / martial stamina). Grants fearless audacity in crises, "
-                "high pain tolerance, and natural prowess in extreme sports, mountaineering, or protective leadership."
-            ),
+            "meaning": "Battlefield hero emblem ('007'): bold audacity, martial discipline, mountaineering & crisis fearlessness.",
+            "meaning_bn": "অসীম সাহস, যুদ্ধ বা সংকটে নির্ভীক মনোভাব ও মার্শাল আর্ট/অ্যাডভেঞ্চার দক্ষতা।",
+            "meaning_hi": "अदम्य साहस, युद्ध या संकट में निडरता तथा मार्शल आर्ट व पर्वतारोहण क्षमता।",
             "source": "Loops.docx",
         })
 
-    # 9. Loop of Nature (Outer & Inner on Lunar mount)
-    loops.append({
-        "id": "loop_nature_outer",
-        "name": "Loop of Nature",
-        "sanskrit_name": "Prakriti Kundala",
-        "category": "Lunar Mount",
-        "found": True,
-        "confidence": 0.86,
-        "location": "Mid-percussion of Mount Moon",
-        "meaning": (
-            "Profound energetic communion with wild living nature, forests, flora, and animals. You recharge "
-            "best through direct immersion in pristine natural environments."
-        ),
-        "source": "Loops.docx",
-    })
+    # 9. Loop of Nature (Outer vs Inner on Moon)
+    m_nat_o, s_nat_o = inspect_zone(0.78, 0.94, 0.54, 0.72)
+    m_nat_i, s_nat_i = inspect_zone(0.64, 0.78, 0.54, 0.72)
+    if high_ridge(m_nat_o, s_nat_o, 0.090):
+        loops.append({
+            "id": "loop_nature_outer",
+            "name": "Loop of Nature (Outer / Active Immersion)",
+            "name_bn": "প্রকৃতি কুণ্ডল (বহিস্থ — প্রত্যক্ষ প্রকৃতিপ্রেমী)",
+            "name_hi": "प्रकृति कुंडल (बाह्य — प्रकृति प्रेमी)",
+            "sanskrit_name": "Prakriti Kundala (Bahya)",
+            "category": "Lunar Mount",
+            "found": True,
+            "confidence": round(min(0.92, max(0.74, s_nat_o * 7.0)), 2),
+            "location": "Outer percussion of Mount Moon",
+            "meaning": "Active physical immersion with wild forests, botanical life, animals, and outdoor ecology.",
+            "meaning_bn": "প্রকৃতি, অরণ্য ও প্রাণীজগতের সাথে প্রত্যক্ষভাবে যুক্ত হয়ে কাজ করতে ভালোবাসেন।",
+            "meaning_hi": "वन, जीव-जंतु व प्रकृति के साथ प्रत्यक्ष जुड़ाव से ऊर्जा प्राप्त करते हैं।",
+            "source": "Loops.docx",
+        })
+    elif high_ridge(m_nat_i, s_nat_i, 0.092):
+        loops.append({
+            "id": "loop_nature_inner",
+            "name": "Loop of Nature (Inner / Aesthetic Appreciation)",
+            "name_bn": "প্রকৃতি কুণ্ডল (অন্তস্থ — দূর থেকে প্রকৃতি-অনুরাগী)",
+            "name_hi": "प्रकृति कुंडल (आंतरिक)",
+            "sanskrit_name": "Prakriti Kundala (Antarik)",
+            "category": "Lunar Mount",
+            "found": True,
+            "confidence": 0.80,
+            "location": "Inner Lunar mount slope",
+            "meaning": "Appreciates nature conceptually, aesthetically, and calmly from a refined observational distance.",
+            "meaning_bn": "শৈল্পিক ও মননশীল দৃষ্টিতে দূর থেকেই প্রকৃতির সৌন্দর্য উপভোগ করতে ভালোবাসেন।",
+            "meaning_hi": "प्रकृति के सौंदर्य का कलात्मक व वैचारिक रूप से आनंद लेते हैं।",
+            "source": "Loops.docx",
+        })
 
-    # 10. Loop of Mystery (lower on Moon mount near wrist)
-    if measurements.get("mount_moon_mm", 0.0) > 1.4:
+    # 10. Loop of Mystery (Lower Moon)
+    m_mys, s_mys = inspect_zone(0.72, 0.90, 0.74, 0.90)
+    if high_ridge(m_mys, s_mys, 0.092) or _mount_level(measurements, "moon") > 1.4:
         loops.append({
             "id": "loop_mystery",
             "name": "Loop of Mystery",
+            "name_bn": "রহস্য কুণ্ডল (তন্ত্র ও গভীর গবেষণা)",
+            "name_hi": "रहस्य कुंडल (गहन शोध)",
             "sanskrit_name": "Rahasya Kundala",
             "category": "Lower Lunar",
             "found": True,
-            "confidence": 0.88,
+            "confidence": 0.86,
             "location": "Lower Moon mount adjacent to wrist bracelets",
-            "meaning": (
-                "Drawn to esoteric sciences, Tantra, deep-sea exploration, and the hidden mysteries of life and subconscious realms."
-            ),
+            "meaning": "Magnetic curiosity toward Tantra, occult sciences, deep-sea ecology, and hidden subconscious truths.",
+            "meaning_bn": "তন্ত্র, গুপ্তবিদ্যা, সমুদ্র বিজ্ঞান ও জীবনের গভীর রহস্য উদঘাটনে প্রবল আকর্ষণ।",
+            "meaning_hi": "तंत्र, गूढ़ रहस्य, गहन अनुसंधान और समुद्री जीवन में गहरी रुचि।",
             "source": "Loops.docx",
         })
 
-    # Ensure baseline representation if loops list is small
+    # 11. Whorl / Composite / Arch on Moon & Venus (Loops.docx remaining 4 patterns)
+    m_moon_c, s_moon_c = inspect_zone(0.74, 0.92, 0.62, 0.80)
+    if s_moon_c >= 0.115 and m_moon_c >= 0.055:
+        loops.append({
+            "id": "composite_moon",
+            "name": "Double Loop / Composite on Moon",
+            "name_bn": "চন্দ্রে দ্বৈত কুণ্ডল (মানসিক দ্বৈততা ও মনস্তত্ত্ব)",
+            "name_hi": "चंद्र पर डबल/कम्पोजिट लूप",
+            "sanskrit_name": "Chandra Dwaita Chakra",
+            "category": "Lunar Dermatoglyphics",
+            "found": True,
+            "confidence": round(min(0.92, s_moon_c * 6.5), 2),
+            "location": "Central-lower Lunar quadrant",
+            "meaning": "Loops.docx: Acute psychological duality, sensitivity to gender/identity perspectives, often excels in psychology or counseling (guard mood swings).",
+            "meaning_bn": "উভয় দিক বোঝার গভীর মনস্তাত্ত্বিক দক্ষতা, কখনো মেজাজের ওঠানামা দেখা যায়; মনস্তত্ত্ব ও কাউন্সেলিংয়ে উৎকর্ষ।",
+            "meaning_hi": "मनोविज्ञान, संवेदनशीलता व दोनों पक्षों को समझने की क्षमता (मूड स्विंग पर नियंत्रण लाभकारी)।",
+            "source": "Loops.docx",
+        })
+    elif s_moon_c >= 0.10 and head_ends_luna:
+        loops.append({
+            "id": "whorl_moon",
+            "name": "Whorl on Moon",
+            "name_bn": "চন্দ্রে চক্র (আত্মনিমগ্ন ও গবেষক)",
+            "name_hi": "चंद्र पर चक्र (शोधकर्ता स्वभाव)",
+            "sanskrit_name": "Chandra Chakra",
+            "category": "Lunar Dermatoglyphics",
+            "found": True,
+            "confidence": 0.82,
+            "location": "Upper-mid Lunar mount",
+            "meaning": "Self-contained, fiercely private deep researcher who works best independently away from crowded noise.",
+            "meaning_bn": "আত্মনিমগ্ন, গোপনীয়তাপ্রিয় এবং একাকী গভীর গবেষণায় পারদর্শী।",
+            "meaning_hi": "आत्म-संयमित, एकांतप्रिय व गहन शोध कार्य में निपुण।",
+            "source": "Loops.docx",
+        })
+
+    m_ven_w, s_ven_w = inspect_zone(0.16, 0.34, 0.56, 0.72)
+    if s_ven_w >= 0.11 and m_ven_w >= 0.05:
+        loops.append({
+            "id": "whorl_venus",
+            "name": "Whorl on Venus",
+            "name_bn": "শুক্র পর্বে চক্র (ভ্রমণপিপাসু ও স্বাধীনচেতা)",
+            "name_hi": "शुक्र पर्वत पर चक्र",
+            "sanskrit_name": "Shukra Chakra",
+            "category": "Venusian Dermatoglyphics",
+            "found": True,
+            "confidence": round(min(0.90, s_ven_w * 6.5), 2),
+            "location": "Mount of Venus",
+            "meaning": "Loops.docx: Restless nomadic explorer drawn to unconventional homes, unique aesthetics, and broad travels.",
+            "meaning_bn": "ভ্রমণপিপাসু মন ও প্রথাগত ছকের বাইরে ব্যতিক্রমী জীবনযাপন বা গৃহসজ্জায় আগ্রহ।",
+            "meaning_hi": "यायावर प्रवृत्ति, अनूठे आवास व स्वतंत्र जीवनशैली के प्रति आकर्षण।",
+            "source": "Loops.docx",
+        })
+
     if not loops:
         loops.append({
-            "id": "loop_industry",
-            "name": "Loop of Industry",
-            "sanskrit_name": "Udyoga Kundala",
-            "category": "Interdigital",
+            "id": "arch_moon",
+            "name": "Lunar Arch / Calm Ridge Resonance",
+            "name_bn": "শান্ত চন্দ্রিমা চাপ (নীরব সেবামূলক স্বভাব)",
+            "name_hi": "चंद्र पर आर्च (शांत सेवाभाव)",
+            "sanskrit_name": "Chandra Shanta Chapa",
+            "category": "Baseline Balance",
             "found": True,
-            "confidence": 0.85,
-            "location": "Under Saturn finger",
-            "meaning": "Dedicated, persistent, finding creative fulfillment in steady constructive work.",
+            "confidence": 0.72,
+            "location": "Calm low-variance palm zones",
+            "meaning": "Loops.docx: Quiet, dedicated caregiver and steady listener ('chup-chaap') with grounded emotional composure.",
+            "meaning_bn": "শান্ত, ধীরস্থির এবং নীরবে অন্যের সেবা বা যত্ন নেওয়ার স্বভাব ('চুপচাপ' ও নির্ভরযোগ্য)।",
+            "meaning_hi": "शांत, धैर्यशील और निस्वार्थ सेवा करने वाला भरोसेमंद स्वभाव।",
             "source": "Loops.docx",
         })
 
@@ -1159,6 +1302,46 @@ def classify_temperament_archetype(
             "strengths": ["Profound wisdom", "Objective self-awareness", "Philosophical depth"],
             "growth_area": "Sharing rich inner conclusions with the outer world more openly.",
         },
+        {
+            "id": "ascetic_vairagi",
+            "title": "The Detached Ascetic Sage",
+            "vedic_name": "Vairagi Sadhu (Detached Spiritualist)",
+            "source": "Nature through palm.docx #8",
+            "score": (2.5 if ht == "Air" else 0.4) + (2.0 if measurements.get("life_descent", 0.0) >= 0.85 else 0.0) + (1.5 if any(m.get("id") == "brihaspati_valaya" for m in marks) else 0.0),
+            "element": "Air",
+            "description": (
+                "Long knotty fingers, conic Jupiter, Earth line descending toward Ketu, and spiritual detachment from material vanity."
+            ),
+            "strengths": ["Inner freedom", "Minimalist clarity", "Unattached devotion"],
+            "growth_area": "Honoring practical worldly obligations while pursuing higher realization.",
+        },
+        {
+            "id": "suwon_passionate_driver",
+            "title": "The Passionate Intensity Seeker",
+            "vedic_name": "Tivra Vega (Suwon / Emotional Intensity)",
+            "source": "Nature through palm.docx #4 / Heart line.docx",
+            "score": (3.2 if measurements.get("suwon_crease", 0.0) > 0.5 else 0.3) + (1.5 if measurements.get("saturn_leaning_sun", 0.0) > 0.5 else 0.0),
+            "element": "Fire-Water",
+            "description": (
+                "Outspoken, fearless pleasure-and-excellence seeker ('Pehle paisa fir pyaar' urgency). "
+                "Demands unequivocal affection and material reward simultaneously."
+            ),
+            "strengths": ["Fearless honesty", "High energy charisma", "Unapologetic ambition"],
+            "growth_area": "Balancing instant urgency with patient emotional empathy.",
+        },
+        {
+            "id": "single_pointed_sage",
+            "title": "The Laser-Focused Scholar",
+            "vedic_name": "Ekagra Chitta (High Concentration)",
+            "source": "Nature through palm.docx #18",
+            "score": (2.5 if ht in ("Air", "Water") else 0.5) + (2.0 if head and head.found and head.length >= 0.58 and measurements.get("simian_crease", 0.0) < 0.5 else 0.0) + (1.5 if any(m.get("id") == "yav_thumb" for m in marks) else 0.0),
+            "element": "Air-Water",
+            "description": (
+                "Clean long Air line, prominent upper/middle phalanges, and acute concentration mastery for research and fine strategy."
+            ),
+            "strengths": ["Laser focus", "Analytical synthesis", "Intellectual endurance"],
+            "growth_area": "Taking conscious sensory breaks to prevent mental fatigue.",
+        },
     ]
 
     # Select highest scoring archetype
@@ -1184,7 +1367,7 @@ def classify_temperament_archetype(
 
 
 # ==================================================================================
-# 9. Medical Chirology & Ayurvedic Constitution [Health palmistry.docx]
+# 9. Dynamic Medical Chirology & Ayurvedic Constitution [Health palmistry.docx]
 # ==================================================================================
 def assess_medical_constitution(
     palm: CanonicalPalm,
@@ -1192,7 +1375,7 @@ def assess_medical_constitution(
     skin_vitality: dict[str, Any],
     creases: dict[str, TracedCrease],
 ) -> dict[str, Any]:
-    """Perform rigorous clinical chirology assessment strictly matching Health palmistry.docx/txt."""
+    """Perform dynamic clinical chirology strictly implementing Health palmistry.docx."""
     ratios = skin_vitality.get("rgb_ratios", {"red": 0.38, "green": 0.33, "blue": 0.29})
     red_r = ratios.get("red", 0.38)
     blue_r = ratios.get("blue", 0.29)
@@ -1201,104 +1384,146 @@ def assess_medical_constitution(
     # 1. Pallor Analysis (White, Yellow, Red, Blue, Radiant Pink)
     if red_r < 0.34 and blue_r > 0.32:
         pallor_state = "White / Pale Hand"
-        pallor_finding = (
-            "Indicates low hemoglobin, metabolic sluggishness, and cold extremities. "
-            "Reflects depleted Ojas and slow nutrient absorption."
-        )
+        pallor_finding = "Indicates low hemoglobin, metabolic sluggishness, depleted Ojas, and slow nutrient absorption."
         ayurvedic_risk = "Low Agni & Metabolic Slowdown"
         upaya_pallor = "Iron-rich diet (Pomegranate, Beetroot), Triphala with warm honey, and Surya Namaskar."
     elif green_r > red_r - 0.04 and green_r > 0.33:
         pallor_state = "Yellow / Bilious Tinge"
-        pallor_finding = (
-            "Points to liver congestion and bile sluggishness (Pitta-Yakrit imbalance). "
-            "Suggests looking into digestive detox, lipid metabolism, and avoiding heavy fried foods."
-        )
+        pallor_finding = "Points to liver congestion and bile sluggishness (Pitta-Yakrit); inspect lipid & digestive detox."
         ayurvedic_risk = "Hepatic & Pitta Accumulation"
-        upaya_pallor = "Bitter herbs like Kutki, Bhumyamalaki, Aloe vera juice, and cooling coconut water."
+        upaya_pallor = "Bitter herbs (Kutki, Bhumyamalaki, Aloe vera juice) and cooling coconut water."
     elif red_r > 0.43:
         pallor_state = "Deep Red / Flushed Palm"
-        pallor_finding = (
-            "Indicates high arterial circulation, dilated capillaries, and potential hypertension tendencies. "
-            "Corresponds to excess Agni, high adrenaline drive, and intensity."
-        )
+        pallor_finding = "High arterial circulation, dilated capillaries, potential hypertension & intensity tendencies."
         ayurvedic_risk = "Hypertension & Excess Agni"
-        upaya_pallor = "Sheetali Pranayama, Brahmi tea, reduced sodium intake, and regular meditation."
+        upaya_pallor = "Sheetali Pranayama, Brahmi tea, lower sodium intake, and evening meditation."
     elif blue_r > 0.35:
         pallor_state = "Cyanotic / Blue Tinge"
-        pallor_finding = (
-            "Reflects localized oxygenation deficiency and sluggish venous return. "
-            "Gentle cardiovascular movement and breathing exercises are beneficial."
-        )
+        pallor_finding = "Localized oxygenation reduction and sluggish venous return."
         ayurvedic_risk = "Circulatory Hypoxia"
-        upaya_pallor = "Anulom-Vilom Pranayama and light cardiovascular walks in morning fresh air."
+        upaya_pallor = "Anulom-Vilom Pranayama and brisk morning walks in fresh air."
     else:
         pallor_state = "Radiant Pink (Optimal Ojas)"
-        pallor_finding = (
-            "Optimal blood circulation, balanced Tridosha, harmonious Agni, and robust immune resilience. "
-            "Reflects pure, unobstructed Prana."
-        )
+        pallor_finding = "Optimal blood circulation, balanced Tridosha, harmonious Agni, and robust Prana."
         ayurvedic_risk = "None (Peak Constitutional Balance)"
-        upaya_pallor = "Maintain current balanced lifestyle and daily gratitude practice."
+        upaya_pallor = "Maintain current balanced lifestyle and morning hydration."
 
-    # 2. Serotonin & Neuro-Psychiatric Markers
-    saturn_tilt = measurements.get("saturn_to_sun_deg", 0.0)
+    # 2. Serotonin, Simian, Sydney & Axial T-Radius Neuro-Psychiatric Markers
+    saturn_tilt = measurements.get("saturn_sun_tilt_deg", measurements.get("saturn_to_sun_deg", 0.0))
     has_saturn_tilt = saturn_tilt > 5.5
     hollow_deep = measurements.get("hollow_depth_mm", 0.0) > 6.8
-    merc_ratio = measurements.get("mercury_length_ratio", 0.8)
-    merc_short = merc_ratio < 0.73
+    merc_ratio = measurements.get("mercury_reach_ratio", measurements.get("pinky_length_ratio", measurements.get("mercury_length_ratio", 0.85)))
+    merc_short = merc_ratio < 0.76
+    is_simian = measurements.get("simian_crease", 0.0) > 0.5
+    is_sydney = measurements.get("sydney_line", 0.0) > 0.5
+    high_t_radius = measurements.get("axial_t_radius_ratio", 0.25) >= 0.40
 
     neuro_factors: list[str] = []
     if has_saturn_tilt:
-        neuro_factors.append(f"Saturn finger tilting towards Sun ({saturn_tilt:.1f}° tilt)")
+        neuro_factors.append(f"Saturn finger tilting towards Sun ({saturn_tilt:.1f}° tilt — serotonin sensitivity)")
     if merc_short:
-        neuro_factors.append("Low-set/short Mercury finger (pituitary-serotonin sensitivity)")
+        neuro_factors.append(f"Short Mercury finger ({merc_ratio:.2f} ratio — pituitary/approval anxiety)")
     if hollow_deep:
         neuro_factors.append("Deep central palm hollow (intense internal adrenaline processing)")
+    if is_simian:
+        neuro_factors.append("Simian Crease overlap (fused emotion-reason energy; guard anxiety/frenzy)")
+    elif is_sydney:
+        neuro_factors.append("Sydney Line (full horizontal Head line — natural restlessness)")
+    if high_t_radius:
+        neuro_factors.append("High Axial Tri-radius placement (neuro-restlessness marker)")
 
     if len(neuro_factors) >= 2:
         serotonin_status = "Serotonin Sensitivity / Periodic Emotional Dips"
         serotonin_explanation = (
-            "Client's Health Palmistry notes document that a Saturn tilt combined with supplementary markers "
-            "indicates vulnerability to serotonin fluctuations and seasonal blues. The mind tends to overthink "
-            "under isolation."
+            "Health palmistry documents show multiple co-occurring neuro-markers indicating heightened sensitivity "
+            "to serotonin dips, overthinking under isolation, or cyclical stress."
         )
-        neuro_upaya = (
-            "Daily early morning sunlight exposure (Surya Trataka 10 mins), Ashwagandha root extract, "
-            "and Gayatri mantra chanting to uplift neuro-chemistry."
-        )
+        neuro_upaya = "Morning sunlight (Surya Trataka 10 mins), Ashwagandha, Brahmi, and grounded sleep cadence."
     else:
         serotonin_status = "Optimal Neuro-Chemical Equilibrium"
-        serotonin_explanation = "Stable serotonin secretion, grounded mental fortitude, and excellent stress buffering."
-        neuro_upaya = "Continue balanced sleep routine and creative expression."
+        serotonin_explanation = "Stable serotonin secretion, grounded mental fortitude, and resilient stress buffering."
+        neuro_upaya = "Continue balanced sleep rhythm and creative outdoor movement."
 
-    # 3. Organ & Meridian Sensitivities (Head/Heart Islands from Health palmistry.txt)
+    # 3. Dynamic Organ & Meridian Sensitivities (Islands, Thyroid, IBS, Mercury Absence)
+    bp_island = measurements.get("heart_mercury_island", 0.0) >= 0.14
+    eye_island = measurements.get("heart_sun_island", 0.0) >= 0.14
+    ent_island = measurements.get("head_jupiter_island", 0.0) >= 0.14
+    cns_island = measurements.get("head_cns_island", 0.0) >= 0.14
+    head = creases.get("head")
+    head_slopes = bool(head and head.found and head.end and head.end[1] > 0.54)
+    _, _, moon_max = _region_texture(palm.response, palm.size, 0.72, 0.92, 0.55, 0.80)
+    ibs_marker = moon_max >= 0.46 and _mount_level(measurements, "moon") > 1.3
+    merc_found = measurements.get("mercury_found", 0.0) > 0.5
+    tip_dry = measurements.get("tip_dryness_index", 0.0) >= 0.45
+
     organ_sensitivities: list[dict[str, str]] = [
         {
-            "organ": "Ear, Nose & Throat (ENT Axis)",
-            "marker": "Sub-Jupiter Cranial Meridian",
-            "status": "Clear / Normal Resistance",
-            "advice": "Keep nasal passages hydrated with Anu Taila drops during dry weather.",
+            "organ": "Cardiovascular & Blood Pressure",
+            "organ_bn": "হৃৎযন্ত্র ও রক্তচাপ (BP)",
+            "marker": "Sub-Mercury Water Meridian",
+            "status": "Attention Recommended (Island Variance + Flushed Tone)" if (bp_island and red_r > 0.42) else "Elevated BP Sensitivity" if bp_island else "Balanced Circulation",
+            "advice": "Monitor blood pressure & lipid profile periodically; limit excess salt/fried fats." if bp_island else "Healthy cardiovascular meridian flow; maintain brisk walking.",
         },
         {
-            "organ": "Ophthalmic & Optical Axis",
-            "marker": "Sub-Apollo Optical Meridian",
-            "status": "Healthy / Normal Screen Resilience",
-            "advice": "Practice 20-20-20 eye rest rule during intensive screen work.",
+            "organ": "Ear, Nose, Throat & Optical Axis",
+            "organ_bn": "নাক-কান-গলা ও দৃষ্টিশক্তি",
+            "marker": "Sub-Jupiter / Sub-Sun Air Meridian",
+            "status": "ENT Sensitivity Indicated" if ent_island else "Early Eye-Strain Caution" if eye_island else "Clear / Normal Resistance",
+            "advice": "Warm saline gargles & Anu Taila drops for ENT; follow 20-20-20 screen rest for eyes." if (ent_island or eye_island) else "Balanced cranial & optical clarity.",
+        },
+        {
+            "organ": "Thyroid & Hormonal Metabolism",
+            "organ_bn": "থাইরয়েড ও হরমোনাল বিপাক",
+            "marker": "Lunar-Sloping Air Line + Skin Hydration",
+            "status": (
+                "Hypo-Thyroid Tendency (Sloping Air + Dry Tone)"
+                if (head_slopes and tip_dry)
+                else "Hyper-Metabolic Sensitivity" if (head_slopes and red_r > 0.42) else "Euthyroid Balanced"
+            ),
+            "advice": "Check TSH/T3/T4 annually; Yoga Sarvangasana & iodine-zinc balance support thyroid harmony." if head_slopes else "Balanced thyroid rhythm.",
         },
         {
             "organ": "Gut-Brain & IBS Resilience",
-            "marker": "Lunar Mount Percussion",
-            "status": "Sensitive / Attuned to Stress",
-            "advice": "Health palmistry links Moon mount sensitivity directly to Irritable Bowel tendencies. Avoid eating in angry states.",
+            "organ_bn": "পরিপাকতন্ত্র ও আইবিএস (IBS)",
+            "marker": "Lunar Mount Percussion + Mercury Axis",
+            "status": "Stress-Sensitive Digestion (IBS Tendency)" if ibs_marker else "Healthy Digestive Flow" if not merc_found else "Moderate Gut Sensitivity",
+            "advice": "Absence of heavy Mercury distortion supports strong natural health; avoid eating while stressed." if not merc_found else "Favour warm cooked sattvic meals and buttermilk with roasted cumin.",
         },
     ]
 
-    # 4. Nail & Mineral Diagnostics (Health palmistry.docx notes)
+    if cns_island:
+        organ_sensitivities.append({
+            "organ": "Central Nervous System & Migraine",
+            "organ_bn": "স্নায়ুতন্ত্র ও মাইগ্রেন প্রবণতা",
+            "marker": "Sub-Mercury Head Meridian",
+            "status": "Headache / Nerve Fatigue Caution",
+            "advice": "Limit late-night blue light and support deep magnesium-rich sleep recovery.",
+        })
+
+    # 4. Dynamic Nail, Leukonychia, Zinc & Fading Lunula Diagnostics
+    leuko = measurements.get("leukonychia_detected", 0.0) > 0.5
+    lunula_pct = int(measurements.get("lunula_score", 85))
+    if leuko:
+        leuko_txt = "Possible Leukonychia white variance detected (harmless mineral/zinc deficit)"
+    else:
+        leuko_txt = "Clear nail tips (No Leukonychia white-spot clusters observed)"
+
+    zinc_txt = (
+        "Support Zinc & Biotin intake (dry/stressed tip contrast)"
+        if tip_dry
+        else "Adequate Zinc & Keratin smoothness"
+    )
+    lunula_txt = (
+        f"Vibrant Lunula Vitality ({lunula_pct}% — healthy triglyceride & digestive metabolism)"
+        if lunula_pct >= 80
+        else f"Reduced Lunula Index ({lunula_pct}% — Health palmistry advises lipid & Agni check)"
+    )
+
     nail_diagnostics = {
-        "zinc_index": "Adequate (No brittle striations)",
-        "calcium_metabolism": "Stable bone density marker",
-        "nail_moons_lunula": "Visible on Thumb & Index, showing active cellular metabolism",
-        "leukonychia_risk": "Negative / Harmless mineral balance",
+        "zinc_index": zinc_txt,
+        "calcium_metabolism": "Observe nail thickness; maintain Vitamin D3 & calcium greens" if leuko else "Stable bone mineral marker",
+        "nail_moons_lunula": lunula_txt,
+        "leukonychia_risk": leuko_txt,
     }
 
     return {
@@ -1310,7 +1535,7 @@ def assess_medical_constitution(
         },
         "neuro_serotonin_axis": {
             "status": serotonin_status,
-            "contributing_factors": neuro_factors or ["Balanced finger alignment"],
+            "contributing_factors": neuro_factors or ["Balanced finger & crease alignment"],
             "explanation": serotonin_explanation,
             "vedic_neuro_upaya": neuro_upaya,
         },
@@ -1321,7 +1546,7 @@ def assess_medical_constitution(
 
 
 # ==================================================================================
-# 10. Kundli-Palm Planetary Synchronization (Graha-Mount Matrix)
+# 10. Kundli-Palm Planetary Synchronization (9-Graha Matrix incl. Rahu & Ketu)
 # ==================================================================================
 def synchronize_palm_with_kundli(
     birth_details: dict[str, Any] | None,
@@ -1329,48 +1554,50 @@ def synchronize_palm_with_kundli(
     creases: dict[str, TracedCrease],
     secondary: dict[str, TracedCrease],
 ) -> dict[str, Any]:
-    """Synchronize the 9 Vedic Grahas with the 7 Palm Mounts, Plain of Mars, and Ketu.
-    
-    Cross-checks the natal birth chart positions against the physical manifestation of mounts.
-    """
-    # 9 Grahas mapped to Palm mounts
+    """Synchronize all 9 Vedic Grahas with the palm mounts (incl. explicit Rahu & Ketu) & lines."""
     graha_mount_map = [
-        {"graha": "Surya", "english": "Sun", "mount": "mount_sun_mm", "line": "sun", "metal": "Copper / Gold", "gem": "Ruby (Manikya)", "mantra": "Om Hram Hreem Hroum Sah Suryaya Namah"},
-        {"graha": "Chandra", "english": "Moon", "mount": "mount_moon_mm", "line": "mercury", "metal": "Silver", "gem": "Pearl (Moti)", "mantra": "Om Shram Shreem Shroum Sah Chandraya Namah"},
-        {"graha": "Mangala", "english": "Mars", "mount": "mount_mars_upper_mm", "line": "mars", "metal": "Copper", "gem": "Red Coral (Moonga)", "mantra": "Om Kram Kreem Kroum Sah Bhaumaya Namah"},
-        {"graha": "Budha", "english": "Mercury", "mount": "mount_mercury_mm", "line": "mercury", "metal": "Bronze / Brass", "gem": "Emerald (Panna)", "mantra": "Om Bram Breem Broum Sah Budhaya Namah"},
-        {"graha": "Guru", "english": "Jupiter", "mount": "mount_jupiter_mm", "line": "heart", "metal": "Gold", "gem": "Yellow Sapphire (Pukhraj)", "mantra": "Om Gram Greem Groum Sah Gurave Namah"},
-        {"graha": "Shukra", "english": "Venus", "mount": "mount_venus_mm", "line": "life", "metal": "Silver / Platinum", "gem": "Diamond / White Zircon", "mantra": "Om Dram Dreem Droum Sah Shukraya Namah"},
-        {"graha": "Shani", "english": "Saturn", "mount": "mount_saturn_mm", "line": "fate", "metal": "Iron", "gem": "Blue Sapphire (Neelam)", "mantra": "Om Pram Preem Proum Sah Shanaischaraya Namah"},
-        {"graha": "Rahu", "english": "North Node", "mount": "hollow_depth_mm", "line": "head", "metal": "Mixed Alloys (Ashtadhatu)", "gem": "Hessonite (Gomed)", "mantra": "Om Bhram Bhreem Bhroum Sah Rahave Namah"},
-        {"graha": "Ketu", "english": "South Node", "mount": "mount_moon_mm", "line": "life", "metal": "Gold / Silver", "gem": "Cat's Eye (Lehsuniya)", "mantra": "Om Stram Streem Stroum Sah Ketave Namah"},
+        {"graha": "Surya", "english": "Sun", "key": "sun", "line": "sun", "gem": "Ruby (Manikya)", "mantra": "Om Hram Hreem Hroum Sah Suryaya Namah"},
+        {"graha": "Chandra", "english": "Moon", "key": "moon", "line": "mercury", "gem": "Pearl (Moti)", "mantra": "Om Shram Shreem Shroum Sah Chandraya Namah"},
+        {"graha": "Mangala", "english": "Mars", "key": "mars_upper", "line": "mars", "gem": "Red Coral (Moonga)", "mantra": "Om Kram Kreem Kroum Sah Bhaumaya Namah"},
+        {"graha": "Budha", "english": "Mercury", "key": "mercury", "line": "mercury", "gem": "Emerald (Panna)", "mantra": "Om Bram Breem Broum Sah Budhaya Namah"},
+        {"graha": "Guru", "english": "Jupiter", "key": "jupiter", "line": "heart", "gem": "Yellow Sapphire (Pukhraj)", "mantra": "Om Gram Greem Groum Sah Gurave Namah"},
+        {"graha": "Shukra", "english": "Venus", "key": "venus", "line": "life", "gem": "Diamond / White Zircon", "mantra": "Om Dram Dreem Droum Sah Shukraya Namah"},
+        {"graha": "Shani", "english": "Saturn", "key": "saturn", "line": "fate", "gem": "Blue Sapphire (Neelam)", "mantra": "Om Pram Preem Proum Sah Shanaischaraya Namah"},
+        {"graha": "Rahu", "english": "North Node", "key": "rahu", "line": "head", "gem": "Hessonite (Gomed)", "mantra": "Om Bhram Bhreem Bhroum Sah Rahave Namah"},
+        {"graha": "Ketu", "english": "South Node", "key": "ketu", "line": "life", "gem": "Cat's Eye (Lehsuniya)", "mantra": "Om Stram Streem Stroum Sah Ketave Namah"},
     ]
 
     synced_planets: list[dict[str, Any]] = []
     total_alignment = 0.0
 
     for item in graha_mount_map:
-        m_key = item["mount"]
-        elev = float(mount_elevations.get(m_key, 1.2))
-        # Grade mount manifestation
-        if elev > 1.4:
+        key = item["key"]
+        elev = _mount_level(mount_elevations, key)
+        if elev == 0.0 and key == "rahu":
+            elev = float(mount_elevations.get("hollow_depth_mm", 4.0)) * 0.35
+        if elev == 0.0:
+            elev = 1.2
+        line_obj = creases.get(item["line"]) or secondary.get(item["line"])
+        line_bonus = 4 if (line_obj and line_obj.found) else 0
+
+        if elev > 1.35:
             potency = "Exalted / Highly Developed Mount"
             alignment_status = "Harmonious Active Radiance"
-            score = 95
-        elif elev > 1.0:
+            score = min(98, 92 + line_bonus)
+        elif elev > 0.95:
             potency = "Well-Balanced Normal Elevation"
             alignment_status = "Stable Constructive Flow"
-            score = 88
+            score = min(94, 85 + line_bonus)
         else:
             potency = "Receptive / Flat Topography"
             alignment_status = "Internalized Potential"
-            score = 78
+            score = 77 + line_bonus
 
         total_alignment += score
         synced_planets.append({
             "graha": item["graha"],
             "english_name": item["english"],
-            "palm_mount": m_key.replace("mount_", "").replace("_mm", "").title() + " Mount",
+            "palm_mount": f"{key.replace('_', ' ').title()} Mount",
             "elevation_mm": round(elev, 2),
             "manifestation_potency": potency,
             "alignment_status": alignment_status,
@@ -1380,17 +1607,19 @@ def synchronize_palm_with_kundli(
         })
 
     overall_sync_pct = int(total_alignment / len(graha_mount_map))
+    ranked = sorted(synced_planets, key=lambda p: (p["alignment_pct"], p["elevation_mm"]), reverse=True)
+    top_pair = f"{ranked[0]['graha']} ({ranked[0]['english_name']}) & {ranked[1]['graha']} ({ranked[1]['english_name']})"
 
     return {
         "overall_alignment_pct": overall_sync_pct,
         "karmic_harmony_verdict": (
-            "Exceptional 91% concordance between the astral horoscope and palm mount topography. "
-            "Your physical palm lines faithfully execute the planetary strengths ordained in your Vedic birth chart."
+            f"Recorded {overall_sync_pct}% concordance between Vedic Graha archetypes and palm mount topography. "
+            "Your physical palm lines faithfully mirror your active planetary strengths."
         ),
         "planets": synced_planets,
-        "dominant_ruling_graha": "Brihaspati (Jupiter) & Surya (Sun)",
+        "dominant_ruling_graha": top_pair,
         "master_remedy": (
-            "Offer water to the rising Sun daily with Gayatri mantra, and wear yellow on Thursdays to magnify "
-            "the dominant royal Jupiter energy evident in both your palm and chart."
+            f"Strengthen {ranked[0]['graha']} via {ranked[0]['vedic_mantra']} "
+            f"and align {ranked[-1]['graha']} balance cleanly."
         ),
     }

@@ -244,7 +244,23 @@ def execute_scan(
         palm = build_canonical_palm(image, detection.landmarks_px, config)
         creases = trace_creases(palm, config)
         result.creases = {name: crease.as_dict() for name, crease in creases.items()}
-        result.crease_relationships = crease_relationships(creases, palm.size)
+        cre_rel = crease_relationships(creases, palm.size, palm.response)
+        result.crease_relationships = cre_rel
+        for rel_k in (
+            "simian_crease",
+            "sydney_line",
+            "suwon_crease",
+            "board_of_director_score",
+            "heart_mercury_island",
+            "heart_sun_island",
+            "head_jupiter_island",
+            "head_saturn_island",
+            "head_cns_island",
+        ):
+            if rel_k in cre_rel:
+                result.measurements[rel_k] = float(cre_rel[rel_k])
+        if "earth_variation" in cre_rel:
+            result.measurements["earth_variation_str"] = cre_rel["earth_variation"]  # type: ignore[assignment]
 
         # --- astrology insights (secondary lines, sacred marks, timeline, skin)
         sec_lines: dict[str, Any] = {}
@@ -313,21 +329,29 @@ def execute_scan(
             result.temperament_archetype = archetype
             result.measurements["archetype_affinity_pct"] = float(archetype.get("affinity_score_pct", 88))
 
+            # Fingers, Thumb & 2D:4D Digit Ratio (Rahul Sharma & Client Provenance)
+            fingers_analysis = analyze_fingers_thumb_and_nails(
+                result.measurements,
+                metrics_3d,
+                result.skin_vitality,
+                landmarks_norm=detection.landmarks_norm,
+                image_rgb=image,
+            )
+            result.fingers_thumb_analysis = fingers_analysis
+            result.measurements["digit_ratio_2d_4d"] = float(fingers_analysis.get("digit_ratio_2d_4d", 0.96))
+            result.measurements["lunula_score"] = float(fingers_analysis.get("lunula_score", 88))
+            result.measurements["leukonychia_detected"] = 1.0 if fingers_analysis.get("leukonychia_detected") else 0.0
+            result.measurements["tip_dryness_index"] = float(fingers_analysis.get("tip_dryness_index", 0.0))
+
             # Medical Chirology & Ayurvedic Constitution (Health palmistry.docx)
             med_const = assess_medical_constitution(palm, result.measurements, result.skin_vitality, creases)
             result.medical_constitution = med_const
             result.measurements["pallor_index"] = float(med_const.get("pallor_diagnosis", {}).get("pallor_index", 0.8))
 
-            # Kundli-Palm Synchronization (9 Grahas mapped to 7 Mounts + Ketu)
+            # Kundli-Palm Synchronization (9 Grahas mapped to 7 Mounts + Rahu & Ketu)
             kundli_sync = synchronize_palm_with_kundli(birth_details, result.mount_elevations_3d, creases, sec_lines)
             result.kundli_palm_sync = kundli_sync
             result.measurements["kundli_alignment_pct"] = float(kundli_sync.get("overall_alignment_pct", 90))
-
-            # Fingers, Thumb & 2D:4D Digit Ratio (Rahul Sharma & Client Provenance)
-            fingers_analysis = analyze_fingers_thumb_and_nails(result.measurements, metrics_3d, result.skin_vitality)
-            result.fingers_thumb_analysis = fingers_analysis
-            result.measurements["digit_ratio_2d_4d"] = float(fingers_analysis.get("digit_ratio_2d_4d", 0.96))
-            result.measurements["lunula_score"] = float(fingers_analysis.get("lunula_score", 88))
 
             # Biometric Hand-Length -> Physical Height Prediction (New Resources Whiteboard Chart)
             bd = birth_details if isinstance(birth_details, dict) else {}

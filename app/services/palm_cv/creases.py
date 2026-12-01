@@ -841,34 +841,92 @@ def trace_creases(
     return results
 
 
-def crease_relationships(creases: dict[str, TracedCrease], size: int) -> dict[str, Any]:
-    """Measurements that depend on two creases at once.
+def _segment_island_score(
+    response: np.ndarray | None,
+    path: list[tuple[float, float]],
+    x_lo: float,
+    x_hi: float,
+) -> float:
+    """Measure local bifurcation / island texture along a normalized x-slice of a crease."""
+    if response is None or not path:
+        return 0.0
+    size = response.shape[0]
+    seg_pts = [(x, y) for x, y in path if x_lo <= x <= x_hi]
+    if len(seg_pts) < 4:
+        return 0.0
+    xs = [int(round(p[0] * size)) for p in seg_pts]
+    ys = [int(round(p[1] * size)) for p in seg_pts]
+    x1, x2 = max(0, min(xs) - 4), min(size, max(xs) + 5)
+    y1, y2 = max(0, min(ys) - 8), min(size, max(ys) + 9)
+    if x2 <= x1 + 4 or y2 <= y1 + 4:
+        return 0.0
+    patch = response[y1:y2, x1:x2]
+    # Dual peak variance / broad split response signals islanding or chained formation
+    return round(float(patch.std()), 4)
 
-    The client's documents lean on these: the gap between the heart and head lines
-    is read as the balance between feeling and reasoning, and whether the heart
-    line sits high or low decides which of the two dominates.
+
+def crease_relationships(
+    creases: dict[str, TracedCrease],
+    size: int,
+    palm_response: np.ndarray | None = None,
+) -> dict[str, Any]:
+    """Measurements that depend on two creases at once + .docx / Arun Pandit markers.
+
+    Extracts:
+      - heart_head_gap, heart_height, heart/head/life geometry
+      - simian_crease & sydney_line indicators (Health palmistry.docx)
+      - suwon_crease & board_of_director_branch indicators (Heart line.docx)
+      - earth_variation (6 numbered Earth line patterns) & property/liability triangles
+      - localized island scores on Heart & Head under Mercury, Sun, Saturn, Jupiter
     """
     out: dict[str, Any] = {}
     heart = creases.get("heart")
     head = creases.get("head")
 
     if heart and head and heart.found and head.found:
-        # Compare the two at the columns where both exist.
         heart_by_x = {round(x, 2): y for x, y in heart.path}
         head_by_x = {round(x, 2): y for x, y in head.path}
         shared = sorted(set(heart_by_x) & set(head_by_x))
         if shared:
             gaps = [head_by_x[x] - heart_by_x[x] for x in shared]
-            out["heart_head_gap"] = round(float(np.mean(gaps)), 4)
+            mean_gap = float(np.mean(gaps))
+            out["heart_head_gap"] = round(mean_gap, 4)
             out["heart_head_gap_min"] = round(float(np.min(gaps)), 4)
             out["heart_head_gap_max"] = round(float(np.max(gaps)), 4)
+            out["simian_crease"] = 1.0 if (mean_gap < 0.036 and len(shared) >= 8) else 0.0
+        else:
+            out["simian_crease"] = 0.0
+    else:
+        out["simian_crease"] = 0.0
 
     if heart and heart.found:
-        # Height of the heart line above the wrist, 0 at the knuckles.
         out["heart_height"] = round(float(np.mean([y for _x, y in heart.path])), 4)
         out["heart_curvature"] = round(heart.curvature, 4)
         out["heart_length"] = round(heart.length, 4)
         out["heart_contrast"] = round(heart.contrast, 4)
+        # Heart line.docx: Suwon crease sweeps downward at left/Jupiter-thumb end
+        if heart.start and heart.end:
+            leftmost = heart.start if heart.start[0] < heart.end[0] else heart.end
+            out["suwon_crease"] = 1.0 if (leftmost[1] > 0.37 and heart.curvature < -0.025) else 0.0
+        else:
+            out["suwon_crease"] = 0.0
+        out["heart_mercury_island"] = _segment_island_score(palm_response, heart.path, 0.72, 0.92)
+        out["heart_sun_island"] = _segment_island_score(palm_response, heart.path, 0.56, 0.72)
+
+        # Board of Director Yoga: rising branch from below Saturn (~0.45) to Jupiter (~0.28)
+        bod_score = 0.0
+        if palm_response is not None and size >= 64:
+            pts = np.array([[int(0.45 * size), int(0.40 * size)], [int(0.28 * size), int(0.26 * size)]])
+            mask_bod = np.zeros((size, size), dtype=np.uint8)
+            cv2.line(mask_bod, tuple(pts[0]), tuple(pts[1]), 255, 8)
+            bod_vals = palm_response[mask_bod > 0]
+            bod_score = float(np.percentile(bod_vals, 85)) if bod_vals.size else 0.0
+        out["board_of_director_score"] = round(bod_score, 4)
+    else:
+        out["suwon_crease"] = 0.0
+        out["heart_mercury_island"] = 0.0
+        out["heart_sun_island"] = 0.0
+        out["board_of_director_score"] = 0.0
 
     if head and head.found:
         out["head_height"] = round(float(np.mean([y for _x, y in head.path])), 4)
@@ -876,19 +934,51 @@ def crease_relationships(creases: dict[str, TracedCrease], size: int) -> dict[st
         out["head_curvature"] = round(head.curvature, 4)
         out["head_contrast"] = round(head.contrast, 4)
         if len(head.path) >= 2:
-            # Slope: positive means it slopes downwards into the lower palm (Moon mount)
             start_pt = head.path[0]
             end_pt = head.path[-1]
             out["head_slope"] = round(float(end_pt[1] - start_pt[1]), 4)
+            is_sydney = (
+                head.length >= 0.66
+                and abs(float(end_pt[1] - start_pt[1])) < 0.09
+                and end_pt[0] >= 0.82
+            )
+            out["sydney_line"] = 1.0 if is_sydney else 0.0
+        else:
+            out["sydney_line"] = 0.0
+        out["head_jupiter_island"] = _segment_island_score(palm_response, head.path, 0.22, 0.38)
+        out["head_saturn_island"] = _segment_island_score(palm_response, head.path, 0.38, 0.56)
+        out["head_cns_island"] = _segment_island_score(palm_response, head.path, 0.70, 0.90)
+    else:
+        out["sydney_line"] = 0.0
+        out["head_jupiter_island"] = 0.0
+        out["head_saturn_island"] = 0.0
+        out["head_cns_island"] = 0.0
 
     life = creases.get("life")
+    fate = creases.get("fate")
     if life and life.found:
-        # How far the arc reaches across the palm, which is the basis of the
-        # client's numbered earth-line cases.
-        out["life_reach"] = round(float(max(x for x, _y in life.path)), 4)
-        out["life_descent"] = round(float(max(y for _x, y in life.path)), 4)
+        life_reach = float(max(x for x, _y in life.path))
+        life_descent = float(max(y for _x, y in life.path))
+        out["life_reach"] = round(life_reach, 4)
+        out["life_descent"] = round(life_descent, 4)
         out["life_contrast"] = round(life.contrast, 4)
         out["life_length"] = round(life.length, 4)
+        # Earth line.docx 6 variations
+        end_x = life.end[0] if life.end else life_reach
+        if life_descent < 0.66 and life.length < 0.36:
+            out["earth_variation"] = "5_short_vitality_fertility"
+        elif end_x > 0.56 and life_descent > 0.78:
+            out["earth_variation"] = "3_foreign_settlement"
+        elif life_reach > 0.48 and end_x < life_reach - 0.07:
+            out["earth_variation"] = "4_return_homeland"
+        elif fate and fate.found and life_descent < 0.74:
+            out["earth_variation"] = "6_fate_supported_shift"
+        elif life_reach <= 0.38:
+            out["earth_variation"] = "1_modest_venus"
+        else:
+            out["earth_variation"] = "2_city_ketu_sanyas" if life_descent >= 0.85 else "balanced_roots"
+    else:
+        out["earth_variation"] = "none"
 
     # Gap between Head Line and Life Line at commencement:
     if head and life and head.found and life.found and head.start and life.start:
@@ -897,13 +987,11 @@ def crease_relationships(creases: dict[str, TracedCrease], size: int) -> dict[st
     else:
         out["head_life_gap"] = 0.04
 
-    fate = creases.get("fate")
     if fate and fate.found:
         out["fate_contrast"] = round(fate.contrast, 4)
         out["fate_length"] = round(fate.length, 4)
         out["fate_found"] = "True"
         if fate.start:
-            # If starting near bottom center/right (Moon mount): x > 0.52
             out["fate_origin"] = "moon" if fate.start[0] > 0.52 else "base"
     else:
         out["fate_found"] = "False"
