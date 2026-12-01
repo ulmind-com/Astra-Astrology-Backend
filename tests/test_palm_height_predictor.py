@@ -248,7 +248,7 @@ def test_boundary_refinement_and_size_band_classification() -> None:
     lm[9] = [120.0, 115.0]
     lm[12] = [120.0, 52.0]
     ref = refine_anatomical_hand_span(img, lm)
-    assert 1.0 <= ref["boundary_refinement_factor"] <= 1.06
+    assert 1.0 <= ref["boundary_refinement_factor"] <= 1.025
     for key in ("wrist_pin_norm", "knuckle_pin_norm", "middle_tip_pin_norm"):
         x, y = ref[key]
         assert 0.01 <= x <= 0.99
@@ -325,6 +325,6 @@ async def test_height_reverse_check_endpoint_and_pipeline_pins() -> None:
     assert res_burst.status == "ok"
     hp = res_burst.height_prediction
     assert hp["measurement_source"] == "cv_burst_3d"
-    assert 1.0 <= hp["boundary_refinement_factor"] <= 1.06
+    assert 1.0 <= hp["boundary_refinement_factor"] <= 1.025
     assert len(hp["wrist_pin_norm"]) == 2
     assert len(hp["middle_tip_pin_norm"]) == 2

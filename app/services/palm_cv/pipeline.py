@@ -336,6 +336,7 @@ def execute_scan(
             raw_burst_cm = bd.get("burst_hand_length_cm")
             raw_burst_count = bd.get("burst_sample_count")
             raw_source = bd.get("measurement_source")
+            raw_ref_mode = bd.get("reference_object")
             resolved_gender = normalize_gender(raw_gender)
             height_pred = predict_height_from_hand(
                 hand_length_cm=raw_hand_cm,
@@ -346,6 +347,7 @@ def execute_scan(
                 landmarks_px=detection.landmarks_px,
                 image_rgb=image,
                 measurement_source_override=raw_source,
+                reference_mode=raw_ref_mode,
             )
             result.height_prediction = height_pred
             if height_pred.get("hand_length_cm") is not None:
@@ -409,6 +411,7 @@ def execute_scan(
                 landmarks_px=detection.landmarks_px,
                 image_rgb=image,
                 measurement_source_override=bd.get("measurement_source"),
+                reference_mode=bd.get("reference_object"),
             )
 
         missing = [name for name, crease in creases.items() if not crease.found]

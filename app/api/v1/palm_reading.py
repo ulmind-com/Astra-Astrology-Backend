@@ -55,6 +55,7 @@ from app.services.palm_cv.height_predictor import (
     parse_safe_sample_count,
     predict_height_from_hand,
 )
+from app.services.palm_cv.reference_calibrator import normalize_reference_mode
 from app.services.palm_cv.timeline_1year import get_palm_timeline_for_age
 
 router = APIRouter(prefix="/palm-reading", tags=["palm-reading"])
@@ -167,6 +168,12 @@ async def _read_image_payload(request: Request) -> tuple[bytes, dict | None]:
             if not birth_details:
                 birth_details = {}
             birth_details["measurement_source"] = str(form.get("measurement_source")).strip()
+        if form.get("reference_object"):
+            if not birth_details:
+                birth_details = {}
+            birth_details["reference_object"] = normalize_reference_mode(
+                str(form.get("reference_object"))
+            )
         if field is not None and hasattr(field, "read"):
             data = await field.read()  # type: ignore[union-attr]
             return data, birth_details
@@ -202,6 +209,7 @@ async def _read_image_payload(request: Request) -> tuple[bytes, dict | None]:
             or body.get("burst_hand_length_cm") is not None
             or body.get("burst_sample_count") is not None
             or body.get("measurement_source")
+            or body.get("reference_object")
         )
         if has_meta:
             if not birth_details:
@@ -234,6 +242,10 @@ async def _read_image_payload(request: Request) -> tuple[bytes, dict | None]:
                     birth_details["burst_sample_count"] = parsed_count
             if body.get("measurement_source") and not birth_details.get("measurement_source"):
                 birth_details["measurement_source"] = str(body.get("measurement_source")).strip()
+            if body.get("reference_object") and not birth_details.get("reference_object"):
+                birth_details["reference_object"] = normalize_reference_mode(
+                    str(body.get("reference_object"))
+                )
         if not isinstance(value, str) or not value:
             raise BadRequestError(
                 "Send the photo as 'image' in the JSON body.", error_code="missing_image"
