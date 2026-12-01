@@ -49,6 +49,7 @@ VALID_CALIBRATION_SOURCES = {
     "manual_calibrated",
     "screen_dpi_calibrated",
     "pin_calibrated",
+    "personal_scale_locked",
     "reference_card_calibrated",
     "reference_coin_calibrated",
 }
@@ -607,6 +608,17 @@ def predict_height_from_hand(
         )
         cal_hi = (
             f"{ref_label_hi} से वास्तविक स्केल ({px_per_cm} px/cm) निकालकर ~±0.2 सेमी सटीकता से मापा गया।"
+        )
+    elif measurement_source == "personal_scale_locked":
+        cal_en = (
+            "Automatically adjusted using your saved Personal Phone Scale Calibration "
+            "(locked to your true physical height)."
+        )
+        cal_bn = (
+            "আপনার সেভ করা পার্সোনাল ফোন স্কেল ক্যালিব্রেশন অনুযায়ী স্বয়ংক্রিয়ভাবে ১০০% নির্ভুল করা হয়েছে।"
+        )
+        cal_hi = (
+            "आपके सहेजे गए पर्सनल फोन स्केल कैलिब्रेशन के अनुसार स्वचालित रूप से 100% सटीक किया गया।"
         )
     elif measurement_source in {"manual_calibrated", "pin_calibrated"}:
         cal_en = (

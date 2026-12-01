@@ -416,6 +416,7 @@ def _detect_coin(
     non_hand_mask: np.ndarray,
     hand_span_px: float,
     coin_type: str,
+    strict_auto: bool = False,
 ) -> dict[str, Any] | None:
     """Detect a standard circular coin (INR Rs 10/5 or Quarter) outside the hand mask."""
     coin_diam_cm = COIN_DIAMETERS_CM.get(coin_type)
@@ -484,8 +485,26 @@ def _detect_coin(
 
         strong_rim_ratio = sum(1 for g in rim_grads if g >= 16.0) / sample_angles
         median_rim = float(np.median(rim_grads))
-        if strong_rim_ratio < 0.58 or median_rim < 15.0:
+        min_strong = 0.72 if strict_auto else 0.58
+        min_med = 22.0 if strict_auto else 15.0
+        if strong_rim_ratio < min_strong or median_rim < min_med:
             continue
+
+        if strict_auto:
+            # Verify INR Rs 10 bimetallic concentric inner ring (0.58..0.78 * r)
+            inner_hits = 0
+            for k in range(18):
+                theta = (2.0 * math.pi * k) / 18
+                cos_t, sin_t = math.cos(theta), math.sin(theta)
+                ring_peak = 0.0
+                for frac in (0.60, 0.65, 0.70, 0.75):
+                    px_i = int(np.clip(round(cx_f + r_f * frac * cos_t), 0, w - 1))
+                    py_i = int(np.clip(round(cy_f + r_f * frac * sin_t), 0, h - 1))
+                    ring_peak = max(ring_peak, float(grad_mag[py_i, px_i]))
+                if ring_peak >= 14.0:
+                    inner_hits += 1
+            if inner_hits / 18 < 0.50:
+                continue
 
         px_per_cm = (2.0 * r_f) / coin_diam_cm
         if px_per_cm <= 2.0:
@@ -495,7 +514,8 @@ def _detect_coin(
             continue
 
         conf = round(0.55 * strong_rim_ratio + 0.45 * min(1.0, median_rim / 45.0), 3)
-        if conf >= 0.60 and conf > best_conf:
+        min_conf = 0.72 if strict_auto else 0.60
+        if conf >= min_conf and conf > best_conf:
             best_conf = conf
             bx = (cx_f - r_f) / w
             by = (cy_f - r_f) / h
@@ -586,6 +606,12 @@ def detect_reference_object_calibration(
             card_hit = _detect_iso_card(image_rgb, non_hand_mask, hand_span_px, strict)
             if card_hit is not None:
                 return card_hit
+            if mode == "auto":
+                coin_hit = _detect_coin(
+                    image_rgb, non_hand_mask, hand_span_px, "coin_inr_10", strict_auto=True
+                )
+                if coin_hit is not None:
+                    return coin_hit
             if mode == "iso_card":
                 return {**base_miss, "reason": "card_not_found"}
 

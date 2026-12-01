@@ -111,6 +111,11 @@ def test_inr10_coin_calibration_recovers_exact_19cm_female() -> None:
     assert abs(ref["calibrated_hand_length_cm"] - 19.0) <= 0.35
     assert ref["center_norm"] is not None
 
+    # Auto mode also auto-detects the strict bimetallic INR Rs 10 coin without button click
+    ref_auto = detect_reference_object_calibration(img, lm, reference_mode="auto")
+    assert ref_auto["detected"] is True
+    assert ref_auto["type"] == "coin_inr_10"
+
     pred = predict_height_from_hand(
         gender="female",
         landmarks_px=lm,
