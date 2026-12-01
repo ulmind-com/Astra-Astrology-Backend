@@ -34,6 +34,7 @@ from app.schemas.palm_reading import (
     DualHandMatchRequest,
     DualHandMatchResponse,
     HeightPredictionRequest,
+    HeightReverseCheckRequest,
     PalmReadingAvailability,
     PalmReadingOut,
     PalmRuleCreate,
@@ -48,7 +49,10 @@ from app.services import palm_reading as palm_service
 from app.services.palm_cv.dual_hand import calculate_dual_hand_synastry
 from app.services.palm_cv.height_predictor import (
     build_reference_chart,
+    expected_hand_length_from_height,
+    normalize_gender,
     parse_safe_hand_length_cm,
+    parse_safe_sample_count,
     predict_height_from_hand,
 )
 from app.services.palm_cv.timeline_1year import get_palm_timeline_for_age
@@ -147,6 +151,22 @@ async def _read_image_payload(request: Request) -> tuple[bytes, dict | None]:
                 if not birth_details:
                     birth_details = {}
                 birth_details["hand_length_cm"] = parsed_cm
+        if form.get("burst_hand_length_cm"):
+            parsed_burst = parse_safe_hand_length_cm(form.get("burst_hand_length_cm"))
+            if parsed_burst is not None:
+                if not birth_details:
+                    birth_details = {}
+                birth_details["burst_hand_length_cm"] = parsed_burst
+        if form.get("burst_sample_count"):
+            parsed_count = parse_safe_sample_count(form.get("burst_sample_count"))
+            if parsed_count is not None:
+                if not birth_details:
+                    birth_details = {}
+                birth_details["burst_sample_count"] = parsed_count
+        if form.get("measurement_source"):
+            if not birth_details:
+                birth_details = {}
+            birth_details["measurement_source"] = str(form.get("measurement_source")).strip()
         if field is not None and hasattr(field, "read"):
             data = await field.read()  # type: ignore[union-attr]
             return data, birth_details
@@ -174,7 +194,16 @@ async def _read_image_payload(request: Request) -> tuple[bytes, dict | None]:
                 "longitude": _safe_float(body.get("longitude"), 88.3639),
                 "timezone_offset": _safe_float(body.get("timezone_offset"), 5.5),
             }
-        if body.get("name") or body.get("language") or body.get("gender") or body.get("hand_length_cm") is not None:
+        has_meta = (
+            body.get("name")
+            or body.get("language")
+            or body.get("gender")
+            or body.get("hand_length_cm") is not None
+            or body.get("burst_hand_length_cm") is not None
+            or body.get("burst_sample_count") is not None
+            or body.get("measurement_source")
+        )
+        if has_meta:
             if not birth_details:
                 birth_details = {}
             if body.get("name") and not birth_details.get("name"):
@@ -189,6 +218,22 @@ async def _read_image_payload(request: Request) -> tuple[bytes, dict | None]:
                 parsed_cm = parse_safe_hand_length_cm(body.get("hand_length_cm"))
                 if parsed_cm is not None:
                     birth_details["hand_length_cm"] = parsed_cm
+            if (
+                body.get("burst_hand_length_cm") is not None
+                and birth_details.get("burst_hand_length_cm") is None
+            ):
+                parsed_burst = parse_safe_hand_length_cm(body.get("burst_hand_length_cm"))
+                if parsed_burst is not None:
+                    birth_details["burst_hand_length_cm"] = parsed_burst
+            if (
+                body.get("burst_sample_count") is not None
+                and birth_details.get("burst_sample_count") is None
+            ):
+                parsed_count = parse_safe_sample_count(body.get("burst_sample_count"))
+                if parsed_count is not None:
+                    birth_details["burst_sample_count"] = parsed_count
+            if body.get("measurement_source") and not birth_details.get("measurement_source"):
+                birth_details["measurement_source"] = str(body.get("measurement_source")).strip()
         if not isinstance(value, str) or not value:
             raise BadRequestError(
                 "Send the photo as 'image' in the JSON body.", error_code="missing_image"
@@ -496,10 +541,43 @@ async def height_prediction(
     prediction = predict_height_from_hand(
         hand_length_cm=payload.hand_length_cm,
         gender=effective_gender,
+        measurement_source_override=payload.measurement_source,
     )
     return ApiResponse(
         message="Biometric height prediction computed from hand length.",
         data=prediction,
+    )
+
+
+@router.post(
+    "/height-reverse-check",
+    response_model=ApiResponse[dict[str, Any]],
+    summary="Reverse check expected hand length (cm) from known physical height",
+)
+async def height_reverse_check(
+    payload: HeightReverseCheckRequest,
+    user: OptionalUser = None,
+) -> ApiResponse[dict[str, Any]]:
+    effective_gender = payload.gender
+    if not effective_gender and user is not None:
+        ug = getattr(getattr(user, "gender", None), "value", getattr(user, "gender", None))
+        if isinstance(ug, str) and ug.lower() in {"male", "female"}:
+            effective_gender = ug.lower()
+    norm_gender = normalize_gender(effective_gender) or "male"
+    reverse_data = expected_hand_length_from_height(
+        height_ft=payload.height_ft,
+        height_in=payload.height_in,
+        gender=norm_gender,
+    )
+    if payload.scanned_hand_length_cm is not None:
+        reverse_data["scanned_hand_length_cm"] = round(float(payload.scanned_hand_length_cm), 2)
+        reverse_data["delta_cm"] = round(
+            float(payload.scanned_hand_length_cm) - float(reverse_data["expected_hand_length_cm"]),
+            2,
+        )
+    return ApiResponse(
+        message="Reverse hand-length check computed from known height.",
+        data=reverse_data,
     )
 
 

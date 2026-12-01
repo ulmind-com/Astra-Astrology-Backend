@@ -330,13 +330,22 @@ def execute_scan(
             result.measurements["lunula_score"] = float(fingers_analysis.get("lunula_score", 88))
 
             # Biometric Hand-Length -> Physical Height Prediction (New Resources Whiteboard Chart)
-            raw_gender = birth_details.get("gender") if isinstance(birth_details, dict) else None
-            raw_hand_cm = birth_details.get("hand_length_cm") if isinstance(birth_details, dict) else None
+            bd = birth_details if isinstance(birth_details, dict) else {}
+            raw_gender = bd.get("gender")
+            raw_hand_cm = bd.get("hand_length_cm")
+            raw_burst_cm = bd.get("burst_hand_length_cm")
+            raw_burst_count = bd.get("burst_sample_count")
+            raw_source = bd.get("measurement_source")
             resolved_gender = normalize_gender(raw_gender)
             height_pred = predict_height_from_hand(
                 hand_length_cm=raw_hand_cm,
                 gender=resolved_gender,
                 world_landmarks_mm=result.world_landmarks_mm,
+                burst_hand_length_cm=raw_burst_cm,
+                burst_sample_count=raw_burst_count,
+                landmarks_px=detection.landmarks_px,
+                image_rgb=image,
+                measurement_source_override=raw_source,
             )
             result.height_prediction = height_pred
             if height_pred.get("hand_length_cm") is not None:
@@ -388,12 +397,18 @@ def execute_scan(
                 "description": "Steadfast leadership, structural vision, and grounded purpose.",
             }
         if not result.height_prediction:
-            raw_gender = birth_details.get("gender") if isinstance(birth_details, dict) else None
-            raw_hand_cm = birth_details.get("hand_length_cm") if isinstance(birth_details, dict) else None
+            bd = birth_details if isinstance(birth_details, dict) else {}
+            raw_gender = bd.get("gender")
+            raw_hand_cm = bd.get("hand_length_cm")
             result.height_prediction = predict_height_from_hand(
                 hand_length_cm=raw_hand_cm,
                 gender=normalize_gender(raw_gender),
                 world_landmarks_mm=result.world_landmarks_mm,
+                burst_hand_length_cm=bd.get("burst_hand_length_cm"),
+                burst_sample_count=bd.get("burst_sample_count"),
+                landmarks_px=detection.landmarks_px,
+                image_rgb=image,
+                measurement_source_override=bd.get("measurement_source"),
             )
 
         missing = [name for name, crease in creases.items() if not crease.found]

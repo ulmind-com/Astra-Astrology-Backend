@@ -164,6 +164,16 @@ class HeightPredictionRequest(BaseModel):
 
     hand_length_cm: float = Field(..., ge=10.0, le=28.0)
     gender: str | None = Field(default=None, max_length=24)
+    measurement_source: str | None = Field(default=None, max_length=40)
+
+
+class HeightReverseCheckRequest(BaseModel):
+    """Reverse check expected hand length from known height (ft, in) and gender."""
+
+    height_ft: int = Field(..., ge=4, le=7)
+    height_in: int = Field(..., ge=0, le=11)
+    gender: str | None = Field(default=None, max_length=24)
+    scanned_hand_length_cm: float | None = Field(default=None, ge=10.0, le=28.0)
 
 
 class DualHandMatchRequest(BaseModel):

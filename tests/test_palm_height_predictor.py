@@ -10,18 +10,32 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
+import numpy as np
 import pytest
 from pydantic import ValidationError
 
-from app.api.v1.palm_reading import _safe_float, height_chart, height_prediction
-from app.schemas.palm_reading import HeightPredictionRequest, PalmScanResponse
+from app.api.v1.palm_reading import (
+    _safe_float,
+    height_chart,
+    height_prediction,
+    height_reverse_check,
+)
+from app.schemas.palm_reading import (
+    HeightPredictionRequest,
+    HeightReverseCheckRequest,
+    PalmScanResponse,
+)
 from app.services.palm_cv.height_predictor import (
     build_reference_chart,
+    classify_hand_size_band,
     estimate_hand_length_cm_from_landmarks,
+    expected_hand_length_from_height,
     normalize_gender,
     parse_safe_hand_length_cm,
+    parse_safe_sample_count,
     predict_height_for_gender,
     predict_height_from_hand,
+    refine_anatomical_hand_span,
     snap_half_cm,
 )
 from app.services.palm_cv.pipeline import execute_scan
@@ -214,3 +228,103 @@ def test_safe_float_payload_guards() -> None:
     assert _safe_float(None, 5.5) == 5.5
     assert _safe_float(float("nan"), 5.5) == 5.5
     assert _safe_float(float("inf"), 5.5) == 5.5
+    assert parse_safe_sample_count("9") == 9
+    assert parse_safe_sample_count("-4") is None
+    assert parse_safe_sample_count("abc") is None
+
+
+def test_boundary_refinement_and_size_band_classification() -> None:
+    # Without image/landmarks -> neutral factor 1.0 and None pins
+    empty_ref = refine_anatomical_hand_span(None, None)
+    assert empty_ref["boundary_refinement_factor"] == 1.0
+    assert empty_ref["wrist_pin_norm"] is None
+    assert empty_ref["knuckle_pin_norm"] is None
+    assert empty_ref["middle_tip_pin_norm"] is None
+
+    # Synthetic dark background with skin-toned hand strip from y=40..190
+    img = np.zeros((240, 240, 3), dtype=np.uint8)
+    img[40:190, 95:145] = [215, 168, 140]  # RGB skin tone
+    lm = [[120.0, 180.0]] * 21
+    lm[9] = [120.0, 115.0]
+    lm[12] = [120.0, 52.0]
+    ref = refine_anatomical_hand_span(img, lm)
+    assert 1.0 <= ref["boundary_refinement_factor"] <= 1.06
+    for key in ("wrist_pin_norm", "knuckle_pin_norm", "middle_tip_pin_norm"):
+        x, y = ref[key]
+        assert 0.01 <= x <= 0.99
+        assert 0.01 <= y <= 0.99
+
+    assert classify_hand_size_band(17.5, "female") == "petite"
+    assert classify_hand_size_band(18.5, "female") == "balanced_medium"
+    assert classify_hand_size_band(20.0, "female") == "tall_broad"
+    assert classify_hand_size_band(18.0, "male") == "petite"
+    assert classify_hand_size_band(20.0, "male") == "balanced_medium"
+    assert classify_hand_size_band(22.0, "male") == "tall_broad"
+
+
+def test_burst_averaging_precedence_and_reverse_check() -> None:
+    # When burst_sample_count >= 3, burst_hand_length_cm wins over single-frame 3D
+    pred_burst = predict_height_from_hand(
+        gender="female",
+        burst_hand_length_cm=18.5,
+        burst_sample_count=10,
+    )
+    assert pred_burst["available"] is True
+    assert pred_burst["measurement_source"] == "cv_burst_3d"
+    assert pred_burst["burst_sample_count"] == 10
+    assert pred_burst["hand_length_cm"] == 18.5
+    assert pred_burst["primary_prediction"]["size_band"] == "balanced_medium"
+
+    # Explicit screen_dpi_calibrated source wins over burst
+    pred_dpi = predict_height_from_hand(
+        hand_length_cm=19.2,
+        gender="female",
+        burst_hand_length_cm=18.5,
+        burst_sample_count=10,
+        measurement_source_override="screen_dpi_calibrated",
+    )
+    assert pred_dpi["measurement_source"] == "screen_dpi_calibrated"
+    assert pred_dpi["hand_length_cm"] == 19.2
+
+    rev = expected_hand_length_from_height(5, 8, "female")
+    assert rev["expected_hand_length_cm"] == 19.0
+    assert rev["nearest_chart_step_cm"] == 19.0
+
+
+@pytest.mark.asyncio
+async def test_height_reverse_check_endpoint_and_pipeline_pins() -> None:
+    req = HeightReverseCheckRequest(
+        height_ft=5,
+        height_in=8,
+        gender="male",
+        scanned_hand_length_cm=20.4,
+    )
+    res = await height_reverse_check(req)
+    assert res.data["expected_hand_length_cm"] == 20.0
+    assert math.isclose(res.data["delta_cm"], 0.4)
+
+    cal_req = HeightPredictionRequest(
+        hand_length_cm=19.5,
+        gender="female",
+        measurement_source="screen_dpi_calibrated",
+    )
+    cal_res = await height_prediction(cal_req)
+    assert cal_res.data["measurement_source"] == "screen_dpi_calibrated"
+
+    fixture = Path(__file__).resolve().parent / "fixtures" / "palm.jpg"
+    raw = fixture.read_bytes()
+    res_burst = execute_scan(
+        raw,
+        include_images=False,
+        birth_details={
+            "gender": "male",
+            "burst_hand_length_cm": 19.5,
+            "burst_sample_count": 9,
+        },
+    )
+    assert res_burst.status == "ok"
+    hp = res_burst.height_prediction
+    assert hp["measurement_source"] == "cv_burst_3d"
+    assert 1.0 <= hp["boundary_refinement_factor"] <= 1.06
+    assert len(hp["wrist_pin_norm"]) == 2
+    assert len(hp["middle_tip_pin_norm"]) == 2
