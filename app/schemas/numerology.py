@@ -1,8 +1,8 @@
 """Pydantic schemas for Vedic, Chaldean, Name, and Mobile Numerology."""
 
-from typing import Any
-from pydantic import BaseModel, Field
+from typing import Literal
 
+from pydantic import BaseModel, Field
 
 # ---------------------------------------------------------------------------
 # Core Vedic & Lo Shu Schemas
@@ -241,6 +241,7 @@ class NameCorrectionRequest(BaseModel):
     mulank: int = Field(default=1, ge=1, le=9)
     bhagyank: int = Field(default=1, ge=1, le=9)
     target_compound: int | None = Field(default=None, description="Optional target compound like 19, 23, 37, 46, 55")
+    language: Literal["en", "bn", "hi"] = Field(default="bn", description="Output language: en, bn, or hi")
 
 
 class NameCorrectionSuggestion(BaseModel):

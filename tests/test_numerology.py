@@ -267,3 +267,50 @@ def test_name_vibration_cross_linking():
     assert face_resp.name_vibration_insight["initial_letter"] == "S"
 
 
+def test_name_correction_negative_syllables_and_multilingual():
+    import re
+
+    from app.services.astrology.numerology_engine import correct_name_spelling
+
+    # 1. User-reported failure case: "Samiran" (Driver 3, Destiny 6) contains "RAN"
+    res = correct_name_spelling("Samiran", mulank=3, bhagyank=6, language="bn")
+    assert res.original_compound == 17
+    assert "RAN" in res.negative_syllables
+    assert len(res.suggestions) == 5
+    for s in res.suggestions:
+        assert "RAN" not in s.suggested_spelling.upper()
+        assert s.new_compound in (19, 23, 24, 32, 37, 41, 46, 55, 14, 50, 59)
+
+    # 2. Broad coverage: short, negative-syllable, multi-word & prefixed names must never return 0 results
+    for nm in ("Samiran Samanta", "Kiran", "Alok", "Pranab", "Madhav", "Sadanand", "Om", "Dr. Samiran Kumar Samanta"):
+        out = correct_name_spelling(nm, mulank=3, bhagyank=6, language="en")
+        assert len(out.suggestions) >= 3, f"Expected suggestions for {nm!r}, got {len(out.suggestions)}"
+        if " " in nm and not nm.startswith("Dr."):
+            assert any(" " in sug.suggested_spelling for sug in out.suggestions)
+
+    # 3. Target compounds explicitly selected in dropdown must match cleanly
+    for tc in (19, 23, 24, 32, 37):
+        targeted = correct_name_spelling("Samiran", mulank=3, bhagyank=6, target_compound=tc, language="en")
+        assert len(targeted.suggestions) > 0
+        assert targeted.suggestions[0].new_compound == tc
+
+    # 4. Script purity across en / bn / hi
+    bn_re = re.compile(r"[\u0980-\u09FF]")
+    hi_re = re.compile(r"[\u0900-\u0963\u0966-\u097F]")
+
+    en_out = correct_name_spelling("Samiran", mulank=3, bhagyank=6, language="en")
+    en_text = en_out.original_quality + en_out.general_guidance + "".join(
+        s.sound_harmony + s.why_auspicious + s.compound_quality for s in en_out.suggestions
+    )
+    assert not bn_re.search(en_text)
+    assert not hi_re.search(en_text)
+
+    hi_out = correct_name_spelling("Samiran", mulank=3, bhagyank=6, language="hi")
+    hi_text = hi_out.original_quality + hi_out.general_guidance + "".join(
+        s.sound_harmony + s.why_auspicious + s.compound_quality for s in hi_out.suggestions
+    )
+    assert len(hi_re.findall(hi_text)) > 20
+    assert not bn_re.search(hi_text)
+
+
+

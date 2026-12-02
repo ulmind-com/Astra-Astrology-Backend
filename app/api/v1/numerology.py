@@ -164,7 +164,13 @@ def get_mulank_profile_endpoint(number: int) -> ApiResponse[MulankProfile]:
 def correct_name_endpoint(payload: NameCorrectionRequest) -> ApiResponse[NameCorrectionResponse]:
     """Generates 1-click auspicious spelling alternatives and filters negative syllables."""
     try:
-        data = correct_name_spelling(payload.name, payload.mulank, payload.bhagyank, payload.target_compound)
+        data = correct_name_spelling(
+            payload.name,
+            payload.mulank,
+            payload.bhagyank,
+            payload.target_compound,
+            payload.language,
+        )
         return ApiResponse(success=True, data=data, message="Name spelling harmonized successfully.")
     except Exception as exc:
         raise HTTPException(
