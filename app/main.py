@@ -138,14 +138,16 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     init_firebase()
     configure_cloudinary()
 
-    # Pre-warm MediaPipe Face Landmarker in background so first user scan is fast
+    # Pre-warm MediaPipe Face Landmarker & 70K offline global geocoder index in background
     try:
         import asyncio
 
+        from app.services.astrology.geocoder import ensure_gazetteer_loaded
         from app.services.face_cv.detector import get_landmarker
         asyncio.get_running_loop().run_in_executor(None, get_landmarker)
+        asyncio.get_running_loop().run_in_executor(None, ensure_gazetteer_loaded)
     except Exception as e:
-        logger.debug("Face CV warm-up deferred: {}", e)
+        logger.debug("Startup warm-up deferred: {}", e)
 
     # Start 5-minute automated appointment reminder worker
     reminder_task: asyncio.Task | None = None
@@ -192,6 +194,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
                 pass
 
     flush_telemetry()
+    try:
+        from app.services.astrology.geocoder import close_http_client
+
+        await close_http_client()
+    except Exception:
+        pass
     await close_mongo_connection()
 
 
