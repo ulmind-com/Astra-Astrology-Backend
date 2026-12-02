@@ -78,3 +78,37 @@ def test_allow_test_razorpay_flag_in_production(monkeypatch: pytest.MonkeyPatch)
 
     monkeypatch.setattr(settings, "ALLOW_TEST_RAZORPAY", True)
     _check_config()  # Should pass with warning only
+
+
+def test_user_public_includes_preferred_language() -> None:
+    """UserPublic returned by /auth/me and sign-in must carry user's language."""
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from app.models.enums import AccountStatus, UserRole
+    from app.schemas.auth import UserPublic
+
+    for lang in ("en", "bn", "hi"):
+        fake_user = SimpleNamespace(
+            id="507f1f77bcf86cd799439011",
+            email="u@test.dev",
+            first_name="Test",
+            middle_name=None,
+            last_name="User",
+            full_name="Test User",
+            role=UserRole.USER,
+            status=AccountStatus.ACTIVE,
+            is_email_verified=True,
+            language=lang,
+            avatar_url=None,
+            auth_providers=[],
+            firebase_uid=None,
+            last_login_at=None,
+            created_at=datetime.now(UTC),
+        )
+        parsed = UserPublic.model_validate(fake_user)
+        assert parsed.language == lang
+
+    spec = create_app().openapi()
+    user_public_props = spec["components"]["schemas"]["UserPublic"]["properties"]
+    assert "language" in user_public_props
