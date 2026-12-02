@@ -800,6 +800,10 @@ def generate_comprehensive_kundli_pdf(
     )
 
     # 1. Execute Core Astrological Calculations
+    lang = (getattr(payload, "language", "en") or "en").lower()
+    if lang not in ("en", "bn", "hi"):
+        lang = "en"
+
     kd_res = calculate_kundli(payload)
     kd = kd_res.model_dump() if hasattr(kd_res, "model_dump") else kd_res
 
@@ -814,6 +818,7 @@ def generate_comprehensive_kundli_pdf(
         latitude=payload.latitude or 22.5726,
         longitude=payload.longitude or 88.3639,
         timezone_offset=payload.timezone,
+        language=lang,
     )
     kp_res = calculate_kp(kp_req)
     kpd = kp_res.model_dump()
@@ -835,7 +840,7 @@ def generate_comprehensive_kundli_pdf(
         timezone_offset=payload.timezone,
         client_name=c_name,
         target_year=datetime.now().year,
-        language="en",
+        language=lang,
     )
 
     # 5. Execute Numerology Engine
@@ -978,6 +983,37 @@ def generate_comprehensive_kundli_pdf(
     d10_house_map = all_varga_charts["D10"][2]
     d10_asc_sign = all_varga_charts["D10"][1]
 
+    if lang in ("bn", "hi"):
+        from app.services.astrology.kundli_pdf_multilingual import build_multilingual_kundli_pdf
+
+        return build_multilingual_kundli_pdf(
+            lang=lang,
+            payload=payload,
+            kd=kd,
+            kpd=kpd,
+            annual_rep=annual_rep,
+            nd=nd,
+            planet_positions=planet_positions,
+            d1_asc_sign=d1_asc_sign,
+            d9_asc_sign=d9_asc_sign,
+            moon_sign=moon_sign,
+            sun_sign=sun_sign,
+            d1_house_map=d1_house_map,
+            chalit_house_map=chalit_house_map,
+            moon_house_map=moon_house_map,
+            sun_house_map=sun_house_map,
+            d9_house_map=d9_house_map,
+            all_varga_charts=all_varga_charts,
+            chara_karakas=chara_karakas,
+            ashtakavarga=ashtakavarga,
+            maitri=maitri,
+            shadbala=shadbala,
+            c_name=c_name,
+            birth_dt_str=birth_dt_str,
+            birth_tm_str=birth_tm_str,
+            compute_shodashvarga_fn=compute_shodashvarga,
+        )
+
     story = []
 
     # =========================================================================
@@ -996,8 +1032,8 @@ def generate_comprehensive_kundli_pdf(
     story.append(Spacer(1, 6))
 
     stotram_text = (
-        "<i>शुक्लाम्बरधरं विष्णुं शशिवर्णं चतुर्भुजम् । प्रसन्नवदनं ध्यायेत् सर्वविघ्नोपशान्तये ॥</i><br/>"
-        "<i>गुरुर्ब्रह्मा गुरुर्विष्णुः गुरुर्देवो महेश्वरः । गुरुः साक्षात् परब्रह्म तस्मै श्रीगुरवे नमः ॥</i>"
+        "<i>Shuklambaradharam Vishnum Shashivarnam Chaturbhujam | Prasannavadanam Dhyayet Sarvavighnopashantaye ||</i><br/>"
+        "<i>Gurur Brahma Gurur Vishnuh Gurur Devo Maheshvarah | Guruh Sakshat Param Brahma Tasmai Shri Gurave Namah ||</i>"
     )
     story.append(Paragraph(stotram_text, ParagraphStyle("Stotram", fontName="Helvetica", fontSize=7.5, leading=10.5, alignment=1, textColor=colors.HexColor("#1E293B"))))
     story.append(Spacer(1, 8))
@@ -1192,7 +1228,7 @@ def generate_comprehensive_kundli_pdf(
         clean_name = p_name.replace("®", "").strip()
         is_retro = "®" in p_name or "(R)" in p_name
         deg_str = pt.get("norm_degree", "") or pt.get("full_degree_formatted", "")
-        sign_str = pt.get("rasi", "")
+        sign_str = pt.get("sign", "") or pt.get("rasi", "")
         nak_str = pt.get("nakshatra", "")
         pada_str = str(pt.get("pada", "1"))
         star_lord = pt.get("nakshatra_lord", "")
@@ -2052,10 +2088,10 @@ def generate_comprehensive_kundli_pdf(
         ]),
         ("SACRED VEDIC MANTRAS & ISHTA DEVATA WORSHIP", "Empowering cosmic sound frequencies to align planetary vibrations.", [
             ["Deity / Planet", "Beej Mantra", "Rosary (Mala)", "Total Count", "Ideal Timing"],
-            ["Surya (Sun)", "ॐ ह्रां ह्रीं ह्रौं सः सूर्याय नमः", "Rudraksha / Red Sandal", "7,000 chants", "Sunday Sunrise"],
-            ["Brihaspati (Jupiter)", "ॐ ग्रां ग्रीं ग्रौं सः गुरवे नमः", "Haldi / Sandalwood", "19,000 chants", "Thursday Morning"],
-            ["Mangala (Mars)", "ॐ क्रां क्रीं क्रौं सः भौमाय नमः", "Red Coral / Sandal", "10,000 chants", "Tuesday Dawn"],
-            ["Maha Mrityunjaya", "ॐ त्र्यम्बकं यजामहे सुगन्धिं पुष्टिवर्धनम्...", "Rudraksha Mala", "108 daily", "Brahma Muhurta"],
+            ["Surya (Sun)", "Om Hram Hreem Hroum Sah Suryaya Namah", "Rudraksha / Red Sandal", "7,000 chants", "Sunday Sunrise"],
+            ["Brihaspati (Jupiter)", "Om Gram Greem Groum Sah Gurave Namah", "Haldi / Sandalwood", "19,000 chants", "Thursday Morning"],
+            ["Mangala (Mars)", "Om Kram Kreem Kroum Sah Bhaumaya Namah", "Red Coral / Sandal", "10,000 chants", "Tuesday Dawn"],
+            ["Maha Mrityunjaya", "Om Tryambakam Yajamahe Sugandhim Pushtivardhanam...", "Rudraksha Mala", "108 daily", "Brahma Muhurta"],
         ]),
         ("RUDRAKSHA SANCTIFICATION & AUSPICIOUS FACTORS", "Energized sacred beads and favorable colors, days, directions, and numbers.", [
             ["Factor", "Auspicious Recommendation", "Factor", "Auspicious Recommendation"],
@@ -2432,8 +2468,8 @@ def generate_comprehensive_kundli_pdf(
         f"<b>Coordinates:</b> {payload.latitude:.4f}° N, {payload.longitude:.4f}° E  |  <b>Ayanamsa:</b> Lahiri (Chitra Paksha)<br/>"
         f"<b>Checksum Hash:</b> <code>DIVIN-KUNDLI-{hash(birth_dt_str + birth_tm_str + str(payload.latitude)) & 0xFFFFFFFFFFFFFFFF:016X}</code><br/>"
         f"<b>Consecrated At:</b> {datetime.now().strftime('%d %B %Y, %H:%M:%S UTC')}  |  <b>Platform:</b> DivinLink (www.divinlink.com)<br/><br/>"
-        "<i>॥ ॐ असतो मा सद्गमय । तमसो मा ज्योतिर्गमय । मृत्योर्मा अमृतं गमय ॥</i><br/>"
-        "<i>॥ ॐ शान्तिः शान्तिः शान्तिः ॥</i>"
+        "<i>|| Om Asato Ma Sadgamaya | Tamaso Ma Jyotirgamaya | Mrityorma Amritam Gamaya ||</i><br/>"
+        "<i>|| Om Shantih Shantih Shantih ||</i>"
     )
     cert_table = Table([[Paragraph(cert_text, ParagraphStyle("Cert", parent=body_text, alignment=1, leading=10.5))]], colWidths=[520])
     cert_table.setStyle(TableStyle([

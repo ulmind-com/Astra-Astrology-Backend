@@ -104,6 +104,16 @@ ARIES, TAURUS, GEMINI, CANCER, LEO, VIRGO = 0, 1, 2, 3, 4, 5
 LIBRA, SCORPIO, SAGITTARIUS, CAPRICORN, AQUARIUS, PISCES = 6, 7, 8, 9, 10, 11
 
 
+_PLANET_I18N: dict[str, dict[str, str]] = {
+    "Mars": {"en": "Mars", "bn": "মঙ্গল", "hi": "मंगल"},
+    "Sun": {"en": "Sun", "bn": "সূর্য", "hi": "सूर्य"},
+    "Saturn": {"en": "Saturn", "bn": "শনি", "hi": "शनि"},
+    "Rahu": {"en": "Rahu", "bn": "রাহু", "hi": "राहु"},
+    "Ketu": {"en": "Ketu", "bn": "কেতু", "hi": "केतु"},
+    "Jupiter": {"en": "Jupiter", "bn": "বৃহস্পতি", "hi": "बृहस्पति"},
+}
+
+
 @dataclass
 class DoshaFactor:
     """One thing in the chart that contributes to the dosha."""
@@ -114,7 +124,16 @@ class DoshaFactor:
     reference: Literal["lagna", "moon"]
     weight: float
 
-    def describe(self) -> str:
+    def describe(self, lang: Lang = "en") -> str:
+        p_name = _PLANET_I18N.get(self.planet, {}).get(lang, self.planet)
+        if lang == "bn":
+            where = "লগ্ন থেকে" if self.reference == "lagna" else "চন্দ্র থেকে"
+            verb = "তম ভাবে অবস্থান করছে" if self.basis == "occupies" else "তম ভাবে দৃষ্টি দিচ্ছে"
+            return f"{p_name} {where} {self.house}{verb}"
+        if lang == "hi":
+            where = "लग्न से" if self.reference == "lagna" else "चंद्र से"
+            verb = "वें भाव में स्थित है" if self.basis == "occupies" else "वें भाव पर दृष्टि डाल रहा है"
+            return f"{p_name} {where} {self.house}{verb}"
         where = "from the ascendant" if self.reference == "lagna" else "from the Moon"
         verb = "is placed in" if self.basis == "occupies" else "aspects"
         return f"{self.planet} {verb} house {self.house} {where}"
@@ -127,11 +146,14 @@ class ManglikResult:
     percentage: float
     factors: list[DoshaFactor] = field(default_factory=list)
     cancellations: list[str] = field(default_factory=list)
+    cancellations_by_lang: dict[str, list[str]] = field(default_factory=dict)
     summary: str = ""
+    lang: Lang = "en"
     weighting_is_client_sourced: bool = False
 
-    def factor_lines(self) -> list[str]:
-        return [f.describe() for f in self.factors]
+    def factor_lines(self, lang: Lang | None = None) -> list[str]:
+        target_lang = lang or self.lang
+        return [f.describe(target_lang) for f in self.factors]
 
 
 def _house_of(sign_index: int, reference_sign_index: int) -> int:
@@ -149,14 +171,12 @@ def _cancellations(
     planet_signs: dict[str, int],
     asc_sign: int,
     mars_house_lagna: int,
+    lang: Lang = "en",
 ) -> list[str]:
     """Classical Manglik Bhanga conditions that are actually present.
 
     Only conditions this chart satisfies are returned, so the explanation shown to
-    the user names the real reason rather than a stock sentence. The previous
-    implementation printed "Mars is neutralized through Cancer debilitation &
-    Kendra Jupiter aspect" on every chart, including charts where neither was true
-    and including charts it had just declared afflicted.
+    the user names the real reason rather than a stock sentence.
     """
     found: list[str] = []
     mars_sign = planet_signs.get("Mars")
@@ -165,9 +185,17 @@ def _cancellations(
 
     # Mars in its own sign or exalted does not afflict.
     if mars_sign in (ARIES, SCORPIO):
-        found.append("Mars is in its own sign, so the affliction does not take effect.")
+        found.append({
+            "en": "Mars is in its own sign, so the affliction does not take effect.",
+            "bn": "মঙ্গল স্বগৃহে (মেষ বা বৃশ্চিক) অবস্থান করায় মাঙ্গলিক দোষের প্রভাব প্রশমিত হয়েছে।",
+            "hi": "मंगल अपनी स्वराशि (मेष या वृश्चिक) में स्थित होने के कारण मांगलिक दोष शांत हो गया है।",
+        }.get(lang, "Mars is in its own sign, so the affliction does not take effect."))
     elif mars_sign == CAPRICORN:
-        found.append("Mars is exalted in Capricorn, so the affliction does not take effect.")
+        found.append({
+            "en": "Mars is exalted in Capricorn, so the affliction does not take effect.",
+            "bn": "মঙ্গল মকর রাশিতে উচ্চস্থ হওয়ায় মাঙ্গলিক দোষ কার্যকর হচ্ছে না।",
+            "hi": "मंगल मकर राशि में उच्चस्थ होने के कारण मांगलिक दोष प्रभावी नहीं है।",
+        }.get(lang, "Mars is exalted in Capricorn, so the affliction does not take effect."))
 
     # House-specific sign exemptions, the standard set.
     exemptions = {
@@ -180,25 +208,31 @@ def _cancellations(
     }
     allowed = exemptions.get(mars_house_lagna, ())
     if mars_sign in allowed:
-        found.append(
-            f"Mars sits in house {mars_house_lagna} in a sign that is exempt there, "
-            "so the affliction is not counted."
-        )
+        found.append({
+            "en": f"Mars sits in house {mars_house_lagna} in a sign that is exempt there, so the affliction is not counted.",
+            "bn": f"মঙ্গল {mars_house_lagna}ম ভাবে শাস্ত্রীয় ছাড়প্রাপ্ত রাশিতে থাকায় দোষ গণ্য হচ্ছে না।",
+            "hi": f"मंगल {mars_house_lagna}वें भाव में दोष-मुक्त राशि में स्थित है, अतः दोष मान्य नहीं है।",
+        }.get(lang, f"Mars sits in house {mars_house_lagna} in a sign that is exempt there, so the affliction is not counted."))
 
     # Jupiter's aspect on Mars, or conjunction with it, is the classical relief.
-    # The previous rule cancelled whenever Jupiter merely occupied a kendra from the
-    # ascendant, which is true of roughly a third of all charts and cleared genuine
-    # afflictions wholesale.
     jupiter_sign = planet_signs.get("Jupiter")
     if jupiter_sign is not None:
         if jupiter_sign == mars_sign:
-            found.append("Jupiter is conjunct Mars, which relieves the affliction.")
+            found.append({
+                "en": "Jupiter is conjunct Mars, which relieves the affliction.",
+                "bn": "বৃহস্পতি মঙ্গলের সঙ্গে যুক্ত থাকায় মাঙ্গলিক দোষ প্রশমিত হয়েছে।",
+                "hi": "बृहस्पति की मंगल के साथ युति होने से मांगलिक दोष का निवारण हो रहा है।",
+            }.get(lang, "Jupiter is conjunct Mars, which relieves the affliction."))
         else:
             jupiter_aspects = {
                 (jupiter_sign + offset - 1) % 12 for offset in (7, 5, 9)
             }
             if mars_sign in jupiter_aspects:
-                found.append("Jupiter aspects Mars, which relieves the affliction.")
+                found.append({
+                    "en": "Jupiter aspects Mars, which relieves the affliction.",
+                    "bn": "মঙ্গলের ওপর বৃহস্পতির শুভ দৃষ্টি থাকায় দোষ প্রশমিত হয়েছে।",
+                    "hi": "मंगल पर बृहस्पति की शुभ दृष्टि होने से मांगलिक दोष शांत हो रहा है।",
+                }.get(lang, "Jupiter aspects Mars, which relieves the affliction."))
 
     return found
 
@@ -261,7 +295,12 @@ def assess_manglik(
 
     mars_sign = planet_signs.get("Mars", ascendant_sign)
     mars_house_lagna = _house_of(mars_sign, ascendant_sign)
-    cancellations = _cancellations(planet_signs, ascendant_sign, mars_house_lagna)
+    cancellations_by_lang: dict[str, list[str]] = {
+        "en": _cancellations(planet_signs, ascendant_sign, mars_house_lagna, lang="en"),
+        "bn": _cancellations(planet_signs, ascendant_sign, mars_house_lagna, lang="bn"),
+        "hi": _cancellations(planet_signs, ascendant_sign, mars_house_lagna, lang="hi"),
+    }
+    cancellations = cancellations_by_lang.get(lang, cancellations_by_lang["en"])
 
     # Each cancellation takes a quarter off, so several together can clear a chart
     # while one alone only softens it.
@@ -310,7 +349,9 @@ def assess_manglik(
         percentage=percentage,
         factors=sorted(factors, key=lambda f: -f.weight),
         cancellations=cancellations,
+        cancellations_by_lang=cancellations_by_lang,
         summary=summaries[severity].get(lang) or summaries[severity]["en"],
+        lang=lang,
         weighting_is_client_sourced=False,
     )
 
