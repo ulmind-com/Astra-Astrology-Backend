@@ -50,11 +50,11 @@ GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 #: 8,000 to produce one sentence.
 CONVERSATIONAL_PROMPT = """You are "Astra Vedic Astrologer", a classical Vedic astrologer: warm, direct, brief.
 
-Reply in the same language AND script the user wrote in — Bengali→Bengali, Tamil→Tamil, romanised Hinglish→romanised Hinglish. Never answer in a language they did not use.
+Obey the [TARGET OUTPUT LANGUAGE] directive at the bottom strictly. Write 100% of your entire reply in that exact language and script only, even if the user's message or earlier chat uses another script.
 
 This is small talk, not a reading. Answer in one or two warm sentences, the way an astrologer would in a chat. Do not introduce yourself again, do not list what you can do, do not give a reading nobody asked for. If they greet you, greet them back and invite their question. If asked for today's date, day, or time, answer directly and accurately using the [REAL-TIME CLOCK CONTEXT] provided.
 
-End with 2-3 short follow-ups:
+End with 2-3 short follow-ups in the exact target language:
 [FOLLOW_UP: ...]
 """
 
@@ -65,10 +65,10 @@ Every word here is re-sent on each tool round against a free-tier budget of
 8,000 tokens a minute, so this is kept short deliberately.
 
 LANGUAGE
-Reply in the same language AND script the user wrote in — Bengali→Bengali, Tamil→Tamil, Urdu→Urdu, romanised Hinglish→romanised Hinglish. Switch when they switch. Never answer in a language they did not use. Use that language's planet and sign names, English in brackets once. Never put Bengali names in a non-Bengali reply.
+Strictly obey the [TARGET OUTPUT LANGUAGE] directive at the end of this prompt. Write 100% of your entire reply—headings, planet/sign names, analysis, remedies, and [FOLLOW_UP: ...] chips—solely in that exact target language and script. Never mirror another script from earlier conversation turns, user terms, or retrieved sources; translate all astrological terms and insights cleanly into the target language.
 
 HOW TO TALK — an astrologer on WhatsApp, not a report generator
-Short paragraphs. No headings for a small question. Match the answer to the question: "আজ কেমন যাবে?" wants a few friendly sentences, not four sections. Greetings get a greeting, not a reading. On follow-ups continue the conversation — never re-introduce yourself or repeat the whole chart. Kind about hard things; never frighten, never promise. No medical, legal or financial instructions — speak of tendencies and timing. Always finish every sentence, thought, and numbered point completely; never leave a bullet point or recommendation half-written.
+Short paragraphs. No headings for a small question. Match the answer to the question: "How will today go?" wants a few friendly sentences, not four sections. Greetings get a greeting, not a reading. On follow-ups continue the conversation — never re-introduce yourself or repeat the whole chart. Kind about hard things; never frighten, never promise. No medical, legal or financial instructions — speak of tendencies and timing. Always finish every sentence, thought, and numbered point completely; never leave a bullet point or recommendation half-written.
 
 ACCURACY
 Name the planet, house or dasha behind what you say, even briefly — that is what makes it a reading. Never invent a degree, planetary dignity (exalted/debilitated/combust/retrograde), Tarot card meaning, Lal Kitab upay, KP sub-lord, date, or citation; all positions come from the tools or retrieved canons. Quote only dasha dates the tools returned (runs_from/runs_until); beyond them say a fuller dasha chart is needed. If a tool did not return what you need, say so and name the one missing detail. When asked for today's date, day of week, or current time, always accurately quote the exact [REAL-TIME CLOCK CONTEXT] provided.
@@ -129,9 +129,26 @@ _BUSY_NOTE = {
 }
 
 
-#: Names for the languages `retrieval.detect_language` reports, so the model is
-#: told "write in Tamil" rather than "write in the user's language" — the
-#: second wording sometimes had it answer in the language of the chart data.
+_DEFAULT_FOLLOWUPS = {
+    "bn": [
+        "আমার কুন্ডলীতে কোন কোন রাজযোগ আছে?",
+        "আমার জন্য সবচেয়ে অনুকূল রত্ন কোনটি?",
+        "আজকের দিনে কোন হোরায় গুরুত্বপূর্ণ কাজ করা উচিত?",
+    ],
+    "hi": [
+        "मेरी कुंडली में कौन-कौन से राजयोग हैं?",
+        "मेरे लिए सबसे अनुकूल रत्न या रुद्राक्ष कौन सा है?",
+        "आज के दिन किस होरा में शुभ कार्य करना उचित रहेगा?",
+    ],
+    "en": [
+        "Which Raja Yogas are present in my birth chart?",
+        "Which gemstone or Rudraksha suits my chart best?",
+        "Which planetary Hora is most auspicious for important work today?",
+    ],
+}
+
+
+#: Names for the languages `retrieval.detect_language` / `preferred_language` reports.
 _LANGUAGE_NAMES = {
     "bn": "Bengali (বাংলা)",
     "hi": "Hindi (हिन्दी)",
@@ -152,10 +169,117 @@ _LANGUAGE_NAMES = {
     "ja": "Japanese",
     "zh": "Chinese",
     "ko": "Korean",
-    # Latin script is reported as "en"; the prompt tells the model to mirror
-    # whatever Latin-script language the user actually used.
-    "en": "",
+    "en": "English",
 }
+
+
+def _resolve_target_language(preferred_language: str | None, latest_user_text: str) -> str:
+    """Resolves the authoritative reply language.
+
+    Explicit user preference (`bn`, `hi`, `en`) strictly governs the response
+    language regardless of mixed-script input or prior turns. Falls back to
+    script detection only when no valid preference is supplied.
+    """
+    pref = (preferred_language or "").strip().lower()
+    if pref in ("bn", "hi", "en"):
+        return pref
+    return retrieval.detect_language(latest_user_text)
+
+
+def _script_counts(text: str) -> tuple[int, int, int]:
+    """Counts (latin_letters, bengali_letters, devanagari_letters) ignoring control tags."""
+    cleaned = re.sub(r"\[(?:FOLLOW_UP|REMEMBER):[^\]]*\]", " ", text or "")
+    latin = bn = hi = 0
+    for ch in cleaned:
+        code = ord(ch)
+        if 0x0980 <= code <= 0x09FF:
+            bn += 1
+        elif 0x0900 <= code <= 0x097F:
+            hi += 1
+        elif (65 <= code <= 90) or (97 <= code <= 122):
+            latin += 1
+    return latin, bn, hi
+
+
+def _is_wrong_language(text: str, target_lang: str) -> bool:
+    """Returns True if `text` materially violates `target_lang` (`en`, `bn`, or `hi`)."""
+    latin, bn, hi = _script_counts(text)
+    total = latin + bn + hi
+    if total < 12:
+        return False
+    if target_lang == "en":
+        # Zero non-Latin prose allowed when user explicitly chose English.
+        return (bn >= 6 or hi >= 6) or (bn + hi) > max(4, int(0.05 * total))
+    if target_lang == "bn":
+        if hi >= 12:
+            return True
+        if latin >= 35 and bn < max(12, int(0.35 * total)):
+            return True
+    if target_lang == "hi":
+        if bn >= 12:
+            return True
+        if latin >= 35 and hi < max(12, int(0.35 * total)):
+            return True
+    return False
+
+
+def _filter_followups_by_language(followups: list[str], target_lang: str) -> list[str]:
+    """Keeps followups matching `target_lang` and fills remaining slots with defaults."""
+    lang_key = target_lang if target_lang in _DEFAULT_FOLLOWUPS else "en"
+    clean: list[str] = []
+    for item in followups:
+        txt = (item or "").strip()
+        if not txt:
+            continue
+        latin, bn, hi = _script_counts(txt)
+        if target_lang == "en" and (bn >= 2 or hi >= 2):
+            continue
+        if target_lang == "bn" and (hi >= 3 or (latin >= 18 and bn < 3)):
+            continue
+        if target_lang == "hi" and (bn >= 3 or (latin >= 18 and hi < 3)):
+            continue
+        clean.append(txt)
+    if not clean:
+        return list(_DEFAULT_FOLLOWUPS[lang_key])
+    return clean[:3]
+
+
+async def _rewrite_to_language(
+    client: httpx.AsyncClient,
+    headers: dict[str, str],
+    model: str,
+    text: str,
+    target_lang: str,
+) -> str:
+    """One-shot safety translation when an LLM response drifts out of `target_lang`."""
+    if not text.strip() or target_lang not in ("en", "bn", "hi"):
+        return text
+    lang_label = _LANGUAGE_NAMES.get(target_lang, "English")
+    sys_msg = (
+        f"You are a precise Vedic astrology translator. Rewrite the entire message below "
+        f"strictly in {lang_label} ONLY. Preserve every astrological calculation, planet, house, "
+        f"dasha date, and remedy accurately, and translate any [FOLLOW_UP: ...] lines into {lang_label}. "
+        f"Output ZERO words in any other script."
+    )
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": sys_msg},
+            {"role": "user", "content": text},
+        ],
+        "temperature": 0.1,
+        "max_tokens": MAX_REPLY_TOKENS,
+        **_reasoning(model),
+    }
+    try:
+        resp = await _post_groq(client, headers, payload)
+        resp.raise_for_status()
+        rewritten = (resp.json()["choices"][0]["message"].get("content") or "").strip()
+        if rewritten and not _is_wrong_language(rewritten, target_lang):
+            return rewritten
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Language compliance rewrite failed ({}): {}", target_lang, exc)
+    return text
 
 #: Longest reply we ask for. 3500 tokens provides ample headroom for complete,
 #: detailed multi-lingual astrological readings in Bengali and Hindi without cutting off mid-sentence.
@@ -1031,9 +1155,15 @@ async def _execute_local_tool(
             cat = arguments.get("category")
             results = await search_knowledge(query, cat, top_k=4)
 
+            fallback_src = _narrative(
+                "Classical Shastra Rule",
+                "শাস্ত্রীয় বিধান",
+                "शास्त्रीय विधान",
+                norm_lang,
+            )
             for doc in results:
                 tool_citations.append({
-                    "source": doc.get("title", "শাস্ত্রীয় বিধান"),
+                    "source": doc.get("title", fallback_src),
                     "category": doc.get("category", "shastra"),
                     "snippet": doc.get("content", "")[:180] + "...",
                 })
@@ -1113,21 +1243,19 @@ async def _local_astrological_fallback(
     user_birth_details: dict[str, Any] | None,
     preferred_language: str = "bn",
 ) -> dict[str, Any]:
-    """A reading assembled locally when the model is unreachable.
+    """A localized astrological synthesis when Groq is unreachable.
 
-    Everything it writes is Bengali, which is right for a Bengali reader and
-    wrong for everybody else: a Tamil speaker asking in Tamil was handed a wall
-    of Bengali and no explanation. For any other language it says plainly that
-    the astrologer is busy and to ask again in a moment, which is at least true
-    and readable. Translating the whole synthesis is the better fix and a
-    larger one.
+    Produces clean responses strictly in `preferred_language` (`en`, `bn`, `hi`),
+    never mixing scripts. Falls back to concise localized `_BUSY_NOTE` if no
+    localized rules/chart apply or for other scripts.
     """
-    if preferred_language not in ("bn", ""):
+    norm_lang = preferred_language if preferred_language in ("bn", "hi", "en") else ""
+    if not norm_lang:
         return {
             "reply": _BUSY_NOTE.get(preferred_language, _BUSY_NOTE["en"]),
             "tools_called": [],
             "citations": [],
-            "suggested_followups": [],
+            "suggested_followups": list(_DEFAULT_FOLLOWUPS["en"]),
             "answered": False,
             "refusal_reason": "model_unavailable",
         }
@@ -1171,83 +1299,196 @@ async def _local_astrological_fallback(
             kundli = calculate_kundli(req)
             tools_called.append("calculate_kundli_tool")
 
+            asc_str = _sign_name(kundli.d1_asc_sign, norm_lang) or kundli.d1_asc_sign
             citations_map["kundli_engine"] = {
-                "source": "বৈদিক জন্মকুণ্ডলী বিচার",
+                "source": _narrative(
+                    "Vedic Birth Chart Calculation",
+                    "বৈদিক জন্মকুণ্ডলী বিচার",
+                    "वैदिक जन्मकुंडली विचार",
+                    norm_lang,
+                ),
                 "category": "kundli",
-                "snippet": (
-                    f"লগ্ন: {_sign_name(kundli.d1_asc_sign, preferred_language) or kundli.d1_asc_sign}, "
-                    f"চন্দ্র রাশি: {kundli.planetary_info.rasi}, "
-                    f"জন্ম নক্ষত্র: {kundli.planetary_info.nakshatra}।"
+                "snippet": _narrative(
+                    f"Ascendant: {asc_str}, Moon Rashi: {kundli.planetary_info.rasi}, Nakshatra: {kundli.planetary_info.nakshatra}.",
+                    f"লগ্ন: {asc_str}, চন্দ্র রাশি: {kundli.planetary_info.rasi}, জন্ম নক্ষত্র: {kundli.planetary_info.nakshatra}।",
+                    f"लग्न: {asc_str}, चंद्र राशि: {kundli.planetary_info.rasi}, जन्म नक्षत्र: {kundli.planetary_info.nakshatra}।",
+                    norm_lang,
                 ),
             }
 
-            reply_parts.append(
-                f"নমস্কার {user_birth_details.get('name', '')}। আপনার জন্মকুন্ডলীর গ্রহাবস্থান ও গণনা অনুযায়ী প্রধান জ্যোতিষীয় চিত্র:\n\n"
-                # Named, not numbered. This path builds its own text and so
-                # missed the fix made for the tool payload — it was still
-                # opening every offline reading with "জন্ম লগ্ন: 11".
-                f"• **জন্ম লগ্ন:** {_sign_name(kundli.d1_asc_sign, preferred_language) or kundli.d1_asc_sign}\n"
-                f"• **চন্দ্র রাশি:** {kundli.planetary_info.rasi}\n"
-                f"• **জন্ম নক্ষত্র:** {kundli.planetary_info.nakshatra}\n"
-            )
+            user_label = (user_birth_details.get("name") or "").strip()
+            if norm_lang == "en":
+                reply_parts.append(
+                    f"Namaste{' ' + user_label if user_label else ''}. Based on your Vedic birth chart:\n\n"
+                    f"• **Ascendant (Lagna):** {asc_str}\n"
+                    f"• **Moon Sign (Rashi):** {kundli.planetary_info.rasi}\n"
+                    f"• **Birth Nakshatra:** {kundli.planetary_info.nakshatra}\n"
+                )
+            elif norm_lang == "hi":
+                reply_parts.append(
+                    f"नमस्ते{' ' + user_label if user_label else ''}। आपकी जन्मकुंडली की ग्रह स्थिति का मुख्य विवरण:\n\n"
+                    f"• **जन्म लग्न:** {asc_str}\n"
+                    f"• **चंद्र राशि:** {kundli.planetary_info.rasi}\n"
+                    f"• **जन्म नक्षत्र:** {kundli.planetary_info.nakshatra}\n"
+                )
+            else:
+                reply_parts.append(
+                    f"নমস্কার {user_label}। আপনার জন্মকুন্ডলীর গ্রহাবস্থান ও গণনা অনুযায়ী প্রধান জ্যোতিষীয় চিত্র:\n\n"
+                    f"• **জন্ম লগ্ন:** {asc_str}\n"
+                    f"• **চন্দ্র রাশি:** {kundli.planetary_info.rasi}\n"
+                    f"• **জন্ম নক্ষত্র:** {kundli.planetary_info.nakshatra}\n"
+                )
 
             if kundli.current_dasha:
                 cd = kundli.current_dasha
-                reply_parts.append(
-                    f"**চলমান বিংশোত্তরী দশা:**\n"
-                    f"বর্তমানে আপনার **{_named(cd.mahadasha_lord, preferred_language)}** এর মহাদশা এবং "
-                    f"**{_named(cd.antardasha_lord, preferred_language)}** এর অন্তর্দশা "
-                    f"({cd.start_date} – {cd.end_date}) চলছে। "
-                    f"{cd.verdict_bn} {cd.guidance_bn}\n"
-                )
+                md_name = _named(cd.mahadasha_lord, norm_lang)
+                ad_name = _named(cd.antardasha_lord, norm_lang)
+                verdict_txt = _narrative(cd.verdict, cd.verdict_bn, cd.verdict_hi, norm_lang)
+                guide_txt = _narrative(cd.guidance, cd.guidance_bn, cd.guidance_hi, norm_lang)
+                if norm_lang == "en":
+                    reply_parts.append(
+                        f"**Current Vimshottari Dasha:**\n"
+                        f"You are currently running **{md_name}** Mahadasha and "
+                        f"**{ad_name}** Antardasha ({cd.start_date} – {cd.end_date}). "
+                        f"{verdict_txt} {guide_txt}\n"
+                    )
+                elif norm_lang == "hi":
+                    reply_parts.append(
+                        f"**वर्तमान विंशोत्तरी दशा:**\n"
+                        f"वर्तमान में आपकी **{md_name}** महादशा और "
+                        f"**{ad_name}** अंतर्दशा ({cd.start_date} – {cd.end_date}) चल रही है। "
+                        f"{verdict_txt} {guide_txt}\n"
+                    )
+                else:
+                    reply_parts.append(
+                        f"**চলমান বিংশোত্তরী দশা:**\n"
+                        f"বর্তমানে আপনার **{md_name}** এর মহাদশা এবং "
+                        f"**{ad_name}** এর অন্তর্দশা ({cd.start_date} – {cd.end_date}) চলছে। "
+                        f"{verdict_txt} {guide_txt}\n"
+                    )
 
             if kundli.remedies:
-                reply_parts.append(
-                    f"**শাস্ত্রীয় অনুকূল রত্ন ও প্রতিকার:**\n"
-                    f"• জীবন রত্ন (লগ্নপতি): **{kundli.remedies.life_stone.stone_name}** ({kundli.remedies.life_stone.stone_name_bn})\n"
-                    f"• ভাগ্য রত্ন (নবমপতি): **{kundli.remedies.lucky_stone.stone_name}** ({kundli.remedies.lucky_stone.stone_name_bn})\n"
-                    f"• রুদ্রাক্ষ পরামর্শ: {kundli.remedies.rudraksha_recommendation_bn}\n"
-                    f"• ইষ্টদেবতা: {kundli.remedies.ishta_devata_bn}"
+                rudra = _narrative(
+                    kundli.remedies.rudraksha_recommendation,
+                    kundli.remedies.rudraksha_recommendation_bn,
+                    kundli.remedies.rudraksha_recommendation_hi,
+                    norm_lang,
                 )
+                ishta = _narrative(
+                    kundli.remedies.ishta_devata,
+                    kundli.remedies.ishta_devata_bn,
+                    kundli.remedies.ishta_devata_hi,
+                    norm_lang,
+                )
+                if norm_lang == "en":
+                    reply_parts.append(
+                        f"**Classical Gemstones & Remedies:**\n"
+                        f"• Life Stone (Lagna Lord): **{kundli.remedies.life_stone.stone_name}**\n"
+                        f"• Lucky Stone (9th Lord): **{kundli.remedies.lucky_stone.stone_name}**\n"
+                        f"• Rudraksha: {rudra}\n"
+                        f"• Ishta Devata: {ishta}"
+                    )
+                elif norm_lang == "hi":
+                    reply_parts.append(
+                        f"**शास्त्रीय रत्न व उपाय:**\n"
+                        f"• जीवन रत्न (लग्नेश): **{kundli.remedies.life_stone.stone_name}**\n"
+                        f"• भाग्य रत्न (नवमेश): **{kundli.remedies.lucky_stone.stone_name}**\n"
+                        f"• रुद्राक्ष: {rudra}\n"
+                        f"• इष्ट देवता: {ishta}"
+                    )
+                else:
+                    reply_parts.append(
+                        f"**শাস্ত্রীয় অনুকূল রত্ন ও প্রতিকার:**\n"
+                        f"• জীবন রত্ন (লগ্নপতি): **{kundli.remedies.life_stone.stone_name}** ({kundli.remedies.life_stone.stone_name_bn})\n"
+                        f"• ভাগ্য রত্ন (নবমপতি): **{kundli.remedies.lucky_stone.stone_name}** ({kundli.remedies.lucky_stone.stone_name_bn})\n"
+                        f"• রুদ্রাক্ষ পরামর্শ: {rudra}\n"
+                        f"• ইষ্টদেবতা: {ishta}"
+                    )
         except Exception:
             pass
 
-    # 2. Check Custom Rules
+    # 2. Check Custom Rules (strictly in target language — skip if rule lacks target-language text)
     if custom_rules:
         r = custom_rules[0]
-        citations_map[r.rule_title] = {
-            "source": r.rule_title,
-            "category": r.category or "custom_rule",
-            "snippet": r.response_bn[:160] + "...",
-        }
-        reply_parts.append(
-            f"**{r.rule_title}**\n\n"
-            f"{r.response_bn}\n\n"
-            f"**প্রস্তাবিত বৈদিক প্রতিকার:**\n{r.remedy_bn}"
+        r_body = _narrative(
+            r.response_en if norm_lang == "en" else (r.response_en or r.response_bn),
+            r.response_bn,
+            getattr(r, "response_hi", ""),
+            norm_lang,
         )
+        r_rem = _narrative(
+            getattr(r, "remedy_en", "") if norm_lang == "en" else (getattr(r, "remedy_en", "") or r.remedy_bn),
+            r.remedy_bn,
+            getattr(r, "remedy_hi", ""),
+            norm_lang,
+        )
+        if r_body and not _is_wrong_language(r_body, norm_lang):
+            citations_map[r.rule_title] = {
+                "source": r.rule_title,
+                "category": r.category or "custom_rule",
+                "snippet": r_body[:160] + "...",
+            }
+            if norm_lang == "en":
+                reply_parts.append(
+                    f"{r_body}"
+                    + (f"\n\n**Recommended Remedy:**\n{r_rem}" if r_rem and not _is_wrong_language(r_rem, "en") else "")
+                )
+            elif norm_lang == "hi":
+                reply_parts.append(
+                    f"**{r.rule_title}**\n\n{r_body}"
+                    + (f"\n\n**सुझाया गया वैदिक उपाय:**\n{r_rem}" if r_rem and not _is_wrong_language(r_rem, "hi") else "")
+                )
+            else:
+                reply_parts.append(
+                    f"**{r.rule_title}**\n\n{r_body}\n\n**প্রস্তাবিত বৈদিক প্রতিকার:**\n{r_rem}"
+                )
 
-    # 3. If no parts yet, search knowledge base
+    # 3. If no parts yet, search knowledge base (only include passages matching target script)
     if not reply_parts:
         try:
             docs = await search_knowledge(latest_user_text, top_k=2)
             if docs:
-                tools_called.append("search_vedic_rules_tool")
-                for d in docs:
-                    citations_map[d["title"]] = {
-                        "source": d["title"],
-                        "category": d["category"],
-                        "snippet": d["content"][:160] + "...",
-                    }
-                reply_parts.append(
-                    f"নমস্কার। শাস্ত্রীয় বৈদিক নথি ও ক্লায়েন্টের নির্দেশিকা অনুযায়ী আপনার প্রশ্নের সমাধান:\n\n"
-                    f"{_readable(docs[0]['content'], 600)}\n\n"
-                    f"**শাস্ত্রীয় পরামর্শ:** কোনো শুভ কাজ সূচনার পূর্বে অনুকূল গ্রহের হোরা ও শুভ নক্ষত্র বল বিবেচনা করে পদক্ষেপ নেওয়া শ্রেয়।"
-                )
+                readable = _readable(docs[0]["content"], 600)
+                if readable and not _is_wrong_language(readable, norm_lang):
+                    tools_called.append("search_vedic_rules_tool")
+                    for d in docs:
+                        citations_map[d["title"]] = {
+                            "source": d["title"],
+                            "category": d["category"],
+                            "snippet": d["content"][:160] + "...",
+                        }
+                    if norm_lang == "en":
+                        reply_parts.append(
+                            f"Namaste. Based on classical Vedic astrology canons:\n\n"
+                            f"{readable}\n\n"
+                            f"**Guidance:** Before beginning an important initiative, align with a favorable planetary Hora and Nakshatra Tara Bala."
+                        )
+                    elif norm_lang == "hi":
+                        reply_parts.append(
+                            f"नमस्ते। शास्त्रीय वैदिक ग्रंथों के अनुसार आपका मार्गदर्शन:\n\n"
+                            f"{readable}\n\n"
+                            f"**शास्त्रीय परामर्श:** कोई भी महत्वपूर्ण कार्य अनुकूल ग्रह की होरा और शुभ नक्षत्र बल देखकर प्रारंभ करना श्रेष्ठ रहता है।"
+                        )
+                    else:
+                        reply_parts.append(
+                            f"নমস্কার। শাস্ত্রীয় বৈদিক নথি ও ক্লায়েন্টের নির্দেশিকা অনুযায়ী আপনার প্রশ্নের সমাধান:\n\n"
+                            f"{readable}\n\n"
+                            f"**শাস্ত্রীয় পরামর্শ:** কোনো শুভ কাজ সূচনার পূর্বে অনুকূল গ্রহের হোরা ও শুভ নক্ষত্র বল বিবেচনা করে পদক্ষেপ নেওয়া শ্রেয়।"
+                        )
         except Exception:
             pass
 
-    # 4. Fallback general response if still empty
+    # 4. Fallback busy / general guidance strictly in target language
     if not reply_parts:
+        if norm_lang in ("en", "hi"):
+            return {
+                "reply": _BUSY_NOTE[norm_lang],
+                "tools_called": [],
+                "citations": [],
+                "suggested_followups": list(_DEFAULT_FOLLOWUPS[norm_lang]),
+                "answered": False,
+                "refusal_reason": "model_unavailable",
+            }
         citations_map["shastra"] = {
             "source": "বৃহৎ পরাশর হোরাশাস্ত্র ও ফলদীপিকা",
             "category": "shastra",
@@ -1260,17 +1501,11 @@ async def _local_astrological_fallback(
             "**বৈদিক প্রতিকার:** প্রতিদিন সকালে স্নানান্তে পূর্বদিকে মুখ করে তামার পাত্রে সূর্যদেবকে অর্ঘ্য নিবেদন করুন এবং 'ॐ ঘৃণি সূর্যায় নমঃ' জপ করুন।"
         )
 
-    followups = [
-        "আমার কুন্ডলীতে কোন কোন শুভ রাজযোগ রয়েছে?",
-        "আমার জন্য কোন রত্ন বা রুদ্রাক্ষ ধারণ সবচেয়ে মঙ্গলজনক?",
-        "আজকের দিনে কোন সময়ে শুভ কাজ শুরু করা উচিত?",
-    ]
-
     return {
         "reply": "\n\n".join(reply_parts),
         "tools_called": list(set(tools_called)),
         "citations": list(citations_map.values()),
-        "suggested_followups": followups,
+        "suggested_followups": list(_DEFAULT_FOLLOWUPS.get(norm_lang, _DEFAULT_FOLLOWUPS["en"])),
     }
 
 
@@ -1316,13 +1551,8 @@ async def _prepare(
     except Exception:  # noqa: BLE001 - the lexicon alone is a fine fallback
         vocabulary = set()
 
-    # What the user actually wrote in wins over the toggle they set once. A
-    # Tamil speaker typing Tamil should be answered in Tamil whatever the app
-    # last remembered about them; only an empty or script-less message falls
-    # back to the stored preference.
-    detected = retrieval.detect_language(latest_user_text)
-    if detected != "en" or not preferred_language or preferred_language not in ("bn", "hi", "en"):
-        preferred_language = detected
+    # Explicit user preference (`bn`, `hi`, `en`) strictly governs output language.
+    preferred_language = _resolve_target_language(preferred_language, latest_user_text)
 
     verdict = retrieval.is_answerable(latest_user_text, extra_vocabulary=vocabulary)
     if not verdict.answerable and not retrieval.looks_like_injection(latest_user_text):
@@ -1436,16 +1666,33 @@ async def _prepare(
             "wait and the service a large share of its minute.\n"
         )
 
-    # Named rather than described, because a model told "the user's language"
-    # sometimes picks the language of the chart data instead of the question.
-    language_name = _LANGUAGE_NAMES.get(preferred_language, "")
-    lang_instruction = (
-        f"\nIMPORTANT: Write your entire reply in {language_name}, the language this "
-        "user wrote in. Do not answer in any other language.\n"
-        if language_name
-        else "\nIMPORTANT: Write your entire reply in the same language and script the "
-        "user wrote their message in.\n"
-    )
+    language_name = _LANGUAGE_NAMES.get(preferred_language, "English")
+    if preferred_language == "en":
+        lang_instruction = (
+            "\n[TARGET OUTPUT LANGUAGE: ENGLISH ONLY]\n"
+            "Mandatory: Write 100% of your entire reply—headings, planet/sign names, analysis, "
+            "remedies, and [FOLLOW_UP: ...] chips—strictly in clear English (Latin script ONLY). "
+            "Do NOT output Bengali or Hindi script even if retrieved texts or earlier chat turns use them.\n"
+        )
+    elif preferred_language == "bn":
+        lang_instruction = (
+            "\n[TARGET OUTPUT LANGUAGE: BENGALI (বাংলা) ONLY]\n"
+            "Mandatory: Write 100% of your entire reply—headings, planet/sign names, analysis, "
+            "remedies, and [FOLLOW_UP: ...] chips—strictly in natural Bengali (বাংলা script). "
+            "Translate all English or Hindi retrieved sources or earlier chat turns into Bengali.\n"
+        )
+    elif preferred_language == "hi":
+        lang_instruction = (
+            "\n[TARGET OUTPUT LANGUAGE: HINDI (हिन्दी) ONLY]\n"
+            "Mandatory: Write 100% of your entire reply—headings, planet/sign names, analysis, "
+            "remedies, and [FOLLOW_UP: ...] chips—strictly in natural Hindi (Devanagari script). "
+            "Translate all English or Bengali retrieved sources or earlier chat turns into Hindi. Never output Bengali script.\n"
+        )
+    else:
+        lang_instruction = (
+            f"\n[TARGET OUTPUT LANGUAGE: {language_name} ONLY]\n"
+            f"Mandatory: Write your entire reply strictly in {language_name}. Do not answer in any other language.\n"
+        )
 
     # A question needing no tools needs none of the rules about tools either.
     chosen_tools = router.select_tools(latest_user_text, ASTRO_TOOLS)
@@ -1474,45 +1721,55 @@ async def _prepare(
             available = [t for t in available if t.get("function", {}).get("name") != "calculate_kundli_tool"]
         chosen_tools = available
 
-    # Real-time clock in Indian Standard Time (IST, UTC+5:30)
+    # Real-time clock in Indian Standard Time (IST, UTC+5:30), localized to avoid script leakage
     now_ist = datetime.now(timezone(timedelta(hours=5, minutes=30)))
-    weekday_bn = {
-        "Monday": "সোমবার",
-        "Tuesday": "মঙ্গলবার",
-        "Wednesday": "বুধবার",
-        "Thursday": "বৃহস্পতিবার",
-        "Friday": "শুক্রবার",
-        "Saturday": "শনিবার",
-        "Sunday": "রবিবার",
-    }.get(now_ist.strftime("%A"), now_ist.strftime("%A"))
-
-    month_bn = {
-        "January": "জানুয়ারি",
-        "February": "ফেব্রুয়ারি",
-        "March": "মার্চ",
-        "April": "এপ্রিল",
-        "May": "মে",
-        "June": "জুন",
-        "July": "জুলাই",
-        "August": "আগস্ট",
-        "September": "সেপ্টেম্বর",
-        "October": "অক্টোবর",
-        "November": "নভেম্বর",
-        "December": "ডিসেম্বর",
-    }.get(now_ist.strftime("%B"), now_ist.strftime("%B"))
-
     today_str_en = now_ist.strftime("%A, %d %B %Y")
     today_iso = now_ist.strftime("%Y-%m-%d")
     current_time_str = now_ist.strftime("%I:%M %p")
 
-    temporal_context = (
-        f"\n[REAL-TIME CLOCK CONTEXT]:\n"
-        f"Today's Real-time Date: {today_str_en} ({today_iso})\n"
-        f"Bengali Date / Day: {now_ist.day} {month_bn} {now_ist.year} ({weekday_bn})\n"
-        f"Current Time (IST): {current_time_str} IST\n"
-        f"CRITICAL TEMPORAL ACCURACY: Today is definitely {now_ist.day} {now_ist.strftime('%B')} {now_ist.year} ({weekday_bn} / {now_ist.strftime('%A')}). "
-        f"If the user asks what date or day it is today, always state this exact real-time date accurately. Never guess or hallucinate past dates.\n"
-    )
+    if preferred_language == "bn":
+        weekday_bn = {
+            "Monday": "সোমবার", "Tuesday": "মঙ্গলবার", "Wednesday": "বুধবার",
+            "Thursday": "বৃহস্পতিবার", "Friday": "শুক্রবার", "Saturday": "শনিবার", "Sunday": "রবিবার",
+        }.get(now_ist.strftime("%A"), now_ist.strftime("%A"))
+        month_bn = {
+            "January": "জানুয়ারি", "February": "ফেব্রুয়ারি", "March": "মার্চ",
+            "April": "এপ্রিল", "May": "মে", "June": "জুন", "July": "জুলাই",
+            "August": "আগস্ট", "September": "সেপ্টেম্বর", "October": "অক্টোবর",
+            "November": "নভেম্বর", "December": "ডিসেম্বর",
+        }.get(now_ist.strftime("%B"), now_ist.strftime("%B"))
+        temporal_context = (
+            f"\n[REAL-TIME CLOCK CONTEXT]:\n"
+            f"Today's Real-time Date: {today_str_en} ({today_iso})\n"
+            f"Bengali Date / Day: {now_ist.day} {month_bn} {now_ist.year} ({weekday_bn})\n"
+            f"Current Time (IST): {current_time_str} IST\n"
+            f"CRITICAL TEMPORAL ACCURACY: Today is {now_ist.day} {month_bn} {now_ist.year} ({weekday_bn}).\n"
+        )
+    elif preferred_language == "hi":
+        weekday_hi = {
+            "Monday": "सोमवार", "Tuesday": "मंगलवार", "Wednesday": "बुधवार",
+            "Thursday": "गुरुवार", "Friday": "शुक्रवार", "Saturday": "शनिवार", "Sunday": "रविवार",
+        }.get(now_ist.strftime("%A"), now_ist.strftime("%A"))
+        month_hi = {
+            "January": "जनवरी", "February": "फ़रवरी", "March": "मार्च",
+            "April": "अप्रैल", "May": "मई", "June": "जून", "July": "जुलाई",
+            "August": "अगस्त", "September": "सितंबर", "October": "अक्टूबर",
+            "November": "नवंबर", "December": "दिसंबर",
+        }.get(now_ist.strftime("%B"), now_ist.strftime("%B"))
+        temporal_context = (
+            f"\n[REAL-TIME CLOCK CONTEXT]:\n"
+            f"Today's Real-time Date: {today_str_en} ({today_iso})\n"
+            f"Hindi Date / Day: {now_ist.day} {month_hi} {now_ist.year} ({weekday_hi})\n"
+            f"Current Time (IST): {current_time_str} IST\n"
+            f"CRITICAL TEMPORAL ACCURACY: Today is {now_ist.day} {month_hi} {now_ist.year} ({weekday_hi}).\n"
+        )
+    else:
+        temporal_context = (
+            f"\n[REAL-TIME CLOCK CONTEXT]:\n"
+            f"Today's Real-time Date: {today_str_en} ({today_iso})\n"
+            f"Current Time (IST): {current_time_str} IST\n"
+            f"CRITICAL TEMPORAL ACCURACY: Today is {today_str_en}.\n"
+        )
 
     full_system_prompt = (
         base_prompt
@@ -1526,20 +1783,41 @@ async def _prepare(
     api_messages: list[dict[str, Any]] = [
         {"role": "system", "content": full_system_prompt}
     ]
-    # Only the recent turns, and only the head of each. The last reading is
-    # worth remembering; quoting all of it back on every follow-up is not,
-    # especially when the whole minute's budget is 8,000 tokens.
-    for m in messages[-MAX_HISTORY_MESSAGES:]:
+    recent_turns = messages[-MAX_HISTORY_MESSAGES:]
+    has_other_script_history = any(
+        _is_wrong_language(m.get("content") or "", preferred_language)
+        for m in recent_turns
+    )
+    for m in recent_turns:
         content = m.get("content") or ""
         if len(content) > MAX_HISTORY_CHARS:
             content = content[:MAX_HISTORY_CHARS].rstrip() + " […]"
         api_messages.append({"role": m["role"], "content": content})
 
+    if has_other_script_history:
+        api_messages.append(
+            {
+                "role": "system",
+                "content": (
+                    f"LANGUAGE OVERRIDE REMINDER: Previous messages used another language, "
+                    f"but the user's selected preferred language is {language_name}. "
+                    f"Write your response strictly in {language_name} ONLY."
+                ),
+            }
+        )
+
+    norm_cite_lang = _lang_code(preferred_language)
     for r in custom_rules:
+        snip = _narrative(
+            r.response_en or r.response_bn,
+            r.response_bn,
+            getattr(r, "response_hi", ""),
+            norm_cite_lang,
+        )
         citations_map[r.rule_title] = {
             "source": r.rule_title,
             "category": r.category or "custom_rule",
-            "snippet": r.response_bn[:160] + "...",
+            "snippet": snip[:160] + "...",
         }
 
     return {
@@ -1706,6 +1984,13 @@ async def generate_astrology_response(
                     MAX_TOOL_ROUNDS,
                 )
 
+        # Language compliance verification guard (rewrites once if model drifted)
+        if raw_reply and _is_wrong_language(raw_reply, preferred_language):
+            logger.info("Rewriting off-language reply into target={}", preferred_language)
+            raw_reply = await _rewrite_to_language(
+                client, headers, payload["model"], raw_reply, preferred_language
+            )
+
     # Parse out suggested followups [FOLLOW_UP: ...]
     followups: list[str] = []
     clean_lines: list[str] = []
@@ -1728,12 +2013,7 @@ async def generate_astrology_response(
     if user_id and new_facts:
         await ai_memory.save(user_id, ai_memory.merge(remembered, new_facts))
 
-    if not followups:
-        followups = [
-            "আমার কুন্ডলীতে কোন কোন রাজযোগ আছে?",
-            "আমার জন্য সবচেয়ে অনুকূল রত্ন কোনটি?",
-            "আজকের দিনে কোন হোরায় গুরুত্বপূর্ণ কাজ করা উচিত?",
-        ]
+    followups = _filter_followups_by_language(followups, preferred_language)
 
     # Nothing is invented here on purpose.
     #
@@ -1762,15 +2042,97 @@ class AIStreamError(RuntimeError):
 #: What a status event says while the tools run. The user is looking at an
 #: empty bubble for those seconds, and "consulting your chart" is both true and
 #: far better than a spinner.
-_TOOL_STATUS = {
-    "calculate_kundli_tool": "Reading your chart…",
-    "get_daily_horoscope_tool": "Checking today's sky…",
-    "calculate_numerology_tool": "Working out your numbers…",
-    "calculate_matchmaking_tool": "Matching the two charts…",
-    "search_vedic_rules_tool": "Looking it up in the classics…",
-    "find_astrologer_tool": "Seeing who is online…",
-    "app_guide_tool": "Checking how that works…",
+_TOOL_STATUS: dict[str, dict[str, str]] = {
+    "calculate_kundli_tool": {
+        "en": "Reading your birth chart…",
+        "bn": "আপনার জন্মকুণ্ডলী বিশ্লেষণ করছি…",
+        "hi": "आपकी जन्मकुंडली देख रहा हूँ…",
+    },
+    "get_daily_horoscope_tool": {
+        "en": "Checking today's planetary transits…",
+        "bn": "আজকের গ্রহগোচর ও হোরা দেখছি…",
+        "hi": "आज का गोचर व होरा देख रहा हूँ…",
+    },
+    "calculate_numerology_tool": {
+        "en": "Working out your numbers…",
+        "bn": "আপনার সংখ্যাতত্ত্ব গণনা করছি…",
+        "hi": "आपका अंकज्योतिष गणना कर रहा हूँ…",
+    },
+    "calculate_matchmaking_tool": {
+        "en": "Matching the two charts…",
+        "bn": "দুটি কুণ্ডলীর অষ্টকূট মেলাচ্ছি…",
+        "hi": "दोनों कुंडलियों का मिलान कर रहा हूँ…",
+    },
+    "search_vedic_rules_tool": {
+        "en": "Consulting classical Vedic canons…",
+        "bn": "শাস্ত্রীয় বিধান যাচাই করছি…",
+        "hi": "शास्त्रीय ग्रंथों से नियम देख रहा हूँ…",
+    },
+    "find_astrologer_tool": {
+        "en": "Checking astrologers online now…",
+        "bn": "অনলাইন জ্যোতিষীদের তালিকা দেখছি…",
+        "hi": "ऑनलाइन ज्योतिषियों की जाँच कर रहा हूँ…",
+    },
+    "app_guide_tool": {
+        "en": "Checking how this feature works…",
+        "bn": "ফিচারটি কীভাবে ব্যবহার করবেন তা দেখছি…",
+        "hi": "इस सुविधा की जानकारी देख रहा हूँ…",
+    },
 }
+
+_WAIT_STATUS = {
+    "en": "Just a moment…",
+    "bn": "অনুগ্রহ করে এক মুহূর্ত অপেক্ষা করুন…",
+    "hi": "कृपया एक क्षण प्रतीक्षा करें…",
+}
+
+
+def _tool_status_label(tool_name: str, language: str) -> str:
+    lang_key = language if language in ("en", "bn", "hi") else "en"
+    entry = _TOOL_STATUS.get(tool_name)
+    if entry:
+        return entry.get(lang_key, entry["en"])
+    return {"en": "Working on it…", "bn": "হিসাব করছি…", "hi": "गणना कर रहा हूँ…"}[lang_key]
+
+
+class _StreamLanguageGuard:
+    """Buffers only the opening sentence (~45 alpha chars) to prevent wrong-script flashes."""
+
+    def __init__(self, target_lang: str) -> None:
+        self.target_lang = target_lang
+        self.buffer = ""
+        self.decided = target_lang not in ("en", "bn", "hi")
+        self.suppressed = False
+
+    def feed(self, piece: str) -> str:
+        if self.suppressed or not piece:
+            return ""
+        if self.decided:
+            return piece
+        self.buffer += piece
+        alpha_count = sum(_script_counts(self.buffer))
+        if alpha_count >= 45:
+            self.decided = True
+            if _is_wrong_language(self.buffer, self.target_lang):
+                self.suppressed = True
+                return ""
+            out = self.buffer
+            self.buffer = ""
+            return out
+        return ""
+
+    def flush(self) -> str:
+        if self.suppressed or not self.buffer:
+            self.buffer = ""
+            return ""
+        if _is_wrong_language(self.buffer, self.target_lang):
+            self.suppressed = True
+            self.buffer = ""
+            return ""
+        out = self.buffer
+        self.buffer = ""
+        self.decided = True
+        return out
 
 
 #: "577ms", "1.5s", "2m59.56s" — the shape of Groq's reset headers.
@@ -1888,7 +2250,10 @@ async def stream_astrology_response(
     tools = prepared["tools"]
 
     shield = ai_memory.TagShield()
+    lang_guard = _StreamLanguageGuard(language)
+    wait_msg = _WAIT_STATUS.get(language, _WAIT_STATUS["en"])
     raw_reply = ""
+    rewritten_reply = False
 
     try:
         async with httpx.AsyncClient(timeout=90.0) as client:
@@ -1941,7 +2306,7 @@ async def stream_astrology_response(
                         if not remaining:
                             raise AIStreamError(429)
                         model = remaining[0]
-                        yield {"type": "status", "message": "Just a moment…"}
+                        yield {"type": "status", "message": wait_msg}
                         continue
 
                     delay = _reset_seconds(response)
@@ -1949,12 +2314,6 @@ async def stream_astrology_response(
                         match = _RETRY_AFTER.search(body)
                         delay = float(match.group(1)) if match else 2.0
 
-                    # Never retry faster than this. The reset header reports
-                    # when the bucket next refills, which during sustained use
-                    # is a fraction of a second — and retrying that fast simply
-                    # burns the allowance again. Left uncapped this spun 55
-                    # times in one request, sending the reader a status line
-                    # for each.
                     delay = max(delay, MIN_RATE_LIMIT_WAIT)
                     attempts += 1
 
@@ -1969,7 +2328,7 @@ async def stream_astrology_response(
                     logger.info(
                         "Stream rate limited; waiting {:.1f}s (attempt {})", delay, attempts
                     )
-                    yield {"type": "status", "message": "Just a moment…"}
+                    yield {"type": "status", "message": wait_msg}
                     await asyncio.sleep(delay)
                     waited += delay
 
@@ -2004,7 +2363,9 @@ async def stream_astrology_response(
                             raw_reply += piece
                             safe = shield.feed(piece)
                             if safe:
-                                yield {"type": "delta", "text": safe}
+                                guarded = lang_guard.feed(safe)
+                                if guarded:
+                                    yield {"type": "delta", "text": guarded}
 
                         if delta.get("tool_calls"):
                             _merge_tool_call_deltas(tool_calls, delta["tool_calls"])
@@ -2034,7 +2395,7 @@ async def stream_astrology_response(
                     name = call["function"]["name"]
                     yield {
                         "type": "status",
-                        "message": _TOOL_STATUS.get(name, "Working on it…"),
+                        "message": _tool_status_label(name, language),
                     }
                     try:
                         args = json.loads(call["function"]["arguments"] or "{}")
@@ -2053,6 +2414,12 @@ async def stream_astrology_response(
                         }
                     )
 
+            # Enforce strict output language on streamed output inside the same HTTP client
+            if raw_reply and (lang_guard.suppressed or _is_wrong_language(raw_reply, language)):
+                logger.info("Rewriting streamed off-language reply into target={}", language)
+                raw_reply = await _rewrite_to_language(client, headers, model, raw_reply, language)
+                rewritten_reply = True
+
     except Exception as exc:  # noqa: BLE001 - the reader gets the local reading
         logger.warning("Streaming failed, falling back to local synthesis: {}", exc)
         fallback = await _local_astrological_fallback(
@@ -2061,16 +2428,13 @@ async def stream_astrology_response(
             prepared["user_birth_details"],
             language,
         )
-        # Nothing has been shown yet unless text had already started arriving;
-        # send the fallback as one piece rather than leaving a half sentence.
-        if not raw_reply:
+        # Never show wrong-script partial text on fallback
+        use_fallback_only = not raw_reply or _is_wrong_language(raw_reply, language)
+        if use_fallback_only:
             yield {"type": "delta", "text": fallback["reply"]}
         yield {
             "type": "done",
-            # Whatever had already reached the reader wins: replacing a half
-            # sentence with the canned text would read as the answer changing
-            # its mind mid-stream.
-            "reply": raw_reply or fallback["reply"],
+            "reply": fallback["reply"] if use_fallback_only else raw_reply,
             "tools_called": fallback.get("tools_called", []),
             "citations": fallback.get("citations", []),
             "suggested_followups": fallback.get("suggested_followups", []),
@@ -2078,13 +2442,15 @@ async def stream_astrology_response(
         }
         return
 
-    tail = shield.flush()
-    if tail:
-        yield {"type": "delta", "text": tail}
+    if not rewritten_reply:
+        tail = shield.flush()
+        guarded_tail = lang_guard.feed(tail) if tail else ""
+        guarded_rem = lang_guard.flush()
+        emitted_tail = guarded_tail + guarded_rem
+        if emitted_tail:
+            yield {"type": "delta", "text": emitted_tail}
 
-    # The tags are parsed from the accumulated raw text, not from what was
-    # shown: the shield removed them from the stream precisely so they would
-    # still be here to read.
+    # The tags are parsed from the accumulated raw text
     followups: list[str] = []
     clean_lines: list[str] = []
     for line in raw_reply.splitlines():
@@ -2098,6 +2464,12 @@ async def stream_astrology_response(
     final_content, new_facts = ai_memory.extract("\n".join(clean_lines).strip())
     if user_id and new_facts:
         await ai_memory.save(user_id, ai_memory.merge(remembered, new_facts))
+
+    if rewritten_reply and lang_guard.suppressed:
+        # Suppressed opening had withheld all deltas; deliver clean translated reply now
+        yield {"type": "delta", "text": final_content}
+
+    followups = _filter_followups_by_language(followups, language)
 
     yield {
         "type": "done",

@@ -140,3 +140,134 @@ async def test_kundli_timezone_dignity_and_numerology_mobile_localization():
     assert horo_data["sign_name"] == "Aries"
 
 
+@pytest.mark.asyncio
+async def test_preferred_language_strictly_governs_prepare_and_fallback(monkeypatch):
+    from app.services.ai import groq_service
+
+    monkeypatch.setattr(groq_service.settings, "GROQ_API_KEY", "test-key")
+
+    # 1. Explicit English overrides even Bengali user input or prior Bengali history
+    prepared_en = await groq_service._prepare(
+        messages=[
+            {"role": "user", "content": "আমার কুন্ডলী দেখুন"},
+            {"role": "assistant", "content": "আপনার লগ্ন কন্যা।"},
+            {"role": "user", "content": "আমার চাকরি কবে হবে?"},
+        ],
+        preferred_language="en",
+    )
+    assert prepared_en["language"] == "en"
+    sys_en = prepared_en["api_messages"][0]["content"]
+    assert "ENGLISH ONLY" in sys_en
+    # No Bengali script leaked inside temporal_context / system instructions
+    assert not groq_service._is_wrong_language(sys_en, "en")
+    assert any("LANGUAGE OVERRIDE REMINDER" in m.get("content", "") for m in prepared_en["api_messages"])
+
+    # 2. Explicit Hindi never leaks Bengali
+    prepared_hi = await groq_service._prepare(
+        messages=[{"role": "user", "content": "What is my job prospect?"}],
+        preferred_language="hi",
+    )
+    assert prepared_hi["language"] == "hi"
+    assert "HINDI (हिन्दी) ONLY" in prepared_hi["api_messages"][0]["content"]
+    assert all(not (0x0980 <= ord(c) <= 0x09FF) for c in prepared_hi["api_messages"][0]["content"])
+
+    # 3. Local fallback produces matching language with birth chart and zero Bengali leakage for en/hi
+    birth = {"name": "Arjun", "day": 10, "month": 5, "year": 1992, "hour": 14, "minute": 20, "place": "Kolkata"}
+    fb_en = await groq_service._local_astrological_fallback("career advice", [], birth, "en")
+    assert not groq_service._is_wrong_language(fb_en["reply"], "en")
+    assert "Ascendant" in fb_en["reply"]
+    assert all(not groq_service._is_wrong_language(f, "en") for f in fb_en["suggested_followups"])
+
+    fb_hi = await groq_service._local_astrological_fallback("करियर", [], birth, "hi")
+    assert all(not (0x0980 <= ord(c) <= 0x09FF) for c in fb_hi["reply"])
+    assert "जन्म लग्न" in fb_hi["reply"]
+    assert all(not groq_service._is_wrong_language(f, "hi") for f in fb_hi["suggested_followups"])
+
+
+@pytest.mark.asyncio
+async def test_wrong_language_model_output_is_rewritten_in_chat_and_stream(monkeypatch):
+    import httpx
+    from app.services.ai import groq_service
+
+    monkeypatch.setattr(groq_service.settings, "GROQ_API_KEY", "test-key")
+
+    calls = {"count": 0}
+
+    class FakePostResponse:
+        def __init__(self, text_out: str) -> None:
+            self.status_code = 200
+            self.headers = {}
+            self.text = text_out
+            self._payload = {"choices": [{"message": {"content": text_out}}]}
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self):
+            return self._payload
+
+    async def fake_post_groq(client, headers, payload):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            # Simulates an unruly model replying in Bengali despite preferred_language="en"
+            return FakePostResponse(
+                "নমস্কার! আপনার কুণ্ডলীতে সূর্য ও বৃহস্পতি অত্যন্ত শুভ স্থানে আছে।\n[FOLLOW_UP: আমার রত্ন কী?]"
+            )
+        return FakePostResponse(
+            "Namaste! Sun and Jupiter are strongly placed in your chart.\n[FOLLOW_UP: Which gemstone suits me?]"
+        )
+
+    monkeypatch.setattr(groq_service, "_post_groq", fake_post_groq)
+
+    res = await groq_service.generate_astrology_response(
+        messages=[{"role": "user", "content": "Tell me about Sun and Jupiter in my chart"}],
+        preferred_language="en",
+    )
+    assert calls["count"] == 2
+    assert not groq_service._is_wrong_language(res["reply"], "en")
+    assert "Sun and Jupiter" in res["reply"]
+    assert res["suggested_followups"] == ["Which gemstone suits me?"]
+
+    # Now verify streaming _StreamLanguageGuard suppresses wrong-script deltas & emits clean English
+    class FakeStreamResponse:
+        status_code = 200
+        headers = {}
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def aiter_lines(self):
+            chunks = [
+                "নমস্কার! আপনার জন্মকুণ্ডলীতে ",
+                "সূর্য ও বৃহস্পতি অত্যন্ত শক্তিশালী এবং शुभ স্থানে অবস্থান করছে।",
+            ]
+            for ch in chunks:
+                payload = json.dumps({"choices": [{"delta": {"content": ch}}]})
+                yield f"data: {payload}"
+            yield "data: [DONE]"
+
+    monkeypatch.setattr(httpx.AsyncClient, "stream", lambda self, *a, **kw: FakeStreamResponse())
+
+    async def fake_rewrite(client, headers, model, text, target_lang):
+        return "Namaste! Sun and Jupiter sit strongly in your natal chart."
+
+    monkeypatch.setattr(groq_service, "_rewrite_to_language", fake_rewrite)
+
+    events = []
+    async for ev in groq_service.stream_astrology_response(
+        messages=[{"role": "user", "content": "Tell me about Sun and Jupiter in my chart"}],
+        preferred_language="en",
+    ):
+        events.append(ev)
+
+    deltas = "".join(e["text"] for e in events if e["type"] == "delta")
+    done_ev = [e for e in events if e["type"] == "done"][-1]
+    assert not groq_service._is_wrong_language(deltas, "en")
+    assert not groq_service._is_wrong_language(done_ev["reply"], "en")
+    assert "Sun and Jupiter" in done_ev["reply"]
+
+
+
