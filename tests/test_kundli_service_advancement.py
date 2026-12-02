@@ -1,6 +1,11 @@
+import re
 import pytest
 from app.schemas.astrology import KundliCalculateRequest
 from app.services.astrology.kundli_service import calculate_kundli
+
+_BENGALI_RE = re.compile(r"[\u0980-\u09FF]")
+_DEVANAGARI_RE = re.compile(r"[\u0900-\u0963\u0966-\u097F]")
+_INDIC_RE = re.compile(r"[\u0900-\u097F\u0980-\u09FF]")
 
 
 def test_kundli_service_advancement_fields():
@@ -78,3 +83,95 @@ def test_kundli_service_advancement_fields():
     assert res.current_dasha.mahadasha_lord != ""
     assert res.current_dasha.antardasha_lord != ""
     assert res.current_dasha.verdict_bn != ""
+
+
+@pytest.mark.parametrize("lang", ["en", "bn", "hi"])
+def test_kundli_trilingual_fields_never_leak_across_languages(lang: str):
+    payload = KundliCalculateRequest(
+        name="Trilingual Test",
+        gender="male",
+        day=15,
+        month=8,
+        year=1995,
+        hour=10,
+        minute=30,
+        second=0,
+        period="AM",
+        place="Kolkata, West Bengal, India",
+        latitude=22.5726,
+        longitude=88.3639,
+        language=lang,
+    )
+    res = calculate_kundli(payload)
+
+    def _assert_clean_en(value: str | None, field: str):
+        assert value and value.strip(), f"[{lang}] missing English field {field}"
+        assert not _INDIC_RE.search(value), f"[{lang}] Indic script leaked into {field}: {value!r}"
+
+    def _assert_clean_bn(value: str | None, field: str):
+        assert value and value.strip(), f"[{lang}] missing Bengali field {field}"
+        assert not _DEVANAGARI_RE.search(value), f"[{lang}] Devanagari leaked into {field}: {value!r}"
+
+    def _assert_clean_hi(value: str | None, field: str):
+        assert value and value.strip(), f"[{lang}] missing Hindi field {field}"
+        assert not _BENGALI_RE.search(value), f"[{lang}] Bengali leaked into {field}: {value!r}"
+
+    # 1. 12 House Predictions
+    assert len(res.house_predictions) == 12
+    for h in res.house_predictions:
+        for attr in ("overview", "career_wealth_effect", "relationship_family_effect"):
+            _assert_clean_en(getattr(h, f"{attr}_en"), f"house[{h.house_number}].{attr}_en")
+            _assert_clean_bn(getattr(h, f"{attr}_bn"), f"house[{h.house_number}].{attr}_bn")
+            _assert_clean_hi(getattr(h, f"{attr}_hi"), f"house[{h.house_number}].{attr}_hi")
+
+    # 2. Current Running Dasha
+    assert res.current_dasha is not None
+    for attr in ("verdict", "guidance"):
+        _assert_clean_en(getattr(res.current_dasha, f"{attr}_en"), f"current_dasha.{attr}_en")
+        _assert_clean_bn(getattr(res.current_dasha, f"{attr}_bn"), f"current_dasha.{attr}_bn")
+        _assert_clean_hi(getattr(res.current_dasha, f"{attr}_hi"), f"current_dasha.{attr}_hi")
+
+    # 3. Doshas Analysis
+    assert len(res.doshas_analysis) >= 4
+    for d in res.doshas_analysis:
+        _assert_clean_en(d.remedy_en, f"dosha[{d.dosha_name}].remedy_en")
+        _assert_clean_bn(d.remedy_bn, f"dosha[{d.dosha_name}].remedy_bn")
+        _assert_clean_hi(d.remedy_hi, f"dosha[{d.dosha_name}].remedy_hi")
+        if d.specific_type_en or d.specific_type_bn or d.specific_type_hi:
+            _assert_clean_en(d.specific_type_en, f"dosha[{d.dosha_name}].specific_type_en")
+            _assert_clean_bn(d.specific_type_bn, f"dosha[{d.dosha_name}].specific_type_bn")
+            _assert_clean_hi(d.specific_type_hi, f"dosha[{d.dosha_name}].specific_type_hi")
+
+    # 4. Remedies
+    assert res.remedies is not None
+    _assert_clean_en(res.remedies.rudraksha_recommendation_en, "remedies.rudraksha_en")
+    _assert_clean_bn(res.remedies.rudraksha_recommendation_bn, "remedies.rudraksha_bn")
+    _assert_clean_hi(res.remedies.rudraksha_recommendation_hi, "remedies.rudraksha_hi")
+    _assert_clean_en(res.remedies.ishta_devata_en, "remedies.ishta_devata_en")
+    _assert_clean_bn(res.remedies.ishta_devata_bn, "remedies.ishta_devata_bn")
+    _assert_clean_hi(res.remedies.ishta_devata_hi, "remedies.ishta_devata_hi")
+    _assert_clean_en(res.remedies.favorable_direction_en, "remedies.favorable_direction_en")
+    _assert_clean_bn(res.remedies.favorable_direction_bn, "remedies.favorable_direction_bn")
+    _assert_clean_hi(res.remedies.favorable_direction_hi, "remedies.favorable_direction_hi")
+    for stone_key in ("life_stone", "lucky_stone", "career_stone"):
+        stone = getattr(res.remedies, stone_key)
+        _assert_clean_en(stone.category_en, f"{stone_key}.category_en")
+        _assert_clean_en(stone.beej_mantra_en, f"{stone_key}.beej_mantra_en")
+        _assert_clean_bn(stone.beej_mantra_bn, f"{stone_key}.beej_mantra_bn")
+        _assert_clean_hi(stone.beej_mantra_hi, f"{stone_key}.beej_mantra_hi")
+
+    # 5. Yogas status & Active Yogas Details
+    assert len(res.yogas_status) >= 1
+    for y in res.yogas_status:
+        _assert_clean_en(y.description_en, f"yoga[{y.name}].description_en")
+        _assert_clean_bn(y.description_bn, f"yoga[{y.name}].description_bn")
+        _assert_clean_hi(y.description_hi, f"yoga[{y.name}].description_hi")
+
+    assert len(res.active_yogas_details) >= 1
+    for ay in res.active_yogas_details:
+        _assert_clean_en(ay.description_en, f"active_yoga[{ay.name}].description_en")
+        _assert_clean_bn(ay.description_bn, f"active_yoga[{ay.name}].description_bn")
+        _assert_clean_hi(ay.description_hi, f"active_yoga[{ay.name}].description_hi")
+        _assert_clean_en(ay.effects_en, f"active_yoga[{ay.name}].effects_en")
+        _assert_clean_bn(ay.effects_bn, f"active_yoga[{ay.name}].effects_bn")
+        _assert_clean_hi(ay.effects_hi, f"active_yoga[{ay.name}].effects_hi")
