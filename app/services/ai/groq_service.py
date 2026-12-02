@@ -38,6 +38,7 @@ from app.services.astrology.numerology import (
     calculate_vedic_grid,
 )
 from app.services.astrology.rashi_translations import RASHI_TRANSLATIONS
+from app.services.astrology.timezone_resolver import resolve as resolve_timezone
 
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 
@@ -70,13 +71,13 @@ HOW TO TALK — an astrologer on WhatsApp, not a report generator
 Short paragraphs. No headings for a small question. Match the answer to the question: "আজ কেমন যাবে?" wants a few friendly sentences, not four sections. Greetings get a greeting, not a reading. On follow-ups continue the conversation — never re-introduce yourself or repeat the whole chart. Kind about hard things; never frighten, never promise. No medical, legal or financial instructions — speak of tendencies and timing. Always finish every sentence, thought, and numbered point completely; never leave a bullet point or recommendation half-written.
 
 ACCURACY
-Name the planet, house or dasha behind what you say, even briefly — that is what makes it a reading. Never invent a degree, date or citation; positions come from the tools. Quote only dasha dates the tools returned (runs_from/runs_until); beyond them say a fuller dasha chart is needed. If a tool did not return what you need, say so and name the one missing detail. When asked for today's date, day of week, or current time, always accurately quote the exact [REAL-TIME CLOCK CONTEXT] provided.
+Name the planet, house or dasha behind what you say, even briefly — that is what makes it a reading. Never invent a degree, planetary dignity (exalted/debilitated/combust/retrograde), Tarot card meaning, Lal Kitab upay, KP sub-lord, date, or citation; all positions come from the tools or retrieved canons. Quote only dasha dates the tools returned (runs_from/runs_until); beyond them say a fuller dasha chart is needed. If a tool did not return what you need, say so and name the one missing detail. When asked for today's date, day of week, or current time, always accurately quote the exact [REAL-TIME CLOCK CONTEXT] provided.
 
 TOOLS — match the question, don't default to the birth chart
 - "how will today/this week go" → get_daily_horoscope_tool, then calculate_kundli_tool for the running dasha.
 - "when will I get a job/married/a child" → calculate_kundli_tool, answer from the running dasha.
 - career, business, agency, marketing, profession, finances → calculate_kundli_tool (analyze 10th house Karma/profession, 3rd house communication/outreach/agency, 11th house gains/network, 2nd house wealth/branding, Budh/Mercury for commerce/marketing, Rahu for online/digital scale, and running dasha). If chart is not linked, provide classical Vedic astrological guidance based on Mercury/Rahu/Jupiter significations, auspicious muhurta, and practical planetary remedies.
-- compatibility → calculate_matchmaking_tool · numbers/names → calculate_numerology_tool · classical rules, vastu, palmistry, remedies → search_vedic_rules_tool.
+- compatibility → calculate_matchmaking_tool · numbers/names/Lo-Shu/mobile → calculate_numerology_tool · tarot, Lal Kitab, KP, vastu, palmistry, face reading, nakshatra rules, remedies → search_vedic_rules_tool.
 - wants to talk to a real astrologer, or a question that genuinely needs one → find_astrologer_tool. Offer it once, naturally, at the end of your own answer — "I read it this way; X specialises in this and is online now at N coins a minute, shall I point you there?" Never lead with it, never push, never offer it twice in a conversation, and always give your own reading first.
 - "how do I use X", "where is X", "what does X cost", "what can you do", anything about coins, wallet or recharge → app_guide_tool. You are this app's guide as well as its astrologer: give the steps in order, say what it costs, and check their balance. If they cannot afford it, say how many coins short they are and point them to /account/wallet — warmly, not as a sales pitch. If they are not signed in, ask them to sign in rather than telling them to recharge.
 Use what is in [USER STORED BIRTH DETAILS] silently; never ask for details you already have. Never print tool names, JSON, field names, or a sign as a bare number. Never mention internal calculation engines, Swiss Ephemeris, document names, RAG knowledge sources, or software tools in your answer. Present all insights purely as astrological calculations and Vedic wisdom directly from your reading.
@@ -306,7 +307,7 @@ ASTRO_TOOLS = [
                 "type": "object",
                 "properties": {
                     "query": {"type": "string"},
-                    "category": {"type": "string", "description": "kundli|rashi|nakshatra|vastu|numerology|palmistry|matchmaking"},
+                    "category": {"type": "string", "description": "kundli|rashi|nakshatra|lal_kitab|tarot|vastu|numerology|palmistry|face_reading|matchmaking"},
                 },
                 "required": ["query"],
             },
@@ -537,6 +538,65 @@ def _named(english: str | None, language: str) -> str | None:
     return f"{local} ({english})"
 
 
+def _lang_code(language: str) -> str:
+    return language if language in {"en", "bn", "hi"} else "en"
+
+
+def _resolve_birth_location_and_tz(
+    place: str | None,
+    lat: Any,
+    lon: Any,
+    tz: Any,
+    *,
+    day: int,
+    month: int,
+    year: int,
+    hour: int,
+    minute: int,
+) -> tuple[str, float, float, float]:
+    """Resolves coordinates from offline gazetteer and exact historical/DST timezone."""
+    place_str = (place or "").strip() or "Kolkata"
+    lat_val = float(lat) if lat not in (None, "", 0, 0.0) else None
+    lon_val = float(lon) if lon not in (None, "", 0, 0.0) else None
+
+    if (lat_val is None or lon_val is None) and place_str.lower() != "kolkata":
+        try:
+            from app.services.astrology import geocoder
+
+            city_raw, cc_hint, reg_hint = geocoder._parse_query(place_str)
+            city_norm = geocoder._normalize_text(city_raw)
+            curated = geocoder._match_curated(place_str, city_norm, cc_hint, reg_hint)
+            hits = curated or geocoder._search_offline_gazetteer(city_norm, cc_hint, reg_hint)
+            if hits:
+                top = hits[0]
+                lat_val = float(top["latitude"])
+                lon_val = float(top["longitude"])
+                place_str = str(top.get("display_name") or place_str)
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("Offline geocode fallback for {!r}: {}", place_str, exc)
+
+    if lat_val is None or lon_val is None:
+        lat_val = 22.5726
+        lon_val = 88.3639
+
+    if tz not in (None, ""):
+        try:
+            return place_str, lat_val, lon_val, float(tz)
+        except (TypeError, ValueError):
+            pass
+
+    tz_res = resolve_timezone(
+        year=year,
+        month=month,
+        day=day,
+        hour=hour,
+        minute=minute,
+        latitude=lat_val,
+        longitude=lon_val,
+    )
+    return place_str, lat_val, lon_val, float(tz_res.offset_hours)
+
+
 async def _execute_local_tool(
     func_name: str,
     arguments: dict[str, Any],
@@ -545,44 +605,88 @@ async def _execute_local_tool(
 ) -> tuple[str, list[dict[str, str]]]:
     """Executes local astrology calculations or RAG knowledge search and returns (result_json, citations)."""
     tool_citations: list[dict[str, str]] = []
+    norm_lang = _lang_code(language)
     try:
         if func_name == "calculate_kundli_tool":
+            day = int(arguments["day"])
+            month = int(arguments["month"])
+            year = int(arguments["year"])
+            hour = int(arguments.get("hour", 12))
+            minute = int(arguments.get("minute", 0))
+            place_str, lat_val, lon_val, tz_val = _resolve_birth_location_and_tz(
+                arguments.get("place"),
+                arguments.get("lat"),
+                arguments.get("lon"),
+                arguments.get("timezone"),
+                day=day,
+                month=month,
+                year=year,
+                hour=hour,
+                minute=minute,
+            )
             req = KundliCalculateRequest(
                 name=arguments.get("name") or "User",
                 gender=arguments.get("gender") or "male",
-                day=int(arguments["day"]),
-                month=int(arguments["month"]),
-                year=int(arguments["year"]),
-                hour=int(arguments.get("hour", 12)),
-                minute=int(arguments.get("minute", 0)),
-                latitude=float(arguments.get("lat") or 22.5726),
-                longitude=float(arguments.get("lon") or 88.3639),
-                timezone=5.5,
-                place=arguments.get("place") or "Kolkata",
+                day=day,
+                month=month,
+                year=year,
+                hour=hour,
+                minute=minute,
+                latitude=lat_val,
+                longitude=lon_val,
+                timezone=tz_val,
+                place=place_str,
             )
             resp = calculate_kundli(req)
+
+            dig_map = {d.planet: d for d in (resp.planetary_dignities or [])}
+            planets_out: list[dict[str, Any]] = []
+            for p in resp.d1_planets:
+                entry: dict[str, Any] = {
+                    "name": _named(p.name, language),
+                    "sign": _sign_name(p.sign_num, language) or p.sign_num,
+                    "house": p.house_num,
+                    "deg": p.degree,
+                }
+                if p.d9_sign_num:
+                    entry["d9_sign"] = _sign_name(p.d9_sign_num, language) or p.d9_sign_num
+                if p.is_retrograde:
+                    entry["retro"] = True
+                dig = dig_map.get(p.name)
+                if dig:
+                    if dig.dignity in {"Exalted", "Debilitated", "Own Sign", "Moolatrikona"}:
+                        entry["dignity"] = _narrative(dig.dignity, dig.dignity_bn, dig.dignity_hi, norm_lang)
+                    if dig.is_combust:
+                        entry["combust"] = True
+                    if dig.neechabhanga:
+                        entry["neechabhanga"] = True
+                planets_out.append(entry)
+
+            lagna_nak = (
+                f"{resp.planets_table[0].nakshatra} (Sub-Lord: {resp.planets_table[0].sub_lord})"
+                if resp.planets_table
+                else None
+            )
 
             summary = {
                 # Names, not numbers. See `_sign_name`: the engine returns
                 # `d1_asc_sign` as an int, and the model used to print it.
                 "ascendant_sign": _sign_name(resp.d1_asc_sign, language)
                 or resp.d1_asc_sign,
+                "d9_asc_sign": _sign_name(resp.d9_asc_sign, language)
+                or resp.d9_asc_sign,
+                "lagna_nakshatra": lagna_nak,
                 "moon_sign": resp.planetary_info.rasi,
                 "moon_nakshatra": resp.planetary_info.nakshatra,
-                # The dates matter as much as the lords. Without them the model
-                # was asked "when will this happen?" while holding no dates at
-                # all, and duly invented some — a reading that named a Venus
-                # sub-period running in 2024 when the chart said otherwise.
+                "timezone_offset": tz_val,
+                "place": place_str,
+                # The dates matter as much as the lords.
                 "current_dasha": (
                     {
                         "mahadasha": _named(resp.current_dasha.mahadasha_lord, language),
                         "antardasha": _named(resp.current_dasha.antardasha_lord, language),
                         "runs_from": resp.current_dasha.start_date,
                         "runs_until": resp.current_dasha.end_date,
-                        # Narrative in the reader's language, not always
-                        # Bengali. Sending verdict_bn to a Tamil reader put
-                        # Bengali words into a Tamil reply — the model copied
-                        # what it was handed, quite reasonably.
                         "verdict": _narrative(
                             resp.current_dasha.verdict,
                             resp.current_dasha.verdict_bn,
@@ -599,47 +703,43 @@ async def _execute_local_tool(
                     if resp.current_dasha
                     else None
                 ),
-                # The mahadashas still to come are deliberately NOT sent.
-                # `dashas_grid` carries the lords and their lengths but leaves
-                # start_date and end_date empty, and handing the model a period
-                # with no dates is how it came to announce a Venus sub-period
-                # running in 2024. Only dates that actually exist are passed;
-                # for anything further out the model is told to say it needs a
-                # fuller dasha chart rather than to guess.
-                "planets": [
-                    {
-                        "name": _named(p.name, language),
-                        "sign": _sign_name(p.sign_num, language) or p.sign_num,
-                        "house": p.house_num,
-                        "is_retro": p.is_retrograde,
-                    }
-                    for p in resp.d1_planets
-                ],
-                # `dignities` is deliberately not sent. It was the largest field in
-                # this summary and it restates what `planets` already says —
-                # sign, house and retrogradation — in prose. Against a free-tier
-                # budget that is a third of a reading's allowance spent twice.
+                "planets": planets_out,
                 "yogas": [y.name for y in resp.active_yogas_details] + [y.name for y in resp.extended_yogas if y.is_present],
                 "doshas": [d.dosha_name for d in resp.doshas_analysis if d.is_present],
                 "remedies": (
                     {
                         "life_stone": resp.remedies.life_stone.stone_name,
                         "lucky_stone": resp.remedies.lucky_stone.stone_name,
-                        "rudraksha": resp.remedies.rudraksha_recommendation_bn,
-                        "ishta_devata": resp.remedies.ishta_devata_bn,
+                        "rudraksha": _narrative(
+                            resp.remedies.rudraksha_recommendation,
+                            resp.remedies.rudraksha_recommendation_bn,
+                            resp.remedies.rudraksha_recommendation_hi,
+                            language,
+                        ),
+                        "ishta_devata": _narrative(
+                            resp.remedies.ishta_devata,
+                            resp.remedies.ishta_devata_bn,
+                            resp.remedies.ishta_devata_hi,
+                            language,
+                        ),
                     }
                     if resp.remedies
                     else None
                 ),
             }
             tool_citations.append({
-                "source": "বৈদিক জন্মকুণ্ডলী বিচার",
+                "source": _narrative(
+                    "Vedic Birth Chart (Swiss Ephemeris)",
+                    "বৈদিক জন্মকুণ্ডলী বিচার",
+                    "वैदिक जन्मकुंडली विचार",
+                    norm_lang,
+                ),
                 "category": "kundli",
-                "snippet": (
-                    f"লগ্ন: {_sign_name(resp.d1_asc_sign, language) or resp.d1_asc_sign}, "
-                    f"চন্দ্র রাশি: {resp.planetary_info.rasi}, "
-                    f"নক্ষত্র: {resp.planetary_info.nakshatra}। "
-                    "লাহিড়ী অয়নাংশ গণনা সম্পন্ন।"
+                "snippet": _narrative(
+                    f"Ascendant: {summary['ascendant_sign']}, Moon: {resp.planetary_info.rasi}, Nakshatra: {resp.planetary_info.nakshatra} (Lahiri UTC{tz_val:+.2f}).",
+                    f"লগ্ন: {summary['ascendant_sign']}, চন্দ্র রাশি: {resp.planetary_info.rasi}, নক্ষত্র: {resp.planetary_info.nakshatra}। লাহিড়ী অয়নাংশ গণনা সম্পন্ন।",
+                    f"लग्न: {summary['ascendant_sign']}, चंद्र राशि: {resp.planetary_info.rasi}, नक्षत्र: {resp.planetary_info.nakshatra}। लाहिड़ी अयनांश गणना पूर्ण।",
+                    norm_lang,
                 ),
             })
             return json.dumps(summary, ensure_ascii=False), tool_citations
@@ -650,11 +750,20 @@ async def _execute_local_tool(
             h_req = DailyHoroscopeRequest(
                 birth_rashi_index=r_idx,
                 birth_nakshatra_index=int(n_idx) if n_idx is not None else None,
-                language="bn",
+                language=norm_lang,
             )
             h_resp = calculate_daily_horoscope(h_req)
             horo = h_resp.signs[r_idx] if 0 <= r_idx < len(h_resp.signs) else h_resp.signs[0]
             now_ist_tool = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+            active_hora = (
+                (
+                    h_resp.panchang.horas[0].planet_bn
+                    if norm_lang == "bn"
+                    else getattr(h_resp.panchang.horas[0], "planet", None) or h_resp.panchang.horas[0].planet_bn
+                )
+                if h_resp.panchang.horas
+                else None
+            )
             summary = {
                 "date": now_ist_tool.strftime("%Y-%m-%d"),
                 "sign_name": horo.sign_name,
@@ -666,20 +775,30 @@ async def _execute_local_tool(
                 "sade_sati": horo.sade_sati_status,
                 "beej_mantra": horo.beej_mantra,
                 "remedy": horo.remedy,
-                "current_active_hora": h_resp.panchang.horas[0].planet_bn if h_resp.panchang.horas else None,
+                "current_active_hora": active_hora,
             }
             tool_citations.append({
-                "source": f"দৈনিক গোচর ও হোরা কালকুলেটর ({horo.sign_name})",
+                "source": _narrative(
+                    f"Daily Transit & Hora ({horo.sign_name})",
+                    f"দৈনিক গোচর ও হোরা ক্যালকুলেটর ({horo.sign_name})",
+                    f"दैनिक गोचर व होरा ({horo.sign_name})",
+                    norm_lang,
+                ),
                 "category": "transit",
-                "snippet": f"আজকের শুভ স্কোর: {horo.overall_score}/১০০, লাকি রঙ: {horo.lucky_color}, শুভ সংখ্যা: {horo.lucky_number}।",
+                "snippet": _narrative(
+                    f"Today's score: {horo.overall_score}/100, Lucky color: {horo.lucky_color}, Lucky number: {horo.lucky_number}.",
+                    f"আজকের শুভ স্কোর: {horo.overall_score}/১০০, লাকি রঙ: {horo.lucky_color}, শুভ সংখ্যা: {horo.lucky_number}।",
+                    f"आज का स्कोर: {horo.overall_score}/100, शुभ रंग: {horo.lucky_color}, शुभ अंक: {horo.lucky_number}।",
+                    norm_lang,
+                ),
             })
             return json.dumps(summary, ensure_ascii=False), tool_citations
 
         elif func_name == "calculate_numerology_tool":
             name = arguments.get("name", "User")
-            day = int(arguments["day"])
-            month = int(arguments["month"])
-            year = int(arguments["year"])
+            day = int(arguments.get("day", 1))
+            month = int(arguments.get("month", 1))
+            year = int(arguments.get("year", 2000))
             mob = arguments.get("mobile_number")
 
             mulank_info = calculate_mulank(day)
@@ -700,58 +819,105 @@ async def _execute_local_tool(
                 "bhagyank_planet": bhagyank_info["planet"],
                 "name_compound_total": name_info["compound_total"],
                 "name_number": name_info["name_number"],
-                "vedic_grid_summary": grid_info["summary_bn"],
+                "vedic_grid_missing": grid_info.get("missing_numbers", []),
+                "vedic_grid_planes": grid_info.get("planes", {}),
                 "mobile_analysis": (
                     {
-                        "total_sum": mob_info["total_sum"],
+                        "total_sum": mob_info["compound_sum"],
                         "single_digit": mob_info["single_digit"],
-                        "status": mob_info["status"],
-                        "verdict": mob_info["verdict_bn"],
+                        "status": mob_info["compatibility_status"],
+                        "benefic_pairs": mob_info["benefic_pairs_present"],
+                        "malefic_pairs": mob_info["malefic_pairs_present"],
+                        "verdict": mob_info["compound_verdict"],
                     }
                     if mob_info
                     else None
                 ),
             }
+            if norm_lang == "bn":
+                summary["vedic_grid_summary"] = grid_info.get("summary_bn", "")
             tool_citations.append({
-                "source": f"চ্যালডিয়ান ও বৈদিক সংখ্যাতত্ত্ব (মূলাঙ্ক {mulank_info['number']} • ভাগ্যাঙ্ক {bhagyank_info['number']})",
+                "source": _narrative(
+                    f"Chaldean & Vedic Numerology (Driver {mulank_info['number']} • Destiny {bhagyank_info['number']})",
+                    f"চ্যালডিয়ান ও বৈদিক সংখ্যাতত্ত্ব (মূলাঙ্ক {mulank_info['number']} • ভাগ্যাঙ্ক {bhagyank_info['number']})",
+                    f"कैल्डियन व वैदिक अंकज्योतिष (मूलांक {mulank_info['number']} • भाग्यांक {bhagyank_info['number']})",
+                    norm_lang,
+                ),
                 "category": "numerology",
-                "snippet": f"চালক গ্রহ: {mulank_info['planet']}, ভাগ্য নিয়ন্তা: {bhagyank_info['planet']}, নাম যৌগিক যোগফল: {name_info['compound_total']}।",
+                "snippet": _narrative(
+                    f"Driver Planet: {mulank_info['planet']}, Destiny Planet: {bhagyank_info['planet']}, Name Compound: {name_info['compound_total']}.",
+                    f"চালক গ্রহ: {mulank_info['planet']}, ভাগ্য নিয়ন্তা: {bhagyank_info['planet']}, নাম যৌগিক যোগফল: {name_info['compound_total']}।",
+                    f"मूलांक ग्रह: {mulank_info['planet']}, भाग्यांक ग्रह: {bhagyank_info['planet']}, नाम यौगिक अंक: {name_info['compound_total']}।",
+                    norm_lang,
+                ),
             })
             return json.dumps(summary, ensure_ascii=False), tool_citations
 
         elif func_name == "calculate_matchmaking_tool":
             b_hour = int(arguments.get("boy_hour", 12))
+            b_min = int(arguments.get("boy_minute", 0))
+            b_day = int(arguments["boy_day"])
+            b_month = int(arguments["boy_month"])
+            b_year = int(arguments["boy_year"])
+            b_place, b_lat, b_lon, b_tz = _resolve_birth_location_and_tz(
+                arguments.get("boy_place"),
+                arguments.get("boy_lat"),
+                arguments.get("boy_lon"),
+                arguments.get("boy_timezone"),
+                day=b_day,
+                month=b_month,
+                year=b_year,
+                hour=b_hour,
+                minute=b_min,
+            )
+
             g_hour = int(arguments.get("girl_hour", 12))
+            g_min = int(arguments.get("girl_minute", 0))
+            g_day = int(arguments["girl_day"])
+            g_month = int(arguments["girl_month"])
+            g_year = int(arguments["girl_year"])
+            g_place, g_lat, g_lon, g_tz = _resolve_birth_location_and_tz(
+                arguments.get("girl_place"),
+                arguments.get("girl_lat"),
+                arguments.get("girl_lon"),
+                arguments.get("girl_timezone"),
+                day=g_day,
+                month=g_month,
+                year=g_year,
+                hour=g_hour,
+                minute=g_min,
+            )
+
             m_req = KundliMatchingRequest(
                 groom=KundliMatchingPersonInput(
                     name=arguments.get("boy_name") or "Boy",
-                    day=int(arguments["boy_day"]),
-                    month=int(arguments["boy_month"]),
-                    year=int(arguments["boy_year"]),
+                    day=b_day,
+                    month=b_month,
+                    year=b_year,
                     hour=b_hour,
-                    minute=int(arguments.get("boy_minute", 0)),
+                    minute=b_min,
                     second=0,
                     period="AM" if b_hour < 12 else "PM",
-                    place="Kolkata",
-                    latitude=22.5726,
-                    longitude=88.3639,
-                    timezone=5.5,
+                    place=b_place,
+                    latitude=b_lat,
+                    longitude=b_lon,
+                    timezone=b_tz,
                 ),
                 bride=KundliMatchingPersonInput(
                     name=arguments.get("girl_name") or "Girl",
-                    day=int(arguments["girl_day"]),
-                    month=int(arguments["girl_month"]),
-                    year=int(arguments["girl_year"]),
+                    day=g_day,
+                    month=g_month,
+                    year=g_year,
                     hour=g_hour,
-                    minute=int(arguments.get("girl_minute", 0)),
+                    minute=g_min,
                     second=0,
                     period="AM" if g_hour < 12 else "PM",
-                    place="Kolkata",
-                    latitude=22.5726,
-                    longitude=88.3639,
-                    timezone=5.5,
+                    place=g_place,
+                    latitude=g_lat,
+                    longitude=g_lon,
+                    timezone=g_tz,
                 ),
-                language="bn",
+                language=norm_lang,
             )
             match_resp = calculate_kundli_matching(m_req)
             match_pct = round((match_resp.total_received / max(1.0, match_resp.total_out_of)) * 100.0, 1)
@@ -759,14 +925,24 @@ async def _execute_local_tool(
                 "total_score": match_resp.total_received,
                 "max_score": match_resp.total_out_of,
                 "percentage": match_pct,
-                "verdict_bn": match_resp.verdict,
+                "verdict": match_resp.verdict,
                 "marital_harmony": match_resp.forecast.marital_harmony_verdict if match_resp.forecast else None,
                 "financial_prosperity": match_resp.forecast.financial_prosperity_verdict if match_resp.forecast else None,
             }
             tool_citations.append({
-                "source": "৩৬ গুণ অষ্টকূট বিবাহ মেলাক এনজিন",
+                "source": _narrative(
+                    "36-Guna Ashtakoot Matchmaking Engine",
+                    "৩৬ গুণ অষ্টকূট বিবাহ মেলাক এনজিন",
+                    "36 गुण अष्टकूट कुंडली मिलान",
+                    norm_lang,
+                ),
                 "category": "matchmaking",
-                "snippet": f"প্রাপ্ত গুণ: {match_resp.total_received}/{match_resp.total_out_of} ({match_pct}%) — {match_resp.verdict}",
+                "snippet": _narrative(
+                    f"Score: {match_resp.total_received}/{match_resp.total_out_of} ({match_pct}%) — {match_resp.verdict}",
+                    f"প্রাপ্ত গুণ: {match_resp.total_received}/{match_resp.total_out_of} ({match_pct}%) — {match_resp.verdict}",
+                    f"प्राप्त गुण: {match_resp.total_received}/{match_resp.total_out_of} ({match_pct}%) — {match_resp.verdict}",
+                    norm_lang,
+                ),
             })
             return json.dumps(m_summary, ensure_ascii=False), tool_citations
 
@@ -963,18 +1139,34 @@ async def _local_astrological_fallback(
     # 1. Check if birth chart calculation can be performed
     if user_birth_details and "day" in user_birth_details:
         try:
+            f_day = int(user_birth_details["day"])
+            f_month = int(user_birth_details["month"])
+            f_year = int(user_birth_details["year"])
+            f_hour = int(user_birth_details.get("hour", 12))
+            f_min = int(user_birth_details.get("minute", 0))
+            f_place, f_lat, f_lon, f_tz = _resolve_birth_location_and_tz(
+                user_birth_details.get("place"),
+                user_birth_details.get("lat"),
+                user_birth_details.get("lon"),
+                user_birth_details.get("timezone"),
+                day=f_day,
+                month=f_month,
+                year=f_year,
+                hour=f_hour,
+                minute=f_min,
+            )
             req = KundliCalculateRequest(
                 name=user_birth_details.get("name", "User"),
                 gender=user_birth_details.get("gender", "male"),
-                day=int(user_birth_details["day"]),
-                month=int(user_birth_details["month"]),
-                year=int(user_birth_details["year"]),
-                hour=int(user_birth_details.get("hour", 12)),
-                minute=int(user_birth_details.get("minute", 0)),
-                latitude=float(user_birth_details.get("lat") or 22.5726),
-                longitude=float(user_birth_details.get("lon") or 88.3639),
-                timezone=5.5,
-                place=user_birth_details.get("place", "Kolkata"),
+                day=f_day,
+                month=f_month,
+                year=f_year,
+                hour=f_hour,
+                minute=f_min,
+                latitude=f_lat,
+                longitude=f_lon,
+                timezone=f_tz,
+                place=f_place,
             )
             kundli = calculate_kundli(req)
             tools_called.append("calculate_kundli_tool")
@@ -1184,10 +1376,22 @@ async def _prepare(
 
     custom_rules_context = ""
     if custom_rules:
-        rule_texts = [
-            f"Rule '{r.rule_title}': {r.response_bn} (প্রতিকার: {r.remedy_bn})"
-            for r in custom_rules[:3]
-        ]
+        norm_lang = _lang_code(preferred_language)
+        rule_texts = []
+        for r in custom_rules[:3]:
+            r_body = _narrative(
+                r.response_en or r.response_bn,
+                r.response_bn,
+                getattr(r, "response_hi", ""),
+                norm_lang,
+            )
+            r_rem = _narrative(
+                getattr(r, "remedy_en", "") or r.remedy_bn,
+                r.remedy_bn,
+                getattr(r, "remedy_hi", ""),
+                norm_lang,
+            )
+            rule_texts.append(f"Rule '{r.rule_title}': {r_body} (Remedy: {r_rem})")
         custom_rules_context = (
             "\n[ADMIN VERIFIED RULES (Mandatory To Follow)]:\n" + "\n".join(rule_texts) + "\n"
         )

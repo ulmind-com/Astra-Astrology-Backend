@@ -57,3 +57,86 @@ async def test_groq_astrology_response():
     assert len(res["reply"]) > 20
     assert "suggested_followups" in res
 
+
+def test_knowledge_bundle_integrity_and_multilingual_retrieval():
+    import gzip
+    import json
+    from pathlib import Path
+    from types import SimpleNamespace
+    from app.services.ai import retrieval
+
+    bundle_path = Path(__file__).resolve().parents[1] / "app" / "data" / "ai_knowledge_bundle.json.gz"
+    assert bundle_path.exists()
+    with gzip.open(bundle_path, "rt", encoding="utf-8") as fh:
+        payload = json.load(fh)
+    docs = payload["docs"]
+    assert payload["version"] >= 2
+    assert len(docs) >= 3000
+
+    cats = {d["category"] for d in docs}
+    for required in ("kundli", "nakshatra", "rashi", "lal_kitab", "tarot", "palmistry", "face_reading", "numerology", "vastu", "matchmaking"):
+        assert required in cats, f"Missing category {required}"
+
+    for d in docs:
+        c = d["content"]
+        assert 70 <= len(c) <= 950, f"Bad chunk len {len(c)} in {d['title']}"
+        assert "\x00" not in c
+        assert "#N/A" not in c
+        assert "Zcsla" not in c and "Mstrhbhfy" not in c
+
+    fake_docs = [SimpleNamespace(title=d["title"], content=d["content"], category=d["category"]) for d in docs]
+    assert retrieval.rank("ট্যারো কার্ড The Fool সূচনা রাহু", fake_docs, top_k=3)
+    assert retrieval.rank("Sun in 1st House Lal Kitab remedy", fake_docs, top_k=3)
+    assert retrieval.rank("Suwon crease Heart line Money Security", fake_docs, top_k=3)
+    assert retrieval.rank("লুনুলা নখের চাঁদ ও স্বাস্থ্য", fake_docs, top_k=3)
+    assert retrieval.rank("43 days red ink Royal name Chaldean", fake_docs, top_k=3)
+
+
+def test_new_disciplines_pass_gate_and_route_cleanly():
+    from app.services.ai import retrieval, router
+
+    assert retrieval.is_answerable("ট্যারো কার্ডে দ্য ফুলের অর্থ কী?").answerable
+    assert retrieval.is_answerable("लाल किताब में सूर्य प्रथम भाव के उपाय बताओ").answerable
+    assert retrieval.is_answerable("লুনুলা নখের গোড়া থেকে মুছে গেলে কী বোঝায়?").answerable
+    assert not router.needs_chart("ট্যারো কার্ডে দ্য ফুলের অর্থ কী?")
+    assert not router.needs_chart("লুনুলা নখের গোড়া থেকে মুছে গেলে কী বোঝায়?")
+    assert "calculate_numerology_tool" in router.select_tool_names("রাজকীয় নাম সংশোধন কীভাবে করব?")
+
+
+@pytest.mark.asyncio
+async def test_kundli_timezone_dignity_and_numerology_mobile_localization():
+    from app.services.ai.groq_service import _execute_local_tool
+
+    # Sydney Australia in Jan (AEDT UTC+11) must NOT fall back to IST +5.5
+    raw, citations = await _execute_local_tool(
+        "calculate_kundli_tool",
+        {"name": "Alex", "day": 15, "month": 1, "year": 1995, "hour": 10, "minute": 30, "place": "Sydney, Australia"},
+        language="en",
+    )
+    data = json.loads(raw)
+    assert data["timezone_offset"] == 11.0
+    assert "d9_asc_sign" in data
+    assert "lagna_nakshatra" in data
+    assert all("deg" in p for p in data["planets"])
+    assert citations and "Vedic Birth Chart" in citations[0]["source"]
+
+    # Mobile numerology tool must not raise KeyError and must stay clean
+    num_raw, _ = await _execute_local_tool(
+        "calculate_numerology_tool",
+        {"name": "Samiran", "day": 12, "month": 4, "year": 1994, "mobile_number": "9830012345"},
+        language="en",
+    )
+    num_data = json.loads(num_raw)
+    assert num_data["mobile_analysis"]["total_sum"] > 0
+    assert "vedic_grid_summary" not in num_data
+
+    # Daily horoscope language="en" respects English
+    horo_raw, _ = await _execute_local_tool(
+        "get_daily_horoscope_tool",
+        {"rashi_index": 0},
+        language="en",
+    )
+    horo_data = json.loads(horo_raw)
+    assert horo_data["sign_name"] == "Aries"
+
+
