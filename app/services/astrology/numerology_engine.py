@@ -2790,6 +2790,45 @@ def audit_vehicle_bank_numerology(
     )
 
 
+_INDIC_PHONETIC_MAP: dict[str, str] = {
+    # Bengali vowels & consonants
+    "অ": "A", "আ": "A", "ই": "I", "ঈ": "I", "উ": "U", "ঊ": "U", "ঋ": "R",
+    "এ": "E", "ঐ": "AI", "ও": "O", "ঔ": "AU",
+    "ক": "K", "খ": "KH", "গ": "G", "ঘ": "GH", "ঙ": "NG",
+    "চ": "CH", "ছ": "CHH", "জ": "J", "ঝ": "JH", "ঞ": "N",
+    "ট": "T", "ঠ": "TH", "ড": "D", "ঢ": "DH", "ণ": "N",
+    "ত": "T", "থ": "TH", "দ": "D", "ধ": "DH", "ন": "N",
+    "প": "P", "ফ": "PH", "ব": "B", "ভ": "BH", "ম": "M",
+    "য": "J", "র": "R", "ল": "L", "শ": "SH", "ষ": "SH", "স": "S", "হ": "H",
+    "ড়": "R", "ঢ়": "RH", "য়": "Y", "ৎ": "T",
+    "া": "A", "ি": "I", "ী": "I", "ু": "U", "ূ": "U", "ৃ": "RI",
+    "ে": "E", "ৈ": "AI", "ো": "O", "ৌ": "AU", "ং": "NG", "ঃ": "H", "ঁ": "N",
+    # Devanagari vowels & consonants
+    "अ": "A", "आ": "A", "इ": "I", "ई": "I", "उ": "U", "ऊ": "U", "ऋ": "R",
+    "ए": "E", "ऐ": "AI", "ओ": "O", "औ": "AU",
+    "क": "K", "ख": "KH", "ग": "G", "घ": "GH", "ङ": "NG",
+    "च": "CH", "छ": "CHH", "ज": "J", "झ": "JH", "ञ": "N",
+    "ट": "T", "ठ": "TH", "ड": "D", "ढ": "DH", "ण": "N",
+    "त": "T", "थ": "TH", "द": "D", "ध": "DH", "न": "N",
+    "प": "P", "फ": "PH", "ब": "B", "भ": "BH", "म": "M",
+    "य": "Y", "र": "R", "ल": "L", "व": "V", "श": "SH", "ष": "SH", "स": "S", "ह": "H",
+    "ा": "A", "ि": "I", "ी": "I", "ु": "U", "ू": "U", "ृ": "RI",
+    "े": "E", "ै": "AI", "ो": "O", "ौ": "AU", "ं": "N", "ः": "H", "ँ": "N",
+}
+
+
+def _indic_to_latin_phonetic(text: str) -> str:
+    import unicodedata
+    norm = unicodedata.normalize("NFC", text)
+    out: list[str] = []
+    for ch in norm:
+        if ch in _INDIC_PHONETIC_MAP:
+            out.append(_INDIC_PHONETIC_MAP[ch])
+        elif "A" <= ch.upper() <= "Z":
+            out.append(ch.upper())
+    return "".join(out)
+
+
 def generate_name_vibration_insight(name_or_initial: str, language: str = "bn") -> dict[str, Any]:
     """
     Extracts name vibration archetype, planet, element, vastu bedroom, seating posture,
@@ -2801,6 +2840,8 @@ def generate_name_vibration_insight(name_or_initial: str, language: str = "bn") 
     if not name_or_initial or not isinstance(name_or_initial, str):
         return {}
     clean = re.sub(r"[^A-Za-z]", "", name_or_initial).upper()
+    if not clean:
+        clean = _indic_to_latin_phonetic(name_or_initial)
     if not clean:
         return {}
     first_char = clean[0]

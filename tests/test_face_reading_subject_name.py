@@ -83,3 +83,47 @@ def test_face_reading_schemas_support_subject_name() -> None:
         name_vibration_insight={"initial_letter": "A", "clean_name": "ANANYAROY"},
     )
     assert scan.subject_name == "Ananya Roy"
+
+
+def test_indic_names_resolve_name_vibration_insight() -> None:
+    vib_bn = generate_name_vibration_insight("রাহুল রায়", language="bn")
+    assert vib_bn["initial_letter"] == "R"
+
+    vib_hi = generate_name_vibration_insight("अनन्या", language="hi")
+    assert vib_hi["initial_letter"] == "A"
+
+
+def test_kundli_sync_uses_exact_place_time_24h_and_real_nakshatra() -> None:
+    from app.services.face_reading_kundli import synchronize_face_with_kundli
+
+    meas = {"forehead_h": 0.25, "cheek_full": 0.92, "lip_thick": 0.35}
+    london = synchronize_face_with_kundli(
+        birth_data={
+            "dob": "1995-08-15",
+            "tob": "06:45",
+            "lat": 51.5074,
+            "lon": -0.1278,
+            "tz": 1.0,
+            "timezone_name": "Europe/London",
+            "name": "Alice",
+        },
+        measurements=meas,
+    )
+    kolkata = synchronize_face_with_kundli(
+        birth_data={
+            "dob": "1995-08-15",
+            "tob": "14:30",
+            "lat": 22.5726,
+            "lon": 88.3639,
+            "tz": 5.5,
+            "timezone_name": "Asia/Kolkata",
+            "name": "Alice",
+        },
+        measurements=meas,
+    )
+    assert london["sync_available"] is True
+    assert kolkata["sync_available"] is True
+    assert london["ascendant_sign"] != kolkata["ascendant_sign"]
+    # 1995-08-15 14:30 IST Moon is in Revati (Mercury), never hardcoded Rohini
+    assert kolkata["kalpurush_highlight"]["nakshatra"] == "Revati"
+    assert "Mercury" in kolkata["kalpurush_highlight"]["lord"]
