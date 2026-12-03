@@ -52,6 +52,7 @@ def _out(reading: FaceReading) -> FaceReadingOut:
         tri_zone_analysis=reading.tri_zone_analysis,
         pancha_mahabhuta=reading.pancha_mahabhuta,
         kundli_sync=reading.kundli_sync,
+        subject_name=getattr(reading, "subject_name", None),
         name_vibration_insight=getattr(reading, "name_vibration_insight", {}) or {},
     )
 
@@ -125,6 +126,8 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
     content_type = request.headers.get("content-type", "")
     raw_bytes: bytes = b""
     birth_details: dict[str, Any] | None = None
+    explicit_name: str | None = None
+    explicit_lang: str | None = None
 
     if "multipart/form-data" in content_type:
         form = await request.form()
@@ -145,6 +148,10 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
                 birth_details = json.loads(bd_raw)
             except Exception:
                 pass
+        if isinstance(form.get("name"), str):
+            explicit_name = str(form.get("name"))
+        if isinstance(form.get("language"), str):
+            explicit_lang = str(form.get("language"))
     elif "application/json" in content_type:
         try:
             body = await request.json()
@@ -163,6 +170,10 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
         except Exception:
             raise BadRequestError("Invalid base64 string.", error_code="invalid_base64")
         birth_details = body.get("birth_details")
+        if isinstance(body.get("name"), str):
+            explicit_name = str(body.get("name"))
+        if isinstance(body.get("language"), str):
+            explicit_lang = str(body.get("language"))
     else:
         raw_bytes = await request.body()
 
@@ -265,9 +276,9 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
 
     kundli_sync_dict = None
     birth_rect_dict = None
-    if birth_details:
+    if service.has_birth_details_for_kundli(birth_details):
         kundli_sync_dict = synchronize_face_with_kundli(
-            birth_data=birth_details,
+            birth_data=birth_details or {},
             measurements=cv_result.measurements,
             tri_zone=cv_result.tri_zone_analysis,
             mahabhuta=cv_result.pancha_mahabhuta,
@@ -277,29 +288,17 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
                 birth_lagna_sign=kundli_sync_dict.get("ascendant_sign", "Aries"),
                 lagna_lord=kundli_sync_dict.get("ascendant_lord", "Mars"),
                 measurements=cv_result.measurements,
-                birth_time_str=str(birth_details.get("tob", "12:00")),
+                birth_time_str=str((birth_details or {}).get("tob", "12:00")),
             )
 
     from app.services.astrology.numerology_engine import generate_name_vibration_insight
-    subject_name = (
-        (birth_details.get("name") if birth_details else None)
-        or (birth_details.get("full_name") if birth_details else None)
-        or getattr(user, "numerology_name", None)
-        or getattr(user, "full_name", None)
-        or getattr(user, "first_name", None)
-        or ""
+    subject_name, chosen_lang = service.resolve_subject_name_and_lang(
+        user,
+        birth_details=birth_details,
+        explicit_name=explicit_name,
+        explicit_lang=explicit_lang,
+        accept_language=request.headers.get("accept-language"),
     )
-    req_lang = (
-        (birth_details.get("language") if birth_details else None)
-        or getattr(user, "preferred_language", None)
-        or request.headers.get("accept-language", "bn")
-        or "bn"
-    )
-    chosen_lang = "bn"
-    if "hi" in req_lang.lower():
-        chosen_lang = "hi"
-    elif "en" in req_lang.lower():
-        chosen_lang = "en"
 
     name_vib = generate_name_vibration_insight(subject_name, language=chosen_lang)
 
@@ -312,6 +311,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
         tri_zone_analysis=cv_result.tri_zone_analysis,
         pancha_mahabhuta=cv_result.pancha_mahabhuta,
         kundli_sync=kundli_sync_dict,
+        subject_name=subject_name or None,
         name_vibration_insight=name_vib,
     )
     await reading.insert()
@@ -371,6 +371,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
             ayurvedic_prakriti=cv_result.ayurvedic_prakriti,
             timeline_100_summary=cv_result.timeline_100_summary,
             birth_rectification=birth_rect_dict,
+            subject_name=subject_name or None,
             name_vibration_insight=name_vib,
             landmark_mapping_version=cv_result.landmark_mapping_version,
             model_version=cv_result.model_version,

@@ -130,6 +130,49 @@ def validate(measurements: dict[str, float], quality: float) -> None:
             )
 
 
+def has_birth_details_for_kundli(birth_details: dict[str, Any] | None) -> bool:
+    """Return True only when explicit birth date fields were supplied for Kundli sync."""
+    if not isinstance(birth_details, dict) or not birth_details:
+        return False
+    if str(birth_details.get("dob") or "").strip():
+        return True
+    return bool(birth_details.get("day") and birth_details.get("month") and birth_details.get("year"))
+
+
+def resolve_subject_name_and_lang(
+    user: User,
+    *,
+    birth_details: dict[str, Any] | None = None,
+    explicit_name: str | None = None,
+    explicit_lang: str | None = None,
+    accept_language: str | None = None,
+) -> tuple[str, str]:
+    """Resolve the scanned person's name and language cleanly with user-profile fallback."""
+    bd = birth_details if isinstance(birth_details, dict) else {}
+    subject_name = (
+        str(explicit_name or "").strip()
+        or str(bd.get("name") or "").strip()
+        or str(bd.get("full_name") or "").strip()
+        or str(getattr(user, "numerology_name", None) or "").strip()
+        or str(getattr(user, "full_name", None) or "").strip()
+        or str(getattr(user, "first_name", None) or "").strip()
+    )
+    raw_lang = (
+        str(explicit_lang or "").strip()
+        or str(bd.get("language") or "").strip()
+        or str(getattr(user, "language", None) or "").strip()
+        or str(getattr(user, "preferred_language", None) or "").strip()
+        or str(accept_language or "bn").strip()
+    ).lower()
+    if "hi" in raw_lang:
+        chosen_lang = "hi"
+    elif "en" in raw_lang:
+        chosen_lang = "en"
+    else:
+        chosen_lang = "bn"
+    return subject_name, chosen_lang
+
+
 async def create(
     *,
     user: User,
@@ -175,25 +218,21 @@ async def create(
     if pancha_mahabhuta is None:
         pancha_mahabhuta = calculate_pancha_mahabhuta(measurements)
 
-    if kundli_sync is None and birth_details:
+    if kundli_sync is None and has_birth_details_for_kundli(birth_details):
         kundli_sync = synchronize_face_with_kundli(
-            birth_data=birth_details,
+            birth_data=birth_details or {},
             measurements=measurements,
             tri_zone=tri_zone_analysis,
             mahabhuta=pancha_mahabhuta,
         )
 
+    subject_name, chosen_lang = resolve_subject_name_and_lang(
+        user,
+        birth_details=birth_details,
+    )
     if name_vibration_insight is None:
         from app.services.astrology.numerology_engine import generate_name_vibration_insight
-        subject_name = (
-            (birth_details.get("name") if birth_details else None)
-            or (birth_details.get("full_name") if birth_details else None)
-            or getattr(user, "numerology_name", None)
-            or getattr(user, "full_name", None)
-            or getattr(user, "first_name", None)
-            or ""
-        )
-        name_vibration_insight = generate_name_vibration_insight(subject_name)
+        name_vibration_insight = generate_name_vibration_insight(subject_name, language=chosen_lang)
 
     reading = FaceReading(
         user_id=user.id,
@@ -204,6 +243,7 @@ async def create(
         tri_zone_analysis=tri_zone_analysis,
         pancha_mahabhuta=pancha_mahabhuta,
         kundli_sync=kundli_sync,
+        subject_name=subject_name or None,
         name_vibration_insight=name_vibration_insight,
     )
     # Inserted first so the charge can carry its id, which is what makes the

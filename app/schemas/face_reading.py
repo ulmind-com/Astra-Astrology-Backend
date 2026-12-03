@@ -112,6 +112,7 @@ class FaceReadingOut(BaseModel):
     tri_zone_analysis: TriZoneAnalysisOut | None = None
     pancha_mahabhuta: PanchaMahabhutaOut | None = None
     kundli_sync: KundliFaceSyncOut | None = None
+    subject_name: str | None = None
     name_vibration_insight: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -212,11 +213,11 @@ class FaceScanResponse(BaseModel):
     tri_zone_analysis: TriZoneAnalysisOut | None = None
     pancha_mahabhuta: PanchaMahabhutaOut | None = None
     kundli_sync: KundliFaceSyncOut | None = None
-    name_vibration_insight: dict[str, Any] = Field(default_factory=dict)
     detected_moles: list[dict[str, Any]] = Field(default_factory=list)
     ayurvedic_prakriti: dict[str, Any] | None = None
     timeline_100_summary: dict[str, Any] | None = None
     birth_rectification: dict[str, Any] | None = None
+    subject_name: str | None = None
     name_vibration_insight: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -244,6 +245,8 @@ class CoupleFaceMatchResponse(BaseModel):
 
 class FaceScanBase64Request(BaseModel):
     image: str = Field(description="Base64 encoded image string (data URL or raw base64)")
+    name: str | None = None
+    language: str | None = None
     birth_details: dict[str, Any] | None = None
 
 
