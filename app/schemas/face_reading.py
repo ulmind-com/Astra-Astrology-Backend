@@ -1,7 +1,7 @@
 """Face reading request and response shapes."""
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -214,11 +214,31 @@ class FaceScanResponse(BaseModel):
     pancha_mahabhuta: PanchaMahabhutaOut | None = None
     kundli_sync: KundliFaceSyncOut | None = None
     detected_moles: list[dict[str, Any]] = Field(default_factory=list)
+    # status (ok | low_resolution | no_face | no_skin), face width, rules version
+    mole_detection: dict[str, Any] = Field(default_factory=dict)
+    # every mole location's position on this photo, for tap-to-add
+    mole_anchors: list[dict[str, Any]] = Field(default_factory=list)
     ayurvedic_prakriti: dict[str, Any] | None = None
     timeline_100_summary: dict[str, Any] | None = None
     birth_rectification: dict[str, Any] | None = None
     subject_name: str | None = None
     name_vibration_insight: dict[str, Any] = Field(default_factory=dict)
+
+
+class MoleInput(BaseModel):
+    zone_id: str = Field(max_length=40)
+    colour: Literal["black", "brown", "red"] | None = None
+    twin: bool = False
+    medical_flag: bool = False
+
+
+class MoleInterpretRequest(BaseModel):
+    """Moles the user confirmed or added, read again for their gender and
+    with the photo's mirroring undone."""
+
+    moles: list[MoleInput] = Field(default_factory=list, max_length=30)
+    gender: Literal["male", "female"]
+    mirrored: bool = False
 
 
 class CoupleFaceMatchRequest(BaseModel):

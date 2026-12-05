@@ -22,6 +22,7 @@ from app.schemas.face_reading import (
     HouseZoneCorrelation,
     KundliFaceSyncOut,
     MeasurementDetailOut,
+    MoleInterpretRequest,
     PanchaMahabhutaOut,
     QualityChecksOut,
     ReadingSectionOut,
@@ -128,6 +129,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
     birth_details: dict[str, Any] | None = None
     explicit_name: str | None = None
     explicit_lang: str | None = None
+    explicit_gender: str | None = None
 
     if "multipart/form-data" in content_type:
         form = await request.form()
@@ -152,6 +154,8 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
             explicit_name = str(form.get("name"))
         if isinstance(form.get("language"), str):
             explicit_lang = str(form.get("language"))
+        if isinstance(form.get("gender"), str):
+            explicit_gender = str(form.get("gender")).strip().lower()
     elif "application/json" in content_type:
         try:
             body = await request.json()
@@ -174,6 +178,8 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
             explicit_name = str(body.get("name"))
         if isinstance(body.get("language"), str):
             explicit_lang = str(body.get("language"))
+        if isinstance(body.get("gender"), str):
+            explicit_gender = str(body.get("gender")).strip().lower()
     else:
         raw_bytes = await request.body()
 
@@ -208,7 +214,12 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
         )
 
     try:
-        cv_result = await asyncio.to_thread(execute_scan_pipeline, raw_bytes)
+        if explicit_gender not in ("male", "female") and isinstance(birth_details, dict):
+            bd_gender = str(birth_details.get("gender") or "").strip().lower()
+            explicit_gender = bd_gender if bd_gender in ("male", "female") else None
+        cv_result = await asyncio.to_thread(
+            execute_scan_pipeline, raw_bytes, gender=explicit_gender
+        )
     except ValueError as e:
         raise BadRequestError(str(e), error_code="invalid_image")
     except Exception as e:
@@ -368,6 +379,8 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
             pancha_mahabhuta=mahabhuta_out,
             kundli_sync=kundli_sync_out,
             detected_moles=cv_result.detected_moles,
+            mole_detection=cv_result.mole_detection,
+            mole_anchors=cv_result.mole_anchors,
             ayurvedic_prakriti=cv_result.ayurvedic_prakriti,
             timeline_100_summary=cv_result.timeline_100_summary,
             birth_rectification=birth_rect_dict,
@@ -380,6 +393,38 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
             error_message=None,
         ),
     )
+
+
+@router.post(
+    "/moles/interpret",
+    response_model=ApiResponse[list[dict[str, Any]]],
+    summary="Read the moles the user confirmed, added or flipped",
+)
+async def interpret_moles(
+    user: CurrentUser, payload: MoleInterpretRequest
+) -> ApiResponse[list[dict[str, Any]]]:
+    """Re-reads a mole list for the given gender, undoing a mirrored photo.
+
+    A pure lookup in the client's mole table: no image, no AI, no coins.
+    """
+    from app.services.face_cv import mole_rules
+
+    out: list[dict[str, Any]] = []
+    for m in payload.moles:
+        reading = mole_rules.interpret(
+            m.zone_id,
+            payload.gender,
+            colour=m.colour,
+            twin=m.twin,
+            medical_flag=m.medical_flag,
+            mirrored=payload.mirrored,
+        )
+        if reading is None:
+            raise BadRequestError(
+                f"Unknown mole location '{m.zone_id}'.", error_code="unknown_mole_zone"
+            )
+        out.append(reading)
+    return ApiResponse(message="Moles read.", data=out)
 
 
 @router.get(

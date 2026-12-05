@@ -17,7 +17,7 @@ from app.services.face_cv.measurements import (
     canonicalize_landmarks_3d,
     extract_measurements,
 )
-from app.services.face_cv.moles import detect_facial_moles
+from app.services.face_cv.moles import detect_and_interpret, mole_anchors
 from app.services.face_cv.ayurveda import analyze_ayurvedic_prakriti
 from app.services.face_cv.timeline_100 import get_timeline_forecast_for_age
 from app.services.face_cv.quality import (
@@ -48,6 +48,8 @@ class ScanPipelineResult:
     pancha_mahabhuta: dict[str, Any] = field(default_factory=dict)
     volumetric_3d: dict[str, float] = field(default_factory=dict)
     detected_moles: list[dict[str, Any]] = field(default_factory=list)
+    mole_detection: dict[str, Any] = field(default_factory=dict)
+    mole_anchors: list[dict[str, Any]] = field(default_factory=list)
     ayurvedic_prakriti: dict[str, Any] = field(default_factory=dict)
     timeline_100_summary: dict[str, Any] = field(default_factory=dict)
     landmark_mapping_version: str = "canonical_478_v1"
@@ -57,6 +59,7 @@ class ScanPipelineResult:
 def execute_scan_pipeline(
     raw_image_bytes: bytes,
     config: FaceScanConfig = DEFAULT_CONFIG,
+    gender: str | None = None,
 ) -> ScanPipelineResult:
     """Executes the complete production-grade facial scanning pipeline.
 
@@ -220,7 +223,19 @@ def execute_scan_pipeline(
     mahabhuta_res = calculate_pancha_mahabhuta(measurements)
 
     # AI Mole detection, Ayurvedic Tridosha & 100-Year Life Timeline
-    detected_moles_res = detect_facial_moles(img_rgb, detection.landmarks_px)
+    # Mole readings differ for men and women (right vs left side), so the
+    # gender is used when given; older clients that send none get the male
+    # reading and are told it was assumed.
+    gender_known = gender in ("male", "female")
+    detected_moles_res, mole_meta = detect_and_interpret(
+        img_rgb, detection.landmarks_px, gender if gender_known else "male"
+    )
+    mole_meta["gender_assumed"] = not gender_known
+    anchors_res = (
+        mole_anchors(detection.landmarks_px, img_rgb.shape[1], img_rgb.shape[0])
+        if detection.landmarks_px
+        else []
+    )
     ayurveda_res = analyze_ayurvedic_prakriti(measurements, img_rgb)
     timeline_res = get_timeline_forecast_for_age(28, measurements)
 
@@ -266,6 +281,8 @@ def execute_scan_pipeline(
         pancha_mahabhuta=mahabhuta_res,
         volumetric_3d=volumetric_3d,
         detected_moles=detected_moles_res,
+        mole_detection=mole_meta,
+        mole_anchors=anchors_res,
         ayurvedic_prakriti=ayurveda_res,
         timeline_100_summary=timeline_res,
         landmark_mapping_version=config.landmark_mapping_version,

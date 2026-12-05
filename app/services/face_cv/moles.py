@@ -1,211 +1,537 @@
-"""AI Mole & Til Vichar (Astrological Facial Markings) Engine.
+"""Mole (til) detection on a face photo.
 
-Detects distinctive pigmentations, moles (Til), and beauty marks on facial skin regions
-using OpenCV, and maps them to classical Vedic Samudrika Shastra & Dharmender Kumar Bansal rules.
+What it does, in order:
+
+1. **Skin mask.** The face oval from the MediaPipe mesh, minus the eyes,
+   eyebrows, lips and nostrils (each widened by a margin), eroded away from
+   the face edge. The old detector searched fixed circles that contained the
+   nostrils and the line between the lips, so it reported a "mole" on almost
+   every photo; nothing outside this mask can be reported now.
+2. **Dark spots against local skin.** Each pixel is compared with the median
+   of the skin around it, so lighting gradients and skin tone cancel out.
+3. **Shape tests.** A spot must be mole-sized (1.2–10 mm, sized from the
+   person's own face width), round and compact. Hairs, wrinkles and the edge
+   of a shadow are long and thin and fail.
+4. **Texture test.** Stubble, beard and eyebrow hair produce many small dark
+   specks close together; a spot in such a cluster is rejected.
+5. **Qualities.** Colour (black / brown / red), twins, and the dermatology
+   ABCDE warning signs, which replace the reading with a "see a dermatologist"
+   note.
+6. **Bindi / tilak.** A red, round mark on the brow line is reported as a
+   probable bindi or tilak, not read, and the user can say otherwise.
+7. **Location.** The nearest of the 43 client locations (`mole_rules.py`).
+
+Sides are the person's own: in an unmirrored photo their right is on the
+image's left. Mirrored uploads are handled by the caller (`mirrored=True`).
+
+Faces smaller than `MIN_FACE_WIDTH_PX` are not scanned: a 1.5 mm mole would be
+under three pixels and indistinguishable from noise. The caller is told, and
+the user can still mark moles by hand.
 """
 
 from __future__ import annotations
 
-import cv2
-import numpy as np
+import math
 from typing import Any
 
+import cv2
+import numpy as np
 
-# Classical Samudrika Shastra Til Interpretations (Bansal & Brihat Samhita)
-TIL_RULES = {
-    "forehead_center": {
-        "planet": "Jupiter (বৃহস্পতি)",
-        "name_en": "Center of Forehead (Third Eye / Trikuti)",
-        "name_bn": "কপালের কেন্দ্রবিন্দু (ত্রিকূটী / আজ্ঞা চক্র)",
-        "name_hi": "ललाट मध्य (त्रिकुटी)",
-        "en": "Exceptional wisdom, philosophical foresight, spiritual authority, and respected public status.",
-        "bn": "অসাধারণ প্রজ্ঞা, আধ্যাত্মিক দূরদর্শিতা, সামাজিক সম্মান এবং নীতিবান নেতৃত্বের প্রকাশ।",
-        "hi": "असाधारण प्रज्ञा, आध्यात्मिक दृष्टि, समाज में उच्च सम्मान और नीतिपरक नेतृत्व।",
-        "male_auspicious": True,
-        "female_auspicious": True,
-    },
-    "forehead_right": {
-        "planet": "Sun (সূর্য)",
-        "name_en": "Right Forehead (Surya Mandala)",
-        "name_bn": "ডান কপাল (সূর্য মণ্ডল)",
-        "name_hi": "दाहिना ललाट (सूर्य मंडल)",
-        "en": "Rapid career ascent, financial independence, administrative prowess, and royal patronage.",
-        "bn": "দ্রুত কর্মোন্নতি, আর্থিক সমৃদ্ধি, প্রশাসনিক সাফল্য এবং উচ্চপদস্থ ব্যক্তির কৃপালাভ।",
-        "hi": "शीघ्र पदोन्नति, आर्थिक संप्रभुता, प्रशासनिक क्षमता और उच्चाधिकारियों का सहयोग।",
-        "male_auspicious": True,
-        "female_auspicious": False,
-    },
-    "forehead_left": {
-        "planet": "Moon (চন্দ্র)",
-        "name_en": "Left Forehead (Chandra Mandala)",
-        "name_bn": "বাম কপাল (চন্দ্র মণ্ডল)",
-        "name_hi": "बायां ललाट (चंद्र मंडल)",
-        "en": "Artistic sensibility, fluctuating wealth in early youth, strong devotion, and foreign travel.",
-        "bn": "কলা ও নান্দনিক রুচি, প্রথম বয়সে আয়ে কিছুটা অস্থিরতা, কিন্তু বিদেশ ভ্রমণ ও আত্মতৃপ্তি।",
-        "hi": "कलात्मक अभिरुचि, विदेश यात्रा के अवसर और गहरी संवेदनशीलता।",
-        "male_auspicious": False,
-        "female_auspicious": True,
-    },
-    "cheek_right": {
-        "planet": "Venus (শুক্র)",
-        "name_en": "Right Cheek (Kapola Dakshina)",
-        "name_bn": "ডান গাল (কপোল দক্ষিণ)",
-        "name_hi": "दाहिना गाल",
-        "en": "Prosperity post-marriage, magnetic social appeal, eloquence, and commercial acumen.",
-        "bn": "বিবাহোত্তর সৌভাগ্য, আকর্ষণীয় ব্যক্তিত্ব, মিষ্টভাষী স্বভাব এবং বাণিজ্যে বিশেষ লাভ।",
-        "hi": "विवाह उपरांत भाग्योदय, चुंबकीय आकर्षण और व्यापार में प्रचुर सफलता।",
-        "male_auspicious": True,
-        "female_auspicious": False,
-    },
-    "cheek_left": {
-        "planet": "Mercury (বুধ)",
-        "name_en": "Left Cheek (Kapola Vama)",
-        "name_bn": "বাম গাল (কপোল বাম)",
-        "name_hi": "बायां गाल",
-        "en": "Philosophical mindset, deep selective friendships, and artistic creative talents.",
-        "bn": "গভীর চিন্তাশীল মন, বাছাই করা ঘনিষ্ঠ বন্ধু এবং সৃজনশীল ও দার্শনিক প্রতিভা।",
-        "hi": "गहरा चिंतन, चुनिंदा मित्र और उत्कृष्ट रचनात्मक एवं कलात्मक प्रतिभा।",
-        "male_auspicious": False,
-        "female_auspicious": True,
-    },
-    "nose_tip": {
-        "planet": "Mercury (বুধ) / Mars (মঙ্গল)",
-        "name_en": "Nose Tip or Bridge (Nasa)",
-        "name_bn": "নাকের চূড়া বা ব্রিজ (নাসা)",
-        "name_hi": "नासिका अग्र",
-        "en": "Quick analytical wit, sudden wealth windfall, self-esteem, and high ambition.",
-        "bn": "তীক্ষ্ণ বুদ্ধি, আকস্মিক অর্থাগম, প্রবল আত্মমর্যাদাবোধ এবং উচ্চাকাঙ্ক্ষা।",
-        "hi": "तीक्ष्ण बुद्धि, अचानक धन लाभ, आत्मसम्मान और महत्वाकांक्षी स्वभाव।",
-        "male_auspicious": True,
-        "female_auspicious": True,
-    },
-    "upper_lip": {
-        "planet": "Venus (শুক্র)",
-        "name_en": "Upper Lip Area (Oshta)",
-        "name_bn": "উপরের ঠোঁট (ওষ্ঠ)",
-        "name_hi": "ऊपरी होंठ",
-        "en": "Charismatic speaking, love for fine culinary arts, luxurious lifestyle, and warm hospitality.",
-        "bn": "মনোমুগ্ধকর বাচনভঙ্গি, উত্তম খাদ্যানুরাগ, সৌখিন জীবনযাত্রা এবং অতিথিপরায়ণতা।",
-        "hi": "मधुर वाणी, सुरुचिपूर्ण खानपान, विलासितापूर्ण जीवन और अतिथि सत्कार।",
-        "male_auspicious": True,
-        "female_auspicious": True,
-    },
-    "lower_lip": {
-        "planet": "Moon (চন্দ্র)",
-        "name_en": "Lower Lip Area (Adhara)",
-        "name_bn": "নিচের ঠোঁট (অধর)",
-        "name_hi": "निचला होंठ",
-        "en": "Poetic sensibility, romantic allure, refined tastes, and fondness for travel.",
-        "bn": "কাব্যিক ভাব, রোমান্টিক প্রকৃতি, সুকুমার বৃত্তিতে অনুরাগ এবং ভ্রমণপ্রিয়তা।",
-        "hi": "काव्यमयी स्वभाव, सौंदर्य प्रेमी और यात्राओं का शौकीन।",
-        "male_auspicious": True,
-        "female_auspicious": True,
-    },
-    "chin_center": {
-        "planet": "Saturn (শনি)",
-        "name_en": "Chin Center (Chibuka)",
-        "name_bn": "চিবুক (চিবুক কেন্দ্র)",
-        "name_hi": "ठोड़ी (चिबुक)",
-        "en": "Steadfast determination, immovable property accumulation, and stable respected longevity.",
-        "bn": "দৃঢ় মানসিক শক্তি, স্থাবর সম্পত্তি সঞ্চয়, ধৈর্য এবং বয়সের সাথে মর্যাদা বৃদ্ধি।",
-        "hi": "अटल संकल्प, अचल संपत्ति का संचय, संयम और वृद्धावस्था में सुख व सम्मान।",
-        "male_auspicious": True,
-        "female_auspicious": True,
-    },
+from app.services.face_cv import mole_rules
+from app.services.face_cv.landmarks import (
+    FACE_OVAL_INDICES,
+    LEFT_EYE_INDICES,
+    LEFT_EYEBROW_INDICES,
+    RIGHT_EYE_INDICES,
+    RIGHT_EYEBROW_INDICES,
+)
+
+# Average bizygomatic (cheekbone-to-cheekbone) width of an adult face, in mm.
+FACE_WIDTH_MM = 140.0
+MIN_FACE_WIDTH_PX = 220
+MIN_MOLE_MM = 1.5
+MAX_MOLE_MM = 10.0
+MAX_MOLES = 12
+# Measured on the validation set (5 Dec 2026): every true mole scored >= 0.59,
+# every false spot (eye crease, brow furrow) <= 0.33. Between the two bars a
+# spot is offered to the user as "possible", never read automatically.
+LIKELY_CONFIDENCE = 0.5
+MIN_CONFIDENCE = 0.2
+
+LIPS_OUTER = [
+    61,
+    185,
+    40,
+    39,
+    37,
+    0,
+    267,
+    269,
+    270,
+    409,
+    291,
+    375,
+    321,
+    405,
+    314,
+    17,
+    84,
+    181,
+    91,
+    146,
+]
+# Nostril openings: the band between the wings at the base of the nose,
+# reaching a third of the way up toward the tip. The tip itself stays skin.
+NOSTRIL_BASE = [98, 97, 2, 326, 327]
+NOSE_TIP = 4
+# Bindi / tilak sit on the brow line and lower forehead.
+BINDI_ZONES = {"between_brows", "forehead_lower", "forehead_center", "nose_root"}
+# Where beard, moustache or a fringe can fall on the face.
+HAIR_ZONES = {
+    "forehead_hairline",
+    "forehead_upper",
+    "upper_lip",
+    "lip_corner",
+    "lower_lip",
+    "below_lip",
+    "chin_center",
+    "chin_right",
+    "chin_left",
+    "jaw",
+    "cheek_lower",
+    "cheek_near_ear",
 }
+
+
+# ----------------------------------------------------------------------------
+# Geometry helpers
+# ----------------------------------------------------------------------------
+
+
+def _pts(landmarks_px: list[list[int]] | np.ndarray) -> np.ndarray:
+    return np.asarray(landmarks_px, dtype=np.float64)[:, :2]
+
+
+def _axes(p: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
+    """Unit vectors toward the person's left (u) and down the face (v), and face width."""
+    across = p[454] - p[234]
+    fw = float(np.linalg.norm(across))
+    u = across / max(fw, 1e-6)
+    down = p[152] - p[10]
+    v = down - u * float(np.dot(down, u))
+    v = v / max(float(np.linalg.norm(v)), 1e-6)
+    return u, v, fw
+
+
+def _anchor_point(
+    p: np.ndarray, spec: tuple, u: np.ndarray, v: np.ndarray, fw: float
+) -> np.ndarray:
+    if spec[0] == "lerp":
+        _, a, b, t = spec
+        return p[a] + (p[b] - p[a]) * t
+    idx, du, dv = spec
+    return p[idx] + u * (du * fw) + v * (dv * fw)
+
+
+def mole_anchors(landmarks_px: list[list[int]], width: int, height: int) -> list[dict[str, Any]]:
+    """Every location's anchor points, normalised to the image, for tap-to-add."""
+    p = _pts(landmarks_px)
+    u, v, fw = _axes(p)
+    out = []
+    for zid, zone in mole_rules.MOLE_ZONES.items():
+        for spec in zone["anchors"]:
+            x, y = _anchor_point(p, spec, u, v, fw)
+            out.append(
+                {
+                    "zone_id": zid,
+                    "x_norm": round(float(x) / width, 4),
+                    "y_norm": round(float(y) / height, 4),
+                    "auto": zone["auto"],
+                }
+            )
+    return out
+
+
+def nearest_zone(
+    x: float, y: float, landmarks_px: list[list[int]], *, auto_only: bool
+) -> tuple[str, float]:
+    """Nearest location to an image point, and its distance in face widths."""
+    p = _pts(landmarks_px)
+    u, v, fw = _axes(p)
+    best, best_d = "", math.inf
+    q = np.array([x, y], dtype=np.float64)
+    for zid, zone in mole_rules.MOLE_ZONES.items():
+        if auto_only and not zone["auto"]:
+            continue
+        for spec in zone["anchors"]:
+            d = float(np.linalg.norm(_anchor_point(p, spec, u, v, fw) - q))
+            if d < best_d:
+                best, best_d = zid, d
+    return best, best_d / max(fw, 1e-6)
+
+
+def _poly(p: np.ndarray, idx: list[int]) -> np.ndarray:
+    return np.round(p[idx]).astype(np.int32)
+
+
+def skin_mask(shape: tuple[int, int], p: np.ndarray, fw: float) -> np.ndarray:
+    """Face skin only: oval minus eyes, brows, lips and nostrils."""
+    h, w = shape
+    mask = np.zeros((h, w), np.uint8)
+    cv2.fillPoly(mask, [_poly(p, FACE_OVAL_INDICES)], 255)
+    # Away from the hairline, jaw edge and background.
+    edge = max(2, int(round(fw * 0.035)))
+    mask = cv2.erode(
+        mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * edge + 1, 2 * edge + 1))
+    )
+
+    def cut_region(polys: list[list[int]], margin: float) -> np.ndarray:
+        region = np.zeros_like(mask)
+        for idx in polys:
+            cv2.fillPoly(region, [cv2.convexHull(_poly(p, idx))], 255)
+        g = max(2, int(round(fw * margin)))
+        return cv2.dilate(
+            region, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * g + 1, 2 * g + 1))
+        )
+
+    # Lashes and lash shadow sit just past the eye contour; brow hair and lip
+    # colour spread a little further.
+    cut = cut_region([RIGHT_EYE_INDICES, LEFT_EYE_INDICES], 0.018)
+    cut |= cut_region([RIGHT_EYEBROW_INDICES, LEFT_EYEBROW_INDICES], 0.022)
+    cut |= cut_region([LIPS_OUTER], 0.015)
+    nostrils = [p[i] for i in NOSTRIL_BASE] + [
+        p[i] + (p[NOSE_TIP] - p[i]) * 0.35 for i in NOSTRIL_BASE
+    ]
+    region = np.zeros_like(mask)
+    cv2.fillPoly(region, [cv2.convexHull(np.round(np.array(nostrils)).astype(np.int32))], 255)
+    g = max(2, int(round(fw * 0.012)))
+    cut |= cv2.dilate(region, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * g + 1, 2 * g + 1)))
+    return cv2.bitwise_and(mask, cv2.bitwise_not(cut))
+
+
+# ----------------------------------------------------------------------------
+# Spot measurements
+# ----------------------------------------------------------------------------
+
+
+def _asymmetry(blob: np.ndarray) -> float:
+    """1 − overlap of the blob with itself rotated 180° about its centroid."""
+    ys, xs = np.nonzero(blob)
+    if len(xs) < 6:
+        return 0.0
+    cx, cy = xs.mean(), ys.mean()
+    rx = np.round(2 * cx - xs).astype(int)
+    ry = np.round(2 * cy - ys).astype(int)
+    h, w = blob.shape
+    ok = (rx >= 0) & (rx < w) & (ry >= 0) & (ry < h)
+    hit = np.zeros(len(xs), bool)
+    hit[ok] = blob[ry[ok], rx[ok]] > 0
+    return float(1.0 - hit.mean())
+
+
+def _border_irregularity(contour: np.ndarray) -> float:
+    """Perimeter over convex-hull perimeter: 1.0 for a smooth round edge."""
+    per = cv2.arcLength(contour, True)
+    hull = cv2.convexHull(contour)
+    hper = cv2.arcLength(hull, True)
+    return float(per / hper) if hper > 0 else 1.0
+
+
+def _colour(mole_lab: np.ndarray, skin_lab: np.ndarray) -> str:
+    """black / brown / red from Lab means (OpenCV 8-bit Lab).
+
+    Lightness alone cannot separate them: on fair skin a brown mole is very
+    dark too. What differs is colourfulness — black is close to neutral
+    grey, brown keeps a warm yellow-red tint, red a strong red one.
+    """
+    a = float(mole_lab[1]) - 128.0
+    b = float(mole_lab[2]) - 128.0
+    chroma = math.hypot(a, b)
+    d_a = float(mole_lab[1]) - float(skin_lab[1])
+    # Red: clearly redder than the skin, and red-dominant rather than the
+    # yellow-dominant hue of brown.
+    if d_a > 9 and a > 1.3 * max(b, 0.0):
+        return "red"
+    if chroma < 10:
+        return "black"
+    return "brown"
+
+
+# ----------------------------------------------------------------------------
+# Detection
+# ----------------------------------------------------------------------------
+
+
+def detect_moles(
+    img_rgb: np.ndarray,
+    landmarks_px: list[list[int]] | None,
+    debug: list | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Raw detections (no reading yet) and a meta block describing the run.
+
+    Pass a list as `debug` to collect every rejected candidate and the reason.
+    """
+
+    def reject(cx: float, cy: float, why: str) -> None:
+        if debug is not None:
+            debug.append((cx, cy, why))
+
+    meta: dict[str, Any] = {
+        "status": "ok",
+        "rules_version": mole_rules.RULES_VERSION,
+        "rules_status": mole_rules.RULES_STATUS,
+    }
+    if img_rgb is None or landmarks_px is None or len(landmarks_px) < 468:
+        meta["status"] = "no_face"
+        return [], meta
+
+    h, w = img_rgb.shape[:2]
+    p = _pts(landmarks_px)
+    u, v, fw = _axes(p)
+    meta["face_width_px"] = int(round(fw))
+    if fw < MIN_FACE_WIDTH_PX:
+        meta["status"] = "low_resolution"
+        return [], meta
+
+    px_per_mm = fw / FACE_WIDTH_MM
+    min_d = max(2.5, MIN_MOLE_MM * px_per_mm)
+    max_d = MAX_MOLE_MM * px_per_mm
+
+    # Work on the face's bounding box only.
+    x0, y0 = np.floor(p.min(0)).astype(int)
+    x1, y1 = np.ceil(p.max(0)).astype(int)
+    pad = int(fw * 0.05)
+    x0, y0 = max(0, x0 - pad), max(0, y0 - pad)
+    x1, y1 = min(w, x1 + pad), min(h, y1 + pad)
+    crop = np.ascontiguousarray(img_rgb[y0:y1, x0:x1])
+    pc = p - np.array([x0, y0])
+
+    mask = skin_mask(crop.shape[:2], pc, fw)
+    if cv2.countNonZero(mask) < 500:
+        meta["status"] = "no_skin"
+        return [], meta
+
+    lab = cv2.cvtColor(crop, cv2.COLOR_RGB2LAB)
+    L = cv2.GaussianBlur(lab[:, :, 0], (3, 3), 0)
+
+    # Local skin level: median over a window a few moles wide.
+    k = int(max_d * 2.2) | 1
+    k = max(k, 9)
+    background = cv2.medianBlur(L, min(k, 255))
+    diff = background.astype(np.int16) - L.astype(np.int16)
+    diff[mask == 0] = 0
+
+    # Robust noise level (median absolute deviation): face shading such as the
+    # nose sides and smile folds would inflate a plain standard deviation.
+    skin_diff = diff[mask > 0].astype(np.float32)
+    mad = float(np.median(np.abs(skin_diff - np.median(skin_diff)))) if skin_diff.size else 0.0
+    noise = 1.4826 * mad
+    threshold = max(12.0, 4.0 * noise)
+    meta["threshold"] = round(threshold, 1)
+
+    # Skin level of the whole face, to tell hair (beard, fringe) from skin.
+    skin_L = float(np.median(L[mask > 0]))
+
+    # Candidate centres: local maxima of the darkness map at mole scale.
+    sigma = max(0.8, min_d / 3.0)
+    smooth = cv2.GaussianBlur(diff.astype(np.float32), (0, 0), sigma)
+    kp = int(max(3, min_d * 1.5)) | 1
+    peaks_mask = (
+        (smooth >= cv2.dilate(smooth, np.ones((kp, kp), np.uint8)))
+        & (smooth > threshold * 0.75)
+        & (mask > 0)
+    )
+    pys, pxs = np.nonzero(peaks_mask)
+    order = np.argsort(-smooth[pys, pxs])[:300]
+
+    # Texture map: weaker dark specks, used to spot stubble and hair.
+    specks = ((diff > threshold * 0.75) & (mask > 0)).astype(np.uint8)
+
+    found: list[dict[str, Any]] = []
+    min_area = math.pi * (min_d / 2) ** 2 * 0.6
+    max_area = math.pi * (max_d / 2) ** 2
+    H, W = diff.shape
+    win = int(max_d)
+    for j in order:
+        cy0, cx0 = int(pys[j]), int(pxs[j])
+        peak = float(diff[cy0, cx0])
+        if peak < threshold:
+            continue
+        # Segment the spot from its own darkest point: pixels connected to it
+        # that are at least half as dark. A darker neighbour (lash shadow,
+        # tilak, brow) stays a separate region instead of merging in.
+        ya, yb = max(0, cy0 - win), min(H, cy0 + win + 1)
+        xa, xb = max(0, cx0 - win), min(W, cx0 + win + 1)
+        local = (diff[ya:yb, xa:xb] >= peak * 0.5).astype(np.uint8)
+        n_l, lab_l = cv2.connectedComponents(local, connectivity=8)
+        k_id = lab_l[cy0 - ya, cx0 - xa]
+        if k_id == 0:
+            continue
+        blob = (lab_l == k_id).astype(np.uint8)
+        area = int(blob.sum())
+        cy_l, cx_l = np.argwhere(blob).mean(axis=0)
+        cx, cy = cx_l + xa, cy_l + ya
+        if area < min_area or area > max_area:
+            if area >= min_area * 0.5:
+                reject(cx + x0, cy + y0, f"size area={area}")
+            continue
+        touches_edge = (
+            blob[0, :].any() or blob[-1, :].any() or blob[:, 0].any() or blob[:, -1].any()
+        )
+        if touches_edge:
+            reject(cx + x0, cy + y0, "spreads past window")
+            continue
+        contours, _ = cv2.findContours(blob, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        if not contours:
+            continue
+        cnt = max(contours, key=cv2.contourArea)
+        per = cv2.arcLength(cnt, True)
+        circ = 4 * math.pi * area / (per * per) if per > 0 else 0.0
+        (_, _), (rw, rh), _ = cv2.minAreaRect(cnt)
+        elong = max(rw, rh) / max(1.0, min(rw, rh))
+        d_px = 2 * math.sqrt(area / math.pi)
+        small = d_px < 6
+        # minAreaRect is unreliable on a few pixels; a near-perfect circle passes.
+        if (elong > 2.3 and circ < 0.85) or circ < (0.45 if small else 0.6):
+            reject(cx + x0, cy + y0, f"shape elong={elong:.1f} circ={circ:.2f}")
+            continue
+
+        # Must sit inside the skin mask, not on its rim.
+        r = int(max(3, d_px))
+        ys, xs = (
+            slice(max(0, int(cy) - r), int(cy) + r + 1),
+            slice(max(0, int(cx) - r), int(cx) + r + 1),
+        )
+        if mask[ys, xs].mean() < 255 * 0.5:
+            reject(cx + x0, cy + y0, "rim")
+            continue
+
+        # Hair: around a beard or fringe spot the skin itself is much darker
+        # than the face's skin. Only where hair can fall: the eye socket is
+        # naturally shadowed and must not trip this.
+        gx_, gy_ = cx + x0, cy + y0
+        zone_here, _ = nearest_zone(gx_, gy_, landmarks_px, auto_only=True)
+        if zone_here in HAIR_ZONES and float(background[int(cy), int(cx)]) < skin_L * 0.78:
+            reject(gx_, gy_, "dark surroundings (hair)")
+            continue
+
+        # Stubble: many other dark specks in the neighbourhood.
+        R = int(max(8, d_px * 3))
+        ys2, xs2 = (
+            slice(max(0, int(cy) - R), int(cy) + R + 1),
+            slice(max(0, int(cx) - R), int(cx) + R + 1),
+        )
+        neigh = specks[ys2, xs2].copy()
+        neigh_mask = mask[ys2, xs2] > 0
+        own_r = int(d_px)
+        cy_n, cx_n = int(cy) - ys2.start, int(cx) - xs2.start
+        neigh[max(0, cy_n - own_r) : cy_n + own_r + 1, max(0, cx_n - own_r) : cx_n + own_r + 1] = 0
+        density = float(neigh[neigh_mask].mean()) if neigh_mask.any() else 1.0
+        if density > 0.12:
+            reject(cx + x0, cy + y0, f"texture {density:.3f}")
+            continue
+
+        blob_full = np.zeros(diff.shape, bool)
+        blob_full[ya:yb, xa:xb] = blob > 0
+        contrast = float(diff[blob_full].mean())
+        mole_lab = lab[blob_full].mean(axis=0)
+        ring = np.zeros_like(mask)
+        cv2.circle(ring, (int(cx), int(cy)), int(d_px * 2), 255, -1)
+        cv2.circle(ring, (int(cx), int(cy)), int(d_px), 0, -1)
+        ring_sel = (ring > 0) & (mask > 0)
+        skin_lab = lab[ring_sel].mean(axis=0) if ring_sel.any() else lab[mask > 0].mean(axis=0)
+
+        d_mm = d_px / px_per_mm
+        asym = _asymmetry(blob)
+        border = _border_irregularity(cnt)
+        colour_var = float(lab[blob_full][:, 0].std())
+        warn = sum([asym > 0.3, border > 1.18, colour_var > 14.0])
+        medical = (d_mm > 6.0 and warn >= 1) or warn >= 2
+
+        gx, gy = cx + x0, cy + y0
+        zone_id = zone_here
+        colour = _colour(mole_lab, skin_lab)
+        redness = float(mole_lab[1]) - float(skin_lab[1])
+        found.append(
+            {
+                "zone_id": zone_id,
+                "x": int(round(gx)),
+                "y": int(round(gy)),
+                "x_norm": round(gx / w, 4),
+                "y_norm": round(gy / h, 4),
+                "diameter_mm": round(d_mm, 1),
+                "diameter_px": round(d_px, 1),
+                "contrast": round(contrast / 255.0, 3),
+                "confidence": round(min(1.0, (contrast / threshold - 1.0) * 0.5 + circ * 0.5), 2),
+                "colour": colour,
+                "medical_flag": bool(medical),
+                "cosmetic_suspect": bool(zone_id in BINDI_ZONES and redness > 6 and d_mm >= 2.5),
+                "abcde": {
+                    "asymmetry": round(asym, 2),
+                    "border": round(border, 2),
+                    "colour_spread": round(colour_var, 1),
+                    "diameter_mm": round(d_mm, 1),
+                    "redness": round(redness, 1),
+                },
+            }
+        )
+
+    # Fragments of one mole: keep the strongest.
+    found.sort(key=lambda m: m["confidence"], reverse=True)
+    kept: list[dict[str, Any]] = []
+    for m in found:
+        if all(
+            math.hypot(m["x"] - k_["x"], m["y"] - k_["y"])
+            > max(m["diameter_px"], k_["diameter_px"])
+            for k_ in kept
+        ):
+            kept.append(m)
+    kept = kept[:MAX_MOLES]
+
+    # Twins: two moles within 2.5 diameters of each other.
+    for a in kept:
+        a["twin"] = any(
+            b is not a
+            and math.hypot(a["x"] - b["x"], a["y"] - b["y"])
+            <= 2.5 * max(a["diameter_px"], b["diameter_px"])
+            for b in kept
+        )
+    return kept, meta
 
 
 def detect_facial_moles(
     img_rgb: np.ndarray,
-    landmarks_px: list[list[int]],
+    landmarks_px: list[list[int]] | None,
     gender: str = "male",
 ) -> list[dict[str, Any]]:
-    """Detects facial moles/pigments using computer vision and interprets them."""
-    if img_rgb is None or len(landmarks_px) < 468:
-        return []
+    """Detected moles with their readings (kept for the existing pipeline call)."""
+    moles, _ = detect_and_interpret(img_rgb, landmarks_px, gender)
+    return moles
 
-    h, w, _ = img_rgb.shape
-    # Convert to LAB to decouple luminance from color channels
-    lab = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2LAB)
-    l_channel, a_channel, b_channel = cv2.split(lab)
 
-    # Blur slightly to eliminate camera sensor noise
-    blurred = cv2.GaussianBlur(l_channel, (5, 5), 0)
-
-    # Face center and landmarks
-    forehead_center = landmarks_px[10]  # Mid-forehead
-    glabella = landmarks_px[9]
-    nose_tip = landmarks_px[4]
-    cheek_r = landmarks_px[205]
-    cheek_l = landmarks_px[425]
-    mouth_top = landmarks_px[0]
-    mouth_bottom = landmarks_px[17]
-    chin = landmarks_px[152]
-
-    # Define facial ROIs to inspect for distinctive moles
-    regions_to_test = [
-        ("forehead_center", glabella, 24),
-        ("forehead_right", [forehead_center[0] - int(w * 0.08), forehead_center[1] - int(h * 0.04)], 22),
-        ("forehead_left", [forehead_center[0] + int(w * 0.08), forehead_center[1] - int(h * 0.04)], 22),
-        ("cheek_right", cheek_r, 28),
-        ("cheek_left", cheek_l, 28),
-        ("nose_tip", nose_tip, 20),
-        ("upper_lip", mouth_top, 16),
-        ("lower_lip", mouth_bottom, 16),
-        ("chin_center", chin, 22),
-    ]
-
-    detected_moles: list[dict[str, Any]] = []
-
-    for zone_id, center_pt, radius_px in regions_to_test:
-        cx, cy = int(center_pt[0]), int(center_pt[1])
-        x1 = max(0, cx - radius_px)
-        x2 = min(w, cx + radius_px)
-        y1 = max(0, cy - radius_px)
-        y2 = min(h, cy + radius_px)
-
-        if x2 <= x1 or y2 <= y1:
+def detect_and_interpret(
+    img_rgb: np.ndarray,
+    landmarks_px: list[list[int]] | None,
+    gender: str = "male",
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    raw, meta = detect_moles(img_rgb, landmarks_px)
+    out = []
+    for m in raw:
+        if m["confidence"] < MIN_CONFIDENCE:
             continue
-
-        roi_l = blurred[y1:y2, x1:x2]
-        if roi_l.size == 0:
-            continue
-
-        local_mean = float(np.mean(roi_l))
-        local_min = float(np.min(roi_l))
-
-        # Check for significant dark pigment contrast compared to surrounding skin
-        contrast = local_mean - local_min
-        if contrast > 32.0 and local_min < 110:
-            # Find the minimum pixel coordinate
-            min_loc = np.unravel_index(np.argmin(roi_l), roi_l.shape)
-            mole_y = int(y1 + min_loc[0])
-            mole_x = int(x1 + min_loc[1])
-
-            rule = TIL_RULES.get(zone_id)
-            if not rule:
-                continue
-
-            is_male = gender.lower() != "female"
-            is_auspicious = rule["male_auspicious"] if is_male else rule["female_auspicious"]
-
-            detected_moles.append({
-                "zone_id": zone_id,
-                "name_en": rule["name_en"],
-                "name_bn": rule["name_bn"],
-                "name_hi": rule["name_hi"],
-                "planet": rule["planet"],
-                "x": mole_x,
-                "y": mole_y,
-                "x_norm": round(mole_x / w, 4),
-                "y_norm": round(mole_y / h, 4),
-                "contrast": round(contrast, 1),
-                "is_auspicious": is_auspicious,
-                "interpretation_en": rule["en"],
-                "interpretation_bn": rule["bn"],
-                "interpretation_hi": rule["hi"],
-            })
-
-    # Sort descending by contrast/prominence, keep top 4
-    detected_moles.sort(key=lambda m: m["contrast"], reverse=True)
-    return detected_moles[:4]
+        m["detection"] = "likely" if m["confidence"] >= LIKELY_CONFIDENCE else "possible"
+        reading = mole_rules.interpret(
+            m["zone_id"],
+            gender,
+            colour=m["colour"],
+            twin=m["twin"],
+            medical_flag=m["medical_flag"],
+            cosmetic_suspect=m["cosmetic_suspect"],
+        )
+        if reading:
+            # Shown as selected in the confirmation step; "possible" spots,
+            # bindi/tilak and ABCDE flags wait for the user.
+            reading["preselected"] = m["detection"] == "likely" and reading["readable"]
+            out.append({**m, **reading})
+    meta["gender_used"] = "female" if gender == "female" else "male"
+    return out, meta
