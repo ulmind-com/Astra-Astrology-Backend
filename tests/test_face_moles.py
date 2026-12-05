@@ -261,3 +261,17 @@ def test_bindi_rule(zone, colour, redness, d_mm, expected):
 def test_beard_zones_need_more_confidence():
     assert M.LIKELY_CONFIDENCE_HAIR_ZONE > M.LIKELY_CONFIDENCE
     assert {"upper_lip", "below_lip", "chin_center", "jaw"} <= M.HAIR_ZONES
+
+
+def test_older_page_without_gender_gets_only_confident_moles():
+    from app.api.v1.face_reading import _moles_for_client
+
+    moles = [
+        {"zone_id": "cheek_right", "preselected": True},
+        {"zone_id": "upper_lip", "preselected": False},  # "possible"
+        {"zone_id": "between_brows", "preselected": False},  # bindi
+    ]
+    legacy = _moles_for_client(moles, None)
+    assert [m["zone_id"] for m in legacy] == ["cheek_right"]
+    assert legacy[0]["planet"] == "—"
+    assert _moles_for_client(moles, "female") == moles

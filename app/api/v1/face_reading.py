@@ -378,7 +378,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
             tri_zone_analysis=tri_zone_out,
             pancha_mahabhuta=mahabhuta_out,
             kundli_sync=kundli_sync_out,
-            detected_moles=cv_result.detected_moles,
+            detected_moles=_moles_for_client(cv_result.detected_moles, explicit_gender),
             mole_detection=cv_result.mole_detection,
             mole_anchors=cv_result.mole_anchors,
             ayurvedic_prakriti=cv_result.ayurvedic_prakriti,
@@ -393,6 +393,20 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
             error_message=None,
         ),
     )
+
+
+def _moles_for_client(moles: list[dict[str, Any]], gender: str | None) -> list[dict[str, Any]]:
+    """Moles as the calling page can show them.
+
+    The current web page sends `gender` and lets the user confirm each mole.
+    An older page sends no gender and shows every mole it receives as a
+    reading, with a "ruling planet" line; for it, return only the confident,
+    readable moles and an empty planet so nothing tentative is presented as
+    fact and no "undefined" appears.
+    """
+    if gender in ("male", "female"):
+        return moles
+    return [{**m, "planet": "—"} for m in moles if m.get("preselected")]
 
 
 @router.post(
