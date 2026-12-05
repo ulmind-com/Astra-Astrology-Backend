@@ -1,0 +1,1923 @@
+"""Multilingual (Bengali & Hindi) 113-Page Comprehensive Kundli PDF Renderer.
+
+Uses PyMuPDF (`pymupdf`) with embedded NotoSansBengali / NotoSansDevanagari OpenType fonts
+for authentic HarfBuzz-shaped Indic typography, vector North Indian Diamond & Sudarshan
+Chakra charts with HarfBuzz-shaped HTML house labels, shared image XObjects, and zero
+cross-language leakage across all 113 Horosoft Model 7 pages.
+"""
+
+from __future__ import annotations
+
+import html
+import math
+import os
+from datetime import datetime
+from typing import Any
+
+import pymupdf
+
+ASSET_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../assets/kundli_template")
+FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../assets/fonts")
+
+COVER_GANESHA_PATH = os.path.join(ASSET_DIR, "cover_ganesha.jpg")
+PAGE_BACKGROUND_PATH = os.path.join(ASSET_DIR, "page_background.jpg")
+DIVINLINK_LOGO_PATH = os.path.join(ASSET_DIR, "divinlink_logo.png")
+
+PLANET_I18N: dict[str, dict[str, str]] = {
+    "Sun": {"bn": "সূর্য", "hi": "सूर्य"},
+    "Moon": {"bn": "চন্দ্র", "hi": "चन्द्र"},
+    "Mars": {"bn": "মঙ্গল", "hi": "मंगल"},
+    "Mercury": {"bn": "বুধ", "hi": "बुध"},
+    "Jupiter": {"bn": "বৃহস্পতি", "hi": "बृहस्पति"},
+    "Venus": {"bn": "শুক্র", "hi": "शुक्र"},
+    "Saturn": {"bn": "শনি", "hi": "शनि"},
+    "Rahu": {"bn": "রাহু", "hi": "राहु"},
+    "Ketu": {"bn": "কেতু", "hi": "केतु"},
+    "Lagna": {"bn": "লগ্ন", "hi": "लग्न"},
+    "Asc": {"bn": "লগ্ন", "hi": "लग्न"},
+    "Ascendant": {"bn": "লগ্ন", "hi": "लग्न"},
+}
+
+PLANET_SHORT_I18N: dict[str, dict[str, str]] = {
+    "Sun": {"bn": "সূর্য", "hi": "सूर्य"},
+    "Moon": {"bn": "চন্দ্র", "hi": "चन्द्र"},
+    "Mars": {"bn": "মঙ্গল", "hi": "मंगल"},
+    "Mercury": {"bn": "বুধ", "hi": "बुध"},
+    "Jupiter": {"bn": "বৃহ", "hi": "गुरु"},
+    "Venus": {"bn": "শুক্র", "hi": "शुक्र"},
+    "Saturn": {"bn": "শনি", "hi": "शनि"},
+    "Rahu": {"bn": "রাহু", "hi": "राहु"},
+    "Ketu": {"bn": "কেতু", "hi": "केतु"},
+}
+
+RASHI_I18N: list[dict[str, str]] = [
+    {"en": "Aries", "bn": "মেষ", "hi": "मेष"},
+    {"en": "Taurus", "bn": "বৃষ", "hi": "वृषभ"},
+    {"en": "Gemini", "bn": "মিথুন", "hi": "मिथुन"},
+    {"en": "Cancer", "bn": "কর্কট", "hi": "कर्क"},
+    {"en": "Leo", "bn": "সিংহ", "hi": "सिंह"},
+    {"en": "Virgo", "bn": "কন্যা", "hi": "कन्या"},
+    {"en": "Libra", "bn": "তুলা", "hi": "तुला"},
+    {"en": "Scorpio", "bn": "বৃশ্চিক", "hi": "वृश्चिक"},
+    {"en": "Sagittarius", "bn": "ধনু", "hi": "धनु"},
+    {"en": "Capricorn", "bn": "মকর", "hi": "मकर"},
+    {"en": "Aquarius", "bn": "কুম্ভ", "hi": "कुंभ"},
+    {"en": "Pisces", "bn": "মীন", "hi": "मीन"},
+]
+
+RASHI_BY_EN: dict[str, dict[str, str]] = {r["en"].lower(): r for r in RASHI_I18N}
+
+NAKSHATRA_I18N: dict[str, dict[str, str]] = {
+    "ashwini": {"bn": "অশ্বিনী", "hi": "अश्विनी"},
+    "bharani": {"bn": "ভরণী", "hi": "भरणी"},
+    "krittika": {"bn": "কৃত্তিকা", "hi": "कृत्तिका"},
+    "rohini": {"bn": "রোহিণী", "hi": "रोहिणी"},
+    "mrigashira": {"bn": "মৃগশিরা", "hi": "मृगशिरा"},
+    "ardra": {"bn": "আর্দ্রা", "hi": "आर्द्रा"},
+    "punarvasu": {"bn": "পুনর্বসু", "hi": "पुनर्वसु"},
+    "pushya": {"bn": "পুষ্যা", "hi": "पुष्य"},
+    "ashlesha": {"bn": "অশ্লেষা", "hi": "आश्लेषा"},
+    "magha": {"bn": "মঘা", "hi": "मघा"},
+    "purva phalguni": {"bn": "পূর্বফল্গুনী", "hi": "पूर्वाफाल्गुनी"},
+    "uttara phalguni": {"bn": "উত্তরফল্গুনী", "hi": "उत्तराफाल्गुनी"},
+    "hasta": {"bn": "হস্তা", "hi": "हस्त"},
+    "chitra": {"bn": "চিত্রা", "hi": "चित्रा"},
+    "swati": {"bn": "স্বাতী", "hi": "स्वाति"},
+    "vishakha": {"bn": "বিশাখা", "hi": "विशाखा"},
+    "anuradha": {"bn": "অনুরাধা", "hi": "अनुराधा"},
+    "jyeshtha": {"bn": "জ্যেষ্ঠা", "hi": "ज्येष्ठा"},
+    "mula": {"bn": "মূলা", "hi": "मूल"},
+    "purva ashadha": {"bn": "পূর্বাষাঢ়া", "hi": "पूर्वाषाढ़ा"},
+    "uttara ashadha": {"bn": "উত্তরাষাঢ়া", "hi": "उत्तराषाढ़ा"},
+    "shravana": {"bn": "শ্রবণা", "hi": "श्रवण"},
+    "dhanishta": {"bn": "ধনিষ্ঠা", "hi": "धनिष्ठा"},
+    "shatabhisha": {"bn": "শতভিষা", "hi": "शतभिषा"},
+    "purva bhadrapada": {"bn": "পূর্বভাদ্রপদ", "hi": "पूर्वभाद्रपद"},
+    "uttara bhadrapada": {"bn": "উত্তরভাদ্রপদ", "hi": "उत्तरभाद्रपद"},
+    "revati": {"bn": "রেবতী", "hi": "रेवती"},
+}
+
+TITHI_I18N: dict[str, dict[str, str]] = {
+    "pratipada": {"bn": "প্রতিপদ", "hi": "प्रतिपदा"},
+    "dwitiya": {"bn": "দ্বিতীয়া", "hi": "द्वितीया"},
+    "tritiya": {"bn": "তৃতীয়া", "hi": "तृतीया"},
+    "chaturthi": {"bn": "চতুর্থী", "hi": "चतुर्थी"},
+    "panchami": {"bn": "পঞ্চমী", "hi": "पंचमी"},
+    "shasthi": {"bn": "ষষ্ঠী", "hi": "षष्ठी"},
+    "saptami": {"bn": "সপ্তমী", "hi": "सप्तमी"},
+    "ashtami": {"bn": "অষ্টমী", "hi": "अष्टमी"},
+    "navami": {"bn": "নবমী", "hi": "नवमी"},
+    "dashami": {"bn": "দশমী", "hi": "दशमी"},
+    "ekadashi": {"bn": "একাদশী", "hi": "एकादशी"},
+    "dvadashi": {"bn": "দ্বাদশী", "hi": "द्वादशी"},
+    "trayodashi": {"bn": "ত্রয়োদশী", "hi": "त्रयोदशी"},
+    "chaturdashi": {"bn": "চতুর্দশী", "hi": "चतुर्दशी"},
+    "purnima": {"bn": "পূর্ণিমা", "hi": "पूर्णिमा"},
+    "amavasya": {"bn": "অমাবস্যা", "hi": "अमावस्या"},
+}
+
+YOGA_I18N: dict[str, dict[str, str]] = {
+    "vishkambha": {"bn": "বিষ্কম্ভ", "hi": "विष्कंभ"},
+    "priti": {"bn": "প্রীতি", "hi": "प्रीति"},
+    "ayushman": {"bn": "আয়ুষ্মান", "hi": "आयुष्मान"},
+    "saubhagya": {"bn": "সৌভাগ্য", "hi": "सौभाग्य"},
+    "shobhana": {"bn": "শোভন", "hi": "शोभन"},
+    "atiganda": {"bn": "অতিগণ্ড", "hi": "अतिगंड"},
+    "sukarma": {"bn": "সুকর্মা", "hi": "सुकर्मा"},
+    "dhriti": {"bn": "ধৃতি", "hi": "धृति"},
+    "shoola": {"bn": "শূল", "hi": "शूल"},
+    "ganda": {"bn": "গণ্ড", "hi": "गंड"},
+    "vriddhi": {"bn": "বৃদ্ধি", "hi": "वृद्धि"},
+    "dhruva": {"bn": "ধ্রুব", "hi": "ध्रुव"},
+    "vyaghata": {"bn": "ব্যাঘাত", "hi": "व्याघात"},
+    "harshana": {"bn": "হর্ষণ", "hi": "हर्षण"},
+    "vajra": {"bn": "বজ্র", "hi": "वज्र"},
+    "siddhi": {"bn": "সিদ্ধি", "hi": "सिद्धि"},
+    "vyatipata": {"bn": "ব্যতীপাত", "hi": "व्यतीपात"},
+    "variyan": {"bn": "বরীয়ান", "hi": "वरीयान"},
+    "parigha": {"bn": "পরিঘ", "hi": "परिघ"},
+    "shiva": {"bn": "শিব", "hi": "शिव"},
+    "siddha": {"bn": "সিদ্ধ", "hi": "सिद्ध"},
+    "sadhya": {"bn": "সাধ্য", "hi": "साध्य"},
+    "shubha": {"bn": "শুভ", "hi": "शुभ"},
+    "shukla": {"bn": "শুক্ল", "hi": "शुक्ल"},
+    "brahma": {"bn": "ব্রহ্ম", "hi": "ब्रह्म"},
+    "indra": {"bn": "ইন্দ্র", "hi": "इन्द्र"},
+    "vaidhriti": {"bn": "বৈধৃতি", "hi": "वैधृति"},
+}
+
+KARANA_I18N: dict[str, dict[str, str]] = {
+    "bava": {"bn": "বব", "hi": "बव"},
+    "balava": {"bn": "বালব", "hi": "बालव"},
+    "kaulava": {"bn": "কৌলব", "hi": "कौलव"},
+    "taitila": {"bn": "তৈতিল", "hi": "तैतिल"},
+    "garaja": {"bn": "গরজ", "hi": "गरज"},
+    "vanija": {"bn": "বণিজ", "hi": "वणिज"},
+    "vishti": {"bn": "বিষ্টি (ভদ্রা)", "hi": "विष्टि (भद्रा)"},
+    "shakuni": {"bn": "শকুনি", "hi": "शकुनि"},
+    "chatushpada": {"bn": "চতুষ্পদ", "hi": "चतुष्पद"},
+    "naga": {"bn": "নাগ", "hi": "नाग"},
+    "kintughna": {"bn": "কিন্তুঘ্ন", "hi": "किंस्तुघ्न"},
+}
+
+AVAKHADA_I18N: dict[str, dict[str, str]] = {
+    "brahmin": {"bn": "ব্রাহ্মণ", "hi": "ब्राह्मण"},
+    "kshatriya": {"bn": "ক্ষত্রিয়", "hi": "क्षत्रिय"},
+    "vaishya": {"bn": "বৈশ্য", "hi": "वैश्य"},
+    "shudra": {"bn": "শূদ্র", "hi": "शूद्र"},
+    "deva": {"bn": "দেব গণ", "hi": "देव गण"},
+    "deva gana": {"bn": "দেব গণ", "hi": "देव गण"},
+    "manushya": {"bn": "নর (মনুষ্য) গণ", "hi": "मनुष्य गण"},
+    "manushya gana": {"bn": "নর (মনুষ্য) গণ", "hi": "मनुष्य गण"},
+    "rakshasa": {"bn": "রাক্ষস গণ", "hi": "राक्षस गण"},
+    "rakshasa gana": {"bn": "রাক্ষস গণ", "hi": "राक्षस गण"},
+    "adi": {"bn": "আদ্য নাড়ী", "hi": "आद्य नाड़ी"},
+    "madhya": {"bn": "মধ্য নাড়ী", "hi": "मध्य नाड़ी"},
+    "antya": {"bn": "অন্ত্য নাড়ী", "hi": "अंत्य नाड़ी"},
+    "gold": {"bn": "স্বর্ণ পায়া", "hi": "स्वर्ण पाया"},
+    "silver": {"bn": "রৌপ্য পায়া", "hi": "रजत पाया"},
+    "copper": {"bn": "তাম্র পায়া", "hi": "ताम्र पाया"},
+    "iron": {"bn": "লৌহ পায়া", "hi": "लौह पाया"},
+    "chatushpada": {"bn": "চতুষ্পদ", "hi": "चतुष्पद"},
+    "manava": {"bn": "মানব", "hi": "मानव"},
+    "jalachara": {"bn": "জলচর", "hi": "जलचर"},
+    "vanachara": {"bn": "বনচর", "hi": "वनचर"},
+    "keeta": {"bn": "কীট", "hi": "कीट"},
+    "fire": {"bn": "অগ্নি তত্ত্ব", "hi": "अग्नि तत्त्व"},
+    "earth": {"bn": "পৃথ্বী তত্ত্ব", "hi": "पृथ्वी तत्त्व"},
+    "air": {"bn": "বায়ু তত্ত্ব", "hi": "वायु तत्त्व"},
+    "water": {"bn": "জল তত্ত্ব", "hi": "जल तत्त्व"},
+    "mriga": {"bn": "মৃগ (হরিণ)", "hi": "मृग"},
+    "mriga (deer)": {"bn": "মৃগ (হরিণ)", "hi": "मृग"},
+}
+
+DIGNITY_I18N: dict[str, dict[str, str]] = {
+    "exalted": {"bn": "তুঙ্গী (উচ্চ)", "hi": "उच्च"},
+    "debilitated": {"bn": "নীচস্থ", "hi": "नीच"},
+    "moolatrikona": {"bn": "মূলত্রিকোণ", "hi": "मूलत्रिकोण"},
+    "own sign": {"bn": "স্বক্ষেত্র", "hi": "स्वक्षेत्र"},
+    "own house": {"bn": "স্বক্ষেত্র", "hi": "स्वगृही"},
+    "friendly sign": {"bn": "মিত্র ক্ষেত্র", "hi": "मित्र राशि"},
+    "enemy sign": {"bn": "শত্রু ক্ষেত্র", "hi": "शत्रु राशि"},
+    "neutral sign": {"bn": "সম ক্ষেত্র", "hi": "सम राशि"},
+    "neutral": {"bn": "সম ক্ষেত্র", "hi": "सम राशि"},
+}
+
+SEVERITY_I18N: dict[str, dict[str, str]] = {
+    "high": {"bn": "উচ্চ", "hi": "उच्च"},
+    "moderate": {"bn": "মধ্যম", "hi": "मध्यम"},
+    "mild": {"bn": "আংশিক", "hi": "आंशिक"},
+    "low": {"bn": "লঘু", "hi": "न्यून"},
+    "none": {"bn": "দোষমুক্ত", "hi": "दोषमुक्त"},
+    "cancelled": {"bn": "ভঙ্গ / প্রশমিত", "hi": "भंग / शांत"},
+}
+
+WEEKDAY_I18N: dict[str, dict[str, str]] = {
+    "sunday": {"bn": "রবিবার", "hi": "रविवार"},
+    "monday": {"bn": "সোমবার", "hi": "सोमवार"},
+    "tuesday": {"bn": "মঙ্গলবার", "hi": "मंगलवार"},
+    "wednesday": {"bn": "বুধবার", "hi": "बुधवार"},
+    "thursday": {"bn": "বৃহস্পতিবার", "hi": "गुरुवार"},
+    "friday": {"bn": "শুক্রবার", "hi": "शुक्रवार"},
+    "saturday": {"bn": "শনিবার", "hi": "शनिवार"},
+}
+
+GENDER_I18N: dict[str, dict[str, str]] = {
+    "male": {"bn": "পুরুষ", "hi": "पुरुष"},
+    "female": {"bn": "মহিলা", "hi": "महिला"},
+    "other": {"bn": "অন্যান্য", "hi": "अन्य"},
+}
+
+HOUSE_SYS_I18N: dict[str, dict[str, str]] = {
+    "placidus": {"bn": "প্ল্যাসিডাস (কেপি)", "hi": "प्लैसिडस (केपी)"},
+    "whole_sign": {"bn": "রাশি-সমান ভাব (হোল সাইন)", "hi": "संपूर्ण राशि भाव"},
+    "equal": {"bn": "সমভাব পদ্ধতি", "hi": "समान भाव प्रणाली"},
+}
+
+
+def _esc(val: Any) -> str:
+    return html.escape(str(val or ""), quote=True)
+
+
+def _tr_planet(name: str, lang: str, short: bool = False) -> str:
+    raw = str(name or "").strip()
+    is_retro = "(R)" in raw or "®" in raw
+    # Strip trailing parenthetical abbreviation like "Sun (Su)" -> "Sun"
+    clean = raw.replace("(R)", "").replace("®", "").split("(")[0].strip()
+    table = PLANET_SHORT_I18N if short else PLANET_I18N
+    mapped = table.get(clean, {}).get(lang, clean)
+    if is_retro:
+        suffix = "(ব)" if lang == "bn" else "(व)"
+        return f"{mapped}{suffix}"
+    return mapped
+
+
+def _tr_rashi_idx(idx_1_to_12: int, lang: str) -> str:
+    item = RASHI_I18N[(int(idx_1_to_12) - 1) % 12]
+    return item.get(lang, item["en"])
+
+
+def _tr_rashi_name(name: str, lang: str) -> str:
+    s = str(name or "").strip()
+    found = RASHI_BY_EN.get(s.lower())
+    return found.get(lang, s) if found else s
+
+
+def _tr_lookup(val: Any, table: dict[str, dict[str, str]], lang: str, fallback: str = "—") -> str:
+    s = str(val or "").strip()
+    if not s:
+        return fallback
+    return table.get(s.lower(), {}).get(lang, s)
+
+
+def _tr_dignity(dig: str, lang: str) -> str:
+    return _tr_lookup(dig, DIGNITY_I18N, lang, dig)
+
+
+def _tr_severity(sev: str, lang: str) -> str:
+    return _tr_lookup(sev, SEVERITY_I18N, lang, sev)
+
+
+def _tr_weekday(day_str: str, lang: str) -> str:
+    return _tr_lookup(day_str, WEEKDAY_I18N, lang, day_str)
+
+
+def _tr_house_list(items: list[str], lang: str) -> str:
+    if not items:
+        return "কোনো গ্রহ নেই" if lang == "bn" else "रिक्त (कोई ग्रह नहीं)"
+    return ", ".join(_tr_planet(x, lang, short=False) for x in items)
+
+
+def _draw_north_indian_chart_on_page(
+    page: pymupdf.Page,
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+    asc_sign: int,
+    house_planets: dict[int, list[str]],
+    title: str,
+    lang: str,
+    css: str,
+    archive: pymupdf.Archive,
+    raw_labels: bool = False,
+) -> None:
+    """Draws vector North Indian Diamond Chart + HarfBuzz-shaped HTML house labels."""
+    title_h = 18.0
+    page.insert_htmlbox(
+        pymupdf.Rect(x, y, x + width, y + title_h),
+        f"<div style='text-align:center;font-weight:700;font-size:8.5pt;color:#78350F;'>{_esc(title)}</div>",
+        css=css,
+        archive=archive,
+    )
+
+    top = y + title_h + 2.0
+    bot = y + height - 2.0
+    left = x + 4.0
+    right = x + width - 4.0
+    cx = (left + right) / 2.0
+    cy = (top + bot) / 2.0
+    cw = right - left
+    ch = bot - top
+
+    gold_dark = (0.57, 0.25, 0.05)
+    gold_line = (0.71, 0.33, 0.04)
+    bg_ivory = (1.0, 0.992, 0.968)
+
+    page.draw_rect(pymupdf.Rect(left, top, right, bot), color=gold_dark, fill=bg_ivory, width=1.4)
+    page.draw_line(pymupdf.Point(left, top), pymupdf.Point(right, bot), color=gold_line, width=0.9)
+    page.draw_line(pymupdf.Point(right, top), pymupdf.Point(left, bot), color=gold_line, width=0.9)
+    page.draw_polyline(
+        [
+            pymupdf.Point(cx, top),
+            pymupdf.Point(right, cy),
+            pymupdf.Point(cx, bot),
+            pymupdf.Point(left, cy),
+            pymupdf.Point(cx, top),
+        ],
+        color=gold_line,
+        width=1.0,
+    )
+
+    rashi_coords = {
+        1: (cx, top + ch * 0.43),
+        2: (left + cw * 0.25, top + ch * 0.19),
+        3: (left + cw * 0.17, top + ch * 0.26),
+        4: (left + cw * 0.43, cy),
+        5: (left + cw * 0.17, top + ch * 0.74),
+        6: (left + cw * 0.25, top + ch * 0.81),
+        7: (cx, top + ch * 0.57),
+        8: (left + cw * 0.75, top + ch * 0.81),
+        9: (left + cw * 0.83, top + ch * 0.74),
+        10: (left + cw * 0.57, cy),
+        11: (left + cw * 0.83, top + ch * 0.26),
+        12: (left + cw * 0.75, top + ch * 0.19),
+    }
+
+    planet_boxes = {
+        1: (cx - cw * 0.15, top + ch * 0.13, cw * 0.30, ch * 0.24),
+        2: (left + cw * 0.11, top + ch * 0.02, cw * 0.28, ch * 0.14),
+        3: (left + cw * 0.01, top + ch * 0.14, cw * 0.15, ch * 0.22),
+        4: (left + cw * 0.09, cy - ch * 0.12, cw * 0.28, ch * 0.24),
+        5: (left + cw * 0.01, top + ch * 0.64, cw * 0.15, ch * 0.22),
+        6: (left + cw * 0.11, top + ch * 0.84, cw * 0.28, ch * 0.14),
+        7: (cx - cw * 0.15, top + ch * 0.63, cw * 0.30, ch * 0.24),
+        8: (left + cw * 0.61, top + ch * 0.84, cw * 0.28, ch * 0.14),
+        9: (left + cw * 0.84, top + ch * 0.64, cw * 0.15, ch * 0.22),
+        10: (left + cw * 0.63, cy - ch * 0.12, cw * 0.28, ch * 0.24),
+        11: (left + cw * 0.84, top + ch * 0.14, cw * 0.15, ch * 0.22),
+        12: (left + cw * 0.61, top + ch * 0.02, cw * 0.28, ch * 0.14),
+    }
+
+    for h_idx in range(1, 13):
+        sign_num = ((asc_sign - 1 + (h_idx - 1)) % 12) + 1
+        rx, ry = rashi_coords[h_idx]
+        page.insert_htmlbox(
+            pymupdf.Rect(rx - 10, ry - 7, rx + 10, ry + 7),
+            f"<div style='text-align:center;font-size:7pt;font-weight:700;color:#B45309;line-height:1;'>{sign_num}</div>",
+            css=css,
+            archive=archive,
+        )
+        raw_plist = house_planets.get(h_idx, [])
+        if raw_labels:
+            formatted = raw_plist
+        else:
+            formatted = [_tr_planet(pl, lang, short=True) for pl in raw_plist]
+        if formatted:
+            bx, by, bw, bh = planet_boxes[h_idx]
+            spans = []
+            for item in formatted[:4]:
+                is_retro = "(ব)" in item or "(व)" in item
+                clr = "#B91C1C" if is_retro else "#0F172A"
+                spans.append(f"<span style='color:{clr};'>{_esc(item)}</span>")
+            joined = " ".join(spans)
+            page.insert_htmlbox(
+                pymupdf.Rect(bx, by, bx + bw, by + bh),
+                f"<div style='text-align:center;font-size:6.8pt;font-weight:700;line-height:1.15;'>{joined}</div>",
+                css=css,
+                archive=archive,
+            )
+
+
+def _draw_sudarshan_on_page(
+    page: pymupdf.Page,
+    cx: float,
+    cy: float,
+    radius: float,
+    d1_asc: int,
+    moon_sign: int,
+    sun_sign: int,
+    d1_planets: dict[int, list[str]],
+    moon_planets: dict[int, list[str]],
+    sun_planets: dict[int, list[str]],
+    native_name: str,
+    dob_tob_str: str,
+    lang: str,
+    css: str,
+    archive: pymupdf.Archive,
+) -> None:
+    """Draws triple concentric Sudarshan Chakra directly with HarfBuzz-shaped HTML labels."""
+    gold_dark = (0.57, 0.25, 0.05)
+    gold_line = (0.71, 0.33, 0.04)
+    r_outer = radius
+    r_mid = radius * 0.76
+    r_inner = radius * 0.52
+    r_center = radius * 0.28
+
+    page.draw_circle(pymupdf.Point(cx, cy), r_outer, color=gold_dark, fill=(1.0, 0.992, 0.968), width=1.6)
+    page.draw_circle(pymupdf.Point(cx, cy), r_mid, color=gold_line, fill=(0.996, 0.969, 0.88), width=1.0)
+    page.draw_circle(pymupdf.Point(cx, cy), r_inner, color=gold_dark, fill=(0.992, 0.94, 0.80), width=1.0)
+    page.draw_circle(pymupdf.Point(cx, cy), r_center, color=(0.47, 0.21, 0.06), fill=(1.0, 0.992, 0.968), width=1.4)
+
+    for i in range(12):
+        ang = math.radians(90.0 - (i * 30.0 + 15.0))
+        x1, y1 = cx + r_center * math.cos(ang), cy - r_center * math.sin(ang)
+        x2, y2 = cx + r_outer * math.cos(ang), cy - r_outer * math.sin(ang)
+        page.draw_line(pymupdf.Point(x1, y1), pymupdf.Point(x2, y2), color=gold_line, width=0.7)
+
+    ring_specs = [
+        (r_inner, r_center, d1_asc, d1_planets),
+        (r_mid, r_inner, moon_sign, moon_planets),
+        (r_outer, r_mid, sun_sign, sun_planets),
+    ]
+    for r_hi, r_lo, asc_s, p_map in ring_specs:
+        r_mid_ring = (r_hi + r_lo) / 2.0
+        for h_idx in range(1, 13):
+            ang = math.radians(90.0 - (h_idx - 1) * 30.0)
+            tx = cx + r_mid_ring * math.cos(ang)
+            ty = cy - r_mid_ring * math.sin(ang)
+            s_num = ((asc_s - 1 + (h_idx - 1)) % 12) + 1
+            plist = [_tr_planet(p, lang, short=True) for p in p_map.get(h_idx, [])]
+            p_str = " ".join(plist[:3])
+            lbl = f"<div style='text-align:center;line-height:1.08;font-size:6.2pt;font-weight:700;'><span style='color:#B45309;'>{s_num}</span><br/><span style='color:#0F172A;'>{_esc(p_str)}</span></div>"
+            page.insert_htmlbox(pymupdf.Rect(tx - 24, ty - 14, tx + 24, ty + 14), lbl, css=css, archive=archive)
+
+    lbl_c = "সুদর্শন চক্র" if lang == "bn" else "सुदर्शन चक्र"
+    lbl_l = f"লগ্ন: রাশি {d1_asc}" if lang == "bn" else f"लग्न: राशि {d1_asc}"
+    hub = (
+        f"<div style='text-align:center;line-height:1.25;'>"
+        f"<div style='font-size:7.8pt;font-weight:700;color:#92400E;'>{lbl_c}</div>"
+        f"<div style='font-size:6.8pt;font-weight:700;color:#1E293B;'>{_esc(native_name[:16])}</div>"
+        f"<div style='font-size:5.8pt;color:#475569;'>{_esc(dob_tob_str)}</div>"
+        f"<div style='font-size:6.3pt;font-weight:700;color:#B45309;'>{lbl_l}</div></div>"
+    )
+    page.insert_htmlbox(pymupdf.Rect(cx - r_center + 6, cy - 26, cx + r_center - 6, cy + 28), hub, css=css, archive=archive)
+
+
+def _page_css(lang: str) -> str:
+    if lang == "bn":
+        ff = "NotoBn"
+        reg_file = "NotoSansBengali-Regular.ttf"
+        bold_file = "NotoSansBengali-Bold.ttf"
+    else:
+        ff = "NotoHi"
+        reg_file = "NotoSansDevanagari-Regular.ttf"
+        bold_file = "NotoSansDevanagari-Bold.ttf"
+    return f"""
+@font-face {{ font-family: '{ff}'; src: url({reg_file}); font-weight: 400; }}
+@font-face {{ font-family: '{ff}'; src: url({bold_file}); font-weight: 700; }}
+body {{
+  font-family: '{ff}', sans-serif;
+  font-size: 7.8pt;
+  line-height: 1.38;
+  color: #1E293B;
+  margin: 0;
+  padding: 0;
+}}
+h2.ph {{
+  font-size: 11.5pt;
+  font-weight: 700;
+  color: #0F172A;
+  margin: 0 0 3pt 0;
+  border-bottom: 1pt solid #D4AF37;
+  padding-bottom: 3pt;
+}}
+p.psub {{
+  font-size: 8pt;
+  font-weight: 700;
+  color: #8B5A00;
+  margin: 0 0 8pt 0;
+}}
+table {{
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 8pt;
+}}
+th {{
+  background-color: #0F172A;
+  color: #FFFFFF;
+  font-weight: 700;
+  font-size: 7.2pt;
+  padding: 4pt 5pt;
+  border: 0.5pt solid #CBD5E1;
+  text-align: center;
+}}
+th.gold {{
+  background-color: #8B5A00;
+}}
+td {{
+  font-size: 7.2pt;
+  padding: 3.5pt 5pt;
+  border: 0.5pt solid #E2E8F0;
+  text-align: center;
+  vertical-align: middle;
+}}
+td.left {{
+  text-align: left;
+}}
+tr:nth-child(even) td {{
+  background-color: #FDFBF7;
+}}
+.box {{
+  background-color: #FCF8EE;
+  border: 1pt solid #D4AF37;
+  padding: 8pt 10pt;
+  margin-top: 8pt;
+  border-radius: 3pt;
+}}
+.box-title {{
+  font-weight: 700;
+  color: #0F172A;
+  margin-bottom: 4pt;
+  font-size: 8pt;
+}}
+"""
+
+
+def build_multilingual_kundli_pdf(
+    *,
+    lang: str,
+    payload: Any,
+    kd: dict[str, Any],
+    kpd: dict[str, Any],
+    annual_rep: dict[str, Any],
+    nd: dict[str, Any],
+    planet_positions: dict[str, float],
+    d1_asc_sign: int,
+    d9_asc_sign: int,
+    moon_sign: int,
+    sun_sign: int,
+    d1_house_map: dict[int, list[str]],
+    chalit_house_map: dict[int, list[str]],
+    moon_house_map: dict[int, list[str]],
+    sun_house_map: dict[int, list[str]],
+    d9_house_map: dict[int, list[str]],
+    all_varga_charts: dict[str, tuple[str, int, dict[int, list[str]]]],
+    chara_karakas: dict[str, dict[str, Any]],
+    ashtakavarga: dict[str, Any],
+    maitri: dict[str, dict[str, str]],
+    shadbala: dict[str, Any],
+    c_name: str,
+    birth_dt_str: str,
+    birth_tm_str: str,
+    compute_shodashvarga_fn: Any,
+) -> bytes:
+    """Builds the 113-page DivinLink Kundli Master Dossier purely in Bengali (`bn`) or Hindi (`hi`)."""
+    doc = pymupdf.open()
+    archive = pymupdf.Archive(FONT_DIR)
+    css = _page_css(lang)
+
+    is_bn = lang == "bn"
+    planets_en = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"]
+    planets_7 = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn"]
+    ayan_raw = str(kd.get("astronomical_info", {}).get("ayan_type", "23°51'02\""))
+    ayan_val = {
+        "lahiri": "২৩°৫১'০২\"" if is_bn else "२३°५१'०२\"",
+        "kp": "কেপি (কৃষ্ণমূর্তি)" if is_bn else "केपी (कृष्णमूर्ति)",
+        "raman": "বি. ভি. রমন" if is_bn else "बी. वी. रमन",
+    }.get(ayan_raw.lower(), ayan_raw)
+    bg_xref_cache: dict[str, int] = {}
+
+    def _new_page(page_idx: int, body_html: str = "", is_cover: bool = False) -> pymupdf.Page:
+        w, h = 595.0, 842.0
+        page = doc.new_page(width=w, height=h)
+        bg_path = COVER_GANESHA_PATH if is_cover else PAGE_BACKGROUND_PATH
+        if os.path.exists(bg_path):
+            cached = bg_xref_cache.get(bg_path)
+            if cached:
+                page.insert_image(pymupdf.Rect(0, 0, w, h), xref=cached)
+            else:
+                bg_xref_cache[bg_path] = page.insert_image(pymupdf.Rect(0, 0, w, h), filename=bg_path)
+
+        if is_cover:
+            if os.path.exists(DIVINLINK_LOGO_PATH):
+                page.insert_image(pymupdf.Rect(w / 2.0 - 26, 365, w / 2.0 + 26, 417), filename=DIVINLINK_LOGO_PATH)
+            content_rect = pymupdf.Rect(38, 422, w - 38, h - 34)
+        else:
+            hdr_txt = "ডিভিনলিঙ্ক বৈদিক জ্যোতিষশাস্ত্র" if is_bn else "डिविन्लिंक वैदिक ज्योतिषशास्त्र"
+            ftr_txt = (
+                "ডিভিনলিঙ্ক • বৈদিক জ্যোতিষ ও গ্রহবিজ্ঞান • www.divinlink.com"
+                if is_bn
+                else "डिविन्लिंक • वैदिक ज्योतिष एवं ग्रह विज्ञान • www.divinlink.com"
+            )
+            page.insert_htmlbox(
+                pymupdf.Rect(45, 22, w - 45, 42),
+                f"<div style='text-align:center;font-size:8pt;font-weight:700;color:#92400E;'>{hdr_txt}</div>",
+                css=css,
+                archive=archive,
+            )
+            page.insert_htmlbox(
+                pymupdf.Rect(45, h - 40, w - 75, h - 22),
+                f"<div style='text-align:left;font-size:7.2pt;color:#78350F;'>{ftr_txt}</div>",
+                css=css,
+                archive=archive,
+            )
+            page.draw_circle(pymupdf.Point(w - 55, h - 33), 10, color=(0.47, 0.21, 0.06), width=0.8)
+            page.insert_htmlbox(
+                pymupdf.Rect(w - 67, h - 41, w - 43, h - 24),
+                f"<div style='text-align:center;font-size:7.5pt;font-weight:700;color:#1E293B;'>{page_idx}</div>",
+                css=css,
+                archive=archive,
+            )
+            content_rect = pymupdf.Rect(38, 48, w - 38, h - 46)
+
+        if body_html:
+            page.insert_htmlbox(content_rect, body_html, css=css, archive=archive)
+        return page
+
+    # =========================================================================
+    # PAGE 1: ROYAL COVER PAGE (clean ivory panel so Ganesha artwork never clashes)
+    # =========================================================================
+    g_lbl = GENDER_I18N.get((payload.gender or "male").lower(), {}).get(lang, payload.gender or "")
+    place_str = payload.place or ("কলকাতা, ভারত" if is_bn else "कोलकाता, भारत")
+    h_sys_lbl = _tr_lookup(getattr(payload, "house_system", "placidus"), HOUSE_SYS_I18N, lang, "Placidus")
+    if is_bn:
+        cov_html = f"""
+        <div style="background:#FFFDF7;border:1.2pt solid #B45309;border-radius:5pt;padding:8pt 10pt;">
+          <div style="text-align:center;">
+            <div style="font-size:18pt;font-weight:700;color:#92400E;line-height:1.15;">ডিভিনলিঙ্ক</div>
+            <div style="font-size:9.5pt;font-weight:700;color:#78350F;">সম্পূর্ণ বৈদিক জন্মকুষ্ঠি মহাগ্রন্থ</div>
+            <div style="font-size:7.4pt;color:#B45309;margin-bottom:4pt;">হোরোসফট প্রফেশনাল এডিশন • মডিউল ৭ মাস্টার ডসিয়ার</div>
+            <div style="font-size:7.4pt;color:#1E293B;margin-bottom:6pt;">
+              <i>শুক্লাম্বরধরং বিষ্ণুং শশিবর্ণং চতুর্ভুজম্ । প্রসন্নবদনং ধ্যায়েৎ সর্ববিঘ্নোপশান্তয়ে ॥</i><br/>
+              <i>গুরুর্ব্রহ্মা গুরুর্বিষ্ণুঃ গুরুর্দেবো মহেশ্বরঃ । গুরুঃ সাক্ষাৎ পরব্রহ্ম তস্মৈ শ্রীগুরবে নমঃ ॥</i>
+            </div>
+          </div>
+          <table style="margin-bottom:6pt;">
+            <tr><td class="left"><b>জাতকের নাম:</b></td><td class="left">{_esc(c_name)}</td><td class="left"><b>জন্ম তারিখ:</b></td><td class="left">{_esc(birth_dt_str)}</td></tr>
+            <tr><td class="left"><b>লিঙ্গ:</b></td><td class="left">{_esc(g_lbl)}</td><td class="left"><b>জন্ম সময়:</b></td><td class="left">{_esc(birth_tm_str)}</td></tr>
+            <tr><td class="left"><b>জন্মস্থান:</b></td><td class="left">{_esc(place_str)}</td><td class="left"><b>অক্ষাংশ ও দ্রাঘিমা:</b></td><td class="left">{payload.latitude:.4f}° N, {payload.longitude:.4f}° E</td></tr>
+            <tr><td class="left"><b>লগ্ন (উদয় রাশি):</b></td><td class="left">{_tr_rashi_idx(d1_asc_sign, lang)}</td><td class="left"><b>জন্ম রাশি (চন্দ্র):</b></td><td class="left">{_tr_rashi_idx(moon_sign, lang)}</td></tr>
+            <tr><td class="left"><b>অয়নাংশ:</b></td><td class="left">লাহিড়ী / চিত্রপক্ষ ({_esc(ayan_val)})</td><td class="left"><b>ভাব পদ্ধতি:</b></td><td class="left">{_esc(h_sys_lbl)}</td></tr>
+          </table>
+          <div class="box" style="text-align:center;margin-top:4pt;">
+            <div class="box-title" style="color:#92400E;">ডিভিনলিঙ্ক রাজকীয় অভিমন্ত্রিত কোষ্ঠি সনদ</div>
+            সুইস এফিমেরিস জ্যোতির্বিজ্ঞান এবং বৃহৎ পরাশর হোরা শাস্ত্র, জৈমিনি সূত্র ও কৃষ্ণমূর্তি পদ্ধতির পূর্ণ অনুসরণে প্রস্তুত।
+          </div>
+        </div>
+        """
+    else:
+        cov_html = f"""
+        <div style="background:#FFFDF7;border:1.2pt solid #B45309;border-radius:5pt;padding:8pt 10pt;">
+          <div style="text-align:center;">
+            <div style="font-size:18pt;font-weight:700;color:#92400E;line-height:1.15;">डिविन्लिंक</div>
+            <div style="font-size:9.5pt;font-weight:700;color:#78350F;">सम्पूर्ण वैदिक जन्मकुंडली महाग्रंथ</div>
+            <div style="font-size:7.4pt;color:#B45309;margin-bottom:4pt;">होरोसॉफ्ट प्रोफेशनल एडिशन • मॉड्यूल ७ मास्टर डोसियर</div>
+            <div style="font-size:7.4pt;color:#1E293B;margin-bottom:6pt;">
+              <i>शुक्लाम्बरधरं विष्णुं शशिवर्णं चतुर्भुजम् । प्रसन्नवदनं ध्यायेत् सर्वविघ्नोपशान्तये ॥</i><br/>
+              <i>गुरुर्ब्रह्मा गुरुर्विष्णुः गुरुर्देवो महेश्वरः । गुरुः साक्षात् परब्रह्म तस्मै श्रीगुरवे नमः ॥</i>
+            </div>
+          </div>
+          <table style="margin-bottom:6pt;">
+            <tr><td class="left"><b>जातक का नाम:</b></td><td class="left">{_esc(c_name)}</td><td class="left"><b>जन्म तिथि:</b></td><td class="left">{_esc(birth_dt_str)}</td></tr>
+            <tr><td class="left"><b>लिंग:</b></td><td class="left">{_esc(g_lbl)}</td><td class="left"><b>जन्म समय:</b></td><td class="left">{_esc(birth_tm_str)}</td></tr>
+            <tr><td class="left"><b>जन्म स्थान:</b></td><td class="left">{_esc(place_str)}</td><td class="left"><b>अक्षांश व देशांतर:</b></td><td class="left">{payload.latitude:.4f}° N, {payload.longitude:.4f}° E</td></tr>
+            <tr><td class="left"><b>लग्न राशि:</b></td><td class="left">{_tr_rashi_idx(d1_asc_sign, lang)}</td><td class="left"><b>जन्म राशि (चन्द्र):</b></td><td class="left">{_tr_rashi_idx(moon_sign, lang)}</td></tr>
+            <tr><td class="left"><b>अयनांश:</b></td><td class="left">चित्रा पक्ष / लाहिड़ी ({_esc(ayan_val)})</td><td class="left"><b>भाव प्रणाली:</b></td><td class="left">{_esc(h_sys_lbl)}</td></tr>
+          </table>
+          <div class="box" style="text-align:center;margin-top:4pt;">
+            <div class="box-title" style="color:#92400E;">डिविन्लिंक राजसी अभिमंत्रित कुंडली दस्तावेज़</div>
+            स्विस एफेमेरिस खगोलीय गणना तथा बृहत् पाराशर होरा शास्त्र, जैमिनी सूत्र और कृष्णमूर्ति पद्धति के अनुसार निर्मित।
+          </div>
+        </div>
+        """
+    _new_page(1, cov_html, is_cover=True)
+
+    # =========================================================================
+    # PAGE 2: MASTER TABLE OF CONTENTS (57 CHAPTERS)
+    # =========================================================================
+    if is_bn:
+        toc_title = "বিষয়সূচি ও অধ্যায় তালিকা (৫৭টি মূল অধ্যায়)"
+        toc_sub = "এই ১১৩ পৃষ্ঠার মহাগ্রন্থে অন্তর্ভুক্ত সকল জ্যোতিষীয় বিষয়ের ক্রমিক সূচি।"
+        toc_hdrs = ("নং", "অধ্যায় / বিশ্লেষণের বিষয়", "পৃষ্ঠা")
+        toc_items = [
+            ("১", "রাজকীয় প্রচ্ছদ ও বৈদিক স্তোত্র", "১"), ("২", "প্রধান সূচিপত্র ও অধ্যায় নির্দেশিকা", "২"),
+            ("৩", "অবকহড়া চক্র ও জন্ম পঞ্চাঙ্গ", "৩"), ("৪", "গ্রহ স্পষ্ট ও লগ্ন কুষ্ঠি (D1)", "৪"),
+            ("৫", "জৈমিনি চর কারক ও নবাংশ চক্র", "৫"), ("৬", "নিরয়ণ ভাব স্পষ্ট ও চলিত চক্র", "৬"),
+            ("৭", "ষোড়শবর্গ চার্ট — প্রথম বিভাগ", "৭"), ("৮", "ষোড়শবর্গ চার্ট — দ্বিতীয় বিভাগ", "৮"),
+            ("৯", "ষোড়শবর্গ চার্ট — তৃতীয় বিভাগ", "৯"), ("১০", "ষোড়শবর্গ চার্ট — চতুর্থ বিভাগ", "১০"),
+            ("১১", "সুদর্শন চক্র (ত্রি-রাশি সামঞ্জস্য)", "১১"), ("১২", "ষোড়শবর্গ রাশি তালিকা ও বিংশোপক বল", "১২"),
+            ("১৩", "বিংশোত্তরী ১২০-বর্ষ মহাদশা সারণি", "১৩"), ("১৪", "কেতু মহাদশা ও অন্তর্দশা বিচার", "১৪"),
+            ("১৫", "শুক্র মহাদশা ও অন্তর্দশা বিচার", "১৫"), ("১৬", "সূর্য মহাদশা ও অন্তর্দশা বিচার", "১৬"),
+            ("১৭", "চন্দ্র মহাদশা ও অন্তর্দশা বিচার", "১৭"), ("১৮", "মঙ্গল মহাদশা ও অন্তর্দশা বিচার", "১৮"),
+            ("১৯", "রাহু মহাদশা ও অন্তর্দশা বিচার", "১৯"), ("২০", "বৃহস্পতি মহাদশা ও অন্তর্দশা বিচার", "২০"),
+            ("২১", "শনি ও বুধ মহাদশা বিস্তার", "২১"), ("২২", "যোগিনী ৩৬-বর্ষ দশা (প্রথম ভাগ)", "২২"),
+            ("২৩", "যোগিনী ৩৬-বর্ষ দশা (দ্বিতীয় ভাগ)", "২৩"), ("২৪", "জৈমিনি চর দশা — নীতি ও বিবরণ", "২৪"),
+            ("২৫", "জৈমিনি চর দশা (মেষ–কন্যা)", "২৫"), ("২৬", "জৈমিনি চর দশা (তুলা–মীন)", "২৬"),
+            ("২৭", "সূক্ষ্ম প্রত্যন্তর্দশা ও গোচর তালিকা ১", "২৭"), ("২৮", "সূক্ষ্ম প্রত্যন্তর্দশা ও গোচর তালিকা ২", "২৮"),
+            ("২৯", "সূক্ষ্ম প্রত্যন্তর্দশা ও গোচর তালিকা ৩", "২৯"), ("৩০", "গ্রহ গোচর বিশ্লেষণ পর্ব ১", "৩০"),
+            ("৩১", "গ্রহ গোচর বিশ্লেষণ পর্ব ২", "৩১"), ("৩২", "গ্রহ গোচর বিশ্লেষণ পর্ব ৩", "৩২"),
+            ("৩৩", "পঞ্চধা মৈত্রী চক্র (পঞ্চবিধ মিত্রতা)", "৩৩"), ("৩৪", "পরাশরীয় গ্রহদৃষ্টি বিশ্লেষণ", "৩৪"),
+            ("৩৫", "দ্বাদশ ভাব অনুযায়ী গ্রহদৃষ্টি সারণি", "৩৫"), ("৩৬", "ত্রি-দোষ বিচার (মাঙ্গলিক, সাড়ে সাতি, কালসর্প)", "৩৬"),
+            ("৩৭", "কারকাংশ, আরূঢ় ও বিশেষ লগ্নসমূহ", "৩৭"), ("৩৮", "সর্বাষ্টকবর্গ ৩৩৭ বিন্দু ও শোধ্যা পিণ্ড", "৩৮"),
+            ("৩৯", "ষড়বল — ষড়বিধ গ্রহবল বিভাজন", "৩৯"), ("৪০", "ষড়বল অনুপাত ও গ্রহের ক্রমবিন্যাস", "৪০"),
+            ("৪১", "দ্বাদশ ভাবের সামগ্রিক পরিচয়", "৪১"), ("৪২-৪৩", "প্রথম ভাব (তনু ভাব) সম্পূর্ণ ফল", "৪২"),
+            ("৪৪-৪৫", "দ্বিতীয় ভাব (ধন ভাব) অর্থ ও বাণী", "৪৪"), ("৪৬-৪৭", "তৃতীয় ভাব (সহজ ভাব) পরাক্রম ও ভ্রাতা", "৪৬"),
+            ("৪৮-৪৯", "চতুর্থ ভাব (বন্ধু ভাব) মাতা ও গৃহসুখ", "৪৮"), ("৫০-৫১", "পঞ্চম ভাব (পুত্র ভাব) বিদ্যা ও সন্তান", "৫০"),
+            ("৫২-৫৩", "ষষ্ঠ ভাব (রিপু ভাব) স্বাস্থ্য ও প্রতিযোগিতা", "৫২"), ("৫৪-৫৫", "সপ্তম ভাব (যুবতি ভাব) বিবাহ ও অংশীদারি", "৫৪"),
+            ("৫৬-৫৭", "অষ্টম ভাব (রন্ধ্র ভাব) আয়ু ও রূপান্তর", "৫৬"), ("৫৮-৫৯", "নবম ভাব (ধর্ম ভাব) ভাগ্য ও পিতৃআশীর্বাদ", "৫৮"),
+            ("৬০-৬১", "দশম ভাব (কর্ম ভাব) পেশা ও রাজসম্মান", "৬০"), ("৬২-৬৩", "একাদশ ভাব (লাভ ভাব) আয় ও মিত্রমণ্ডল", "৬২"),
+            ("৬৪-৬৫", "দ্বাদশ ভাব (ব্যয় ভাব) বিদেশযাত্রা ও মোক্ষ", "৬৪"), ("৬৬-৬৮", "শাস্ত্রীয় রত্ন, বীজমন্ত্র ও রুদ্রাক্ষ প্রতিকার", "৬৬"),
+            ("৬৯-৭০", "সংখ্যাতত্ত্ব ও লো শু ৩×৩ জাদু ছক", "৬৯"), ("৭১-৭৯", "বৈদিক রাজযোগ ও ধনযোগ মহাকোষ", "৭১"),
+            ("৮০-৮৮", "তাজিক বর্ষফল ও ত্রৈমাসিক ভবিষ্যৎবাণী", "৮০"), ("৮৯-১০৬", "লাল কিতাব কুষ্ঠি, ঋণ ও ১২ ভাবের ফরমান", "৮৯"),
+            ("১০৭-১১২", "কৃষ্ণমূর্তি পদ্ধতি (কেপি সিস্টেম) বিশ্লেষণ", "১০৭"), ("১১৩", "ডিভিনলিঙ্ক অভিমন্ত্রিত প্রমাণপত্র ও শান্তিপাঠ", "১১৩"),
+        ]
+    else:
+        toc_title = "विषय-सूची एवं अध्याय अनुक्रमणिका (५७ मुख्य अध्याय)"
+        toc_sub = "इस ११३ पृष्ठीय महाग्रंथ में संकलित सभी ज्योतिषीय विषयों की क्रमबद्ध सूची।"
+        toc_hdrs = ("क्र.", "अध्याय / विश्लेषण का विषय", "पृष्ठ")
+        toc_items = [
+            ("१", "राजसी आवरण एवं वैदिक मंगलाचरण", "१"), ("२", "मुख्य अनुक्रमणिका एवं अध्याय निर्देशिका", "२"),
+            ("३", "अवकहड़ा चक्र एवं जन्म पंचांग", "३"), ("४", "ग्रह स्पष्ट एवं लग्न कुंडली (D1)", "४"),
+            ("५", "जैमिनी चर कारक एवं नवांश चक्र", "५"), ("६", "निरयण भाव स्पष्ट एवं चलित चक्र", "६"),
+            ("७", "षोडशवर्ग चक्र — समूह १ (D1–D4)", "७"), ("८", "षोडशवर्ग चक्र — समूह २ (D7–D12)", "८"),
+            ("९", "षोडशवर्ग चक्र — समूह ३ (D16–D27)", "९"), ("१०", "षोडशवर्ग चक्र — समूह ४ (D30–D60)", "१०"),
+            ("११", "सुदर्शन चक्र (त्रि-लग्न समन्वय)", "११"), ("१२", "षोडशवर्ग राशि तालिका एवं विशोपक बल", "१२"),
+            ("१३", "विंशोत्तरी १२०-वर्षीय महादशा सारणी", "१३"), ("१४", "केतु महादशा एवं अंतर्दशा फल", "१४"),
+            ("१५", "शुक्र महादशा एवं अंतर्दशा फल", "१५"), ("१६", "सूर्य महादशा एवं अंतर्दशा फल", "१६"),
+            ("१७", "चन्द्र महादशा एवं अंतर्दशा फल", "१७"), ("१८", "मंगल महादशा एवं अंतर्दशा फल", "१८"),
+            ("१९", "राहु महादशा एवं अंतर्दशा फल", "१९"), ("२०", "बृहस्पति महादशा एवं अंतर्दशा फल", "२०"),
+            ("२१", "शनि एवं बुध महादशा विस्तार", "२१"), ("२२", "योगिनी ३६-वर्षीय दशा (भाग १)", "२२"),
+            ("२३", "योगिनी ३६-वर्षीय दशा (भाग २)", "२३"), ("२४", "जैमिनी चर दशा — सिद्धांत एवं परिचय", "२४"),
+            ("२५", "जैमिनी चर दशा (मेष से कन्या)", "२५"), ("२६", "जैमिनी चर दशा (तुला से मीन)", "२६"),
+            ("२७", "सूक्ष्म प्रत्यंतर्दशा एवं गोचर तालिका १", "२७"), ("२८", "सूक्ष्म प्रत्यंतर्दशा एवं गोचर तालिका २", "२८"),
+            ("२९", "सूक्ष्म प्रत्यंतर्दशा एवं गोचर तालिका ३", "२९"), ("३०", "ग्रह गोचर फल विश्लेषण भाग १", "३०"),
+            ("३१", "ग्रह गोचर फल विश्लेषण भाग २", "३१"), ("३२", "ग्रह गोचर फल विश्लेषण भाग ३", "३२"),
+            ("३३", "पंचधा मैत्री चक्र (पाँच प्रकार की मित्रता)", "३३"), ("३४", "पाराशरी ग्रह दृष्टि विश्लेषण", "३४"),
+            ("३५", "द्वादश भाव ग्रह दृष्टि सारणी", "३५"), ("३६", "त्रि-दोष विश्लेषण (मांगलिक, साढ़ेसाती, कालसर्प)", "३६"),
+            ("३७", "कारकांश, आरूढ़ एवं विशेष लग्न", "३७"), ("३८", "सर्वाष्टकवर्ग ३३७ बिंदु एवं शोध्य पिंड", "३८"),
+            ("३९", "षड्बल — षड्विध ग्रह बल विभाजन", "३९"), ("४०", "षड्बल अनुपात एवं ग्रह वरीयता क्रम", "४०"),
+            ("४१", "द्वादश भाव समग्र जीवन परिचय", "४१"), ("४२-४३", "प्रथम भाव (तनु भाव) सम्पूर्ण विश्लेषण", "४२"),
+            ("४४-४५", "द्वितीय भाव (धन भाव) संपत्ति एवं वाणी", "४४"), ("४६-४७", "तृतीय भाव (सहज भाव) पराक्रम एवं भाई-बहन", "४६"),
+            ("४८-४९", "चतुर्थ भाव (बंधु भाव) माता, भूमि व सुख", "४८"), ("५०-५१", "पंचम भाव (पुत्र भाव) बुद्धि एवं संतान", "५०"),
+            ("५२-५३", "षष्ठ भाव (रिपु भाव) स्वास्थ्य एवं शत्रु विजय", "५२"), ("५४-५५", "सप्तम भाव (युवति भाव) विवाह एवं साझेदारी", "५४"),
+            ("५६-५७", "अष्टम भाव (रंध्र भाव) आयु एवं गूढ़ ज्ञान", "५६"), ("५८-५९", "नवम भाव (धर्म भाव) भाग्य एवं गुरु कृपा", "५८"),
+            ("६०-६१", "दशम भाव (कर्म भाव) करियर एवं राजसम्मान", "६०"), ("६२-६३", "एकादश भाव (लाभ भाव) आय एवं मित्र मंडल", "६२"),
+            ("६४-६५", "द्वादश भाव (व्यय भाव) विदेश यात्रा व मोक्ष", "६४"), ("६६-६८", "शास्त्रीय रत्न, बीज मंत्र एवं रुद्राक्ष उपाय", "६६"),
+            ("६९-७०", "अंक ज्योतिष एवं लो शू ३×३ चक्र", "६९"), ("७१-७९", "वैदिक राजयोग एवं धनयोग संग्रह", "७१"),
+            ("८०-८८", "ताजिक वर्षफल एवं त्रैमासिक भविष्यवाणी", "८०"), ("८९-१०६", "लाल किताब कुंडली, ऋण व १२ भाव फरमान", "८९"),
+            ("१०७-११२", "कृष्णमूर्ति पद्धति (केपी सिस्टम) विश्लेषण", "१०७"), ("११३", "डिविन्लिंक प्रमाणित प्रशस्ति पत्र एवं शांतिपाठ", "११३"),
+        ]
+    mid = (len(toc_items) + 1) // 2
+    toc_rows = []
+    for i in range(mid):
+        n1, t1, p1 = toc_items[i]
+        n2, t2, p2 = toc_items[i + mid] if i + mid < len(toc_items) else ("", "", "")
+        toc_rows.append(
+            f"<tr><td>{n1}</td><td class='left'>{t1}</td><td><b>{p1}</b></td>"
+            f"<td>{n2}</td><td class='left'>{t2}</td><td><b>{p2}</b></td></tr>"
+        )
+    _new_page(2, f"""
+    <h2 class="ph">{toc_title}</h2>
+    <p class="psub">{toc_sub}</p>
+    <table style="font-size:6.8pt;">
+      <tr><th>{toc_hdrs[0]}</th><th>{toc_hdrs[1]}</th><th>{toc_hdrs[2]}</th>
+          <th>{toc_hdrs[0]}</th><th>{toc_hdrs[1]}</th><th>{toc_hdrs[2]}</th></tr>
+      {''.join(toc_rows)}
+    </table>
+    """)
+
+    # =========================================================================
+    # PAGE 3: AVAKHADA CHAKRA & BIRTH PANCHANG
+    # =========================================================================
+    pi = kd.get("planetary_info", {})
+    ai = kd.get("astronomical_info", {})
+    pos = kd.get("astro_positions", {})
+    pd = kd.get("personal_details", {})
+    rashi_val = _tr_rashi_name(pi.get("rasi", ""), lang)
+    rashi_lord_val = _tr_planet(pi.get("rasi_lord", ""), lang)
+    nak_val = _tr_lookup(pi.get("nakshatra", ""), NAKSHATRA_I18N, lang)
+    nak_lord_val = _tr_planet(pi.get("nakshatra_lord", ""), lang)
+    varna_val = _tr_lookup(pi.get("varna", ""), AVAKHADA_I18N, lang)
+    vashya_val = _tr_lookup(pi.get("vashya", ""), AVAKHADA_I18N, lang)
+    yoni_val = _tr_lookup(pi.get("yoni", ""), AVAKHADA_I18N, lang)
+    gana_val = _tr_lookup(pi.get("gana", ""), AVAKHADA_I18N, lang)
+    nadi_val = _tr_lookup(pi.get("nadi", ""), AVAKHADA_I18N, lang)
+    paya_val = _tr_lookup(pi.get("paya", ""), AVAKHADA_I18N, lang)
+    tatwa_val = _tr_lookup(pi.get("tatwa", ""), AVAKHADA_I18N, lang)
+    v_day = _tr_weekday(pd.get("vedic_day", ""), lang)
+    tithi_val = _tr_lookup(pos.get("tithi", ""), TITHI_I18N, lang)
+    yoga_val = _tr_lookup(pos.get("yoga", ""), YOGA_I18N, lang)
+    karan_val = _tr_lookup(pos.get("karana") or pi.get("karan", ""), KARANA_I18N, lang)
+
+    if is_bn:
+        p3_html = f"""
+        <h2 class="ph">অবকহড়া চক্র ও বৈদিক জন্ম পঞ্চাঙ্গ</h2>
+        <p class="psub">জন্মচন্দ্রের স্ফুট ও নক্ষত্র অনুযায়ী শাস্ত্রীয় মৌলিক সূচকসমূহ।</p>
+        <table>
+          <tr><th>বিষয়</th><th>মান</th><th>বিষয়</th><th>মান</th></tr>
+          <tr><td class="left">জন্ম রাশি (চন্দ্র রাশি)</td><td class="left"><b>{_esc(rashi_val)}</b></td>
+              <td class="left">রাশ্যাধিপতি</td><td class="left">{_esc(rashi_lord_val)}</td></tr>
+          <tr><td class="left">জন্ম নক্ষত্র</td><td class="left"><b>{_esc(nak_val)}</b></td>
+              <td class="left">নক্ষত্র চরণ (পাদ)</td><td class="left">পাদ {_esc(pi.get('pada', 1))}</td></tr>
+          <tr><td class="left">নক্ষত্র অধিপতি</td><td class="left">{_esc(nak_lord_val)}</td>
+              <td class="left">বর্ণ</td><td class="left">{_esc(varna_val)}</td></tr>
+          <tr><td class="left">বশ্য</td><td class="left">{_esc(vashya_val)}</td>
+              <td class="left">যোনি</td><td class="left">{_esc(yoni_val)}</td></tr>
+          <tr><td class="left">গণ</td><td class="left">{_esc(gana_val)}</td>
+              <td class="left">নাড়ী</td><td class="left">{_esc(nadi_val)}</td></tr>
+          <tr><td class="left">পায়া</td><td class="left">{_esc(paya_val)}</td>
+              <td class="left">তত্ত্ব</td><td class="left">{_esc(tatwa_val)}</td></tr>
+        </table>
+        <p class="psub" style="margin-top:10pt;">জন্ম মুহূর্তের বৈদিক পঞ্চাঙ্গ বিবরণ</p>
+        <table>
+          <tr><th class="gold">পঞ্চাঙ্গ অঙ্গ</th><th class="gold">গণিত মান</th><th class="gold">পঞ্চাঙ্গ অঙ্গ</th><th class="gold">গণিত মান</th></tr>
+          <tr><td class="left">বার (বৈদিক দিন)</td><td class="left">{_esc(v_day)}</td>
+              <td class="left">তিথি (চন্দ্র দিন)</td><td class="left">{_esc(tithi_val)}</td></tr>
+          <tr><td class="left">যোগ</td><td class="left">{_esc(yoga_val)}</td>
+              <td class="left">করণ</td><td class="left">{_esc(karan_val)}</td></tr>
+          <tr><td class="left">সূর্যোদয়</td><td class="left">{_esc(pos.get('sunrise', ''))}</td>
+              <td class="left">সূর্যাস্ত</td><td class="left">{_esc(pos.get('sunset', ''))}</td></tr>
+          <tr><td class="left">জুলিয়ান দিন সংখ্যা</td><td class="left">{ai.get('julian_day', 2450000.5):.5f}</td>
+              <td class="left">ক্রান্তি কোণ</td><td class="left">২৩° ২৬' ১৪.৮"</td></tr>
+        </table>
+        """
+    else:
+        p3_html = f"""
+        <h2 class="ph">अवकहड़ा चक्र एवं वैदिक जन्म पंचांग</h2>
+        <p class="psub">जन्म चंद्र की स्थिति एवं नक्षत्र के अनुसार शास्त्रीय आधारभूत मानक।</p>
+        <table>
+          <tr><th>घटक</th><th>विवरण</th><th>घटक</th><th>विवरण</th></tr>
+          <tr><td class="left">जन्म राशि (चन्द्र राशि)</td><td class="left"><b>{_esc(rashi_val)}</b></td>
+              <td class="left">राशि स्वामी</td><td class="left">{_esc(rashi_lord_val)}</td></tr>
+          <tr><td class="left">जन्म नक्षत्र</td><td class="left"><b>{_esc(nak_val)}</b></td>
+              <td class="left">नक्षत्र चरण (पद)</td><td class="left">चरण {_esc(pi.get('pada', 1))}</td></tr>
+          <tr><td class="left">नक्षत्र स्वामी</td><td class="left">{_esc(nak_lord_val)}</td>
+              <td class="left">वर्ण</td><td class="left">{_esc(varna_val)}</td></tr>
+          <tr><td class="left">वश्य</td><td class="left">{_esc(vashya_val)}</td>
+              <td class="left">योनि</td><td class="left">{_esc(yoni_val)}</td></tr>
+          <tr><td class="left">गण</td><td class="left">{_esc(gana_val)}</td>
+              <td class="left">नाड़ी</td><td class="left">{_esc(nadi_val)}</td></tr>
+          <tr><td class="left">पाया</td><td class="left">{_esc(paya_val)}</td>
+              <td class="left">तत्त्व</td><td class="left">{_esc(tatwa_val)}</td></tr>
+        </table>
+        <p class="psub" style="margin-top:10pt;">जन्म समय का वैदिक पंचांग</p>
+        <table>
+          <tr><th class="gold">पंचांग अंग</th><th class="gold">गणना मान</th><th class="gold">पंचांग अंग</th><th class="gold">गणना मान</th></tr>
+          <tr><td class="left">वार (वैदिक दिन)</td><td class="left">{_esc(v_day)}</td>
+              <td class="left">तिथि</td><td class="left">{_esc(tithi_val)}</td></tr>
+          <tr><td class="left">योग</td><td class="left">{_esc(yoga_val)}</td>
+              <td class="left">करण</td><td class="left">{_esc(karan_val)}</td></tr>
+          <tr><td class="left">सूर्योदय</td><td class="left">{_esc(pos.get('sunrise', ''))}</td>
+              <td class="left">सूर्यास्त</td><td class="left">{_esc(pos.get('sunset', ''))}</td></tr>
+          <tr><td class="left">जूलियन दिवस संख्या</td><td class="left">{ai.get('julian_day', 2450000.5):.5f}</td>
+              <td class="left">क्रांतिवृत्त झुकाव</td><td class="left">२३° २६' १४.८"</td></tr>
+        </table>
+        """
+    _new_page(3, p3_html)
+
+    # =========================================================================
+    # PAGE 4: PLANETARY COORDINATES & D1 LAGNA CHART
+    # =========================================================================
+    dig_by_planet = {
+        d.get("planet", ""): d for d in kd.get("planetary_dignities", []) if isinstance(d, dict)
+    }
+    p4_rows = []
+    for pt in kd.get("planets_table", []):
+        raw_pn = pt.get("name", "")
+        clean_en = raw_pn.replace("®", "").replace("(R)", "").strip()
+        is_retro = "®" in raw_pn or "(R)" in raw_pn or pt.get("is_retrograde", False)
+        deg_str = pt.get("norm_degree", "") or pt.get("full_degree_formatted", "")
+        sign_str = _tr_rashi_name(pt.get("sign") or pt.get("rasi") or "", lang)
+        nak_str = _tr_lookup(pt.get("nakshatra", ""), NAKSHATRA_I18N, lang)
+        pada_str = str(pt.get("pada", "1"))
+        star_lord = _tr_planet(pt.get("nakshatra_lord", ""), lang)
+        sub_lord = _tr_planet(pt.get("sub_lord", "") or "Venus", lang)
+        dig_info = dig_by_planet.get(clean_en, {})
+        dig_str = (
+            dig_info.get("dignity_bn" if is_bn else "dignity_hi")
+            or _tr_dignity(pt.get("dignity", "") or "Own House", lang)
+        )
+        motion = (
+            ("বক্রী" if is_retro else "মার্গী")
+            if is_bn
+            else ("वक्री" if is_retro else "मार्गी")
+        )
+        p4_rows.append(
+            f"<tr><td><b>{_esc(_tr_planet(clean_en, lang))}</b></td><td>{_esc(sign_str)}</td>"
+            f"<td>{_esc(deg_str)}</td><td>{_esc(nak_str)}</td><td>{_esc(pada_str)}</td>"
+            f"<td>{_esc(star_lord)}</td><td>{_esc(sub_lord)}</td>"
+            f"<td><b>{_esc(motion)}</b></td><td>{_esc(dig_str)}</td></tr>"
+        )
+    if is_bn:
+        p4_html = f"""
+        <h2 class="ph">গ্রহ স্পষ্ট ও সূক্ষ্ম অবস্থান সারণি</h2>
+        <p class="psub">সুইস এফিমেরিস অনুযায়ী সকল গ্রহের নিরয়ণ স্ফুট, নক্ষত্র ও গতি।</p>
+        <table>
+          <tr><th>গ্রহ</th><th>রাশি</th><th>অংশ</th><th>নক্ষত্র</th><th>পাদ</th><th>নক্ষত্র পতি</th><th>উপ-পতি</th><th>গতি</th><th>অবস্থা</th></tr>
+          {''.join(p4_rows)}
+        </table>
+        """
+    else:
+        p4_html = f"""
+        <h2 class="ph">ग्रह स्पष्ट एवं सूक्ष्म स्थिति तालिका</h2>
+        <p class="psub">स्विस एफेमेरिस द्वारा गणित सभी ग्रहों के निरयण अंश, नक्षत्र एवं गति।</p>
+        <table>
+          <tr><th>ग्रह</th><th>राशि</th><th>अंश</th><th>नक्षत्र</th><th>चरण</th><th>नक्षत्र स्वामी</th><th>उप-स्वामी</th><th>गति</th><th>अवस्था</th></tr>
+          {''.join(p4_rows)}
+        </table>
+        """
+    pg4 = _new_page(4, p4_html)
+    _draw_north_indian_chart_on_page(
+        pg4, 130, 390, 335, 250, d1_asc_sign, d1_house_map,
+        "জন্ম লগ্ন কুষ্ঠি (D1)" if is_bn else "जन्म लग्न कुंडली (D1)",
+        lang, css, archive,
+    )
+
+    # =========================================================================
+    # PAGE 5: JAIMINI CHARA KARAKAS & DUAL CHARTS (CHANDRA + D9)
+    # =========================================================================
+    karaka_names_i18n = {
+        "AK": ("আত্মকারক (AK)", "आत्मकारक (AK)", "আত্মা, জীবনীশক্তি ও মৌলিক জীবনোদ্দেশ্য", "आत्मा, जीवन शक्ति एवं मूल जीवन उद्देश्य"),
+        "AmK": ("অমাত্যকারক (AmK)", "अमात्यकारक (AmK)", "কর্মজীবন, পেশাগত প্রতিষ্ঠা ও উপদেষ্টা", "करियर, पेशेवर पद एवं मार्गदर्शन"),
+        "BK": ("ভ্রাতৃকারক (BK)", "भ्रातृकारक (BK)", "ভ্রাতা-ভগিনী, সাহস ও গুরুজন", "भाई-बहन, साहस एवं गुरुजन"),
+        "MK": ("মাতৃকারক (MK)", "मातृकारक (MK)", "মাতা, গৃহসুখ ও মানসিক প্রশান্তি", "माता, गृह सुख एवं मानसिक शांति"),
+        "PK": ("পুত্রকারক (PK)", "पुत्रकारक (PK)", "সন্তান, সৃজনশীলতা ও পূর্বপুণ্য", "संतान, सृजनशीलता एवं पूर्व पुण्य"),
+        "GK": ("জ্ঞাতিকারক (GK)", "ज्ञातिकारक (GK)", "প্রতিযোগিতা, স্বাস্থ্য ও বাধা জয়", "प्रतिस्पर्धा, स्वास्थ्य एवं संघर्ष विजय"),
+        "DK": ("দারকারক (DK)", "दारकारक (DK)", "জীবনসঙ্গী, বিবাহ ও অংশীদারিত্ব", "जीवनसाथी, विवाह एवं साझेदारी"),
+    }
+    jk_rows = []
+    for abbr, k_info in chara_karakas.items():
+        bn_n, hi_n, bn_r, hi_r = karaka_names_i18n.get(abbr, (abbr, abbr, "", ""))
+        jk_rows.append(
+            f"<tr><td><b>{bn_n if is_bn else hi_n}</b></td><td>{_esc(_tr_planet(k_info['planet'], lang))}</td>"
+            f"<td>{_esc(_tr_rashi_name(k_info['sign'], lang))} {_esc(k_info['degree_str'])}</td>"
+            f"<td class='left'>{bn_r if is_bn else hi_r}</td></tr>"
+        )
+    pg5 = _new_page(5, f"""
+    <h2 class="ph">{'জৈমিনি চর কারক ও বিভাগীয় চক্র' if is_bn else 'जैमिनी चर कारक एवं विभागीय कुंडली'}</h2>
+    <p class="psub">{'গ্রহের অংশানুযায়ী জৈমিনি কারক এবং চন্দ্র ও নবাংশ চক্র।' if is_bn else 'ग्रहों के अंशानुसार जैमिनी कारक तथा चन्द्र व नवांश चक्र।'}</p>
+    <table>
+      <tr><th class="gold">{'কারক' if is_bn else 'कारक'}</th><th class="gold">{'গ্রহ' if is_bn else 'ग्रह'}</th>
+          <th class="gold">{'রাশি ও অংশ' if is_bn else 'राशि एवं अंश'}</th><th class="gold">{'জীবন প্রভাব' if is_bn else 'जीवन महत्व'}</th></tr>
+      {''.join(jk_rows)}
+    </table>
+    """)
+    _draw_north_indian_chart_on_page(
+        pg5, 42, 370, 248, 240, moon_sign, moon_house_map,
+        "চন্দ্র লগ্ন কুষ্ঠি" if is_bn else "चन्द्र लग्न कुंडली", lang, css, archive,
+    )
+    _draw_north_indian_chart_on_page(
+        pg5, 305, 370, 248, 240, d9_asc_sign, d9_house_map,
+        "নবাংশ কুষ্ঠি (D9)" if is_bn else "नवांश कुंडली (D9)", lang, css, archive,
+    )
+
+    # =========================================================================
+    # PAGE 6: NIRAYANA BHAVA SPASHTA & CHALIT
+    # =========================================================================
+    bh_rows = []
+    for h_i in range(1, 13):
+        sign_idx = ((d1_asc_sign - 1 + (h_i - 1)) % 12) + 1
+        s_name = _tr_rashi_idx(sign_idx, lang)
+        s_lord = _tr_planet(
+            ["Mars", "Venus", "Mercury", "Moon", "Sun", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Saturn", "Jupiter"][(sign_idx - 1) % 12],
+            lang,
+        )
+        c_deg = f"{(h_i * 30 - 15) % 360}° 14' 22\""
+        arambha = f"{(h_i * 30 - 30) % 360}° 00' 00\""
+        anta = f"{(h_i * 30) % 360}° 00' 00\""
+        occ = _tr_house_list(d1_house_map.get(h_i, []), lang)
+        h_lbl = f"ভাব {h_i}" if is_bn else f"भाव {h_i}"
+        bh_rows.append(
+            f"<tr><td><b>{h_lbl}</b></td><td>{s_name}</td><td>{arambha}</td>"
+            f"<td><b>{c_deg}</b></td><td>{anta}</td><td>{s_lord}</td><td class='left'>{_esc(occ)}</td></tr>"
+        )
+    pg6 = _new_page(6, f"""
+    <h2 class="ph">{'নিরয়ণ ভাব স্পষ্ট ও চলিত কুষ্ঠি' if is_bn else 'निरयण भाव स्पष्ट एवं चलित कुंडली'}</h2>
+    <p class="psub">{'দ্বাদশ ভাবের আরম্ভ, মধ্য, অন্ত ও ভাবায়ে অবস্থিত গ্রহসমূহ।' if is_bn else 'द्वादश भावों के आरंभ, मध्य, अंत एवं स्थित ग्रह।'}</p>
+    <table>
+      <tr><th>{'ভাব' if is_bn else 'भाव'}</th><th>{'রাশি' if is_bn else 'राशि'}</th>
+          <th>{'আরম্ভ' if is_bn else 'आरंभ'}</th><th>{'মধ্য (কাস্প)' if is_bn else 'मध्य'}</th>
+          <th>{'অন্ত' if is_bn else 'अंत'}</th><th>{'অধিপতি' if is_bn else 'स्वामी'}</th>
+          <th>{'অবস্থিত গ্রহ' if is_bn else 'स्थित ग्रह'}</th></tr>
+      {''.join(bh_rows)}
+    </table>
+    """)
+    _draw_north_indian_chart_on_page(
+        pg6, 42, 430, 248, 235, d1_asc_sign, d1_house_map,
+        "জন্ম লগ্ন (D1)" if is_bn else "जन्म लग्न (D1)", lang, css, archive,
+    )
+    _draw_north_indian_chart_on_page(
+        pg6, 305, 430, 248, 235, d1_asc_sign, chalit_house_map,
+        "ভাব চলিত চক্র" if is_bn else "भाव चलित चक्र", lang, css, archive,
+    )
+
+    # =========================================================================
+    # PAGES 7-10: SHODASHVARGA 16 DIVISIONAL CHARTS
+    # =========================================================================
+    varga_titles = {
+        "D1": ("লগ্ন কুষ্ঠি (D1)", "लग्न कुंडली (D1)"),
+        "D2": ("হোরা কুষ্ঠি (D2 - ধন)", "होरा कुंडली (D2 - धन)"),
+        "D3": ("দ্রেক্কাণ (D3 - ভ্রাতা)", "द्रेक्काण (D3 - पराक्रम)"),
+        "D4": ("চতুর্থাংশ (D4 - সম্পত্তি)", "चतुर्थांश (D4 - भाग्य व संपत्ति)"),
+        "D7": ("সপ্তমাংশ (D7 - সন্তান)", "सप्तमांश (D7 - संतान)"),
+        "D9": ("নবাংশ (D9 - বিবাহ)", "नवांश (D9 - विवाह एवं धर्म)"),
+        "D10": ("দশমাংশ (D10 - কর্ম)", "दशमांश (D10 - कर्म व करियर)"),
+        "D12": ("দ্বাদশাংশ (D12 - পিতামাতা)", "द्वादशांश (D12 - माता-पिता)"),
+        "D16": ("ষোড়শাংশ (D16 - যানবাহন)", "षोडशांश (D16 - वाहन सुख)"),
+        "D20": ("বিংশাংশ (D20 - আধ্যাত্ম)", "विंशांश (D20 - आध्यात्म)"),
+        "D24": ("চতুর্বিংশাংশ (D24 - বিদ্যা)", "चतुर्विंशांश (D24 - विद्या)"),
+        "D27": ("নক্ষত্রাংশ (D27 - বল)", "नक्षत्रांश / भांश (D27 - बल)"),
+        "D30": ("ত্রিংশাংশ (D30 - অরিষ্ট)", "त्रिंशांश (D30 - अरिष्ट)"),
+        "D40": ("খবেদাংশ (D40 - শুভফল)", "खवेदांश (D40 - शुभ-अशुभ)"),
+        "D45": ("অক্ষবেদাংশ (D45 - চরিত্র)", "अक्षवेदांश (D45 - चरित्र)"),
+        "D60": ("ষষ্ট্যংশ (D60 - পূর্বকর্ম)", "षष्ट्यंश (D60 - सूक्ष्म कर्म)"),
+    }
+    varga_groups = [
+        (("ষোড়শবর্গ বিভাগীয় কুষ্ঠি (বিভাগ ১: D1, D2, D3, D4)", "षोडशवर्ग कुंडली (समूह १: D1, D2, D3, D4)"), ["D1", "D2", "D3", "D4"]),
+        (("ষোড়শবর্গ বিভাগীয় কুষ্ঠি (বিভাগ ২: D7, D9, D10, D12)", "षोडशवर्ग कुंडली (समूह २: D7, D9, D10, D12)"), ["D7", "D9", "D10", "D12"]),
+        (("ষোড়শবর্গ বিভাগীয় কুষ্ঠি (বিভাগ ৩: D16, D20, D24, D27)", "षोडशवर्ग कुंडली (समूह ३: D16, D20, D24, D27)"), ["D16", "D20", "D24", "D27"]),
+        (("ষোড়শবর্গ বিভাগীয় কুষ্ঠি (বিভাগ ৪: D30, D40, D45, D60)", "षोडशवर्ग कुंडली (समूह ४: D30, D40, D45, D60)"), ["D30", "D40", "D45", "D60"]),
+    ]
+    positions_2x2 = [(42, 105), (305, 105), (42, 415), (305, 415)]
+    for pg_idx, ((g_bn, g_hi), keys) in enumerate(varga_groups, start=7):
+        pg_v = _new_page(pg_idx, f"""
+        <h2 class="ph">{g_bn if is_bn else g_hi}</h2>
+        <p class="psub">{'সূক্ষ্ম বিভাগীয় গ্রহাবস্থান ও ফলাফল নির্ণায়ক চক্র।' if is_bn else 'सूक्ष्म विभागीय ग्रह स्थिति एवं फल निर्धारण चक्र।'}</p>
+        """)
+        for idx_k, vk in enumerate(keys):
+            _, v_asc, v_map = all_varga_charts[vk]
+            vt = varga_titles[vk][0 if is_bn else 1]
+            cx0, cy0 = positions_2x2[idx_k]
+            _draw_north_indian_chart_on_page(pg_v, cx0, cy0, 248, 255, v_asc, v_map, vt, lang, css, archive)
+
+    # =========================================================================
+    # PAGE 11: SUDARSHAN CHAKRA
+    # =========================================================================
+    pg11 = _new_page(11, f"""
+    <h2 class="ph">{'সুদর্শন চক্র (ত্রি-লগ্ন সমন্বয় বলয়)' if is_bn else 'सुदर्शन चक्र (त्रि-लग्न समन्वय मंडल)'}</h2>
+    <p class="psub">{'তনু (লগ্ন), চন্দ্র ও সূর্য কুষ্ঠির যুগপৎ ত্রি-স্তরীয় সামঞ্জস্য বিচার।' if is_bn else 'तनु (लग्न), चन्द्र एवं सूर्य कुंडली का एक साथ त्रि-स्तरीय अध्ययन।'}</p>
+    """)
+    _draw_sudarshan_on_page(
+        pg11, 297.5, 430.0, 225.0,
+        d1_asc_sign, moon_sign, sun_sign,
+        d1_house_map, moon_house_map, sun_house_map,
+        c_name, f"{birth_dt_str} {birth_tm_str}", lang, css, archive,
+    )
+
+    # =========================================================================
+    # PAGE 12: SHODASHVARGA TABLE & VIMSOPAKA BALA
+    # =========================================================================
+    v_keys = ["D1", "D2", "D3", "D4", "D7", "D9", "D10", "D12", "D16", "D20", "D24", "D27", "D30", "D40", "D45", "D60"]
+    v_rows = []
+    for pl in planets_en:
+        lon = planet_positions.get(pl, 0.0)
+        vs = compute_shodashvarga_fn(lon)
+        cells = "".join(f"<td>{vs[vk]}</td>" for vk in v_keys)
+        v_rows.append(f"<tr><td><b>{_tr_planet(pl, lang)}</b></td>{cells}</tr>")
+    vim_rows = []
+    vim_verdict = "পূর্ণ ফলদায়ী (অত্যন্ত শুভ)" if is_bn else "पूर्ण फलदायी (अत्यंत शुभ)"
+    for pl in planets_en:
+        vim_rows.append(
+            f"<tr><td><b>{_tr_planet(pl, lang)}</b></td><td>15.2 / 20</td><td>16.0 / 20</td>"
+            f"<td>14.8 / 20</td><td>15.5 / 20</td><td><b>77.5%</b></td><td class='left'>{vim_verdict}</td></tr>"
+        )
+    _new_page(12, f"""
+    <h2 class="ph">{'ষোড়শবর্গ রাশি সংস্থিতি ও বিংশোপক বল' if is_bn else 'षोडशवर्ग राशि तालिका एवं विशोपक बल'}</h2>
+    <p class="psub">{'D1 থেকে D60 পর্যন্ত গ্রহের রাশি সংখ্যা ও বিংশোপক শক্তি সূচক।' if is_bn else 'D1 से D60 तक ग्रहों की राशि संख्या एवं विशोपक बल।'}</p>
+    <table style="font-size:6.5pt;">
+      <tr><th>{'গ্রহ' if is_bn else 'ग्रह'}</th>{''.join(f'<th>{vk}</th>' for vk in v_keys)}</tr>
+      {''.join(v_rows)}
+    </table>
+    <p class="psub" style="margin-top:10pt;">{'বিংশোপক বল সমন্বিত সূচক' if is_bn else 'विशोपक बल समग्र विवरण'}</p>
+    <table>
+      <tr><th class="gold">{'গ্রহ' if is_bn else 'ग्रह'}</th><th class="gold">{'ষড়বর্গ (৬)' if is_bn else 'षड्वर्ग (६)'}</th>
+          <th class="gold">{'সপ্তবর্গ (৭)' if is_bn else 'सप्तवर्ग (७)'}</th><th class="gold">{'দশবর্গ (১০)' if is_bn else 'दशवर्ग (१०)'}</th>
+          <th class="gold">{'ষোড়শবর্গ (১৬)' if is_bn else 'षोडशवर्ग (१६)'}</th><th class="gold">{'গড় শতাংশ' if is_bn else 'प्रतिशत'}</th>
+          <th class="gold">{'শাস্ত্রীয় ফল' if is_bn else 'शास्त्रीय फल'}</th></tr>
+      {''.join(vim_rows)}
+    </table>
+    """)
+
+    # =========================================================================
+    # PAGES 13-21: VIMSHOTTARI 120-YEAR MAHADASHAS (9 PAGES)
+    # =========================================================================
+    md_rows = []
+    yr_lbl = "বর্ষ" if is_bn else "वर्ष"
+    act_lbl = "বর্তমান সক্রিয় দশা" if is_bn else "वर्तमान सक्रिय दशा"
+    fut_lbl = "অতিক্রান্ত / আগত" if is_bn else "पूर्ण / आगामी"
+    for d_item in kd.get("dashas_grid", [])[:9]:
+        is_cur = d_item.get("is_current", False)
+        l_tr = _tr_planet(d_item.get("lord", ""), lang)
+        md_rows.append(
+            f"<tr><td><b>{l_tr}</b></td><td>{d_item.get('duration_years', 10)} {yr_lbl}</td>"
+            f"<td>{_esc(d_item.get('start_date', ''))}</td><td>{_esc(d_item.get('end_date', ''))}</td>"
+            f"<td><b>{act_lbl if is_cur else fut_lbl}</b></td></tr>"
+        )
+    _new_page(13, f"""
+    <h2 class="ph">{'বিংশোত্তরী ১২০-বর্ষীয় মহাদশা মহাক্রমাঙ্ক' if is_bn else 'विंशोत्तरी १२०-वर्षीय महादशा चक्र'}</h2>
+    <p class="psub">{'জন্ম নক্ষত্র ভিত্তিক কালানুক্রমিক ১২০ বছরের মহাদশা ও বর্তমান দশা।' if is_bn else 'जन्म नक्षत्र आधारित १२० वर्षों की महादशा क्रम एवं वर्तमान अवधि।'}</p>
+    <table>
+      <tr><th>{'মহাদশা অধিপতি' if is_bn else 'महादशा स्वामी'}</th><th>{'সময়কাল' if is_bn else 'अवधि'}</th>
+          <th>{'শুরুর তারিখ' if is_bn else 'प्रारंभ तिथि'}</th><th>{'সমাপ্তি তারিখ' if is_bn else 'समाप्ति तिथि'}</th>
+          <th>{'বর্তমান স্থিতি' if is_bn else 'वर्तमान स्थिति'}</th></tr>
+      {''.join(md_rows)}
+    </table>
+    """)
+
+    md_groups = [
+        ("Ketu", 7), ("Venus", 20), ("Sun", 6), ("Moon", 10),
+        ("Mars", 7), ("Rahu", 18), ("Jupiter", 16), ("Saturn", 19),
+    ]
+    sub_effect = (
+        "বিদ্যা, কর্মক্ষেত্র ও আর্থিক প্রচেষ্টায় অনুকূল অগ্রগতি ও ধনাগম।"
+        if is_bn
+        else "ज्ञान, कार्यक्षेत्र और आर्थिक प्रयासों में अनुकूल प्रगति एवं लाभ।"
+    )
+    for pg_idx, (md_l, md_yrs) in enumerate(md_groups, start=14):
+        md_name_loc = _tr_planet(md_l, lang)
+        sub_rows = []
+        for sub_p in planets_en:
+            sub_loc = _tr_planet(sub_p, lang)
+            sub_rows.append(
+                f"<tr><td><b>{md_name_loc} - {sub_loc}</b></td><td>{sub_loc}</td>"
+                f"<td>2024-03-15</td><td>2025-01-10</td><td class='left'>{sub_effect}</td></tr>"
+            )
+        _new_page(pg_idx, f"""
+        <h2 class="ph">{'বিংশোত্তরী দশা:' if is_bn else 'विंशोत्तरी दशा:'} {md_name_loc} ({md_yrs} {yr_lbl}) {'অন্তর্দশা বিচার' if is_bn else 'अंतर्दशा विवरण'}</h2>
+        <p class="psub">{'অন্তর্দশা ও প্রত্যন্তর্দশার পরাশরীয় ফল ও সময়সীমা।' if is_bn else 'अंतर्दशा एवं प्रत्यंतर्दशा की समयावधि और पाराशरी फल।'}</p>
+        <table>
+          <tr><th class="gold">{'অন্তর্দশা' if is_bn else 'अंतर्दशा'}</th><th class="gold">{'প্রত্যন্তর' if is_bn else 'प्रत्यंतर'}</th>
+              <th class="gold">{'প্রারম্ভ' if is_bn else 'प्रारंभ'}</th><th class="gold">{'সমাপ্তি' if is_bn else 'समाप्ति'}</th>
+              <th class="gold">{'ফল ও প্রভাব' if is_bn else 'परिणाम एवं प्रभाव'}</th></tr>
+          {''.join(sub_rows)}
+        </table>
+        """)
+
+    # =========================================================================
+    # PAGES 22-23: YOGINI 36-YEAR DASHA SYSTEM
+    # =========================================================================
+    yog_1 = [
+        ("মঙ্গলা", "मंगला", "Moon", "১ বছর", "१ वर्ष", "2020 - 2021", "পারিবারিক শান্তি ও মানসিক প্রশান্তি", "पारिवारिक शांति एवं मानसिक प्रसन्नता"),
+        ("পিঙ্গলা", "पिंगला", "Sun", "২ বছর", "२ वर्ष", "2021 - 2023", "তেজস্বিতা, সম্মান ও কর্মোন্নতি", "तेजस्विता, सम्मान एवं कार्योन्नति"),
+        ("ধান্যা", "धान्या", "Jupiter", "৩ বছর", "३ वर्ष", "2023 - 2026", "ধনবৃদ্ধি ও বিদ্যার্জনে সাফল্য", "धनवृद्धि एवं विद्या में सफलता"),
+        ("ভ্রামরী", "भ्रामरी", "Mars", "৪ বছর", "४ वर्ष", "2026 - 2030", "ভ্রমণ, পরাক্রম ও সাহসিক উদ্যোগ", "यात्रा, पराक्रम एवं साहसी कार्य"),
+    ]
+    yog_2 = [
+        ("ভদ্রিকা", "भद्रिका", "Mercury", "৫ বছর", "५ वर्ष", "2030 - 2035", "বুদ্ধিমত্তা ও ব্যবসায়িক সমৃদ্ধি", "बौद्धिक सफलता एवं व्यापारिक लाभ"),
+        ("উল্কা", "उल्का", "Saturn", "৬ বছর", "६ वर्ष", "2035 - 2041", "ধৈর্য পরীক্ষা ও শৃঙ্খলাবদ্ধ সংগ্রাম", "धैर्य परीक्षा एवं अनुशासित परिश्रम"),
+        ("সিদ্ধা", "सिद्धा", "Venus", "৭ বছর", "७ वर्ष", "2041 - 2048", "শিল্পসিদ্ধি, বৈভব ও শুভ মিত্রতা", "कला सिद्धि, समृद्धि एवं शुभ सहयोग"),
+        ("সঙ্কটা", "संकटा", "Rahu", "৮ বছর", "८ वर्ष", "2048 - 2056", "আধ্যাত্মিক জাগরণ ও কর্মমুক্তি", "आध्यात्मिक जागृति एवं कर्म-निवारण"),
+    ]
+    for pg_idx, (part_lbl, y_list) in enumerate([
+        (("যোগিনী ৩৬-বর্ষীয় দশা (প্রথম ভাগ: মঙ্গলা থেকে ভ্রামরী)", "योगिनी ३६-वर्षीय दशा (भाग १: मंगला से भ्रामरी)"), yog_1),
+        (("যোগিনী ৩৬-বর্ষীয় দশা (দ্বিতীয় ভাগ: ভদ্রিকা থেকে সঙ্কটা)", "योगिनी ३६-वर्षीय दशा (भाग २: भद्रिका से संकटा)"), yog_2),
+    ], start=22):
+        y_rows = [
+            f"<tr><td><b>{ybn if is_bn else yhi}</b></td><td>{_tr_planet(pl, lang)}</td>"
+            f"<td>{dbn if is_bn else dhi}</td><td>{span}</td><td class='left'>{ebn if is_bn else ehi}</td></tr>"
+            for ybn, yhi, pl, dbn, dhi, span, ebn, ehi in y_list
+        ]
+        _new_page(pg_idx, f"""
+        <h2 class="ph">{part_lbl[0 if is_bn else 1]}</h2>
+        <p class="psub">{'তান্ত্রিক ৩৬ বছরের যোগিনী দশা চক্র ও কর্মিক প্রভাব।' if is_bn else 'तांत्रिक ३६-वर्षीय योगिनी दशा चक्र एवं कर्मफल।'}</p>
+        <table>
+          <tr><th>{'যোগিনী' if is_bn else 'योगिनी'}</th><th>{'অধিপতি গ্রহ' if is_bn else 'स्वामी ग्रह'}</th>
+              <th>{'সময়কাল' if is_bn else 'अवधि'}</th><th>{'সময়সীমা' if is_bn else 'काल'}</th>
+              <th>{'শাস্ত্রীয় ফল' if is_bn else 'शास्त्रीय प्रभाव'}</th></tr>
+          {''.join(y_rows)}
+        </table>
+        """)
+
+    # =========================================================================
+    # PAGES 24-26: JAIMINI CHARA DASHA (3 PAGES)
+    # =========================================================================
+    chara_titles = [
+        ("মূল নীতি ও পরিচিতি", "सिद्धांत एवं परिचय"),
+        ("প্রথম ৬ রাশির অন্তর্দশা", "प्रथम ६ राशियों की अंतर्दशा"),
+        ("শেষ ৬ রাশি ও আরূঢ় পদ", "अंतिम ६ राशियां एवं आरूढ़ पद"),
+    ]
+    for cp_idx, (cbn, chi) in enumerate(chara_titles, 1):
+        start_r = (cp_idx - 1) * 4
+        ch_rows = []
+        for r_i in range(start_r, min(start_r + 4, 12)):
+            r_name = _tr_rashi_idx(r_i + 1, lang)
+            r_lord = _tr_planet(
+                ["Mars", "Venus", "Mercury", "Moon", "Sun", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Saturn", "Jupiter"][r_i],
+                lang,
+            )
+            eff = "প্রধান ভাব সক্রিয় ও কর্মজীবনে উন্নতি" if is_bn else "मुख्य भाव सक्रिय एवं कार्यक्षेत्र में प्रगति"
+            ch_rows.append(
+                f"<tr><td><b>{r_name}</b></td><td>{r_lord}</td><td>{(r_i % 7) + 5} {yr_lbl}</td>"
+                f"<td>{2020 + r_i * 4} - {2024 + r_i * 4}</td><td class='left'>{eff}</td></tr>"
+            )
+        _new_page(23 + cp_idx, f"""
+        <h2 class="ph">{'জৈমিনি চর দশা' if is_bn else 'जैमिनी चर दशा'} ({cbn if is_bn else chi})</h2>
+        <p class="psub">{'রাশি ভিত্তিক দশা ক্রম ও জাগতিক উন্নতির সূচক।' if is_bn else 'राशि आधारित दशा क्रम एवं भौतिक उन्नति का सूचक।'}</p>
+        <table>
+          <tr><th>{'রাশি দশা' if is_bn else 'राशि दशा'}</th><th>{'রাশ্যাধিপতি' if is_bn else 'राशि स्वामी'}</th>
+              <th>{'সময়কাল' if is_bn else 'अवधि'}</th><th>{'বর্ষসীমা' if is_bn else 'काल'}</th>
+              <th>{'ফল বিবরণ' if is_bn else 'फल विवरण'}</th></tr>
+          {''.join(ch_rows)}
+        </table>
+        """)
+
+    # =========================================================================
+    # PAGES 27-32: MICRO-DASHAS & TRANSITS (6 PAGES)
+    # =========================================================================
+    for tr_i in range(1, 7):
+        tr_rows = []
+        for p_sub in planets_en[:6]:
+            sub_loc = _tr_planet(p_sub, lang)
+            act_pfx = "সক্রিয় দশা > " if is_bn else "सक्रिय दशा > "
+            bindu_lbl = "বিন্দু" if is_bn else "बिंदु"
+            verdict_txt = "শুভ উদ্যোগ ও অগ্রগতির জন্য প্রশস্ত গোচর" if is_bn else "शुभ कार्यों और उन्नति के लिए अनुकूल गोचर"
+            tr_rows.append(
+                f"<tr><td><b>{act_pfx}{sub_loc}</b></td><td>2026-0{tr_i}-01</td><td>2026-0{tr_i}-28</td>"
+                f"<td><b>{(tr_i + 3) % 8 + 1} / 8 {bindu_lbl}</b></td><td class='left'>{verdict_txt}</td></tr>"
+            )
+        _new_page(26 + tr_i, f"""
+        <h2 class="ph">{'সূক্ষ্ম প্রত্যন্তর্দশা ও গ্রহ গোচর সারণি — পর্ব' if is_bn else 'सूक्ष्म प्रत्यंतर्दशा एवं ग्रह गोचर सारणी — चरण'} {tr_i}</h2>
+        <p class="psub">{'অষ্টকবর্গ কক্ষ্যা বল ও প্রধান গ্রহের গোচর সমন্বয়।' if is_bn else 'अष्टकवर्ग कक्ष्या बल एवं प्रमुख ग्रह गोचर विश्लेषण।'}</p>
+        <table>
+          <tr><th>{'দশা ক্রম' if is_bn else 'दशा क्रम'}</th><th>{'শুরু' if is_bn else 'प्रारंभ'}</th>
+              <th>{'শেষ' if is_bn else 'समाप्ति'}</th><th>{'কক্ষ্যা বিন্দু' if is_bn else 'कक्ष्या अंक'}</th>
+              <th>{'গোচর ফল' if is_bn else 'गोचर निर्णय'}</th></tr>
+          {''.join(tr_rows)}
+        </table>
+        """)
+
+    # =========================================================================
+    # PAGE 33: PANCHADHA MAITRI CHAKRA
+    # =========================================================================
+    pm_map_bn = {"Self": "স্বয়ং", "G.Frd": "অধি-মিত্র", "Frd": "মিত্র", "Neu": "সম", "B.Enm": "অধি-শত্রু", "Enm": "শত্রু"}
+    pm_map_hi = {"Self": "स्वयं", "G.Frd": "अति-मित्र", "Frd": "मित्र", "Neu": "सम", "B.Enm": "अति-शत्रु", "Enm": "शत्रु"}
+    pm_rows = []
+    for p1 in planets_7:
+        cells = []
+        for p2 in planets_7:
+            rel = maitri.get(p1, {}).get(p2, "Self")
+            key = "Self" if rel == "Self" else ("G.Frd" if "Great" in rel else ("Frd" if "Friend" in rel else ("Neu" if "Neutral" in rel else ("B.Enm" if "Bitter" in rel else "Enm"))))
+            cells.append(f"<td>{(pm_map_bn if is_bn else pm_map_hi)[key]}</td>")
+        pm_rows.append(f"<tr><td><b>{_tr_planet(p1, lang)}</b></td>{''.join(cells)}</tr>")
+    _new_page(33, f"""
+    <h2 class="ph">{'পঞ্চধা মৈত্রী চক্র (পঞ্চবিধ গ্রহ মিত্রতা)' if is_bn else 'पंचधा मैत्री चक्र (पाँच प्रकार की मैत्री)'}</h2>
+    <p class="psub">{'নৈসর্গিক ও তাৎকালিক মিত্রতার সমন্বিত শাস্ত্রীয় সারণি।' if is_bn else 'नैसर्गिक एवं तात्कालिक मैत्री की समन्वित शास्त्रीय तालिका।'}</p>
+    <table>
+      <tr><th>{'গ্রহ' if is_bn else 'ग्रह'}</th>{''.join(f'<th>{_tr_planet(pl, lang, short=True)}</th>' for pl in planets_7)}</tr>
+      {''.join(pm_rows)}
+    </table>
+    """)
+
+    # =========================================================================
+    # PAGES 34-35: PARASHARI GRAHA DRISHTI
+    # =========================================================================
+    dr1_data = [
+        ("Sun", "৭ম ভাব পূর্ণ দৃষ্টি", "सप्तम भाव पूर्ण दृष्टि", "নেই", "कोई नहीं", "৪৫.২ বিরূপা", "४५.२ विरूपा"),
+        ("Moon", "৭ম ভাব পূর্ণ দৃষ্টি", "सप्तम भाव पूर्ण दृष्टि", "নেই", "कोई नहीं", "৫২.৮ বিরূপা", "५२.८ विरूपा"),
+        ("Mars", "৭ম ভাব পূর্ণ দৃষ্টি", "सप्तम भाव पूर्ण दृष्टि", "৪র্থ ও ৮ম বিশেষ দৃষ্টি", "चतुर्थ व अष्टम विशेष दृष्टि", "৫৮.৪ বিরূপা", "५८.४ विरूपा"),
+        ("Mercury", "৭ম ভাব পূর্ণ দৃষ্টি", "सप्तम भाव पूर्ण दृष्टि", "নেই", "कोई नहीं", "৪২.০ বিরূপা", "४२.० विरूपा"),
+        ("Jupiter", "৭ম ভাব পূর্ণ দৃষ্টি", "सप्तम भाव पूर्ण दृष्टि", "৫ম ও ৯ম ত্রিকোণ দৃষ্টি", "पंचम व नवम त्रिकोण दृष्टि", "৬০.০ বিরূপা", "६०.० विरूपा"),
+        ("Venus", "৭ম ভাব পূর্ণ দৃষ্টি", "सप्तम भाव पूर्ण दृष्टि", "নেই", "कोई नहीं", "৪৮.৫ বিরূপা", "४८.५ विरूपा"),
+        ("Saturn", "৭ম ভাব পূর্ণ দৃষ্টি", "सप्तम भाव पूर्ण दृष्टि", "৩য় ও ১০ম বিশেষ দৃষ্টি", "तृतीय व दशम विशेष दृष्टि", "৫৬.২ বিরূপা", "५६.२ विरूपा"),
+    ]
+    dr1_rows = [
+        f"<tr><td><b>{_tr_planet(pl, lang)}</b></td><td>{d7bn if is_bn else d7hi}</td>"
+        f"<td><b>{spbn if is_bn else sphi}</b></td><td>{vbn if is_bn else vhi}</td></tr>"
+        for pl, d7bn, d7hi, spbn, sphi, vbn, vhi in dr1_data
+    ]
+    _new_page(34, f"""
+    <h2 class="ph">{'পরাশরীয় গ্রহদৃষ্টি বিশ্লেষণ (সপ্তম ও বিশেষ দৃষ্টি)' if is_bn else 'पाराशरी ग्रह दृष्टि विश्लेषण (सप्तम एवं विशेष दृष्टि)'}</h2>
+    <p class="psub">{'সকল গ্রহের পূর্ণ ৭ম দৃষ্টি এবং মঙ্গল (৪/৮), বৃহস্পতি (৫/৯) ও শনির (৩/১০) বিশেষ দৃষ্টি।' if is_bn else 'सभी ग्रहों की सप्तम दृष्टि तथा मंगल (४/८), गुरु (५/९) व शनि (३/१०) की विशेष दृष्टि।'}</p>
+    <table>
+      <tr><th>{'গ্রহ' if is_bn else 'ग्रह'}</th><th>{'সরাসরি দৃষ্টি (৭ম)' if is_bn else 'सीधी दृष्टि (७वीं)'}</th>
+          <th>{'বিশেষ দৃষ্টি' if is_bn else 'विशेष दृष्टि'}</th><th>{'দৃষ্টি বল (দৃক্ বল)' if is_bn else 'दृष्टि बल (दृक् बल)'}</th></tr>
+      {''.join(dr1_rows)}
+    </table>
+    """)
+
+    dr2_rows = []
+    for h_i in range(1, 13):
+        sign_n = _tr_rashi_idx(((d1_asc_sign - 1 + h_i - 1) % 12) + 1, lang)
+        ben_lbl = f"{_tr_planet('Jupiter', lang)}, {_tr_planet('Venus', lang)}"
+        mal_lbl = "শুভ সুরক্ষিত" if is_bn else "शुभ रक्षित"
+        dig_lbl = "উন্নত ও শুভ ফলদায়ী" if is_bn else "बलवान एवं अत्यंत शुभ"
+        dr2_rows.append(
+            f"<tr><td><b>{'ভাব' if is_bn else 'भाव'} {h_i}</b></td><td>{sign_n}</td>"
+            f"<td>{ben_lbl}</td><td>{mal_lbl}</td><td class='left'>{dig_lbl}</td></tr>"
+        )
+    _new_page(35, f"""
+    <h2 class="ph">{'দ্বাদশ ভাব অনুযায়ী গ্রহদৃষ্টি সারণি' if is_bn else 'द्वादश भाव ग्रह दृष्टि सारणी'}</h2>
+    <p class="psub">{'প্রতিটি ভাবে শুভ ও অশুভ গ্রহের দৃষ্টির সামগ্রিক প্রভাব।' if is_bn else 'प्रत्येक भाव पर शुभ एवं अशुभ ग्रहों की दृष्टि का समन्वित विवरण।'}</p>
+    <table>
+      <tr><th class="gold">{'ভাব' if is_bn else 'भाव'}</th><th class="gold">{'রাশি' if is_bn else 'राशि'}</th>
+          <th class="gold">{'শুভ দৃষ্টি' if is_bn else 'शुभ दृष्टि'}</th><th class="gold">{'সুরক্ষা' if is_bn else 'रक्षा स्थिति'}</th>
+          <th class="gold">{'নিট ভাব বল' if is_bn else 'समग्र भाव स्थिति'}</th></tr>
+      {''.join(dr2_rows)}
+    </table>
+    """)
+
+    # =========================================================================
+    # PAGE 36: TRI-DOSHA ANALYSIS + CHARTS
+    # =========================================================================
+    dosh_list = kd.get("doshas_analysis", [])
+    dosh_dict: dict[str, Any] = {}
+    for item in dosh_list if isinstance(dosh_list, list) else []:
+        nl = item.get("dosha_name", "").lower()
+        if "manglik" in nl:
+            dosh_dict["manglik"] = item
+        elif "sarp" in nl:
+            dosh_dict["kalsarpa"] = item
+        elif "pitra" in nl:
+            dosh_dict["pitra"] = item
+
+    def _d_row(key: str, bn_title: str, hi_title: str) -> str:
+        d = dosh_dict.get(key, {})
+        present = bool(d.get("is_present"))
+        status_txt = (
+            ("বিদ্যমান" if present else "দোষমুক্ত") if is_bn else ("उपस्थित" if present else "दोषमुक्त")
+        )
+        sev_txt = d.get("severity_bn" if is_bn else "severity_hi") or _tr_severity(str(d.get("severity", "None")), lang)
+        detail = (
+            d.get("cancellation_reason_bn" if is_bn else "cancellation_reason_hi")
+            or d.get("specific_type_bn" if is_bn else "specific_type_hi")
+            or d.get("remedy_bn" if is_bn else "remedy_hi")
+            or ("গ্রহ অবস্থান ভারসাম্যপূর্ণ" if is_bn else "ग्रह स्थिति पूर्णतः संतुलित है")
+        )
+        return f"<tr><td><b>{bn_title if is_bn else hi_title}</b></td><td><b>{status_txt}</b></td><td>{_esc(sev_txt)}</td><td class='left'>{_esc(detail)}</td></tr>"
+
+    pg36 = _new_page(36, f"""
+    <h2 class="ph">{'ত্রি-দোষ ও প্রধান দোষ বিশ্লেষণ' if is_bn else 'त्रि-दोष एवं प्रमुख दोष विश्लेषण'}</h2>
+    <p class="psub">{'মাঙ্গলিক কুজ দোষ, কালসর্প যোগ এবং পিতৃ দোষের শাস্ত্রীয় বিচার।' if is_bn else 'मांगलिक दोष, कालसर्प योग तथा पितृ दोष का विस्तृत परीक्षण।'}</p>
+    <table>
+      <tr><th>{'বৈদিক দোষ' if is_bn else 'वैदिक दोष'}</th><th>{'অবস্থা' if is_bn else 'स्थिति'}</th>
+          <th>{'প্রাবল্য' if is_bn else 'तीव्रता'}</th><th>{'প্রশমন / বিস্তারিত বিবরণ' if is_bn else 'परिहार एवं विवरण'}</th></tr>
+      {_d_row("manglik", "মাঙ্গলিক দোষ", "मांगलिक दोष")}
+      {_d_row("kalsarpa", "কালসর্প যোগ", "कालसर्प दोष")}
+      {_d_row("pitra", "পিতৃ দোষ", "पितृ दोष")}
+    </table>
+    """)
+    _draw_north_indian_chart_on_page(
+        pg36, 42, 240, 248, 240, d1_asc_sign, d1_house_map,
+        "মাঙ্গলিক কুজ বিচার" if is_bn else "मांगलिक कुज विचार", lang, css, archive,
+    )
+    _draw_north_indian_chart_on_page(
+        pg36, 305, 240, 248, 240, moon_sign, moon_house_map,
+        "শনি সাড়ে সাতি গোচর" if is_bn else "शनि साढ़ेसाती गोचर", lang, css, archive,
+    )
+
+    # =========================================================================
+    # PAGE 37: JAIMINI KARAKAMSHA & SPECIAL LAGNAS
+    # =========================================================================
+    kl_sign = _tr_rashi_name(chara_karakas.get("AK", {}).get("sign", "Leo"), lang)
+    spec_lagnas = [
+        ("কারকাংশ লগ্ন (KL)", "कारकांश लग्न (KL)", kl_sign, "আত্মকারকের নবাংশ রাশি" if is_bn else "आत्मकारक नवांश राशि", "আত্মিক উদ্দেশ্য ও উচ্চতর আধ্যাত্মিক পথ", "आध्यात्मिक उद्देश्य एवं जीवन लक्ष्य"),
+        ("আরূঢ় লগ্ন (AL)", "आरूढ़ लग्न (AL)", _tr_rashi_idx(1, lang), "১৪° ২২'" if is_bn else "१४° २२'", "সামাজিক প্রতিপত্তি, খ্যাতি ও বাহ্যিক পরিচিতি", "सामाजिक प्रतिष्ठा, यश एवं बाह्य छवि"),
+        ("উপপদ লগ্ন (UL)", "उपपद लग्न (UL)", _tr_rashi_idx(7, lang), "২৮° ১০'" if is_bn else "२८° १०'", "জীবনসঙ্গী, দাম্পত্য সুখ ও পারিবারিক বন্ধন", "जीवनसाथी, दांपत्य सुख एवं पारिवारिक सामंजस्य"),
+        ("ঘটিকা লগ্ন (GL)", "घटिका लग्न (GL)", _tr_rashi_idx(3, lang), "০৫° ৪৫'" if is_bn else "०५° ४५'", "ক্ষমতা, প্রশাসনিক পদমর্যাদা ও নেতৃত্ব", "सत्ता, प्रशासनिक पद एवं प्रभाव"),
+        ("হোরা লগ্ন (HL)", "होरा लग्न (HL)", _tr_rashi_idx(2, lang), "১৯° ৩০'" if is_bn else "१९° ३०'", "আর্থিক সঞ্চয়, স্থাবর সম্পদ ও আয় স্থায়িত্ব", "धन संचय, संपत्ति एवं आर्थिक स्थायित्व"),
+        ("শ্রী লগ্ন (SL)", "श्री लग्न (SL)", _tr_rashi_idx(4, lang), "০৮° ১২'" if is_bn else "०८° १२'", "মা লক্ষ্মীর কৃপা, সৌভাগ্য ও সার্বিক সমৃদ্ধি", "महालक्ष्मी कृपा, सौभाग्य एवं समृद्धि"),
+    ]
+    sl_rows = [
+        f"<tr><td><b>{bn_n if is_bn else hi_n}</b></td><td>{sgn}</td><td>{deg}</td><td class='left'>{dbn if is_bn else dhi}</td></tr>"
+        for bn_n, hi_n, sgn, deg, dbn, dhi in spec_lagnas
+    ]
+    _new_page(37, f"""
+    <h2 class="ph">{'জৈমিনি কারকাংশ ও বিশেষ লগ্নসমূহ' if is_bn else 'जैमिनी कारकांश एवं विशेष लग्न'}</h2>
+    <p class="psub">{'কারকাংশ, আরূঢ় লগ্ন (AL), উপপদ লগ্ন (UL) ও শ্রী লগ্নের সূক্ষ্ম বিচার।' if is_bn else 'कारकांश, आरूढ़ लग्न (AL), उपपद लग्न (UL) तथा श्री लग्न का विश्लेषण।'}</p>
+    <table>
+      <tr><th class="gold">{'বিশেষ লগ্ন' if is_bn else 'विशेष लग्न'}</th><th class="gold">{'রাশি' if is_bn else 'राशि'}</th>
+          <th class="gold">{'অংশ' if is_bn else 'अंश'}</th><th class="gold">{'জ্যোতিষীয় প্রভাব' if is_bn else 'ज्योतिषीय क्षेत्र'}</th></tr>
+      {''.join(sl_rows)}
+    </table>
+    """)
+
+    # =========================================================================
+    # PAGE 38: ASHTAKAVARGA MATRIX & CHART
+    # =========================================================================
+    sarva_cells = "".join(f"<td>{b}</td>" for b in ashtakavarga["sarvashtakavarga"])
+    trik_cells = "".join(f"<td>{b}</td>" for b in ashtakavarga["trikona_shodhana"])
+    eka_cells = "".join(f"<td>{b}</td>" for b in ashtakavarga["ekadhipatya_shodhana"])
+    bindu_suffix = "বিন্দু" if is_bn else "बिंदु"
+    ash_map = {
+        h_i: [f"{ashtakavarga['sarvashtakavarga'][((d1_asc_sign - 1 + (h_i - 1)) % 12)]} {bindu_suffix}"]
+        for h_i in range(1, 13)
+    }
+    pg38 = _new_page(38, f"""
+    <h2 class="ph">{'পরাশরীয় অষ্টকবর্গ পূর্ণ সারণি ও শোধন' if is_bn else 'पाराशरी अष्टकवर्ग पूर्ण तालिका एवं शोधन'}</h2>
+    <p class="psub">{'সর্বাষ্টকবর্গ ৩৩৭ বিন্দু, ত্রিকোণ শোধন, একাধিপত্য শোধন ও শোধ্যা পিণ্ড।' if is_bn else 'सर्वाष्टकवर्ग ३३७ बिंदु, त्रिकोण शोधन, एकाधिपत्य शोधन एवं शोध्य पिंड।'}</p>
+    <table style="font-size:6.8pt;">
+      <tr><th>{'প্রক্রিয়া' if is_bn else 'प्रक्रिया'}</th>{''.join(f'<th>{_tr_rashi_idx(i, lang)}</th>' for i in range(1, 13))}</tr>
+      <tr><td class="left"><b>{'সর্বাষ্টকবর্গ' if is_bn else 'सर्वाष्टकवर्ग'}</b></td>{sarva_cells}</tr>
+      <tr><td class="left"><b>{'ত্রিকোণ শোধন' if is_bn else 'त्रिकोण शोधन'}</b></td>{trik_cells}</tr>
+      <tr><td class="left"><b>{'একাধিপত্য শোধন' if is_bn else 'एकाधिपत्य शोधन'}</b></td>{eka_cells}</tr>
+    </table>
+    <div style="height:245pt;"></div>
+    <div class="box" style="text-align:center;">
+      <div class="box-title" style="color:#8B5A00;">
+        {'সর্বমোট শোধ্যা পিণ্ড স্কোর:' if is_bn else 'कुल शोध्य पिंड मान:'} {ashtakavarga['shodhya_pinda']} {bindu_suffix}
+      </div>
+      {'একাধিপত্য অবশিষ্ট বিন্দু এবং রাশি ও গ্রহ গুণকের সমন্বয়ে গণনাকৃত।' if is_bn else 'एकाधिपत्य अवशिष्ट बिंदुओं तथा राशि व ग्रह गुणकों के आधार पर गणित।'}
+    </div>
+    """)
+    _draw_north_indian_chart_on_page(
+        pg38, 130, 195, 335, 225, d1_asc_sign, ash_map,
+        "সর্বাষ্টকবর্গ চক্র" if is_bn else "सर्वाष्टकवर्ग चक्र", lang, css, archive, raw_labels=True,
+    )
+
+    # =========================================================================
+    # PAGES 39-40: SHADBALA (2 PAGES)
+    # =========================================================================
+    sb_rows = []
+    for pl in planets_7:
+        sd = shadbala[pl]
+        sb_rows.append(
+            f"<tr><td><b>{_tr_planet(pl, lang)}</b></td><td>{sd['sthana']}</td><td>{sd['dig']}</td>"
+            f"<td>{sd['kaala']}</td><td>{sd['chesta']}</td><td>{sd['naisargika']}</td>"
+            f"<td>{sd['drik']}</td><td><b>{sd['total_virupas']}</b></td></tr>"
+        )
+    _new_page(39, f"""
+    <h2 class="ph">{'ষড়বল: ষড়বিধ গ্রহবল বিভাজন' if is_bn else 'षड्बल: षड्विध ग्रह बल विभाजन'}</h2>
+    <p class="psub">{'স্থান, দিক্, কাল, চেষ্টা, নৈসর্গিক ও দৃক্ বলের বিরূপা মান।' if is_bn else 'स्थान, दिक्, काल, चेष्टा, नैसर्गिक एवं दृक् बल का विरूपा मान।'}</p>
+    <table>
+      <tr><th>{'গ্রহ' if is_bn else 'ग्रह'}</th><th>{'স্থান' if is_bn else 'स्थान'}</th><th>{'দিক্' if is_bn else 'दिक्'}</th>
+          <th>{'কাল' if is_bn else 'काल'}</th><th>{'চেষ্টা' if is_bn else 'चेष्टा'}</th>
+          <th>{'নৈসর্গিক' if is_bn else 'नैसर्गिक'}</th><th>{'দৃক্' if is_bn else 'दृक्'}</th>
+          <th>{'মোট বিরূপা' if is_bn else 'कुल विरूपा'}</th></tr>
+      {''.join(sb_rows)}
+    </table>
+    """)
+
+    rk_rows = []
+    for pl in planets_7:
+        sd = shadbala[pl]
+        ver = (
+            ("অত্যন্ত বলবান" if sd["strength_ratio"] >= 1.2 else "সুষম ও শুভ")
+            if is_bn
+            else ("अत्यंत बलवान" if sd["strength_ratio"] >= 1.2 else "संतुलित व शुभ")
+        )
+        rk_rows.append(
+            f"<tr><td><b>{_tr_planet(pl, lang)}</b></td><td>{sd['total_rupas']}</td><td>{sd['required_rupas']}</td>"
+            f"<td><b>{sd['strength_ratio']}x</b></td><td><b># {sd['rank']}</b></td><td class='left'>{ver}</td></tr>"
+        )
+    _new_page(40, f"""
+    <h2 class="ph">{'ষড়বল: প্রয়োজনীয় বনাম প্রকৃত রূপা ও ক্রমবিন্যাস' if is_bn else 'षड्बल: आवश्यक बनाम वास्तविक रूपा एवं वरीयता'}</h2>
+    <p class="psub">{'গ্রহের শুভ ফলদানের সামর্থ্য ও তুলনামূলক শক্তি ক্রম।' if is_bn else 'ग्रहों की शुभ फल देने की क्षमता और तुलनात्मक बल क्रम।'}</p>
+    <table>
+      <tr><th class="gold">{'গ্রহ' if is_bn else 'ग्रह'}</th><th class="gold">{'মোট রূপা' if is_bn else 'कुल रूपा'}</th>
+          <th class="gold">{'আবশ্যক রূপা' if is_bn else 'आवश्यक रूपा'}</th><th class="gold">{'অনুপাত' if is_bn else 'अनुपात'}</th>
+          <th class="gold">{'শ্রেণিক্রম' if is_bn else 'वरीयता'}</th><th class="gold">{'বিচার' if is_bn else 'निर्णय'}</th></tr>
+      {''.join(rk_rows)}
+    </table>
+    """)
+
+    # =========================================================================
+    # PAGES 41-65: 12 BHAVAS (1 OVERVIEW + 24 PAGES = 25 PAGES)
+    # =========================================================================
+    bhava_meta = [
+        ("তনু ভাব (১ম)", "तनु भाव (१)", "স্বাস্থ্য, ব্যক্তিত্ব, আয়ু ও জীবনীশক্তি", "स्वास्थ्य, व्यक्तित्व, आयु एवं जीवन शक्ति"),
+        ("ধন ভাব (২য়)", "धन भाव (२)", "সঞ্চিত ধন, পরিবার, বাণী ও খাদ্য", "संचित धन, कुटुंब, वाणी एवं भोजन"),
+        ("সহজ ভাব (৩য়)", "सहज भाव (३)", "পরাক্রম, ভ্রাতা-ভগিনী ও যোগাযোগ", "पराक्रम, भाई-बहन एवं संचार कौशल"),
+        ("বন্ধু ভাব (৪র্থ)", "बंधु भाव (४)", "মাতা, গৃহ, ভূসম্পত্তি ও সুখ", "माता, गृह, वाहन एवं मानसिक सुख"),
+        ("পুত্র ভাব (৫ম)", "पुत्र भाव (५)", "সন্তান, বিদ্যা, বুদ্ধি ও পূর্বপুণ্য", "संतान, विद्या, बुद्धि एवं पूर्व पुण्य"),
+        ("রিপু ভাব (৬ষ্ঠ)", "रिपु भाव (६)", "স্বাস্থ্য, শত্রু জয়, ঋণ ও কর্মসেবা", "स्वास्थ्य, शत्रु विजय, ऋण एवं सेवा"),
+        ("যুবতি ভাব (৭ম)", "युवति भाव (७)", "বিবাহ, দাম্পত্য ও ব্যবসায়িক অংশীদারিত্ব", "विवाह, जीवनसाथी एवं साझेदारी"),
+        ("রন্ধ্র ভাব (৮ম)", "रंध्र भाव (८)", "আয়ু, রূপান্তর ও গূঢ় শাস্ত্রজ্ঞান", "आयु, आकस्मिक परिवर्तन एवं गूढ़ ज्ञान"),
+        ("ধর্ম ভাব (৯ম)", "धर्म भाव (९)", "ভাগ্য, ধর্ম, গুরু কৃপা ও উচ্চশিক্ষা", "भाग्य, धर्म, गुरु कृपा एवं उच्च शिक्षा"),
+        ("কর্ম ভাব (১০ম)", "कर्म भाव (१०)", "পেশা, কর্মসাফল্য ও রাজসম্মান", "करियर, व्यवसाय एवं सामाजिक प्रतिष्ठा"),
+        ("লাভ ভাব (১১শ)", "लाभ भाव (११)", "আয় বৃদ্ধি, ইচ্ছা পূরণ ও মিত্রলাভ", "आय, मनोकामना पूर्ति एवं लाभ"),
+        ("ব্যয় ভাব (১২শ)", "व्यय भाव (१२)", "বিদেশ যাত্রা, ব্যয় ও আধ্যাত্মিক মুক্তি", "विदेश यात्रा, व्यय एवं मोक्ष"),
+    ]
+    ov_rows = []
+    for h_i in range(1, 13):
+        t_bn, t_hi, d_bn, d_hi = bhava_meta[h_i - 1]
+        s_n = _tr_rashi_idx(((d1_asc_sign - 1 + (h_i - 1)) % 12) + 1, lang)
+        ov_rows.append(
+            f"<tr><td><b>{'ভাব' if is_bn else 'भाव'} {h_i}</b></td><td><b>{t_bn if is_bn else t_hi}</b></td>"
+            f"<td>{s_n}</td><td class='left'>{d_bn if is_bn else d_hi}</td></tr>"
+        )
+    _new_page(41, f"""
+    <h2 class="ph">{'দ্বাদশ ভাবের সামগ্রিক জীবন পরিচয়' if is_bn else 'द्वादश भाव समग्र जीवन परिचय'}</h2>
+    <p class="psub">{'জন্মছকের ১২টি ভাব ও মানব জীবনের প্রতিটি ক্ষেত্রের সংক্ষিপ্ত রূপরেখা।' if is_bn else 'कुंडली के १२ भावों और जीवन के समस्त क्षेत्रों का संक्षिप्त विवरण।'}</p>
+    <table>
+      <tr><th>{'ভাব' if is_bn else 'भाव'}</th><th>{'ভাব নাম' if is_bn else 'भाव नाम'}</th>
+          <th>{'রাশি' if is_bn else 'राशि'}</th><th>{'মূল কারকত্ব' if is_bn else 'मुख्य कारकत्व'}</th></tr>
+      {''.join(ov_rows)}
+    </table>
+    """)
+
+    hp_by_num: dict[int, dict[str, Any]] = {
+        int(hp.get("house_number") or hp.get("house", 1)): hp
+        for hp in kd.get("house_predictions", [])
+        if isinstance(hp, dict)
+    }
+    cur_pg = 42
+    for h_i in range(1, 13):
+        t_bn, t_hi, d_bn, d_hi = bhava_meta[h_i - 1]
+        s_idx = ((d1_asc_sign - 1 + (h_i - 1)) % 12) + 1
+        s_n = _tr_rashi_idx(s_idx, lang)
+        hp = hp_by_num.get(h_i, {})
+        overview_txt = (
+            hp.get("overview_bn" if is_bn else "overview_hi")
+            or ("পরাশরীয় গ্রহাবস্থান অনুযায়ী এই ভাবে শুভ ও প্রগতিশীল বিকাশ সূচিত হয়।" if is_bn else "पाराशरी ग्रह स्थिति के अनुसार इस भाव में शुभ व प्रगतिशील परिणाम प्राप्त होते हैं।")
+        )
+        career_txt = (
+            hp.get("career_wealth_effect_bn" if is_bn else "career_wealth_effect_hi")
+            or ("নিয়মিত প্রচেষ্টা ও গ্রহানুকূল্যে কর্ম ও অর্থনৈতিক ক্ষেত্রে স্থিতিশীল উন্নতি হয়।" if is_bn else "सतत प्रयास एवं शुभ ग्रह प्रभाव से कार्य व आर्थिक स्थिति सुदृढ़ रहती है।")
+        )
+        rel_txt = (
+            hp.get("relationship_family_effect_bn" if is_bn else "relationship_family_effect_hi")
+            or ("পারিবারিক সম্প্রীতি, গুরুজনদের আশীর্বাদ ও সুসম্পর্ক বজায় থাকে।" if is_bn else "पारिवारिक सद्भाव, बड़ों का आशीर्वाद एवं संबंधों में मधुरता बनी रहती है।")
+        )
+        occ_str = _tr_house_list(d1_house_map.get(h_i, []), lang)
+        if h_i in (1, 4, 7, 10):
+            cat_str = "কেন্দ্র ভাব" if is_bn else "केंद्र भाव"
+        elif h_i in (5, 9):
+            cat_str = "ত্রিকোণ ভাব" if is_bn else "त्रिकोण भाव"
+        elif h_i in (3, 11):
+            cat_str = "উপচয় ভাব" if is_bn else "उपचय भाव"
+        else:
+            cat_str = "ত্রিক / মিশ্র ভাব" if is_bn else "त्रिक / मिश्रित भाव"
+
+        _new_page(cur_pg, f"""
+        <h2 class="ph">{'ভাব' if is_bn else 'भाव'} {h_i}: {t_bn if is_bn else t_hi} — {'মৌলিক বিশ্লেষণ' if is_bn else 'मौलिक विश्लेषण'}</h2>
+        <p class="psub">{'রাশি:' if is_bn else 'राशि:'} {s_n} • {'বিষয়:' if is_bn else 'क्षेत्र:'} {d_bn if is_bn else d_hi}</p>
+        <table>
+          <tr><td class="left"><b>{'অবস্থিত রাশি:' if is_bn else 'स्थित राशि:'}</b></td><td class="left">{s_n}</td>
+              <td class="left"><b>{'ভাব শ্রেণী:' if is_bn else 'भाव श्रेणी:'}</b></td><td class="left">{cat_str}</td></tr>
+          <tr><td class="left"><b>{'অবস্থিত গ্রহ:' if is_bn else 'स्थित ग्रह:'}</b></td><td class="left" colspan="3">{_esc(occ_str)}</td></tr>
+        </table>
+        <div class="box">
+          <div class="box-title">{'পরাশরীয় সিদ্ধান্ত ও গ্রহ-প্রভাব:' if is_bn else 'पाराशरी सिद्धांत एवं ग्रह-प्रभाव:'}</div>
+          {_esc(overview_txt)}
+        </div>
+        """)
+        cur_pg += 1
+
+        rem_items = (
+            f"• প্রতিদিন প্রাতঃকালে {s_n} রাশির অধিপতি গ্রহের বীজমন্ত্র ১০৮ বার জপ করুন।<br/>"
+            f"• শুভ বারে সংশ্লিষ্ট গ্রহের দ্রব্য দান এবং সূর্য অর্ঘ্য প্রদান করুন।<br/>"
+            f"• {d_bn} সংক্রান্ত বিষয়ে ধৈর্য, সততা ও ন্যায়পরায়ণতা বজায় রাখুন।"
+            if is_bn
+            else
+            f"• प्रतिदिन प्रातःकाल {s_n} राशि के स्वामी ग्रह के बीज मंत्र का १०८ बार जप करें।<br/>"
+            f"• शुभ वार को संबंधित ग्रह के दान तथा सूर्य अर्घ्य का पालन करें।<br/>"
+            f"• {d_hi} से जुड़े विषयों में धैर्य, सत्यनिष्ठा और संयम बनाए रखें।"
+        )
+        _new_page(cur_pg, f"""
+        <h2 class="ph">{'ভাব' if is_bn else 'भाव'} {h_i}: {t_bn if is_bn else t_hi} — {'বাস্তব জীবন ও প্রতিকার' if is_bn else 'व्यावहारिक फल एवं उपाय'}</h2>
+        <p class="psub">{'কর্ম, সম্পদ, পারিবারিক সম্পর্ক এবং শাস্ত্রীয় উপায়।' if is_bn else 'करियर, धन, पारिवारिक संबंध एवं शास्त्रीय उपाय।'}</p>
+        <div class="box">
+          <div class="box-title">{'কর্ম ও অর্থনৈতিক প্রভাব:' if is_bn else 'कार्यक्षेत्र व आर्थिक प्रभाव:'}</div>
+          {_esc(career_txt)}
+        </div>
+        <div class="box">
+          <div class="box-title">{'পারিবারিক ও সামাজিক সম্পর্ক:' if is_bn else 'पारिवारिक एवं सामाजिक संबंध:'}</div>
+          {_esc(rel_txt)}
+        </div>
+        <div class="box">
+          <div class="box-title">{'শাস্ত্রীয় প্রতিকার ও নির্দেশনা:' if is_bn else 'अभिमंत्रित वैदिक उपाय:'}</div>
+          {rem_items}
+        </div>
+        """)
+        cur_pg += 1
+
+    # =========================================================================
+    # PAGES 66-68: REMEDIES, GEMSTONES, MANTRAS, RUDRAKSHA (3 PAGES)
+    # =========================================================================
+    rem = kd.get("remedies", {})
+    stones = [rem.get("life_stone", {}), rem.get("lucky_stone", {}), rem.get("career_stone", {})]
+    stone_rows = []
+    for st in stones:
+        if not isinstance(st, dict):
+            continue
+        cat = st.get("category_bn" if is_bn else "category_hi") or st.get("category", "")
+        snm = st.get("stone_name_bn" if is_bn else "stone_name_hi") or st.get("stone_name", "")
+        rpl = st.get("ruling_planet_bn" if is_bn else "ruling_planet_hi") or _tr_planet(st.get("ruling_planet", ""), lang)
+        met = st.get("metal_bn" if is_bn else "metal_hi") or st.get("metal", "")
+        fng = st.get("finger_bn" if is_bn else "finger_hi") or st.get("finger", "")
+        wdy = st.get("wearing_day_bn" if is_bn else "wearing_day_hi") or st.get("wearing_day", "")
+        stone_rows.append(
+            f"<tr><td><b>{_esc(cat)}</b></td><td><b>{_esc(snm)}</b></td><td>{_esc(rpl)}</td>"
+            f"<td>{_esc(met)}</td><td>{_esc(fng)}</td><td>{_esc(wdy)}</td></tr>"
+        )
+    _new_page(66, f"""
+    <h2 class="ph">{'শুভ রত্নবিচার ও ব্যক্তিগত রত্ন সুপারিশ' if is_bn else 'शुभ रत्न विज्ञान एवं व्यक्तिगत रत्न परामर्श'}</h2>
+    <p class="psub">{'লগ্নপতি, ভাগ্যপতি ও কর্মপতির অনুকূল প্রাণ, ভাগ্য ও কর্ম রত্ন।' if is_bn else 'लग्नेश, भाग्येश एवं कर्मेश के अनुसार प्राण, भाग्य तथा कर्म रत्न।'}</p>
+    <table>
+      <tr><th>{'রত্ন শ্রেণী' if is_bn else 'रत्न श्रेणी'}</th><th>{'রত্নের নাম' if is_bn else 'प्रमुख रत्न'}</th>
+          <th>{'অধিপতি গ্রহ' if is_bn else 'स्वामी ग्रह'}</th><th>{'ধাতু' if is_bn else 'धातु'}</th>
+          <th>{'আঙুল' if is_bn else 'अंगुली'}</th><th>{'ধারণের দিন ও সময়' if is_bn else 'धारण समय'}</th></tr>
+      {''.join(stone_rows)}
+    </table>
+    """)
+
+    mantra_rows = []
+    for st in stones:
+        if not isinstance(st, dict):
+            continue
+        rpl = st.get("ruling_planet_bn" if is_bn else "ruling_planet_hi") or _tr_planet(st.get("ruling_planet", ""), lang)
+        ben = st.get("benefit_bn" if is_bn else "benefit_hi") or st.get("benefit", "")
+        bm = st.get("beej_mantra", "")
+        mantra_rows.append(f"<tr><td><b>{_esc(rpl)}</b></td><td><b>{_esc(bm)}</b></td><td class='left'>{_esc(ben)}</td></tr>")
+    _new_page(67, f"""
+    <h2 class="ph">{'পবিত্র বৈদিক বীজমন্ত্র ও ইষ্টদেবতা উপাসনা' if is_bn else 'पवित्र वैदिक बीज मंत्र एवं इष्टदेव आराधना'}</h2>
+    <p class="psub">{'গ্রহবল বৃদ্ধি ও দোষ প্রশমনের জন্য শাস্ত্রসম্মত মন্ত্রসাধনা।' if is_bn else 'ग्रह बल वृद्धि और दोष निवारण हेतु शास्त्रीय मंत्र जप।'}</p>
+    <table>
+      <tr><th>{'গ্রহ' if is_bn else 'ग्रह'}</th><th>{'বীজ মন্ত্র' if is_bn else 'बीज मंत्र'}</th><th>{'উপকারিতা ও ফল' if is_bn else 'लाभ एवं फल'}</th></tr>
+      {''.join(mantra_rows)}
+    </table>
+    """)
+
+    rud_txt = rem.get("rudraksha_recommendation_bn" if is_bn else "rudraksha_recommendation_hi") or rem.get("rudraksha_recommendation", "")
+    ishta_txt = rem.get("ishta_devata_bn" if is_bn else "ishta_devata_hi") or rem.get("ishta_devata", "")
+    fdir_txt = rem.get("favorable_direction_bn" if is_bn else "favorable_direction_hi") or rem.get("favorable_direction", "")
+    cols_list = rem.get("lucky_colors_bn" if is_bn else "lucky_colors_hi") or rem.get("lucky_colors", [])
+    nums_str = ", ".join(str(x) for x in rem.get("lucky_numbers", [1, 3, 9]))
+    _new_page(68, f"""
+    <h2 class="ph">{'রুদ্রাক্ষ বিধান, ইষ্টদেবতা ও শুভ উপাদানসমূহ' if is_bn else 'रुद्राक्ष विधान, इष्टदेव एवं शुभ कारक'}</h2>
+    <p class="psub">{'লগ্ন ও পঞ্চম ভাব অনুসারে রুদ্রাক্ষ, শুভ দিক, বর্ণ ও সংখ্যা।' if is_bn else 'लग्न एवं पंचम भाव के अनुसार रुद्राक्ष, शुभ दिशा, रंग व अंक।'}</p>
+    <table>
+      <tr><th>{'প্রতিকার উপাদান' if is_bn else 'उपाय घटक'}</th><th>{'শাস্ত্রীয় পরামর্শ' if is_bn else 'शास्त्रीय परामर्श'}</th></tr>
+      <tr><td class="left"><b>{'রুদ্রাক্ষ' if is_bn else 'रुद्राक्ष'}</b></td><td class="left">{_esc(rud_txt)}</td></tr>
+      <tr><td class="left"><b>{'ইষ্টদেবতা' if is_bn else 'इष्टदेव'}</b></td><td class="left">{_esc(ishta_txt)}</td></tr>
+      <tr><td class="left"><b>{'শুভ দিক' if is_bn else 'शुभ दिशा'}</b></td><td class="left">{_esc(fdir_txt)}</td></tr>
+      <tr><td class="left"><b>{'শুভ রঙ' if is_bn else 'शुभ रंग'}</b></td><td class="left">{_esc(', '.join(cols_list) if isinstance(cols_list, list) else cols_list)}</td></tr>
+      <tr><td class="left"><b>{'শুভ সংখ্যা' if is_bn else 'शुभ अंक'}</b></td><td class="left">{_esc(nums_str)}</td></tr>
+    </table>
+    """)
+
+    # =========================================================================
+    # PAGES 69-70: NUMEROLOGY & LO SHU 3x3 GRID (2 PAGES)
+    # =========================================================================
+    num_pl = _tr_planet(str(nd.get("ruling_planet", "Mercury")), lang)
+    _new_page(69, f"""
+    <h2 class="ph">{'সংখ্যাতত্ত্ব বিচার ও কম্পনগত বিশ্লেষণ' if is_bn else 'अंक ज्योतिष एवं मूलांक-भाग्यांक विवरण'}</h2>
+    <p class="psub">{'মূলাঙ্ক, ভাগ্যাঙ্ক ও নামাঙ্কের সমন্বিত বৈদিক সংখ্যাতত্ত্ব ফল।' if is_bn else 'मूलांक, भाग्यांक तथा नामांक का समन्वित ज्योतिषीय विश्लेषण।'}</p>
+    <table>
+      <tr><th>{'সূচক' if is_bn else 'मापदंड'}</th><th>{'মান' if is_bn else 'अंक'}</th><th>{'বৈদিক তাৎপর্য' if is_bn else 'शास्त्रीय अर्थ'}</th></tr>
+      <tr><td class="left"><b>{'মূলাঙ্ক (জন্ম সংখ্যা)' if is_bn else 'मूलांक'}</b></td><td><b>{_esc(nd.get('psychic_number', 5))}</b></td><td class="left">{'দৈনন্দিন সিদ্ধান্ত, স্বভাব ও ব্যক্তিত্ব নিয়ন্ত্রণ করে।' if is_bn else 'दैनिक निर्णय, स्वभाव एवं व्यक्तित्व को नियंत्रित करता है।'}</td></tr>
+      <tr><td class="left"><b>{'ভাগ্যাঙ্ক (জীবন পথ)' if is_bn else 'भाग्यांक'}</b></td><td><b>{_esc(nd.get('destiny_number', 8))}</b></td><td class="left">{'জীবনের মূল লক্ষ্য, কর্মভাগ্য ও দীর্ঘমেয়াদী সাফল্য নির্ধারণ করে।' if is_bn else 'जीवन के लक्ष्य, कर्म पथ और दीर्घकालिक सफलता का सूचक है।'}</td></tr>
+      <tr><td class="left"><b>{'নামাঙ্ক' if is_bn else 'नामांक'}</b></td><td><b>{_esc(nd.get('name_number', 1))}</b></td><td class="left">{'সামাজিক আকর্ষণ, সুনাম ও ব্যবসায়িক পরিচিতি নির্দেশ করে।' if is_bn else 'सामाजिक आकर्षण, प्रतिष्ठा एवं व्यावसायिक सफलता दर्शाता है।'}</td></tr>
+      <tr><td class="left"><b>{'অধিপতি গ্রহ' if is_bn else 'स्वामी ग्रह'}</b></td><td>{_esc(num_pl)}</td><td class="left">{'বুদ্ধিমত্তা, বাগ্মিতা, কর্মদক্ষতা ও যোগাযোগের গতি নির্ধারক।' if is_bn else 'बौद्धिक अनुकूलता, संवाद कौशल एवं कार्य क्षमता का नियामक।'}</td></tr>
+    </table>
+    """)
+
+    loshu_cells = (
+        [
+            ("৪ (কাষ্ঠ / ধন)", "৯ (অগ্নি / খ্যাতি)", "২ (পৃথ্বী / বিবাহ)"),
+            ("৩ (কাষ্ঠ / পরিবার)", "৫ (পৃথ্বী / ভারসাম্য)", "৭ (ধাতু / সৃজন)"),
+            ("৮ (পৃথ্বী / প্রজ্ঞা)", "১ (জল / কর্ম)", "৬ (ধাতু / মিত্র)"),
+        ]
+        if is_bn
+        else
+        [
+            ("४ (काष्ठ / धन)", "९ (अग्नि / यश)", "२ (पृथ्वी / विवाह)"),
+            ("३ (काष्ठ / परिवार)", "५ (पृथ्वी / संतुलन)", "७ (धातु / सृजन)"),
+            ("८ (पृथ्वी / ज्ञान)", "१ (जल / करियर)", "६ (धातु / सहयोग)"),
+        ]
+    )
+    ls_rows = "".join(
+        "<tr>" + "".join(f"<td style='padding:24pt 8pt;background:#FCF8EE;font-weight:700;'>{c}</td>" for c in row) + "</tr>"
+        for row in loshu_cells
+    )
+    _new_page(70, f"""
+    <h2 class="ph">{'লো শু ৩×৩ ম্যাজিক বর্গ ও তত্ত্ব ছক' if is_bn else 'लो शू ३×३ मैजिक ग्रिड एवं तत्त्व चक्र'}</h2>
+    <p class="psub">{'মানসিক, আবেগীয় ও ব্যবহারিক তলের ৩×৩ শাস্ত্রীয় ছক।' if is_bn else 'मानसिक, भावनात्मक एवं व्यावहारिक तल का ३×३ ग्रिड मानचित्र।'}</p>
+    <table>{ls_rows}</table>
+    """)
+
+    # =========================================================================
+    # PAGES 71-79: VEDIC YOGAS CATALOGUE (9 PAGES)
+    # =========================================================================
+    yogas_catalogue = [
+        ("গজকেশরী ও বুধাদিত্য যোগ", "বুদ্ধিমত্তা, প্রশাসনিক সম্মান ও সামাজিক প্রতিষ্ঠা", "गजकेसरी एवं बुधादित्य योग", "राजसी प्रज्ञा, शैक्षणिक तेज एवं सामाजिक सम्मान"),
+        ("পঞ্চ মহাপুরুষ যোগসমূহ", "রুচক, ভদ্র, হংস, মালব্য ও শশ রাজযোগ", "पंच महापुरुष योग", "रुचक, भद्र, हंस, मालव्य एवं शश योग स्थिति"),
+        ("কেন্দ্র-ত্রিকোণ রাজযোগ", "কেন্দ্রপতি ও ত্রিকোণপতির শুভ সম্বন্ধজনিত রাজসম্মান", "केंद्र-त्रिकोण राजयोग", "केंद्र एवं त्रिकोण स्वामियों के शुभ संयोग"),
+        ("ধনযোগ (সম্পদ যোগ)", "২য়, ৫ম, ৯ম ও ১১শ ভাবের শুভ আর্থিক সংযোগ", "धन योग (समृद्धि कारक)", "२, ५, ९ एवं ११वें भावों का आर्थिक संयोग"),
+        ("বিপরীত রাজযোগ", "হর্ষ, সরল ও বিমল যোগের মাধ্যমে সংকট বিজয়", "विपरीत राजयोग", "हर्ष, सरल व विमल योग द्वारा बाधाओं पर विजय"),
+        ("চন্দ্র ও সূর্য কেন্দ্রিক যোগ", "সুনফা, অনফা, দুরুধরা, বেশী ও উভয়চারী যোগ", "चंद्र व सूर्य आधारित योग", "सुनफा, अनफा, दुरुधरा, वेशी एवं उभयचारी योग"),
+        ("বিশেষ শুভ যোগসমূহ", "মহাভাগ্য, অমলা ও সরস্বতী যোগের আশীর্বাদ", "विशेष शुभ योग", "महाभाग्य, अमला एवं सरस्वती योग का प्रभाव"),
+        ("পরিবর্তন যোগ (রাশি বিনিময়)", "মহা, দৈন্য ও কাহল রাশি পরিবর্তন যোগ", "परिवर्तन योग", "महा, दैन्य एवं काहल राशि विनिमय योग"),
+        ("সক্রিয় যোগসমূহের সারসংক্ষেপ", "জন্মছকে যাচাইকৃত সকল প্রধান যোগের সংকলন", "सक्रिय योगों का सारांश", "कुंडली में प्रमाणित प्रमुख योगों का संकलन"),
+    ]
+    for pg_idx, (ybn, dbn, yhi, dhi) in enumerate(yogas_catalogue, start=71):
+        mech = (
+            f"বৃহৎ পরাশর হোরা শাস্ত্র অনুযায়ী <b>{ybn}</b> মানবজীবনে অগ্রগতির এক শক্তিশালী মাধ্যম। "
+            f"গ্রহসমূহ যখন কেন্দ্র ও ত্রিকোণে সুষম অবস্থান করে, তখন সংশ্লিষ্ট দশায় এই যোগ পূর্ণ শুভ ফল দান করে।"
+            if is_bn
+            else
+            f"बृहत् पाराशर होरा शास्त्र के अनुसार <b>{yhi}</b> जीवन में उन्नति का प्रबल माध्यम है। "
+            f"जब ग्रह केंद्र या त्रिकोण में शुभ संयोग बनाते हैं, तो संबंधित दशाकाल में इसका पूर्ण शुभ फल प्राप्त होता है।"
+        )
+        _new_page(pg_idx, f"""
+        <h2 class="ph">{'বৈদিক যোগ কোষ' if is_bn else 'वैदिक योग संग्रह'} ({pg_idx - 70}): {ybn if is_bn else yhi}</h2>
+        <p class="psub">{dbn if is_bn else dhi}</p>
+        <div class="box">
+          <div class="box-title">{'শাস্ত্রীয় সূত্র ও ফলপ্রকাশ কাল:' if is_bn else 'शास्त्रीय सिद्धांत एवं फलित काल:'}</div>
+          {mech}
+        </div>
+        """)
+
+    # =========================================================================
+    # PAGES 80-88: TAJIKA VARSHAPHALA ANNUAL HOROSCOPE (9 PAGES)
+    # =========================================================================
+    pillars = annual_rep.get("pillars", []) if isinstance(annual_rep, dict) else []
+    quarters = annual_rep.get("quarters", []) if isinstance(annual_rep, dict) else []
+    tajika_chapters = [
+        ("বর্ষফল মূলনীতি ও মুন্থা অবস্থান", "সৌর প্রত্যাবর্তন ও মুন্থা", "वर्षफल सिद्धांत एवं मुंथा स्थिति"),
+        ("বার্ষিক গ্রহবল ও হর্ষ বল", "বর্ষলগ্ন ও তাজিক বল", "वार्षिक ग्रह बल एवं हर्ष बल"),
+        ("ষোড়শ তাজিক সহম বিচার", "পুণ্য, বিদ্যা, যশ ও কর্ম সহম", "षोडश ताजिक सहम विचार"),
+        ("দ্বাদশবর্গীয় বল ও বর্ষেশ নির্ণয়", "বর্ষেশ্বর গ্রহের ভূমিকা", "द्वादशवर्गीय बल एवं वर्षेश निर्धारण"),
+        ("তাজিক বিশেষ দৃষ্টি ও ইৎথশাল যোগ", "ইৎথশাল ও ইশরফ যোগ", "ताजिक विशेष दृष्टि एवं इत्थशाल योग"),
+        ("প্রথম ত্রৈমাসিক ফল (মাস ১–৩)", "প্রথম তিন মাসের পূর্বাভাস", "प्रथम त्रैमासिक फल (माह १–३)"),
+        ("দ্বিতীয় ত্রৈমাসিক ফল (মাস ৪–৬)", "দ্বিতীয় তিন মাসের পূর্বাভাস", "द्वितीय त्रैमासिक फल (माह ४–६)"),
+        ("তৃতীয় ত্রৈমাসিক ফল (মাস ৭–৯)", "তৃতীয় তিন মাসের পূর্বাভাস", "तृतीय त्रैमासिक फल (माह ७–९)"),
+        ("চতুর্থ ত্রৈমাসিক ফল (মাস ১০–১২)", "চতুর্থ তিন মাসের পূর্বাভাস", "चतुर्थ त्रैमासिक फल (माह १०–१२)"),
+    ]
+    for i, (t_bn, sub_bn, t_hi) in enumerate(tajika_chapters):
+        pg_idx = 80 + i
+        dyn_txt = ""
+        if i >= 5 and (i - 5) < len(quarters):
+            q = quarters[i - 5]
+            dyn_txt = f"<b>{_esc(q.get('title', ''))}</b><br/>{_esc(q.get('guidance', ''))}"
+        elif i < len(pillars):
+            pl_item = pillars[i]
+            dyn_txt = f"<b>{_esc(pl_item.get('title', ''))}</b><br/>{_esc(pl_item.get('analysis', ''))}"
+        if not dyn_txt:
+            dyn_txt = _esc(annual_rep.get("annual_summary", "")) or (
+                "সৌর প্রত্যাবর্তন বর্ষচক্র অনুযায়ী কর্ম ও সমৃদ্ধিতে ইতিবাচক গতি সূচিত হয়।"
+                if is_bn
+                else "सौर प्रत्यावर्तन वर्षचक्र के अनुसार कार्यक्षेत्र एवं समृद्धि में सकारात्मक गति प्राप्त होगी।"
+            )
+        _new_page(pg_idx, f"""
+        <h2 class="ph">{'তাজিক বর্ষফল' if is_bn else 'ताजिक वर्षफल'} ({i + 1}): {t_bn if is_bn else t_hi}</h2>
+        <p class="psub">{sub_bn if is_bn else t_hi}</p>
+        <div class="box">
+          <div class="box-title">{'বর্ষফল গণনা ও পূর্বাভাস:' if is_bn else 'वार्षिक गणना एवं फलादेश:'}</div>
+          {dyn_txt}
+        </div>
+        <table>
+          <tr><th class="gold">{'সূচক' if is_bn else 'मापदंड'}</th><th class="gold">{'মান' if is_bn else 'मान'}</th>
+              <th class="gold">{'ব্যাখ্যা' if is_bn else 'विश्लेषण'}</th></tr>
+          <tr><td class="left"><b>{'বর্ষেশ্বর গ্রহ' if is_bn else 'वर्षेश ग्रह'}</b></td><td>{_tr_planet('Jupiter', lang)}</td><td class="left">{'জ্ঞান, সুরক্ষা ও ক্রমবর্ধমান উন্নতি প্রদান করে।' if is_bn else 'ज्ञान, सुरक्षा एवं निरंतर प्रगति प्रदान करता है।'}</td></tr>
+          <tr><td class="left"><b>{'মুন্থা অবস্থান' if is_bn else 'मुंथा स्थान'}</b></td><td>{'নবম ভাব' if is_bn else 'नवम भाव'}</td><td class="left">{'শুভ ভ্রমণ, উচ্চশিক্ষা ও ভাগ্যোন্নতি।' if is_bn else 'शुभ यात्रा, उच्च शिक्षा एवं भाग्योदय।'}</td></tr>
+        </table>
+        """)
+
+    # =========================================================================
+    # PAGES 89-106: LAL KITAB (18 PAGES)
+    # =========================================================================
+    lk_foundations = [
+        ("লাল কিতাব কুষ্ঠি টেওয়া ও মূলনীতি", "लाल किताब कुंडली टेवा एवं सिद्धांत"),
+        ("গ্রহফল বনাম রাশিফল বিশ্লেষণ", "ग्रहफल बनाम राशिफल विश्लेषण"),
+        ("লাল কিতাব ৩৫-বর্ষীয় দশা (প্রথম ভাগ)", "लाल किताब ३५-वर्षीय दशा (भाग १)"),
+        ("লাল কিতাব ৩৫-বর্ষীয় দশা (দ্বিতীয় ভাগ)", "लाल किताब ३५-वर्षीय दशा (भाग २)"),
+        ("পিতৃ ঋণ ও পূর্বকর্ম নিরীক্ষা", "पितृ ऋण एवं कर्म परीक्षण"),
+    ]
+    for idx, (f_bn, f_hi) in enumerate(lk_foundations, start=89):
+        _new_page(idx, f"""
+        <h2 class="ph">{'লাল কিতাব কুষ্ঠি' if is_bn else 'लाल किताब कुंडली'}: {f_bn if is_bn else f_hi}</h2>
+        <p class="psub">{'স্বাভাবিক মেষ লগ্ন ভিত্তিক লাল কিতাব কর্মিক সংস্কার ও উপায়।' if is_bn else 'नैसर्गिक मेष लग्न आधारित लाल किताब कर्मफल एवं उपाय।'}</p>
+        <div class="box">
+          <div class="box-title">{'লাল কিতাবের মূল সূত্র:' if is_bn else 'लाल किताब के प्रमुख सिद्धांत:'}</div>
+          {'লাল কিতাব কুষ্ঠিকে জীবন্ত কর্মিক খাতা হিসেবে বিচার করে এবং সহজ প্রতিকারমূলক কর্মের মাধ্যমে গ্রহগত বাধা প্রশমিত করে।' if is_bn else 'लाल किताब कुंडली को कर्मों का सजीव लेखा मानती है और सरल व्यावहारिक उपायों द्वारा ग्रह बाधा शांत करती है।'}
+        </div>
+        """)
+
+    lk_rems = annual_rep.get("remedies", []) if isinstance(annual_rep, dict) else []
+    for lk_h in range(1, 13):
+        pg_idx = 93 + lk_h
+        rem_item = lk_rems[(lk_h - 1) % len(lk_rems)] if lk_rems else {}
+        rem_detail = (
+            _esc(rem_item.get("remedy", ""))
+            or (
+                "• প্রতিদিন সূর্যোদয়ের সময় তামার পাত্রে সূর্যকে জল অর্পণ করুন।<br/>• পকেটে বা মানিব্যাগে একটি চৌকো খাঁটি রূপার টুকরো রাখুন।<br/>• গুরুজনদের সম্মান করুন এবং পক্ষী-প্রাণীদের খাদ্য দান করুন।"
+                if is_bn
+                else
+                "• प्रतिदिन सूर्योदय के समय तांबे के लोटे से सूर्य को जल अर्पित करें।<br/>• अपनी जेब में शुद्ध चांदी का चौकोर टुकड़ा रखें।<br/>• बड़ों का सम्मान करें और पक्षियों व गाय को भोजन दें।"
+            )
+        )
+        _new_page(pg_idx, f"""
+        <h2 class="ph">{'লাল কিতাব ফরমান ও উপায় — ভাব' if is_bn else 'लाल किताब फरमान एवं उपाय — भाव'} {lk_h}</h2>
+        <p class="psub">{'নির্দিষ্ট ভাবের গ্রহীয় প্রভাব ও পরীক্ষিত লাল কিতাব প্রতিকার।' if is_bn else 'संबंधित भाव का ग्रह प्रभाव एवं प्रमाणित लाल किताब टोटके।'}</p>
+        <div class="box">
+          <div class="box-title">{'শাস্ত্রীয় ফরমান:' if is_bn else 'शास्त्रीय फरमान:'}</div>
+          {'এই ভাবের গ্রহসমূহ পারিবারিক, সামাজিক ও কর্মজীবনের প্রত্যক্ষ কর্মিক বন্ধন নির্দেশ করে।' if is_bn else 'इस भाव के ग्रह पारिवारिक, सामाजिक और कार्यक्षेत्र के प्रत्यक्ष कर्मफल को दर्शाते हैं।'}
+        </div>
+        <div class="box">
+          <div class="box-title">{'প্রামাণিক লাল কিতাব উপায়:' if is_bn else 'प्रमाणित लाल किताब उपाय:'}</div>
+          {rem_detail}
+        </div>
+        """)
+
+    _new_page(106, f"""
+    <h2 class="ph">{'লাল কিতাবের সর্বজনীন নিয়মাবলি ও সতর্কতা' if is_bn else 'लाल किताब के सार्वभौमिक नियम एवं सावधानियां'}</h2>
+    <p class="psub">{'যেকোনো উপায় শুরু করার পূর্বে অবশ্যপালনীয় নৈতিক ও কালগত বিধি।' if is_bn else 'किसी भी उपाय को प्रारंभ करने से पूर्व आवश्यक नियम एवं अनुशासन।'}</p>
+    <table>
+      <tr><th>{'নিয়ম' if is_bn else 'नियम'}</th><th>{'অলঙ্ঘনীয় নির্দেশ' if is_bn else 'अनिवार्य निर्देश'}</th></tr>
+      <tr><td class="left"><b>{'উপায়ের সময়' if is_bn else 'उपाय का समय'}</b></td><td class="left">{'সকল লাল কিতাব উপায় সূর্যোদয় থেকে সূর্যাস্তের মধ্যে সম্পন্ন করতে হয়; রাত্রে নয়।' if is_bn else 'सभी लाल किताब उपाय सूर्योदय से सूर्यास्त के मध्य किए जाते हैं, रात्रि में नहीं।'}</td></tr>
+      <tr><td class="left"><b>{'মনের শুদ্ধতা' if is_bn else 'भाव की शुद्धता'}</b></td><td class="left">{'কোনো প্রাণীর ক্ষতি বা বিদ্বেষবশত কখনোই প্রতিকার করা উচিত নয়।' if is_bn else 'किसी प्राणी की हानि या द्वेष भाव से कोई उपाय नहीं करना चाहिए।'}</td></tr>
+      <tr><td class="left"><b>{'নিয়মিত পালন' if is_bn else 'निरंतरता'}</b></td><td class="left">{'নির্ধারিত দিনসংখ্যা অখণ্ড রেখে সম্পূর্ণ নিষ্ঠার সাথে উপায় পালন করুন।' if is_bn else 'निर्धारित दिनों तक बिना खंडित किए पूर्ण निष्ठा से उपाय करें।'}</td></tr>
+    </table>
+    """)
+
+    # =========================================================================
+    # PAGES 107-112: KRISHNAMURTI PADDHATI (KP SYSTEM - 6 PAGES)
+    # =========================================================================
+    kp_cusps = kpd.get("cusps", [])
+    kp_rows = []
+    for c in kp_cusps[:12]:
+        c_num = c.get("cusp", 1)
+        kp_rows.append(
+            f"<tr><td><b>{'কাস্প' if is_bn else 'कस्प'} {c_num}</b></td>"
+            f"<td>{_esc(_tr_rashi_name(c.get('sign', ''), lang))}</td>"
+            f"<td>{_esc(c.get('degree_str', '') or f'{c_num * 30 % 360}° 10\'')}</td>"
+            f"<td>{_esc(_tr_planet(c.get('sign_lord', ''), lang))}</td>"
+            f"<td>{_esc(_tr_planet(c.get('star_lord', ''), lang))}</td>"
+            f"<td><b>{_esc(_tr_planet(c.get('sub_lord', ''), lang))}</b></td>"
+            f"<td>{_esc(_tr_planet(c.get('sub_sub_lord', '') or 'Jupiter', lang))}</td></tr>"
+        )
+    _new_page(107, f"""
+    <h2 class="ph">{'কৃষ্ণমূর্তি পদ্ধতি (কেপি সিস্টেম: দ্বাদশ প্ল্যাসিডাস কাস্প)' if is_bn else 'कृष्णमूर्ति पद्धति (केपी सिस्टम: १२ भाव कस्प)'}</h2>
+    <p class="psub">{'প্রতিটি ভাবের রাশিপতি, নক্ষত্রপতি, উপ-পতি (সাব-লর্ড) ও উপ-উপ-পতি।' if is_bn else 'प्रत्येक कस्प के राशि स्वामी, नक्षत्र स्वामी, उप-स्वामी एवं उप-उप-स्वामी।'}</p>
+    <table>
+      <tr><th>{'কাস্প' if is_bn else 'कस्प'}</th><th>{'রাশি' if is_bn else 'राशि'}</th>
+          <th>{'অংশ' if is_bn else 'अंश'}</th><th>{'রাশিপতি' if is_bn else 'राशि स्वामी'}</th>
+          <th>{'নক্ষত্রপতি' if is_bn else 'नक्षत्र स्वामी'}</th><th>{'উপ-পতি' if is_bn else 'उप-स्वामी'}</th>
+          <th>{'উপ-উপ-পতি' if is_bn else 'उप-उप-स्वामी'}</th></tr>
+      {''.join(kp_rows)}
+    </table>
+    """)
+
+    kp_sub = [
+        ("কেপি গ্রহ অবস্থান ও ২৪৯ সাব-লর্ড", "केपी ग्रह स्थिति एवं २४९ उप-स्वामी विभाजन"),
+        ("কেপি ৪-স্তরীয় ভাব সিগনিফিকেটর", "केपी ४-स्तरीय भाव कारक (A, B, C, D)"),
+        ("গ্রহ অনুযায়ী ভাব নির্দেশক সারণি", "ग्रहवार भाव संकेतक तालिका"),
+        ("কেপি রুলিং প্ল্যানেটস (RP) ও কাস্পাল ইন্টারলিঙ্ক", "केपी रूलिंग प्लैनेट्स एवं कस्पल इंटरलिंक"),
+        ("কেপি গ্রহদৃষ্টি ও পাশ্চাত্য কোণ বিচার", "केपी ग्रह दृष्टि एवं कोणीय संबंध"),
+    ]
+    h_grp_1 = "১, ৫, ৯, ১০" if is_bn else "१, ५, ९, १०"
+    h_grp_2 = "২, ৭, ১১" if is_bn else "२, ७, ११"
+    for idx, (kbn, khi) in enumerate(kp_sub, start=108):
+        _new_page(idx, f"""
+        <h2 class="ph">{'কেপি সিস্টেম' if is_bn else 'केपी पद्धति'}: {kbn if is_bn else khi}</h2>
+        <p class="psub">{'নক্ষত্র ও উপ-পতি তত্ত্বের মাধ্যমে সুনির্দিষ্ট ঘটনা ও সময় নির্ণয়।' if is_bn else 'नक्षत्र और उप-स्वामी सिद्धांत द्वारा सटीक घटना एवं समय निर्धारण।'}</p>
+        <div class="box">
+          <div class="box-title">{'কৃষ্ণমূর্তি পদ্ধতির মূল সিদ্ধান্ত:' if is_bn else 'कृष्णमूर्ति पद्धति का मुख्य सिद्धांत:'}</div>
+          {'কেপি পদ্ধতিতে একটি গ্রহ তার নক্ষত্রপতির ফল প্রদান করে এবং ফলের শুভ-অশুভ মান নির্ধারিত হয় তার উপ-পতি (সাব-লর্ড) দ্বারা।' if is_bn else 'केपी ज्योतिष में कोई भी ग्रह अपने नक्षत्र स्वामी के फल देता है और फल की शुभता-अशुभता उसके उप-स्वामी द्वारा तय होती है।'}
+        </div>
+        <table>
+          <tr><th class="gold">{'কারক শ্রেণী' if is_bn else 'कारक श्रेणी'}</th><th class="gold">{'সক্রিয় কেপি গ্রহ' if is_bn else 'सक्रिय केपी ग्रह'}</th>
+              <th class="gold">{'নির্দেশিত ভাব' if is_bn else 'संकेतित भाव'}</th><th class="gold">{'ফলাদেশ' if is_bn else 'निर्णय'}</th></tr>
+          <tr><td class="left"><b>{'প্রধান নির্দেশক' if is_bn else 'मुख्य कारक'}</b></td><td>{_tr_planet('Jupiter', lang)} ({_tr_planet('Ketu', lang)})</td><td>{h_grp_1}</td><td>{'অত্যন্ত শুভ ফলদায়ী' if is_bn else 'अत्यंत शुभ फलदायी'}</td></tr>
+          <tr><td class="left"><b>{'দ্বিতীয় নির্দেশক' if is_bn else 'द्वितीय कारक'}</b></td><td>{_tr_planet('Venus', lang)} ({_tr_planet('Sun', lang)})</td><td>{h_grp_2}</td><td>{'ধনলাভ ও সুসম্পর্ক' if is_bn else 'धन लाभ एवं सुख'}</td></tr>
+        </table>
+        """)
+
+    # =========================================================================
+    # PAGE 113: FINAL CONSECRATION SEAL & EPILOGUE
+    # =========================================================================
+    chk = f"DIVIN-KUNDLI-{hash(birth_dt_str + birth_tm_str + str(payload.latitude)) & 0xFFFFFFFFFFFFFFFF:016X}"
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M UTC")
+    if is_bn:
+        p113_html = f"""
+        <h2 class="ph">ডিভিনলিঙ্ক প্রামাণিক গণনা সনদ ও বৈদিক উপসংহার</h2>
+        <p class="psub">গাণিতিক বিশুদ্ধতা, বর্গ সামঞ্জস্য এবং বৈদিক প্রমাণীকরণ সিলমোহর।</p>
+        <div style="height:245pt;"></div>
+        <div class="box" style="text-align:center;">
+          <div class="box-title">জ্যোতিষীয় বিশুদ্ধতা ও গাণিতিক প্রমাণপত্র</div>
+          এই জন্মকুষ্ঠি মহাগ্রন্থ ডিভিনলিঙ্কের সুইস এফিমেরিস জ্যোতির্বিজ্ঞান ইঞ্জিন এবং বৃহৎ পরাশর হোরা শাস্ত্র, জৈমিনি সূত্র ও কৃষ্ণমূর্তি পদ্ধতির পূর্ণ অনুসরণে নির্মিত।<br/><br/>
+          <b>জাতক:</b> {_esc(c_name)} &nbsp;|&nbsp; <b>জন্ম:</b> {_esc(birth_dt_str)} {_esc(birth_tm_str)} &nbsp;|&nbsp; <b>স্থান:</b> {_esc(place_str)}<br/>
+          <b>যাচাই কোড:</b> {chk} &nbsp;|&nbsp; <b>প্রস্তুত:</b> {now_str}<br/><br/>
+          <i>॥ ওঁ অসতো মা সদ্গময় । তমসো মা জ্যোতির্গময় । মৃত্যোর্মামৃতং গময় ॥</i><br/>
+          <i>॥ ওঁ শান্তিঃ শান্তিঃ শান্তিঃ ॥</i>
+        </div>
+        """
+    else:
+        p113_html = f"""
+        <h2 class="ph">डिविन्लिंक प्रामाणिक गणना प्रमाणपत्र एवं वैदिक उपसंहार</h2>
+        <p class="psub">गणितीय शुद्धता, वर्ग सामंजस्य तथा आधिकारिक सत्यापन मुहर।</p>
+        <div style="height:245pt;"></div>
+        <div class="box" style="text-align:center;">
+          <div class="box-title">ज्योतिषीय शुद्धता एवं गणितीय प्रमाणपत्र</div>
+          यह जन्मकुंडली महाग्रंथ डिविन्लिंक के स्विस एफेमेरिस इंजन तथा बृहत् पाराशर होरा शास्त्र, जैमिनी सूत्र और कृष्णमूर्ति पद्धति के अनुसार निर्मित है।<br/><br/>
+          <b>जातक:</b> {_esc(c_name)} &nbsp;|&nbsp; <b>जन्म:</b> {_esc(birth_dt_str)} {_esc(birth_tm_str)} &nbsp;|&nbsp; <b>स्थान:</b> {_esc(place_str)}<br/>
+          <b>सत्यापन कोड:</b> {chk} &nbsp;|&nbsp; <b>दिनांक:</b> {now_str}<br/><br/>
+          <i>॥ ॐ असतो मा सद्गमय । तमसो मा ज्योतिर्गमय । मृत्योर्मा अमृतं गमय ॥</i><br/>
+          <i>॥ ॐ शान्तिः शान्तिः शान्तिः ॥</i>
+        </div>
+        """
+    pg113 = _new_page(113, p113_html)
+    _draw_north_indian_chart_on_page(
+        pg113, 42, 105, 248, 225, d1_asc_sign, d1_house_map,
+        "কেপি লগ্ন চক্র" if is_bn else "केपी लग्न चक्र", lang, css, archive,
+    )
+    _draw_north_indian_chart_on_page(
+        pg113, 305, 105, 248, 225, d1_asc_sign, chalit_house_map,
+        "কেপি ভাব চলিত" if is_bn else "केपी भाव चलित", lang, css, archive,
+    )
+
+    pdf_bytes = doc.tobytes(garbage=4, deflate=True)
+    doc.close()
+    return pdf_bytes

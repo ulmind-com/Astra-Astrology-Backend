@@ -288,22 +288,33 @@ def extract(landmarks_px: list[tuple[float, float, float]]) -> HandMeasurements:
         (L.WRIST, L.MIDDLE_MCP, L.INDEX_MCP, L.PINKY_MCP),
     )
 
+    # --- Axial T-Radius Placement (Health palmistry.docx: high placement marker) ---
+    knuckle_mid_y = (_point(lm, L.INDEX_MCP)[1] + _point(lm, L.PINKY_MCP)[1]) * 0.5
+    wrist_y = float(wrist[1])
+    vert_span = max(1.0, abs(wrist_y - knuckle_mid_y))
+    cmc_y = float(_point(lm, L.THUMB_CMC)[1])
+    t_radius_ratio = abs(wrist_y - cmc_y) / vert_span
+    m.add(
+        "axial_t_radius_ratio",
+        float(np.clip(t_radius_ratio, 0.05, 0.65)),
+        "Normalized height of thumb-base tri-radius relative to palm axis.",
+        (L.WRIST, L.THUMB_CMC, L.MIDDLE_MCP),
+    )
+
     return m
 
 
 def hand_type(values: dict[str, float]) -> dict[str, Any]:
-    """The four elemental hand types, from palm shape and finger length.
+    """Classify the 4 Elemental hand types + 6 Indian Traditional Shapes (Arun Pandit Ch 5).
 
-    This is the classification the client's documents lean on most, and it is
-    purely proportional:
-
-        Earth  square palm, short fingers
-        Air    square palm, long fingers
-        Fire   long palm,   short fingers
-        Water  long palm,   long fingers
+        Elemental: Earth, Air, Fire, Water
+        Vedic 6 Shapes: Vargakar (Square), Aytakar (Rectangular), Kalatmak (Artistic),
+                        Chipta (Flat), Ganthdar (Knotty/Philosophic), Nukila (Pointed)
     """
     aspect = values.get("palm_aspect", 1.0)
     fingers = values.get("finger_palm_ratio", 1.0)
+    thickness = values.get("finger_thickness", 0.25)
+    phal_mid = values.get("middle_phalange_second", 0.30)
 
     square_palm = aspect >= 0.92
     long_fingers = fingers >= 0.95
@@ -317,7 +328,26 @@ def hand_type(values: dict[str, float]) -> dict[str, Any]:
     else:
         name, reason = "Water", "a longer palm with longer fingers"
 
-    # How clearly it falls in its quadrant rather than sitting on a boundary.
+    # Arun Pandit Ch 5: 6 Traditional Hand Shapes
+    if long_fingers and fingers >= 1.02 and thickness < 0.25:
+        v_en, v_bn, v_hi = "Nukila (Pointed / Psychic)", "নুকিলা (আধ্যাত্মিক ও কল্পনাপ্রবণ)", "नुकीला हाथ (आध्यात्मिक व संवेदनशील)"
+        v_desc_en = "Tapered pointed fingers signifying dreamy idealism, intuitive grace, and spiritual detachment."
+    elif long_fingers and phal_mid >= 0.305 and square_palm:
+        v_en, v_bn, v_hi = "Ganthdar (Knotty / Philosophic)", "গাঁঠদার (বিশ্লেষক ও দার্শনিক)", "गांठदार हाथ (दार्शनिक व विश्लेषक)"
+        v_desc_en = "Analytical, systematic thinker suited for scientific research, law, and methodical inquiry."
+    elif not square_palm and long_fingers:
+        v_en, v_bn, v_hi = "Kalatmak (Artistic / Creative)", "কলাত্মক (সৃজনশীল ও সৌন্দর্যপিয়াসী)", "कलात्मक हाथ (रचनात्मक व सौंदर्यप्रेमी)"
+        v_desc_en = "Refined aesthetic perception with affinity for fine arts, music, literature, and graceful expression."
+    elif square_palm and thickness >= 0.255:
+        v_en, v_bn, v_hi = "Vargakar (Square / Practical)", "বর্গাকার (বাস্তববাদী ও কর্মঠ)", "वर्गाकार हाथ (व्यावहारिक व अनुशासित)"
+        v_desc_en = "Grounded, punctual, disciplined builder valuing structure, order, and tangible achievements."
+    elif not square_palm and thickness >= 0.25:
+        v_en, v_bn, v_hi = "Aytakar (Rectangular / Empathetic)", "আয়তাকার (সহানুভূতিশীল ও কূটনৈতিক)", "आयताकार हाथ (सहानुभूतिशील व कूटनीतिक)"
+        v_desc_en = "Versatile communicator blending practical ambition with social warmth and strategic tact."
+    else:
+        v_en, v_bn, v_hi = "Chipta (Flat / Steadfast)", "চ্যাপ্টা (ধৈর্যশীল ও অবিচল)", "चिपटा हाथ (धैर्यशील व दृढ़)"
+        v_desc_en = "Realistic, patient temperament with steady resilience through prolonged life duties."
+
     confidence = min(1.0, (abs(aspect - 0.92) / 0.12 + abs(fingers - 0.95) / 0.12) / 2.0)
 
     return {
@@ -326,6 +356,10 @@ def hand_type(values: dict[str, float]) -> dict[str, Any]:
         "palm_aspect": round(aspect, 4),
         "finger_palm_ratio": round(fingers, 4),
         "confidence": round(confidence, 3),
+        "vedic_shape": v_en,
+        "vedic_shape_bn": v_bn,
+        "vedic_shape_hi": v_hi,
+        "vedic_shape_desc_en": v_desc_en,
     }
 
 
@@ -358,6 +392,7 @@ def extract_3d_metrics(
     palm_center = (wrist + idx_mcp + mid_mcp + ring_mcp + pinky_mcp) / 5.0
     hollow_depth = abs(float(np.dot(palm_center - mid_mcp, normal)))
 
+    ketu_pt = thumb_cmc * 0.5 + wrist * 0.5
     mounts = {
         "jupiter_mount_mm": round(float(np.dot(idx_mcp - wrist, normal)), 2),
         "saturn_mount_mm": round(float(np.dot(mid_mcp - wrist, normal)), 2),
@@ -365,6 +400,8 @@ def extract_3d_metrics(
         "mercury_mount_mm": round(float(np.dot(pinky_mcp - wrist, normal)), 2),
         "venus_mount_mm": round(float(np.dot(thumb_mcp - wrist, normal)), 2),
         "moon_mount_mm": round(float(np.dot(pinky_mcp * 0.5 + wrist * 0.5 - wrist, normal)), 2),
+        "rahu_mount_mm": round(hollow_depth, 2),
+        "ketu_mount_mm": round(float(np.dot(ketu_pt - wrist, normal)), 2),
     }
 
     mid_tip = pts3d[L.MIDDLE_TIP]

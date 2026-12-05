@@ -1,8 +1,8 @@
 """Pydantic schemas for Vedic, Chaldean, Name, and Mobile Numerology."""
 
-from typing import Any
-from pydantic import BaseModel, Field
+from typing import Literal
 
+from pydantic import BaseModel, Field
 
 # ---------------------------------------------------------------------------
 # Core Vedic & Lo Shu Schemas
@@ -91,12 +91,45 @@ class NumerologyDashaPeriod(BaseModel):
 # Name Numerology Schemas
 # ---------------------------------------------------------------------------
 
+class AuspiciousSoundItem(BaseModel):
+    cluster: str
+    category: str
+    meaning: str
+    power_rating: str = "High"
+
+
+class InauspiciousSoundItem(BaseModel):
+    cluster: str
+    category: str
+    hazard: str
+    remedy: str
+
+
+class ActiveMasterSutra(BaseModel):
+    sutra_id: int
+    title: str
+    title_bn: str
+    rule_category: str
+    hindi_sutra: str
+    english_sutra: str
+    bengali_sutra: str
+    manifestation_severity: str  # "high_blessing" | "high_caution" | "moderate_advisory"
+    actionable_guidance: str
+
+
 class LetterSoundProfile(BaseModel):
     letter: str
     value: int
+    ruling_graha: str = "Sun"
     sound_element: str
+    archetype_title: str = ""
     personality_vibration: str
+    vastu_bedroom_rule: str = ""
+    seating_posture_rule: str = ""
     health_tendency: str
+    progeny_family_rule: str = ""
+    behavioral_quirks: str = ""
+    correction_warning: str = ""
     direction_affinity: str
 
 
@@ -109,8 +142,19 @@ class NameAnalysisResponse(BaseModel):
     compound_description: str
     is_favorable_compound: bool
     letters: list[LetterSoundProfile]
-    negative_syllables_found: list[str]
+    negative_syllables_found: list[str] = Field(default_factory=list)
+    # Sound Vibrations Engine
+    auspicious_sounds: list[AuspiciousSoundItem] = Field(default_factory=list)
+    inauspicious_sounds: list[InauspiciousSoundItem] = Field(default_factory=list)
+    sound_vibration_score: int = 75
+    # First letter profile & vibration
+    first_letter_profile: LetterSoundProfile | None = None
     first_letter_vibration: str
+    # 14 Master Cross-System Synthesis Sutras
+    active_sutras: list[ActiveMasterSutra] = Field(default_factory=list)
+    # Calling names / nicknames advisory
+    calling_names_warning: str | None = None
+    # Harmony & Verdict
     harmony_with_mulank: str
     harmony_with_bhagyank: str
     overall_name_verdict: str
@@ -167,6 +211,7 @@ class NumerologyCalculateRequest(BaseModel):
     gender: str = Field(default="male", pattern=r"^(male|female|other)$", description="Native's gender")
     mobile_number: str | None = Field(default=None, description="Optional 10-digit mobile number")
     prediction_year: int | None = Field(default=None, description="Optional target year for yearly forecast")
+    calling_names_count: int = Field(default=1, ge=1, le=10, description="Number of pet/calling names native is addressed by")
 
 
 class NumerologyCalculateResponse(BaseModel):
@@ -196,6 +241,7 @@ class NameCorrectionRequest(BaseModel):
     mulank: int = Field(default=1, ge=1, le=9)
     bhagyank: int = Field(default=1, ge=1, le=9)
     target_compound: int | None = Field(default=None, description="Optional target compound like 19, 23, 37, 46, 55")
+    language: Literal["en", "bn", "hi"] = Field(default="bn", description="Output language: en, bn, or hi")
 
 
 class NameCorrectionSuggestion(BaseModel):

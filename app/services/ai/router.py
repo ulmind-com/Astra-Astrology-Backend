@@ -50,9 +50,9 @@ _TRIGGERS: dict[str, tuple[str, ...]] = {
     ),
     "calculate_numerology_tool": (
         "numerology", "mulank", "bhagyank", "number", "numbers", "name",
-        "mobile", "phone", "chaldean", "ank",
-        "সংখ্যাতত্ত্ব", "মূলাঙ্ক", "ভাগ্যাঙ্ক", "সংখ্যা", "নাম", "মোবাইল", "নম্বর",
-        "अंक", "मूलांक", "भाग्यांक", "संख्या", "नाम", "मोबाइल", "नंबर",
+        "mobile", "phone", "chaldean", "ank", "loshu", "compound", "royal", "harmonizer",
+        "সংখ্যাতত্ত্ব", "মূলাঙ্ক", "ভাগ্যাঙ্ক", "সংখ্যা", "নাম", "মোবাইল", "নম্বর", "রাজকীয়",
+        "अंक", "मूलांक", "भाग्यांक", "संख्या", "नाम", "मोबाइल", "नंबर", "कैल्डियन",
     ),
     "calculate_matchmaking_tool": (
         "matching", "match", "milan", "compatibility", "guna", "gun",
@@ -78,13 +78,19 @@ _TRIGGERS: dict[str, tuple[str, ...]] = {
 #: evaluation set.
 _CHARTLESS = (
     "palm", "palmistry", "hast", "hastrekha", "hand", "rekha", "mount",
-    "face", "physiognomy", "samudrik", "mukh", "forehead",
-    "vastu", "vaastu", "direction", "disha", "compass", "kitchen", "entrance",
+    "finger", "fingers", "thumb", "nail", "nails", "lunula", "suwon", "valaya", "loop", "loops",
+    "face", "physiognomy", "samudrik", "samudrika", "mukh", "forehead",
+    "vastu", "vaastu", "mahavastu", "ayadi", "direction", "disha", "compass", "kitchen", "entrance",
     "bedroom", "brahmasthan", "pada", "zone",
+    "tarot", "arcana", "wands", "cups", "swords", "pentacles",
     "হস্তরেখা", "হাতের", "রেখা", "মুখমণ্ডল", "মুখ", "সামুদ্রিক",
+    "হৃদয়রেখা", "শিরোরেখা", "আয়ুরেখা", "ভাগ্যরেখা", "নখ", "লুনুলা", "আঙুল", "বলয়", "পর্বত",
     "বাস্তু", "দিক", "কম্পাস", "রান্নাঘর", "প্রবেশদ্বার", "শয়নকক্ষ",
+    "ট্যারো", "তারোট",
     "हस्तरेखा", "हाथ", "रेखा", "मुखमंडल", "चेहरा", "सामुद्रिक",
+    "नाखून", "अंगूठा", "उंगली", "वलय", "पर्वत",
     "वास्तु", "दिशा", "रसोई", "प्रवेशद्वार",
+    "टैरो",
 )
 
 #: A question of this many meaningful words or fewer, naming no subject, is a

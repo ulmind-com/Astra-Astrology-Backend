@@ -50,7 +50,43 @@ def test_name_numerology_chaldean():
     assert res.compound_number == 32
     assert "Magnetic Word" in res.compound_name
     assert len(res.letters) == 13
-    assert len(res.negative_syllables_found) == 0
+    # "RA" is detected as auspicious authority sound from name sound.docx
+    assert any(a.cluster == "RA" for a in res.auspicious_sounds)
+    # "RAN" is detected as heavy struggle sound from name sound.docx line 72
+    assert "RAN" in res.negative_syllables_found
+    # First letter 'S' triggers Sutra 6 (Postural Immobility Trap)
+    assert any(s.sutra_id == 6 for s in res.active_sutras)
+
+
+def test_name_sound_canon_features():
+    # 1. Test Auspicious Sound Detection: Pravin Jayam
+    res_ausp = calculate_name_numerology("Pravin Jayam", mulank=1, bhagyank=5)
+    ausp_clusters = [a.cluster for a in res_ausp.auspicious_sounds]
+    assert "VIN" in ausp_clusters  # Pravin has VIN (Victory & Power)
+    assert "JAYA" in ausp_clusters or "JAI" in ausp_clusters or "JOY" in ausp_clusters or "RA" in ausp_clusters
+    # Initial P triggers Sutra 1 (Cut/Scar Mark) and Sutra 8 (Ergonomic Strain)
+    assert any(s.sutra_id == 1 for s in res_ausp.active_sutras)
+    assert any(s.sutra_id == 8 for s in res_ausp.active_sutras)
+
+    # 2. Test Inauspicious Sound Detection: Maheswari Nilesh
+    res_inausp = calculate_name_numerology("Maheswari Nilesh", mulank=5, bhagyank=6)
+    inausp_clusters = [ina.cluster for ina in res_inausp.inauspicious_sounds]
+    assert "WARI" in inausp_clusters  # Maheswari has WARI (Conflict & Stress)
+    assert "NIL" in inausp_clusters   # Nilesh has NIL (Loss & Void)
+    assert res_inausp.is_favorable_compound is False
+
+    # 3. Test Sutra 11: Vowel initial + two consonants (e.g. Ankur)
+    res_ankur = calculate_name_numerology("Ankur Sharma", mulank=1, bhagyank=1)
+    assert any(s.sutra_id == 11 for s in res_ankur.active_sutras)  # Vowel + 2 consonants blockage
+
+    # 4. Test Sutra 2: 6th Sense / Clairvoyance (e.g. Omkar or Zoya)
+    res_om = calculate_name_numerology("Omkar Gupta", mulank=7, bhagyank=7)
+    assert any(s.sutra_id == 2 for s in res_om.active_sutras)
+
+    # 5. Test Sutra 4: Multiple Nicknames Energy Dissipation
+    res_nick = calculate_name_numerology("Rahul Kumar", mulank=5, bhagyank=1, calling_names_count=3)
+    assert any(s.sutra_id == 4 for s in res_nick.active_sutras)
+    assert res_nick.calling_names_warning is not None
 
 
 def test_name_numerology_negative_syllable():
@@ -188,4 +224,93 @@ async def test_api_endpoints_numerology(client):
     resp = await client.post("/api/v1/numerology/vehicle-bank", json={"input_string": "DL 01 AB 9999", "audit_type": "vehicle", "mulank": 1, "bhagyank": 5})
     assert resp.status_code == 200
     assert resp.json()["data"]["safety_rating"] != ""
+
+
+def test_name_vibration_cross_linking():
+    from app.services.astrology.numerology_engine import generate_name_vibration_insight
+    from app.schemas.palm_reading import PalmScanResponse
+    from app.schemas.face_reading import FaceScanResponse, QualityChecksOut
+
+    # 1. Somya ('S' initial - Jupiter / Aggressive & Respect Archetype)
+    somya_insight = generate_name_vibration_insight("Somya")
+    assert somya_insight["initial_letter"] == "S"
+    assert "Jupiter" in somya_insight["ruling_graha"]
+    assert "Respected Luminary" in somya_insight["archetype_title"]
+    assert any("Posture Locking" in s for s in somya_insight["active_sutras"])
+    assert len(somya_insight["personality_traits"]) > 50
+
+    # 2. Rahul ('R' initial - Moon / Compassionate Guardian)
+    rahul_insight = generate_name_vibration_insight("Rahul")
+    assert rahul_insight["initial_letter"] == "R"
+    assert "Moon" in rahul_insight["ruling_graha"]
+    assert "Compassionate Guardian" in rahul_insight["archetype_title"]
+
+    # 3. Graceful handling of empty or invalid input
+    assert generate_name_vibration_insight("") == {}
+    assert generate_name_vibration_insight("123#$") == {}
+
+    # 4. Schema verification in PalmScanResponse
+    palm_resp = PalmScanResponse(
+        scan_id="test_palm_scan",
+        status="ok",
+        name_vibration_insight=somya_insight,
+    )
+    assert palm_resp.name_vibration_insight["initial_letter"] == "S"
+
+    # 5. Schema verification in FaceScanResponse
+    face_resp = FaceScanResponse(
+        scan_id="test_face_scan",
+        status="ACCEPTED",
+        quality_checks=QualityChecksOut(),
+        name_vibration_insight=somya_insight,
+    )
+    assert face_resp.name_vibration_insight["initial_letter"] == "S"
+
+
+def test_name_correction_negative_syllables_and_multilingual():
+    import re
+
+    from app.services.astrology.numerology_engine import correct_name_spelling
+
+    # 1. User-reported failure case: "Samiran" (Driver 3, Destiny 6) contains "RAN"
+    res = correct_name_spelling("Samiran", mulank=3, bhagyank=6, language="bn")
+    assert res.original_compound == 17
+    assert "RAN" in res.negative_syllables
+    assert len(res.suggestions) == 5
+    for s in res.suggestions:
+        assert "RAN" not in s.suggested_spelling.upper()
+        assert s.new_compound in (19, 23, 24, 32, 37, 41, 46, 55, 14, 50, 59)
+
+    # 2. Broad coverage: short, negative-syllable, multi-word & prefixed names must never return 0 results
+    for nm in ("Samiran Samanta", "Kiran", "Alok", "Pranab", "Madhav", "Sadanand", "Om", "Dr. Samiran Kumar Samanta"):
+        out = correct_name_spelling(nm, mulank=3, bhagyank=6, language="en")
+        assert len(out.suggestions) >= 3, f"Expected suggestions for {nm!r}, got {len(out.suggestions)}"
+        if " " in nm and not nm.startswith("Dr."):
+            assert any(" " in sug.suggested_spelling for sug in out.suggestions)
+
+    # 3. Target compounds explicitly selected in dropdown must match cleanly
+    for tc in (19, 23, 24, 32, 37):
+        targeted = correct_name_spelling("Samiran", mulank=3, bhagyank=6, target_compound=tc, language="en")
+        assert len(targeted.suggestions) > 0
+        assert targeted.suggestions[0].new_compound == tc
+
+    # 4. Script purity across en / bn / hi
+    bn_re = re.compile(r"[\u0980-\u09FF]")
+    hi_re = re.compile(r"[\u0900-\u0963\u0966-\u097F]")
+
+    en_out = correct_name_spelling("Samiran", mulank=3, bhagyank=6, language="en")
+    en_text = en_out.original_quality + en_out.general_guidance + "".join(
+        s.sound_harmony + s.why_auspicious + s.compound_quality for s in en_out.suggestions
+    )
+    assert not bn_re.search(en_text)
+    assert not hi_re.search(en_text)
+
+    hi_out = correct_name_spelling("Samiran", mulank=3, bhagyank=6, language="hi")
+    hi_text = hi_out.original_quality + hi_out.general_guidance + "".join(
+        s.sound_harmony + s.why_auspicious + s.compound_quality for s in hi_out.suggestions
+    )
+    assert len(hi_re.findall(hi_text)) > 20
+    assert not bn_re.search(hi_text)
+
+
 

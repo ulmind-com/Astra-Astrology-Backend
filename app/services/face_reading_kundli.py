@@ -287,6 +287,36 @@ BHAVAS_TO_FACE = [
     },
 ]
 
+_NAKSHATRA_27 = [
+    ("Ashwini", "Ketu"),
+    ("Bharani", "Venus"),
+    ("Krittika", "Sun"),
+    ("Rohini", "Moon"),
+    ("Mrigashira", "Mars"),
+    ("Ardra", "Rahu"),
+    ("Punarvasu", "Jupiter"),
+    ("Pushya", "Saturn"),
+    ("Ashlesha", "Mercury"),
+    ("Magha", "Ketu"),
+    ("Purva Phalguni", "Venus"),
+    ("Uttara Phalguni", "Sun"),
+    ("Hasta", "Moon"),
+    ("Chitra", "Mars"),
+    ("Swati", "Rahu"),
+    ("Vishakha", "Jupiter"),
+    ("Anuradha", "Saturn"),
+    ("Jyeshtha", "Mercury"),
+    ("Mula", "Ketu"),
+    ("Purva Ashadha", "Venus"),
+    ("Uttara Ashadha", "Sun"),
+    ("Shravana", "Moon"),
+    ("Dhanishta", "Mars"),
+    ("Shatabhisha", "Rahu"),
+    ("Purva Bhadrapada", "Jupiter"),
+    ("Uttara Bhadrapada", "Saturn"),
+    ("Revati", "Mercury"),
+]
+
 # 10 Nakshatras of Kalpurush on Face (Bansal Lesson 5, 8)
 KALPURUSH_FACE_NAKSHATRAS = {
     1: {"name": "Ashwini", "lord": "Ketu", "body_part": "Crown / Head", "part_bn": "মাথা / মস্তক"},
@@ -413,10 +443,16 @@ def synchronize_face_with_kundli(
         month = int(birth_data.get("month", 1))
         year = int(birth_data.get("year", 2000))
         hour = int(birth_data.get("hour", 12))
-        minute = int(birth_data.get("min", birth_data.get("minute", 0)))
-        lat = float(birth_data.get("lat", 22.5726))
-        lon = float(birth_data.get("lon", 88.3639))
-        tz = float(birth_data.get("tz", 5.5))
+        minute = int(birth_data.get("minute", birth_data.get("min", 0)))
+        lat = float(birth_data.get("lat", birth_data.get("latitude", 22.5726)))
+        lon = float(birth_data.get("lon", birth_data.get("longitude", 88.3639)))
+        tz = float(birth_data.get("tz", birth_data.get("timezone", 5.5)))
+        tz_name = birth_data.get("timezone_name") or None
+        place_str = str(birth_data.get("pob") or birth_data.get("place") or "Kolkata, West Bengal, India")
+        gender_raw = str(birth_data.get("gender") or "male").lower()
+        gender = gender_raw if gender_raw in ("male", "female", "other") else "male"
+        lang_raw = str(birth_data.get("language") or "en").lower()
+        req_lang = "bn" if "bn" in lang_raw else ("hi" if "hi" in lang_raw else "en")
 
         # Handle ISO dob string if passed
         if "dob" in birth_data and isinstance(birth_data["dob"], str):
@@ -433,12 +469,16 @@ def synchronize_face_with_kundli(
             month=month,
             year=year,
             hour=hour,
-            min=minute,
-            lat=lat,
-            lon=lon,
-            tz=tz,
-            name=birth_data.get("name", "Native"),
-            gender=birth_data.get("gender", "male"),
+            minute=minute,
+            period="24H",
+            place=place_str,
+            latitude=lat,
+            longitude=lon,
+            timezone=tz,
+            timezone_name=tz_name,
+            language=req_lang,
+            name=str(birth_data.get("name") or "Native"),
+            gender=gender,
         )
         kundli_res = calculate_kundli(req)
     except Exception as exc:
@@ -532,12 +572,16 @@ def synchronize_face_with_kundli(
             "status_note_bn": status_note_bn,
         })
 
-    # 5. Kalpurush 10 Nakshatras on Face Highlight
-    # Check native's Moon nakshatra or Ascendant nakshatra
-    astro_pos = getattr(kundli_res, "astro_positions", None)
-    native_nak = getattr(astro_pos, "nakshatra", "Rohini") if astro_pos else "Rohini"
+    # 5. Kalpurush Nakshatras on Face Highlight
+    planetary_info = getattr(kundli_res, "planetary_info", None)
+    raw_nak = getattr(planetary_info, "nakshatra", None) or getattr(
+        getattr(kundli_res, "astro_positions", None), "nakshatra", None
+    ) or "Rohini"
+    native_nak = raw_nak.split("(")[0].strip()
+    raw_nak_lord = getattr(planetary_info, "nakshatra_lord", None) or ""
     kalpurush_highlight = None
-    for nak_id, nak_data in KALPURUSH_FACE_NAKSHATRAS.items():
+
+    for nak_data in KALPURUSH_FACE_NAKSHATRAS.values():
         if nak_data["name"].lower() in native_nak.lower():
             kalpurush_highlight = {
                 "nakshatra": nak_data["name"],
@@ -550,13 +594,21 @@ def synchronize_face_with_kundli(
             break
 
     if kalpurush_highlight is None:
+        # Map nakshatra 11..27 cyclically onto the 10 Samudrika Prana Bindu centers while preserving true Nakshatra & lord
+        nak_idx = next(
+            (idx for idx, (nm, _) in enumerate(_NAKSHATRA_27) if nm.lower() in native_nak.lower()),
+            3,
+        )
+        zone = KALPURUSH_FACE_NAKSHATRAS[(nak_idx % 10) + 1]
+        true_name, true_lord = _NAKSHATRA_27[nak_idx]
+        lord_label = raw_nak_lord.split("(")[0].strip() or true_lord
         kalpurush_highlight = {
-            "nakshatra": "Rohini",
-            "lord": "Moon",
-            "body_part_en": "Eyes (Netra)",
-            "body_part_bn": "চোখ (নেত্র)",
-            "explanation_en": "Your facial vital force is anchored in the eyes, reflecting keen emotional intelligence and clarity.",
-            "explanation_bn": "আপনার মুখের মূল প্রাণবিন্দু চোখে অবস্থিত, যা গভীর অনুভূতিপ্রবণতা ও অন্তর্দৃষ্টির পরিচায়ক।",
+            "nakshatra": true_name,
+            "lord": lord_label,
+            "body_part_en": zone["body_part"],
+            "body_part_bn": zone["part_bn"],
+            "explanation_en": f"Your birth nakshatra {true_name} (lord {lord_label}) resonates with Kalpurush energy seat '{zone['body_part']}' on your face.",
+            "explanation_bn": f"আপনার জন্ম নক্ষত্র {true_name} (অধিপতি {lord_label}) কালপুরুষের মুখমণ্ডলে '{zone['part_bn']}' কেন্দ্রকে আপনার মূল প্রাণবিন্দু হিসেবে সক্রিয় করে।",
         }
 
     # 6. Til / Masaka Vichar (Astrological Moles & Marks)

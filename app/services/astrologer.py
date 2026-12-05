@@ -511,10 +511,19 @@ async def to_public(
     return public
 
 
-def _directory_query(filters: AstrologerFilters, default_chat_rate: int | None = None):
+def _directory_query(
+    filters: AstrologerFilters,
+    default_chat_rate: int | None = None,
+    window_astrologer_ids: list | None = None,
+):
     from beanie.operators import And, In, Or, RegEx
 
     conditions: list = [Astrologer.is_listed == True]  # noqa: E712
+
+    if filters.has_appointment_slots:
+        conditions.append(In(Astrologer.id, window_astrologer_ids or []))
+        conditions.append(Astrologer.appointment.enabled == True)  # noqa: E712
+        conditions.append(Astrologer.appointment.price_paise > 0)
 
     if filters.search:
         pattern = filters.search.strip()
@@ -586,7 +595,17 @@ async def list_public(
         return cached[1]
 
     platform = await settings_service.get_settings()
-    query = _directory_query(filters, platform.default_chat_coins_per_minute)
+    window_astrologer_ids = None
+    if filters.has_appointment_slots:
+        from app.models.appointment import AvailabilityWindow
+
+        window_astrologer_ids = await AvailabilityWindow.distinct("astrologer_id")
+
+    query = _directory_query(
+        filters,
+        platform.default_chat_coins_per_minute,
+        window_astrologer_ids=window_astrologer_ids,
+    )
     total, profiles = await asyncio.gather(
         query.count(),
         query.sort(

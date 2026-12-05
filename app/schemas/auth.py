@@ -75,6 +75,7 @@ class UserPublic(BaseModel):
     role: UserRole
     status: AccountStatus
     is_email_verified: bool
+    language: str = "en"
     avatar_url: str | None = None
     auth_providers: list[AuthProvider]
     firebase_uid: str | None = None

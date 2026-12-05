@@ -42,6 +42,7 @@ from app.services.palm_cv.creases import (
 from app.services.palm_cv.detector import get_landmarker
 from app.services.palm_cv.dual_hand import calculate_dual_hand_synastry
 from app.services.palm_cv.fingers_thumb import analyze_fingers_thumb_and_nails
+from app.services.palm_cv.height_predictor import normalize_gender, predict_height_from_hand
 from app.services.palm_cv.measurements import extract, extract_3d_metrics, hand_type
 from app.services.palm_cv.quality import QualityStatus, assess, decode_image, hand_pose
 from app.services.palm_cv.timeline_1year import get_palm_timeline_for_age
@@ -93,6 +94,7 @@ class PalmScanResult:
     fingers_thumb_analysis: dict[str, Any] = field(default_factory=dict)
     timeline_1year_summary: dict[str, Any] = field(default_factory=dict)
     dual_hand_synastry: dict[str, Any] = field(default_factory=dict)
+    height_prediction: dict[str, Any] = field(default_factory=dict)
 
     processing_ms: float = 0.0
     warnings: list[str] = field(default_factory=list)
@@ -137,6 +139,7 @@ class PalmScanResult:
             "fingers_thumb_analysis": self.fingers_thumb_analysis,
             "timeline_1year_summary": self.timeline_1year_summary,
             "dual_hand_synastry": self.dual_hand_synastry,
+            "height_prediction": self.height_prediction,
             "overlay_image": self.overlay_image,
             "response_image": self.response_image,
             "processing_ms": round(self.processing_ms, 1),
@@ -241,7 +244,23 @@ def execute_scan(
         palm = build_canonical_palm(image, detection.landmarks_px, config)
         creases = trace_creases(palm, config)
         result.creases = {name: crease.as_dict() for name, crease in creases.items()}
-        result.crease_relationships = crease_relationships(creases, palm.size)
+        cre_rel = crease_relationships(creases, palm.size, palm.response)
+        result.crease_relationships = cre_rel
+        for rel_k in (
+            "simian_crease",
+            "sydney_line",
+            "suwon_crease",
+            "board_of_director_score",
+            "heart_mercury_island",
+            "heart_sun_island",
+            "head_jupiter_island",
+            "head_saturn_island",
+            "head_cns_island",
+        ):
+            if rel_k in cre_rel:
+                result.measurements[rel_k] = float(cre_rel[rel_k])
+        if "earth_variation" in cre_rel:
+            result.measurements["earth_variation_str"] = cre_rel["earth_variation"]  # type: ignore[assignment]
 
         # --- astrology insights (secondary lines, sacred marks, timeline, skin)
         sec_lines: dict[str, Any] = {}
@@ -310,24 +329,63 @@ def execute_scan(
             result.temperament_archetype = archetype
             result.measurements["archetype_affinity_pct"] = float(archetype.get("affinity_score_pct", 88))
 
+            # Fingers, Thumb & 2D:4D Digit Ratio (Rahul Sharma & Client Provenance)
+            fingers_analysis = analyze_fingers_thumb_and_nails(
+                result.measurements,
+                metrics_3d,
+                result.skin_vitality,
+                landmarks_norm=detection.landmarks_norm,
+                image_rgb=image,
+            )
+            result.fingers_thumb_analysis = fingers_analysis
+            result.measurements["digit_ratio_2d_4d"] = float(fingers_analysis.get("digit_ratio_2d_4d", 0.96))
+            result.measurements["lunula_score"] = float(fingers_analysis.get("lunula_score", 88))
+            result.measurements["leukonychia_detected"] = 1.0 if fingers_analysis.get("leukonychia_detected") else 0.0
+            result.measurements["tip_dryness_index"] = float(fingers_analysis.get("tip_dryness_index", 0.0))
+
             # Medical Chirology & Ayurvedic Constitution (Health palmistry.docx)
             med_const = assess_medical_constitution(palm, result.measurements, result.skin_vitality, creases)
             result.medical_constitution = med_const
             result.measurements["pallor_index"] = float(med_const.get("pallor_diagnosis", {}).get("pallor_index", 0.8))
 
-            # Kundli-Palm Synchronization (9 Grahas mapped to 7 Mounts + Ketu)
+            # Kundli-Palm Synchronization (9 Grahas mapped to 7 Mounts + Rahu & Ketu)
             kundli_sync = synchronize_palm_with_kundli(birth_details, result.mount_elevations_3d, creases, sec_lines)
             result.kundli_palm_sync = kundli_sync
             result.measurements["kundli_alignment_pct"] = float(kundli_sync.get("overall_alignment_pct", 90))
 
-            # Fingers, Thumb & 2D:4D Digit Ratio (Rahul Sharma & Client Provenance)
-            fingers_analysis = analyze_fingers_thumb_and_nails(result.measurements, metrics_3d, result.skin_vitality)
-            result.fingers_thumb_analysis = fingers_analysis
-            result.measurements["digit_ratio_2d_4d"] = float(fingers_analysis.get("digit_ratio_2d_4d", 0.96))
-            result.measurements["lunula_score"] = float(fingers_analysis.get("lunula_score", 88))
+            # Biometric Hand-Length -> Physical Height Prediction (New Resources Whiteboard Chart)
+            bd = birth_details if isinstance(birth_details, dict) else {}
+            raw_gender = bd.get("gender")
+            raw_hand_cm = bd.get("hand_length_cm")
+            raw_burst_cm = bd.get("burst_hand_length_cm")
+            raw_burst_count = bd.get("burst_sample_count")
+            raw_source = bd.get("measurement_source")
+            raw_ref_mode = bd.get("reference_object")
+            resolved_gender = normalize_gender(raw_gender)
+            height_pred = predict_height_from_hand(
+                hand_length_cm=raw_hand_cm,
+                gender=resolved_gender,
+                world_landmarks_mm=result.world_landmarks_mm,
+                burst_hand_length_cm=raw_burst_cm,
+                burst_sample_count=raw_burst_count,
+                landmarks_px=detection.landmarks_px,
+                image_rgb=image,
+                measurement_source_override=raw_source,
+                reference_mode=raw_ref_mode,
+            )
+            result.height_prediction = height_pred
+            if height_pred.get("hand_length_cm") is not None:
+                result.measurements["estimated_hand_length_cm"] = float(height_pred["hand_length_cm"])
+            primary_height = height_pred.get("primary_prediction")
+            if isinstance(primary_height, dict) and primary_height.get("height_midpoint_cm") is not None:
+                result.measurements["predicted_height_midpoint_cm"] = float(primary_height["height_midpoint_cm"])
 
             # High-Precision 1-Year Resolution Age Timeline (Cheiro & Ayur Nirnay)
-            timeline_1year = get_palm_timeline_for_age(age=28, gender="male", measurements=result.measurements)
+            timeline_1year = get_palm_timeline_for_age(
+                age=28,
+                gender=resolved_gender or "male",
+                measurements=result.measurements,
+            )
             result.timeline_1year_summary = timeline_1year
 
             # Dual-Hand Synastry Karma baseline
@@ -364,6 +422,21 @@ def execute_scan(
                 "affinity_score_pct": 88,
                 "description": "Steadfast leadership, structural vision, and grounded purpose.",
             }
+        if not result.height_prediction:
+            bd = birth_details if isinstance(birth_details, dict) else {}
+            raw_gender = bd.get("gender")
+            raw_hand_cm = bd.get("hand_length_cm")
+            result.height_prediction = predict_height_from_hand(
+                hand_length_cm=raw_hand_cm,
+                gender=normalize_gender(raw_gender),
+                world_landmarks_mm=result.world_landmarks_mm,
+                burst_hand_length_cm=bd.get("burst_hand_length_cm"),
+                burst_sample_count=bd.get("burst_sample_count"),
+                landmarks_px=detection.landmarks_px,
+                image_rgb=image,
+                measurement_source_override=bd.get("measurement_source"),
+                reference_mode=bd.get("reference_object"),
+            )
 
         missing = [name for name, crease in creases.items() if not crease.found]
         if missing:

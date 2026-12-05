@@ -107,6 +107,8 @@ class PalmScanResponse(BaseModel):
     fingers_thumb_analysis: dict[str, Any] = Field(default_factory=dict)
     timeline_1year_summary: dict[str, Any] = Field(default_factory=dict)
     dual_hand_synastry: dict[str, Any] = Field(default_factory=dict)
+    name_vibration_insight: dict[str, Any] = Field(default_factory=dict)
+    height_prediction: dict[str, Any] = Field(default_factory=dict)
 
     #: The traced overlay, so the reading can be checked against what was read.
     overlay_image: str | None = None
@@ -147,12 +149,31 @@ class PalmReadingOut(BaseModel):
     fingers_thumb_analysis: dict[str, Any] = Field(default_factory=dict)
     timeline_1year_summary: dict[str, Any] = Field(default_factory=dict)
     dual_hand_synastry: dict[str, Any] = Field(default_factory=dict)
+    name_vibration_insight: dict[str, Any] = Field(default_factory=dict)
+    height_prediction: dict[str, Any] = Field(default_factory=dict)
 
     overlay_image: str | None = None
     coins_charged: int = 0
     quality_score: float = 1.0
     warnings: list[str] = Field(default_factory=list)
     created_at: datetime
+
+
+class HeightPredictionRequest(BaseModel):
+    """Calibrate or calculate physical height from hand length (cm) and gender."""
+
+    hand_length_cm: float = Field(..., ge=10.0, le=28.0)
+    gender: str | None = Field(default=None, max_length=24)
+    measurement_source: str | None = Field(default=None, max_length=40)
+
+
+class HeightReverseCheckRequest(BaseModel):
+    """Reverse check expected hand length from known height (ft, in) and gender."""
+
+    height_ft: int = Field(..., ge=4, le=7)
+    height_in: int = Field(..., ge=0, le=11)
+    gender: str | None = Field(default=None, max_length=24)
+    scanned_hand_length_cm: float | None = Field(default=None, ge=10.0, le=28.0)
 
 
 class DualHandMatchRequest(BaseModel):

@@ -39,6 +39,8 @@ class NameOnlyRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     mulank: int = Field(default=1, ge=1, le=9)
     bhagyank: int = Field(default=1, ge=1, le=9)
+    calling_names_count: int = Field(default=1, ge=1, le=10, description="Number of pet/calling names native is addressed by")
+    birth_date: str = Field(default="", description="Optional birth date YYYY-MM-DD for dasha/sutra checks")
 
 
 class MobileOnlyRequest(BaseModel):
@@ -66,6 +68,7 @@ async def calculate_numerology_endpoint(
             gender=payload.gender,
             mobile_number=payload.mobile_number,
             prediction_year=payload.prediction_year,
+            calling_names_count=payload.calling_names_count,
         )
         msg = "Numerology analysis generated successfully."
         if charged > 0:
@@ -88,7 +91,13 @@ async def calculate_numerology_endpoint(
 def analyze_name_endpoint(payload: NameOnlyRequest) -> ApiResponse[NameAnalysisResponse]:
     """Analyzes a name using Chaldean letter vibrations, negative syllable detection, and 4-tier harmony."""
     try:
-        data = calculate_name_numerology(payload.name, payload.mulank, payload.bhagyank)
+        data = calculate_name_numerology(
+            name=payload.name,
+            mulank=payload.mulank,
+            bhagyank=payload.bhagyank,
+            birth_date_str=payload.birth_date,
+            calling_names_count=payload.calling_names_count,
+        )
         return ApiResponse(success=True, data=data, message="Name numerology analyzed successfully.")
     except Exception as exc:
         raise HTTPException(
@@ -155,7 +164,13 @@ def get_mulank_profile_endpoint(number: int) -> ApiResponse[MulankProfile]:
 def correct_name_endpoint(payload: NameCorrectionRequest) -> ApiResponse[NameCorrectionResponse]:
     """Generates 1-click auspicious spelling alternatives and filters negative syllables."""
     try:
-        data = correct_name_spelling(payload.name, payload.mulank, payload.bhagyank, payload.target_compound)
+        data = correct_name_spelling(
+            payload.name,
+            payload.mulank,
+            payload.bhagyank,
+            payload.target_compound,
+            payload.language,
+        )
         return ApiResponse(success=True, data=data, message="Name spelling harmonized successfully.")
     except Exception as exc:
         raise HTTPException(

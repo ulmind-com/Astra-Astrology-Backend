@@ -34,13 +34,13 @@ class AIChatRequest(BaseModel):
     birth_place: str | None = None
     latitude: float | None = None
     longitude: float | None = None
-    preferred_language: str = "bn"
+    preferred_language: str = "en"
 
 
 class AIChatResponse(BaseModel):
     session_id: str
     reply: str
-    language: str = "bn"
+    language: str = "en"
     tools_called: list[str] = Field(default_factory=list)
     citations: list[AICitationItem | str] = Field(default_factory=list)
     suggested_followups: list[str] = Field(default_factory=list)

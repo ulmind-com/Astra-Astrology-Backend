@@ -214,6 +214,7 @@ async def complete_email_registration(email: str, code: str) -> AuthResult:
             firebase_uid=firebase_uid,
             auth_providers=[AuthProvider.PASSWORD],
             is_email_verified=True,
+            language="en",
             last_login_at=datetime.now(UTC),
         )
         await user.insert()
@@ -300,6 +301,7 @@ async def authenticate_with_google(id_token: str) -> AuthResult:
         firebase_uid=uid,
         auth_providers=[AuthProvider.GOOGLE],
         is_email_verified=email_verified,
+        language="en",
         avatar_url=picture,
         last_login_at=datetime.now(UTC),
     )

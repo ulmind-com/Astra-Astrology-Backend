@@ -38,7 +38,10 @@ class AICustomRule(TimestampedDocument):
     category: str = Field(default="general")
     response_bn: str
     response_en: str = ""
+    response_hi: str = ""
     remedy_bn: str = ""
+    remedy_en: str = ""
+    remedy_hi: str = ""
     priority: int = 1  # Higher priority gets matched first
     is_active: bool = True
 

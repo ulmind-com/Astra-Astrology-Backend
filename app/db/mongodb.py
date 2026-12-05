@@ -42,27 +42,44 @@ def _track_task(coro: Coroutine[Any, Any, Any]) -> None:
 
 
 async def _async_heal_topology(client: AsyncMongoClient) -> None:
-    """Safely triggers PyMongo SDAM checks while respecting topology._lock."""
+    """Safely triggers PyMongo SDAM checks and unpauses connection pools."""
     try:
         topology = getattr(client, "_topology", None)
+        if topology is None and hasattr(client, "_get_topology"):
+            topology = await client._get_topology()
         if topology is None:
             return
-        lock = getattr(topology, "_lock", None)
-        if lock is not None and hasattr(topology, "_request_check_all"):
-            async with lock:
-                topology._request_check_all()
-        elif hasattr(topology, "request_check_all"):
+
+        # 1. Wake SDAM monitors and await election/heartbeat verification
+        if hasattr(topology, "request_check_all"):
             await topology.request_check_all(wait_time=1)
-    except (asyncio.CancelledError, Exception):
-        pass
+        elif hasattr(topology, "_request_check_all"):
+            lock = getattr(topology, "_lock", None)
+            if lock is not None:
+                async with lock:
+                    topology._request_check_all()
+            else:
+                topology._request_check_all()
+
+        # 2. Immediately unpause any server pools that were paused by transient socket hiccups
+        servers = getattr(topology, "_servers", {})
+        if isinstance(servers, dict):
+            for server in servers.values():
+                pool = getattr(server, "_pool", None)
+                if pool is not None and hasattr(pool, "ready"):
+                    state = getattr(pool, "state", None)
+                    if state is not None and state != 2:  # 2 == PoolState.READY
+                        await pool.ready()
+    except (asyncio.CancelledError, Exception) as exc:
+        logger.debug("Topology heal encountered non-fatal: {}", exc)
 
 
 def heal_connection() -> None:
-    """Schedules a lock-safe PyMongo SDAM topology refresh (debounced every 10s)."""
+    """Schedules a lock-safe PyMongo SDAM topology refresh (debounced every 3s)."""
     global _client, _last_heal_time
 
     now = time.monotonic()
-    if now - _last_heal_time < 10.0:
+    if now - _last_heal_time < 3.0:
         return
     _last_heal_time = now
 
@@ -167,15 +184,15 @@ async def connect_to_mongo() -> bool:
     try:
         from pymongo import ReadPreference
 
-        connect_timeout = min(int(getattr(settings, "MONGODB_CONNECT_TIMEOUT_MS", 5_000)), 6_000)
+        connect_timeout = min(int(getattr(settings, "MONGODB_CONNECT_TIMEOUT_MS", 3_000)), 4_000)
         server_sel_timeout = min(
-            int(getattr(settings, "MONGODB_SERVER_SELECTION_TIMEOUT_MS", 5_000)), 5_000
+            int(getattr(settings, "MONGODB_SERVER_SELECTION_TIMEOUT_MS", 3_000)), 3_000
         )
-        socket_timeout = min(int(getattr(settings, "MONGODB_SOCKET_TIMEOUT_MS", 12_000)), 15_000)
+        socket_timeout = min(int(getattr(settings, "MONGODB_SOCKET_TIMEOUT_MS", 8_000)), 10_000)
         max_idle_time = min(int(getattr(settings, "MONGODB_MAX_IDLE_TIME_MS", 45_000)), 60_000)
-        heartbeat_freq = int(getattr(settings, "MONGODB_HEARTBEAT_FREQUENCY_MS", 10_000))
+        heartbeat_freq = min(int(getattr(settings, "MONGODB_HEARTBEAT_FREQUENCY_MS", 5_000)), 5_000)
         wait_queue_timeout = min(
-            int(getattr(settings, "MONGODB_WAIT_QUEUE_TIMEOUT_MS", 5_000)), 5_000
+            int(getattr(settings, "MONGODB_WAIT_QUEUE_TIMEOUT_MS", 3_000)), 3_000
         )
         # Keep minPoolSize at 0 by default so Render sleep/NAT never keeps half-open sockets
         # or triggers PyMongo background remove_stale_sockets -> _OperationCancelled errors.

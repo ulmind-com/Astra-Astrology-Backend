@@ -1028,7 +1028,16 @@ async def get_festivals_endpoint(
                 status_code=422, detail="Invalid ref_date format, must be YYYY-MM-DD"
             )
 
-    calendar_data = get_festival_calendar(year=year, ref_date=r_date)
+    target_year = year or dt_date.today().year
+    cache_key = f"ast:festivals:{target_year}:{ref_date or 'today'}"
+
+    async def _compute_calendar() -> dict:
+        data = get_festival_calendar(year=year, ref_date=r_date)
+        return data.model_dump()
+
+    from app.core.redis import cached_fetch
+    calendar_dict = await cached_fetch(cache_key, _compute_calendar, ttl_seconds=3600, l1_ttl_seconds=120)
+    calendar_data = FestivalCalendarResponse.model_validate(calendar_dict)
 
     if category and category in ("major", "vrat", "jayanti"):
         filtered = [f for f in calendar_data.festivals if f.category == category]

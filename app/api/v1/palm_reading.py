@@ -33,6 +33,8 @@ from app.schemas.palm_reading import (
     CreaseOut,
     DualHandMatchRequest,
     DualHandMatchResponse,
+    HeightPredictionRequest,
+    HeightReverseCheckRequest,
     PalmReadingAvailability,
     PalmReadingOut,
     PalmRuleCreate,
@@ -45,6 +47,15 @@ from app.schemas.palm_reading import (
 )
 from app.services import palm_reading as palm_service
 from app.services.palm_cv.dual_hand import calculate_dual_hand_synastry
+from app.services.palm_cv.height_predictor import (
+    build_reference_chart,
+    expected_hand_length_from_height,
+    normalize_gender,
+    parse_safe_hand_length_cm,
+    parse_safe_sample_count,
+    predict_height_from_hand,
+)
+from app.services.palm_cv.reference_calibrator import normalize_reference_mode
 from app.services.palm_cv.timeline_1year import get_palm_timeline_for_age
 
 router = APIRouter(prefix="/palm-reading", tags=["palm-reading"])
@@ -87,12 +98,22 @@ def _reading_out(reading: PalmReading) -> PalmReadingOut:
         fingers_thumb_analysis=getattr(reading, "fingers_thumb_analysis", {}),
         timeline_1year_summary=getattr(reading, "timeline_1year_summary", {}),
         dual_hand_synastry=getattr(reading, "dual_hand_synastry", {}),
+        name_vibration_insight=getattr(reading, "name_vibration_insight", {}) or {},
+        height_prediction=getattr(reading, "height_prediction", {}) or {},
         overlay_image=reading.overlay_image,
         coins_charged=reading.coins_charged,
         quality_score=reading.quality_score,
         warnings=reading.warnings,
         created_at=reading.created_at,
     )
+
+
+def _safe_float(raw: Any, default: float) -> float:
+    try:
+        val = float(raw)
+        return val if val == val and abs(val) != float("inf") else default
+    except (TypeError, ValueError):
+        return default
 
 
 async def _read_image_payload(request: Request) -> tuple[bytes, dict | None]:
@@ -107,10 +128,52 @@ async def _read_image_payload(request: Request) -> tuple[bytes, dict | None]:
             birth_details = {
                 "birth_date": str(form.get("birth_date")),
                 "birth_time": str(form.get("birth_time") or "12:00"),
-                "latitude": float(form.get("latitude") or 22.5726),
-                "longitude": float(form.get("longitude") or 88.3639),
-                "timezone_offset": float(form.get("timezone_offset") or 5.5),
+                "latitude": _safe_float(form.get("latitude"), 22.5726),
+                "longitude": _safe_float(form.get("longitude"), 88.3639),
+                "timezone_offset": _safe_float(form.get("timezone_offset"), 5.5),
             }
+        if form.get("name"):
+            cleaned_name = str(form.get("name")).strip()
+            if cleaned_name:
+                if not birth_details:
+                    birth_details = {}
+                birth_details["name"] = cleaned_name
+        if form.get("language"):
+            if not birth_details:
+                birth_details = {}
+            birth_details["language"] = str(form.get("language"))
+        if form.get("gender"):
+            if not birth_details:
+                birth_details = {}
+            birth_details["gender"] = str(form.get("gender"))
+        if form.get("hand_length_cm"):
+            parsed_cm = parse_safe_hand_length_cm(form.get("hand_length_cm"))
+            if parsed_cm is not None:
+                if not birth_details:
+                    birth_details = {}
+                birth_details["hand_length_cm"] = parsed_cm
+        if form.get("burst_hand_length_cm"):
+            parsed_burst = parse_safe_hand_length_cm(form.get("burst_hand_length_cm"))
+            if parsed_burst is not None:
+                if not birth_details:
+                    birth_details = {}
+                birth_details["burst_hand_length_cm"] = parsed_burst
+        if form.get("burst_sample_count"):
+            parsed_count = parse_safe_sample_count(form.get("burst_sample_count"))
+            if parsed_count is not None:
+                if not birth_details:
+                    birth_details = {}
+                birth_details["burst_sample_count"] = parsed_count
+        if form.get("measurement_source"):
+            if not birth_details:
+                birth_details = {}
+            birth_details["measurement_source"] = str(form.get("measurement_source")).strip()
+        if form.get("reference_object"):
+            if not birth_details:
+                birth_details = {}
+            birth_details["reference_object"] = normalize_reference_mode(
+                str(form.get("reference_object"))
+            )
         if field is not None and hasattr(field, "read"):
             data = await field.read()  # type: ignore[union-attr]
             return data, birth_details
@@ -129,15 +192,60 @@ async def _read_image_payload(request: Request) -> tuple[bytes, dict | None]:
             raise BadRequestError("The request body was not valid JSON.", error_code="invalid_json")
         value = body.get("image") or body.get("image_base64")
         if body.get("birth_details") and isinstance(body.get("birth_details"), dict):
-            birth_details = body.get("birth_details")
+            birth_details = dict(body.get("birth_details"))
         elif body.get("birth_date"):
             birth_details = {
                 "birth_date": str(body.get("birth_date")),
                 "birth_time": str(body.get("birth_time", "12:00")),
-                "latitude": float(body.get("latitude", 22.5726)),
-                "longitude": float(body.get("longitude", 88.3639)),
-                "timezone_offset": float(body.get("timezone_offset", 5.5)),
+                "latitude": _safe_float(body.get("latitude"), 22.5726),
+                "longitude": _safe_float(body.get("longitude"), 88.3639),
+                "timezone_offset": _safe_float(body.get("timezone_offset"), 5.5),
             }
+        has_meta = (
+            body.get("name")
+            or body.get("language")
+            or body.get("gender")
+            or body.get("hand_length_cm") is not None
+            or body.get("burst_hand_length_cm") is not None
+            or body.get("burst_sample_count") is not None
+            or body.get("measurement_source")
+            or body.get("reference_object")
+        )
+        if has_meta:
+            if not birth_details:
+                birth_details = {}
+            if body.get("name") and not birth_details.get("name"):
+                cleaned_name = str(body.get("name")).strip()
+                if cleaned_name:
+                    birth_details["name"] = cleaned_name
+            if body.get("language") and not birth_details.get("language"):
+                birth_details["language"] = str(body.get("language"))
+            if body.get("gender") and not birth_details.get("gender"):
+                birth_details["gender"] = str(body.get("gender"))
+            if body.get("hand_length_cm") is not None and birth_details.get("hand_length_cm") is None:
+                parsed_cm = parse_safe_hand_length_cm(body.get("hand_length_cm"))
+                if parsed_cm is not None:
+                    birth_details["hand_length_cm"] = parsed_cm
+            if (
+                body.get("burst_hand_length_cm") is not None
+                and birth_details.get("burst_hand_length_cm") is None
+            ):
+                parsed_burst = parse_safe_hand_length_cm(body.get("burst_hand_length_cm"))
+                if parsed_burst is not None:
+                    birth_details["burst_hand_length_cm"] = parsed_burst
+            if (
+                body.get("burst_sample_count") is not None
+                and birth_details.get("burst_sample_count") is None
+            ):
+                parsed_count = parse_safe_sample_count(body.get("burst_sample_count"))
+                if parsed_count is not None:
+                    birth_details["burst_sample_count"] = parsed_count
+            if body.get("measurement_source") and not birth_details.get("measurement_source"):
+                birth_details["measurement_source"] = str(body.get("measurement_source")).strip()
+            if body.get("reference_object") and not birth_details.get("reference_object"):
+                birth_details["reference_object"] = normalize_reference_mode(
+                    str(body.get("reference_object"))
+                )
         if not isinstance(value, str) or not value:
             raise BadRequestError(
                 "Send the photo as 'image' in the JSON body.", error_code="missing_image"
@@ -219,6 +327,13 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[PalmScanRespo
             error_code="cv_dependencies_missing",
         ) from exc
 
+    user_gender = getattr(getattr(user, "gender", None), "value", getattr(user, "gender", None))
+    if isinstance(user_gender, str) and user_gender.lower() in {"male", "female"}:
+        if birth_details is None:
+            birth_details = {"gender": user_gender.lower()}
+        elif not birth_details.get("gender"):
+            birth_details["gender"] = user_gender.lower()
+
     result = await asyncio.to_thread(execute_scan, raw, birth_details=birth_details)
 
     # A rejected photo is a normal outcome, not an error, and it is free.
@@ -244,6 +359,29 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[PalmScanRespo
     scan_dict = result.as_dict()
     rules = await palm_service.load_rules()
     sections, skipped = palm_service.build_reading(scan_dict, rules)
+
+    from app.services.astrology.numerology_engine import generate_name_vibration_insight
+    subject_name = (
+        (birth_details.get("name") if birth_details else None)
+        or (birth_details.get("full_name") if birth_details else None)
+        or getattr(user, "numerology_name", None)
+        or getattr(user, "full_name", None)
+        or getattr(user, "first_name", None)
+        or ""
+    )
+    req_lang = (
+        (birth_details.get("language") if birth_details else None)
+        or getattr(user, "preferred_language", None)
+        or request.headers.get("accept-language", "bn")
+        or "bn"
+    )
+    chosen_lang = "bn"
+    if "hi" in req_lang.lower():
+        chosen_lang = "hi"
+    elif "en" in req_lang.lower():
+        chosen_lang = "en"
+
+    name_vibration = generate_name_vibration_insight(subject_name, language=chosen_lang)
 
     if not sections:
         # A scan that passes the gates but matches no rule is a fault on our side,
@@ -308,6 +446,8 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[PalmScanRespo
         fingers_thumb_analysis=result.fingers_thumb_analysis,
         timeline_1year_summary=result.timeline_1year_summary,
         dual_hand_synastry=result.dual_hand_synastry,
+        name_vibration_insight=name_vibration,
+        height_prediction=result.height_prediction,
         sections=sections,
         skipped=skipped,
         overlay_image=result.overlay_image,
@@ -353,6 +493,8 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[PalmScanRespo
             fingers_thumb_analysis=result.fingers_thumb_analysis,
             timeline_1year_summary=result.timeline_1year_summary,
             dual_hand_synastry=result.dual_hand_synastry,
+            name_vibration_insight=name_vibration,
+            height_prediction=result.height_prediction,
             overlay_image=result.overlay_image,
             response_image=result.response_image,
             coins_charged=charged,
@@ -392,6 +534,75 @@ async def one(reading_id: PydanticObjectId, user: CurrentUser) -> ApiResponse[Pa
     if reading is None or reading.user_id != user.id:
         raise NotFoundError("That reading could not be found.", error_code="reading_not_found")
     return ApiResponse(message="Palm reading", data=_reading_out(reading))
+
+
+@router.post(
+    "/height-prediction",
+    response_model=ApiResponse[dict[str, Any]],
+    summary="Calculate or recalibrate physical height from hand length (cm) and gender",
+)
+async def height_prediction(
+    payload: HeightPredictionRequest,
+    user: OptionalUser = None,
+) -> ApiResponse[dict[str, Any]]:
+    effective_gender = payload.gender
+    if not effective_gender and user is not None:
+        ug = getattr(getattr(user, "gender", None), "value", getattr(user, "gender", None))
+        if isinstance(ug, str) and ug.lower() in {"male", "female"}:
+            effective_gender = ug.lower()
+    prediction = predict_height_from_hand(
+        hand_length_cm=payload.hand_length_cm,
+        gender=effective_gender,
+        measurement_source_override=payload.measurement_source,
+    )
+    return ApiResponse(
+        message="Biometric height prediction computed from hand length.",
+        data=prediction,
+    )
+
+
+@router.post(
+    "/height-reverse-check",
+    response_model=ApiResponse[dict[str, Any]],
+    summary="Reverse check expected hand length (cm) from known physical height",
+)
+async def height_reverse_check(
+    payload: HeightReverseCheckRequest,
+    user: OptionalUser = None,
+) -> ApiResponse[dict[str, Any]]:
+    effective_gender = payload.gender
+    if not effective_gender and user is not None:
+        ug = getattr(getattr(user, "gender", None), "value", getattr(user, "gender", None))
+        if isinstance(ug, str) and ug.lower() in {"male", "female"}:
+            effective_gender = ug.lower()
+    norm_gender = normalize_gender(effective_gender) or "male"
+    reverse_data = expected_hand_length_from_height(
+        height_ft=payload.height_ft,
+        height_in=payload.height_in,
+        gender=norm_gender,
+    )
+    if payload.scanned_hand_length_cm is not None:
+        reverse_data["scanned_hand_length_cm"] = round(float(payload.scanned_hand_length_cm), 2)
+        reverse_data["delta_cm"] = round(
+            float(payload.scanned_hand_length_cm) - float(reverse_data["expected_hand_length_cm"]),
+            2,
+        )
+    return ApiResponse(
+        message="Reverse hand-length check computed from known height.",
+        data=reverse_data,
+    )
+
+
+@router.get(
+    "/height-chart",
+    response_model=ApiResponse[dict[str, Any]],
+    summary="Reference biometric chart mapping hand length (cm) and gender to height",
+)
+async def height_chart() -> ApiResponse[dict[str, Any]]:
+    return ApiResponse(
+        message="Samudrika biometric hand-length to height reference chart",
+        data=build_reference_chart(),
+    )
 
 
 @router.get(

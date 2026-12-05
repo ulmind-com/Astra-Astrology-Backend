@@ -452,3 +452,20 @@ async def test_register_and_unregister_device_token(client: AsyncClient) -> None
     assert unreg.status_code == 200, unreg.text
     assert unreg.json()["message"] == "Device token unregistered."
 
+
+async def test_preferred_language_persists_across_profile_and_auth_me(client: AsyncClient) -> None:
+    auth = await signed_in(client, email="lang_user@test.dev")
+
+    for lang in ("bn", "hi", "en"):
+        patched = await patch_profile(client, auth, {"language": lang})
+        assert patched.status_code == 200, patched.text
+        assert patched.json()["data"]["language"] == lang
+
+        profile_res = await get_profile(client, auth)
+        assert profile_res.status_code == 200, profile_res.text
+        assert profile_res.json()["data"]["language"] == lang
+
+        me_res = await client.get(f"{P}/auth/me", headers=auth)
+        assert me_res.status_code == 200, me_res.text
+        assert me_res.json()["data"]["language"] == lang
+

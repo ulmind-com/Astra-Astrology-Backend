@@ -1209,13 +1209,22 @@ class KundliYogaItem(BaseModel):
     )
     is_present: bool
     description: str
+    description_en: str = ""
+    description_bn: str = ""
+    description_hi: str = ""
     auspicious: bool
 
 
 class KundliActiveYogaDetail(BaseModel):
     name: str
     description: str
+    description_en: str = ""
+    description_bn: str = ""
+    description_hi: str = ""
     effects: str
+    effects_en: str = ""
+    effects_bn: str = ""
+    effects_hi: str = ""
 
 
 class PlanetaryDignityItem(BaseModel):
@@ -1256,12 +1265,15 @@ class HousePredictionItem(BaseModel):
     occupants_bn: list[str] = Field(default_factory=list)
     occupants_hi: list[str] = Field(default_factory=list)
     overview: str
+    overview_en: str = ""
     overview_bn: str
     overview_hi: str
     career_wealth_effect: str
+    career_wealth_effect_en: str = ""
     career_wealth_effect_bn: str
     career_wealth_effect_hi: str
     relationship_family_effect: str
+    relationship_family_effect_en: str = ""
     relationship_family_effect_bn: str
     relationship_family_effect_hi: str
 
@@ -1292,15 +1304,18 @@ class DoshaAnalysisItem(BaseModel):
     severity_hi: str | None = None
     percentage: int = 0  # 0 to 100%
     specific_type: str | None = None
+    specific_type_en: str | None = None
     specific_type_bn: str | None = None
     specific_type_hi: str | None = None
     cancellation_reason: str | None = None
+    cancellation_reason_en: str | None = None
     cancellation_reason_bn: str | None = None
     cancellation_reason_hi: str | None = None
     cancellation_rules_applied: list[str] = Field(default_factory=list)
     cancellation_rules_applied_bn: list[str] = Field(default_factory=list)
     cancellation_rules_applied_hi: list[str] = Field(default_factory=list)
     remedy: str
+    remedy_en: str = ""
     remedy_bn: str
     remedy_hi: str
 
@@ -1365,6 +1380,7 @@ class NakshatraPredictiveInsight(BaseModel):
 
 class GemstoneItem(BaseModel):
     category: str  # Life Stone (Lagna Lord), Lucky Stone (9th Lord), Career Stone (5th/10th Lord)
+    category_en: str = ""
     category_bn: str
     category_hi: str | None = None
     stone_name: str
@@ -1384,6 +1400,9 @@ class GemstoneItem(BaseModel):
     wearing_day_bn: str
     wearing_day_hi: str | None = None
     beej_mantra: str
+    beej_mantra_en: str = ""
+    beej_mantra_bn: str = ""
+    beej_mantra_hi: str = ""
     benefit: str
     benefit_bn: str
     benefit_hi: str | None = None
@@ -1394,16 +1413,22 @@ class PersonalRemedies(BaseModel):
     lucky_stone: GemstoneItem
     career_stone: GemstoneItem
     rudraksha_recommendation: str
+    rudraksha_recommendation_en: str = ""
     rudraksha_recommendation_bn: str
     rudraksha_recommendation_hi: str
     ishta_devata: str
+    ishta_devata_en: str = ""
     ishta_devata_bn: str
     ishta_devata_hi: str
     lucky_colors: list[str]
+    lucky_colors_en: list[str] = Field(default_factory=list)
     lucky_colors_bn: list[str]
+    lucky_colors_hi: list[str] = Field(default_factory=list)
     lucky_numbers: list[int]
     favorable_direction: str
+    favorable_direction_en: str = ""
     favorable_direction_bn: str
+    favorable_direction_hi: str = ""
 
 
 class CurrentDashaInfo(BaseModel):
@@ -1416,9 +1441,11 @@ class CurrentDashaInfo(BaseModel):
     start_date: str
     end_date: str
     verdict: str
+    verdict_en: str = ""
     verdict_bn: str
     verdict_hi: str
     guidance: str
+    guidance_en: str = ""
     guidance_bn: str
     guidance_hi: str
 

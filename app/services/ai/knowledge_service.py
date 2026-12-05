@@ -9,6 +9,8 @@ Handles:
 - Self-learning / Human-in-the-loop approval of corrected questions
 """
 
+import gzip
+import json
 import os
 import re
 from pathlib import Path
@@ -137,18 +139,59 @@ def _chunk_text(text: str, chunk_size: int = 800, overlap: int = 150) -> list[st
 
 
 async def seed_initial_knowledge_from_resources(force_reseed: bool = False) -> int:
-    """Reads extracted text documents from `Resource Documents/_extracted`, image rule sets,
+    """Seeds verified classical shastras & client resources into AIKnowledgeDoc.
 
-    and classical rule bases, then seeds them into AIKnowledgeDoc.
+    Loads the pre-built, zero-garble, chunk-bounded `app/data/ai_knowledge_bundle.json.gz`
+    first (available in all production & Render deployments). Also automatically upgrades
+    legacy v1 corpora missing Lal Kitab / Tarot docs without touching admin-learned rules.
     """
+    global _vocabulary_cache
     from app.db.mongodb import is_ready
 
     if not is_ready():
         return 0
 
     existing_count = await AIKnowledgeDoc.find(AIKnowledgeDoc.is_active == True).count()
-    if existing_count >= 150 and not force_reseed:
+    tarot_count = await AIKnowledgeDoc.find(
+        AIKnowledgeDoc.category == "tarot", AIKnowledgeDoc.is_active == True
+    ).count()
+    lal_kitab_count = await AIKnowledgeDoc.find(
+        AIKnowledgeDoc.category == "lal_kitab", AIKnowledgeDoc.is_active == True
+    ).count()
+
+    needs_upgrade = existing_count < 150 or tarot_count == 0 or lal_kitab_count == 0
+    if not force_reseed and not needs_upgrade:
+        await _seed_default_custom_rules(force_reseed=False)
         return existing_count
+
+    bundle_path = Path(__file__).resolve().parents[2] / "data" / "ai_knowledge_bundle.json.gz"
+    if bundle_path.exists():
+        await AIKnowledgeDoc.find_all().delete()
+        with gzip.open(bundle_path, "rt", encoding="utf-8") as fh:
+            payload = json.load(fh)
+        raw_docs = payload.get("docs", [])
+        docs_to_insert = [
+            AIKnowledgeDoc(
+                title=str(d.get("title", "Astrology Rule"))[:200],
+                category=str(d.get("category", "general"))[:60],
+                content=str(d.get("content", "")),
+                tags=list(d.get("tags", [])),
+                source_file=str(d.get("source_file", "")),
+                is_active=True,
+            )
+            for d in raw_docs
+            if d.get("content")
+        ]
+        seeded = 0
+        for i in range(0, len(docs_to_insert), 500):
+            batch = docs_to_insert[i : i + 500]
+            await AIKnowledgeDoc.insert_many(batch)
+            seeded += len(batch)
+
+        _vocabulary_cache = None
+        await _seed_default_custom_rules(force_reseed=True)
+        logger.info("Seeded {} knowledge chunks from {}", seeded, bundle_path.name)
+        return seeded
 
     if force_reseed:
         await AIKnowledgeDoc.find_all().delete()
@@ -419,20 +462,23 @@ Finger Elemental Governance:
     except Exception as e:
         logger.warning("Palm rules ingestion notice: {}", e)
 
-    # 6. Seed 30+ Comprehensive Classical Parashari & Client Custom Rules
-    await _seed_default_custom_rules(force_reseed=force_reseed)
+    # Seed 30 Comprehensive Trilingual Classical & Client Custom Rules (preserving learned rules)
+    _vocabulary_cache = None
+    await _seed_default_custom_rules(force_reseed=force_reseed or needs_upgrade)
 
     return seeded
 
 
 async def _seed_default_custom_rules(force_reseed: bool = False) -> None:
-    """Seeds authoritative classical rules across Kundli, Matchmaking, Numerology, Palmistry, Face, and Vastu."""
-    count = await AICustomRule.find(AICustomRule.is_active == True).count()
-    if count >= 25 and not force_reseed:
+    """Seeds authoritative classical & client rules while preserving admin-learned rules."""
+    non_learned_count = await AICustomRule.find(
+        AICustomRule.category != "learned", AICustomRule.is_active == True
+    ).count()
+    if non_learned_count >= 29 and not force_reseed:
         return
 
-    if force_reseed:
-        await AICustomRule.find_all().delete()
+    # Always preserve admin-approved feedback rules (`category == "learned"`)
+    await AICustomRule.find(AICustomRule.category != "learned").delete()
 
     defaults = [
         # --- KUNDLI & DOSHAS ---
@@ -637,14 +683,134 @@ async def _seed_default_custom_rules(force_reseed: bool = False) -> None:
             category="remedies",
             response_bn="জ্যোতিষশাস্ত্র মতে কখনোই অশুভ বা মারক গ্রহের রত্ন ধারণ করা উচিত নয়। রত্ন সর্বদা শুভ ত্রিকোণপতি (১ম লগ্নপতি, ৫ম ভাবপতি, ৯ম ভাগ্যপতি) গ্রহের ধারণ করতে হয়। যেমন: বৃশ্চিক লগ্নে মাণিক্য বা প্রবাল অমৃতসম কিন্তু শুক্রের হীরা বিষতুল্য। রুদ্রাক্ষ হলো শিবের পবিত্র অশ্রু—১ মুখী (সূর্য), ২ মুখী (চন্দ্র), ৩ মুখী (মঙ্গল), ৪ মুখী (বুধ), ৫ মুখী (বৃহস্পতি), ৬ মুখী (শুক্র), ৭ মুখী (শনি), ৮ মুখী (রাহু), ৯ মুখী (কেতু)। রুদ্রাক্ষের কোনো পার্শ্বপ্রতিক্রিয়া নেই।",
             response_en="Gemstones must only be worn for benefic Yogakaraka / Trikona lords (1, 5, 9). Rudrakshas align with planetary lords without adverse effects.",
+            response_hi="रत्न केवल शुभ त्रिकोण (1, 5, 9) या योगकारक ग्रहों के ही धारण करने चाहिए; मारक ग्रह का रत्न न पहनें। रुद्राक्ष बिना किसी दुष्प्रभाव के ग्रहों को संतुलित करता है।",
             remedy_bn="শুক্লপক্ষের শুভ নক্ষত্র ও গ্রহের হোরায় যথাযথ প্রাণপ্রতিষ্ঠা করে উপযুক্ত ধাতু সহকারে রত্ন ধারণ করা বিধেয়।",
+            remedy_en="Wear certified gemstones consecrated in the planet's auspicious Hora during Shukla Paksha in the prescribed metal ring.",
+            remedy_hi="शुक्ल पक्ष के शुभ नक्षत्र और संबंधित ग्रह की होरा में प्राण-प्रतिष्ठा कर उपयुक्त धातु में रत्न धारण करें।",
             priority=10,
+            is_active=True,
+        ),
+        # --- NEW & UPDATED CLIENT CANONS (LAL KITAB, TAROT, NEW PALMISTRY, ROYAL NAME, KP, LO SHU) ---
+        AICustomRule(
+            rule_title="লাল কিতাব মহাউপায় ও সতর্কতা (Lal Kitab Mahaupay & Precautions)",
+            trigger_keywords=["লাল কিতাব", "lal kitab", "লাল किताब", "लाल किताब", "mahaupay", "মহাউপায়", "তমো উপায়"],
+            category="lal_kitab",
+            response_bn="লাল কিতাব অনুসারে গ্রহ কেবল ১২টি পাকা ঘর ও কর্মের দ্বারা ফল দেয়। কোনো গ্রহের প্রতিকারের আগে তার সতর্কতা (পরহেজ) মানা বাধ্যতামূলক—যেমন সূর্যের প্রতিকারের আগে চরিত্র শুদ্ধি ও গুড়/তামার ব্যবহার, শনির জন্য কাক-কুকুরকে খাদ্য ও নেশা বর্জন, এবং রাহুর জন্য মাটির পাত্রে জৌ বা তামার মুদ্রা প্রবাহিত করা।",
+            response_en="Lal Kitab evaluates planets purely by fixed houses (Pakka Ghar) and karmic conduct. Always follow precautions (Parhez) alongside remedies: feed cows/crows/dogs, offer copper coin in running water for Rahu, jaggery+wheat on Sundays for Sun, and avoid wrong addictions for Saturn.",
+            response_hi="लाल किताब के अनुसार ग्रह पक्के घर और कर्मों के आधार पर फल देते हैं। किसी भी उपाय से पहले सावधानियाँ (परहेज) अनिवार्य हैं—जैसे सूर्य के लिए गुड़ व तांबे का दान, राहु के लिए बहते जल में तांबे का सिक्का, तथा शनि के लिए कबूतर-कुत्ते को भोजन व नशे से दूर रहना।",
+            remedy_bn="একটানা ৪৩ দিন ধরে সূর্যোদয়ের পর তামার ঘট থেকে সূর্যকে অর্ঘ্য দিন এবং পিতৃঋণ/মাতৃঋণ মুক্তিতে গরু ও কন্যাদের সেবা করুন।",
+            remedy_en="Perform remedies continuously for 43 days after sunrise; feed Kanyas/cows and keep a square piece of silver for mental calm.",
+            remedy_hi="उपाय लगातार 43 दिनों तक सूर्योदय के बाद करें; गौसेवा व कन्या पूजन करें तथा मन की शांति के लिए चांदी का चौकोर टुकड़ा रखें।",
+            priority=10,
+            is_active=True,
+        ),
+        AICustomRule(
+            rule_title="ট্যারো কার্ড সময় ও বৈদিক গ্রহ সংযোগ (Tarot Speeds & Vedic Graha)",
+            trigger_keywords=["ট্যারো", "তারোট", "tarot", "टैरो", "major arcana", "minor arcana", "tarot timing"],
+            category="tarot",
+            response_bn="ট্যারো মাস্টার কোর্স অনুযায়ী Major Arcana গভীর নিয়তি ও দীর্ঘমেয়াদী পরিবর্তনের (সৌর মাস থেকে বছর) নির্দেশক। Minor Arcana-র ৪টি স্যুটের গতি ভিন্ন: Wands (অগ্নি — দিন/সপ্তাহ, দ্রুত কর্ম), Swords (বায়ু — সপ্তাহ, চিন্তা ও সিদ্ধান্ত), Cups (জল — মাস, আবেগ ও সম্পর্ক), Pentacles (মৃত্তিকা — বছর, স্থায়ী অর্থ ও সম্পত্তি)। প্রতিটি কার্ড নির্দিষ্ট বৈদিক গ্রহ ও নক্ষত্রীয় সৌর-গোচরের সাথে যুক্ত।",
+            response_en="Tarot timing follows elemental speeds: Major Arcana = Fated/Years+Solar Ingress; Wands (Fire) = Days; Swords (Air) = Weeks; Cups (Water) = Months; Pentacles (Earth) = Years. Each card resonates directly with a Vedic Graha.",
+            response_hi="टैरो मास्टर कोर्स के अनुसार Major Arcana भाग्य व दीर्घकालीन परिवर्तन (वर्ष) दर्शाता है। Minor Arcana की चार गतियाँ हैं: Wands (अग्नि — दिन), Swords (वायु — सप्ताह), Cups (जल — मास), और Pentacles (पृथ्वी — वर्ष)। प्रत्येक कार्ड एक वैदिक ग्रह से जुड़ा है।",
+            remedy_bn="কোনো কার্ড নেতিবাচক বা বাধা নির্দেশ করলে সংশ্লিষ্ট বৈদিক গ্রহের বীজমন্ত্র জপ ও নির্দিষ্ট রঙের পোশাক ধারণ দ্রুত ভারসাম্য আনে।",
+            remedy_en="Balance challenging cards through the mapped Vedic Graha mantra and supportive elemental color.",
+            remedy_hi="चुनौतीपूर्ण कार्ड का संतुलन उससे जुड़े वैदिक ग्रह के मंत्र और शुभ रंग से करें।",
+            priority=10,
+            is_active=True,
+        ),
+        AICustomRule(
+            rule_title="হস্তরেখা বায়োমেট্রিক উচ্চতা ও বৃদ্ধাঙ্গুষ্ঠ বিধি (Biometric Palm Height & Thumb)",
+            trigger_keywords=["হাতের মাপ", "palm height", "height prediction", "হাত দেখে উচ্চতা", "wrist to finger", "বৃদ্ধাঙ্গুষ্ঠ", "thumb angle"],
+            category="palmistry",
+            response_bn="ক্লায়েন্টের বায়োমেট্রিক হস্তরেখা সূত্র অনুসারে, মধ্যমা আঙুলের ডগা থেকে মনিবন্ধ পর্যন্ত হাতের দৈর্ঘ্য (সেমি) ও লিঙ্গ থেকে ব্যক্তির শারীরিক উচ্চতা নির্ণয় করা যায় (পুরুষ ও নারীর পৃথক রিগ্রেশন সারণি: ১৭.০ থেকে ২২.৫ সেমি দৈর্ঘ্যে ৫ ফুট ০ ইঞ্চি থেকে ৬ ফুট ৭ ইঞ্চি পর্যন্ত)। নমনীয় বৃদ্ধাঙ্গুষ্ঠ অভিযোজন ক্ষমতা ও দৃঢ় অনমনীয় বৃদ্ধাঙ্গুষ্ঠ একরোখা সংকল্প নির্দেশ করে।",
+            response_en="Measured palm length from middle-finger tip to wrist crease correlates with biological height using gender-calibrated tables (17.0–22.5 cm mapping across 5'0\"–6'7\"). Flexible thumb shows adaptability; stiff thumb signals fixed determination.",
+            response_hi="मध्यमा उंगली की नोक से कलाई (मणिबंध) तक हथेली की लंबाई (सेमी) और लिंग के आधार पर शारीरिक ऊँचाई का सटीक अनुमान लगाया जाता है। लचीला अंगूठा अनुकूलनशीलता तथा सख्त अंगूठा दृढ़ निश्चय दर्शाता है।",
+            remedy_bn="বৃদ্ধাঙ্গুষ্ঠের প্রথম পর্ব (ইচ্ছাশক্তি) ও দ্বিতীয় পর্ব (যুক্তিবোধ) সমান হলে জীবনে ভারসাম্যপূর্ণ সাফল্য আসে।",
+            remedy_en="Balance willpower (1st phalanx) with logic (2nd phalanx) before taking impulsive financial or relationship steps.",
+            remedy_hi="इच्छाशक्ति और तर्कशक्ति में संतुलन रखकर ही बड़े आर्थिक या पारिवारिक निर्णय लें।",
+            priority=9,
+            is_active=True,
+        ),
+        AICustomRule(
+            rule_title="ক্লিনিক্যাল হেলথ পামিস্ট্রি ও নখের লুনুলা (Health Palmistry & Lunula Fading)",
+            trigger_keywords=["নখের চাঁদ", "lunula", "নখ দেখে", "health palmistry", "স্বাস্থ্য রেখা", "mercury line", "hepatic line"],
+            category="palmistry",
+            response_bn="স্বাস্থ্য হস্তরেখা ও নখবিজ্ঞান অনুসারে নখের গোড়ায় সাদা অর্ধচন্দ্র বা লুনুলা কনিষ্ঠা থেকে ক্ষয় পেতে শুরু করে ক্রমে বৃদ্ধাঙ্গুষ্ঠে পৌঁছালে তা হজমশক্তি হ্রাস ও কোলেস্টেরল/লিপিড বৃদ্ধির পূর্বাভাস দেয়। পাতলা বা সাদা নখ রক্তাল্পতা ও অ্যাসিডিটি, ছিদ্রযুক্ত নখ স্নায়বিক চাপ, লম্বা খাঁজ খনিজের অভাব এবং নখে সাদা দাগ (Leukonychia) জিঙ্ক ও মিনারেলের ঘাটতি নির্দেশ করে।",
+            response_en="Clinical health palmistry tracks nail lunula fading from Mercury pinky toward Thumb (metabolic/lipid decline), pinholes (CNS stress), vertical ridges (mineral deficit), white nails (anemia/hyperacidity), and blue tint (oxygenation/circulation).",
+            response_hi="हेल्थ पामिस्ट्री के अनुसार नाखून का सफेद अर्धचंद्र (लूनुला) यदि कनिष्ठा से घटते हुए अंगूठे की ओर जाए तो यह पाचन कमजोरी व लिपिड वृद्धि का संकेत है। सफेद नाखून एनीमिया, खड़ी रेखाएँ मिनरल कमी तथा नीलापन रक्त संचार कमी दर्शाता है।",
+            remedy_bn="স্বাস্থ্যরেখায় দ্বীপ বা ভাঙন থাকলে খাদ্যাভ্যাসে শৃঙ্খলা, প্রাণায়াম এবং বুধবার বিষ্ণু-বুধ আরাধনা অত্যন্ত সহায়ক।",
+            remedy_en="Combine medical checkups with disciplined nutrition, pranayama, and Mercury/Sun vitality balancing.",
+            remedy_hi="नियमित चिकित्सा जाँच के साथ संतुलित आहार, प्राणायाम और बुध-सूर्य के उपाय अपनाएँ।",
+            priority=9,
+            is_active=True,
+        ),
+        AICustomRule(
+            rule_title="সমুদ্রিক হস্তরেখা: ৪ বলয়, রাহু-কেতু পর্বত ও ১০ চক্র (4 Valayas, Rahu-Ketu & Chakras)",
+            trigger_keywords=["রাহু পর্বত", "কেতু পর্বত", "বলয়", "valaya", "গুরু বলয়", "শুক্র বলয়", "চক্র চিহ্ন", "matsya", "মাছের চিহ্ন"],
+            category="palmistry",
+            response_bn="অরুণ পণ্ডিতের সামুদ্রিক শাস্ত্র ও ক্লায়েন্টের রিসোর্স অনুসারে হাতের কেন্দ্রে রাহু পর্বত আকস্মিক ধন-ক্ষমতা ও মণিবন্ধে কেতু পর্বত পৈতৃক আশীর্বাদ, বিদেশ ও মোক্ষ নির্দেশ করে। আঙুলে মোট চক্র সংখ্যা: ৭ চক্র (যোগী), ৮ (আর্থিক পরীক্ষা), ৯ (রাজতুল্য ঐশ্বর্য), ১০ (উচ্চ রাজপদ ও ভক্তি)। ৪ বলয়: বৃহস্পতি বলয় (নেতৃত্ব ও তন্ত্রজ্ঞান), শুক্র বলয় (সৃজনশীল আকর্ষণ), সূর্য বলয় (আত্মবিশ্বাসের পরীক্ষা) ও শনি বলয় (আত্মসংযম)।",
+            response_en="Samudrika Shastra maps Rahu mount (center palm: sudden surge/wealth) and Ketu mount (wrist base: ancestral wisdom/foreign/moksha). Fingertip Chakras: 7=Yogi, 8=Financial test, 9=Kingly prosperity, 10=High State authority. Four Valayas: Brihaspati (Solomon), Shukra (Venus Girdle), Surya, Shani.",
+            response_hi="सामुद्रिक शास्त्र के अनुसार हथेली के मध्य में राहु पर्वत आकस्मिक धन व मणिबंध पर केतु पर्वत पैतृक ज्ञान, विदेश व मोक्ष दर्शाता है। उंगलियों पर चक्र: 7=योगी, 8=संघर्ष, 9=राजसी वैभव, 10=उच्च राजपद। चार वलय: बृहस्पति, शुक्र, सूर्य और शनि वलय।",
+            remedy_bn="হাতের ত্বকের রঙ, মাছ বা পদ্ম চিহ্নের অবস্থান বিচার করে সংশ্লিষ্ট পর্বতের গ্রহমন্ত্র জপ শুভ ফল বহুগুণ বৃদ্ধি করে।",
+            remedy_en="Recite the specific Graha mantra corresponding to the mount holding rare Flag, Lotus, Fish, or Solomonic signs.",
+            remedy_hi="मत्स्य, कमल, ध्वज या वलय जिस पर्वत पर हो, उस ग्रह के मंत्र का नियमित जप करें।",
+            priority=9,
+            is_active=True,
+        ),
+        AICustomRule(
+            rule_title="সুওন রেখা ও আর্থ/ওয়াটার/এয়ার লাইন তত্ত্ব (Suwon Crease & Elemental Chirology)",
+            trigger_keywords=["suwon", "সুওন", "water line", "earth line", "air line", "fire line", "parasite line"],
+            category="palmistry",
+            response_bn="ক্লায়েন্টের এলিমেন্টাল চিরোলজি অনুসারে হৃদয়রেখাকে Water Line বলা হয়—শনি পর্বতের নিচে সোজা শেষ হলে তা 'Hermit Line' (স্বাধীনচেতা); গুরু-শনির মাঝে গেলে যুক্তিবাদী; আর হৃদয়রেখা ভেঙে/বাঁকিয়ে অর্থ বা ক্ষমতার দিকে ছুটলে তা 'Suwon Crease' (সম্পর্ক-প্রিয় কিন্তু আগে আর্থিক সুরক্ষা প্রাধান্য দেয়)। আর্থ লাইনের (জীবনরেখা) শাখা চন্দ্র পর্বতে গেলে বিদেশে স্থায়ী বসবাস, আর শুক্রে ফিরে এলে দেশে প্রত্যাবর্তন বোঝায়।",
+            response_en="Elemental Chirology classifies Heart=Water (Hermit under Saturn, Rational between Jupiter-Saturn, Caring high on Jupiter, Suwon Crease for security-first ambition), Head=Air, Life=Earth (6 paths: branch toward Moon=foreign settlement; curve back to Venus=homeland return; Ketu=renunciation).",
+            response_hi="एलिमेंटल काइरोलॉजी में हृदय रेखा को Water Line, मस्तिष्क रेखा को Air Line तथा जीवन रेखा को Earth Line कहा जाता है। Suwon Crease व्यावहारिक व सुरक्षा-प्रमुख स्वभाव दर्शाता है, जबकि चंद्र पर्वत की ओर मुड़ती Earth Line विदेश में बसने का संकेत देती है।",
+            remedy_bn="হৃদয় ও মস্তিষ্করেখার দূরত্ব খুব কম হলে উদারতা ও ধ্যান চর্চা মানসিক সংকীর্ণতা দূর করে।",
+            remedy_en="Cultivate emotional openness and stress release if the Air-Water gap (quadrangle) is overly narrow.",
+            remedy_hi="यदि हृदय और मस्तिष्क रेखा के बीच की दूरी कम हो तो ध्यान और उदारता का अभ्यास करें।",
+            priority=9,
+            is_active=True,
+        ),
+        AICustomRule(
+            rule_title="রাজকীয় নাম সংশোধন ও ৪৩ দিনের লাল কালির বিধি (Royal Name Harmonizer & Red Ink Activation)",
+            trigger_keywords=["রাজকীয় নাম", "royal name", "name harmonizer", "নাম সংশোধন", "লাল কালি", "৪৩ দিন", "red ink", "compound number"],
+            category="numerology",
+            response_bn="চ্যালডিয়ান রাজকীয় নাম সংশোধন বিধি অনুসারে নামের যৌগিক যোগফল (Compound Total) ১৯, ২৩, ৩৭, ৪১, ৪৬, ৫৫ অথবা ১৫, ২৪, ৩২, ৪৫ হওয়া অত্যন্ত শুভ; পাশাপাশি নামের মধ্যে BAL, RAT, RAN, SAD, WAR, END-এর মতো অশুভ ধ্বনিখণ্ড থাকা উচিত নয়। নতুন বানানটি প্রতিদিন সকালে সাদা কাগজে লাল কালিতে ১১ বার করে টানা ৪৩ দিন লিখলে শুভ কম্পন অবচেতন মনে সক্রিয় হয়।",
+            response_en="Chaldean Royal Name Harmonizer targets auspicious royal compounds (19, 23, 37, 41, 46, 55, plus 15, 24, 32, 45) harmonized with Driver/Destiny and screens challenging phonetic segments (BAL, RAT, RAN, SAD, WAR, END). Write the revised spelling 11 times daily in red ink for 43 consecutive days.",
+            response_hi="कैल्डियन रॉयल नेम हार्मोनाइज़र में 19, 23, 37, 41, 46, 55 तथा 15, 24, 32, 45 जैसे शुभ यौगिक अंक चुने जाते हैं और नकारात्मक ध्वनि-खंडों से बचा जाता है। नए नाम की वर्तनी लगातार 43 दिनों तक प्रतिदिन सुबह लाल स्याही से 11 बार लिखकर सक्रिय करें।",
+            remedy_bn="অফিসিয়াল নথি অবিলম্বে বদল না করেও ভিজিটিং কার্ড, ইমেল স্বাক্ষর ও সোশ্যাল মিডিয়া প্রোফাইলে সংশোধিত বানান ব্যবহার শুরু করা যায়।",
+            remedy_en="Begin using the harmonized spelling on social profiles, email signatures, and business cards before altering legal IDs.",
+            remedy_hi="आधिकारिक दस्तावेज़ बदलने से पहले इसे विज़िटिंग कार्ड, ईमेल सिग्नेचर और सोशल मीडिया प्रोफ़ाइल में अपनाएँ।",
+            priority=10,
+            is_active=True,
+        ),
+        AICustomRule(
+            rule_title="লো-শু গ্রিড ও রাজযোগ তীর (Lo Shu Grid Planes & Golden/Silver Arrows)",
+            trigger_keywords=["লো শু", "lo shu", "loshu", "৪-৫-৬", "4-5-6", "২-৫-৮", "2-5-8", "missing number", "অনুপস্থিত সংখ্যা"],
+            category="numerology",
+            response_bn="বৈদিক ও লো-শু ৩×৩ গ্রিডে ৪-৯-২ হলো মানসিক সমতল, ৩-৫-৭ আবেগ ও সৃজনশীল সমতল, ৮-১-৬ ব্যবহারিক ও কর্ম সমতল। ৪-৫-৬ কর্ণকে গোল্ডেন রাজযোগ (সুবর্ণ ভাগ্য ও সম্পত্তি) এবং ২-৫-৮ কর্ণকে সিলভার বা ভূমি রাজযোগ বলা হয়। অনুপস্থিত সংখ্যার প্রতিকার সংশ্লিষ্ট ধাতু, রঙ বা ক্রিস্টাল ব্যবহারে করা হয়।",
+            response_en="Lo Shu 3x3 grid maps Planes: Mental (4-9-2), Emotional (3-5-7), Practical (8-1-6), Will (9-5-1), Thought (4-3-8), Action (2-7-6), Golden Rajayoga (4-5-6), and Silver/Earth Rajayoga (2-5-8). Missing digits are balanced via elemental remedies.",
+            response_hi="लो-शु ग्रिड में 4-9-2 मानसिक, 3-5-7 भावनात्मक, 8-1-6 व्यावहारिक तथा 4-5-6 (गोल्डन) व 2-5-8 (सिल्वर) राजयोग विकर्ण बनते हैं। जन्म कुंडली में अनुपस्थित अंकों का संतुलन तत्व-उपायों से किया जाता है।",
+            remedy_bn="যেমন ৪ না থাকলে সবুজ কাঠের পেন, ৫ না থাকলে সবুজ ব্রেসলেট বা বুদ্ধমন্ত্র, এবং ৬ না থাকলে সোনা/সিলভার ঘড়ি শুভ।",
+            remedy_en="Remedy missing 5 with emerald-green balance/5-mukhi rudraksha; missing 6 with golden strap/brass; missing 1 with copper Sun water.",
+            remedy_hi="अंक 5 की कमी में हरा रंग/बुध उपाय, अंक 6 की कमी में गोल्डन घड़ी और अंक 1 के लिए तांबे से सूर्य अर्घ्य दें।",
+            priority=9,
+            is_active=True,
+        ),
+        AICustomRule(
+            rule_title="কেপি জ্যোতিষ: সাব-লর্ড ও কাস্পাল বিচার (KP Astrology Sub-Lord Promise)",
+            trigger_keywords=["কেপি", "kp astrology", "sub-lord", "sublord", "সাব লর্ড", "सबलॉर्ड", "কাস্পাল", "ruling planets"],
+            category="kundli",
+            response_bn="কৃষ্ণমূর্তি পদ্ধতি (KP Astrology) অনুসারে প্রতিটি ভাবের চূড়ান্ত ফলাফল নির্ধারণ করে সেই ভাবের কাস্পাল সাব-লর্ড (Cuspal Sub-Lord)। গ্রহ নিজে হলো ঘটনার উৎস, নক্ষত্রাধিপতি (Starlord) বলে কী ফল ঘটবে, আর সাব-লর্ড (Sub-Lord) চূড়ান্ত হ্যাঁ বা না (স্বীকৃতি ও মান) নির্ধারণ করে। বিবাহের জন্য ৭ম সাব-লর্ডের ২, ৭, ১১ ভাবের সাথে সংযোগ এবং চাকরির জন্য ৬ষ্ঠ ও ১০ম সাব-লর্ডের ২, ৬, ১০, ১১ সংযোগ অত্যাবশ্যক।",
+            response_en="In KP Astrology, the Planet is the source, the Starlord shows the nature of results, and the Sub-Lord gives the final YES/NO promise. Marriage needs 7th CSL signifying 2,7,11; career needs 6th/10th CSL signifying 2,6,10,11; foreign settlement needs 12th CSL signifying 3,9,12.",
+            response_hi="कृष्णमूर्ति पद्धति (KP) में ग्रह स्रोत होता है, नक्षत्र स्वामी परिणाम का रूप बताता है और सब-लॉर्ड (Sub-Lord) घटना के होने या न होने का अंतिम निर्णय करता है। विवाह के लिए 7वें भाव का सब-लॉर्ड 2, 7, 11 तथा करियर के लिए 2, 6, 10, 11 भावों का कारक होना चाहिए।",
+            remedy_bn="সঠিক কেপি বিচারের জন্য জন্মসময়ের এক সেকেন্ডের নির্ভুলতা ও লগ্ন-রাহু-চন্দ্র শাসক গ্রহ (Ruling Planets) মিলিয়ে নেওয়া অত্যন্ত গুরুত্বপূর্ণ।",
+            remedy_en="Verify accurate birth time and Ruling Planets (Lagna lord/starlord, Moon lord/starlord, Day lord) for precision timing.",
+            remedy_hi="सटीक केपी फलकथन के लिए सही जन्म समय और रूलिंग प्लैनेट्स का मिलान आवश्यक है।",
+            priority=9,
             is_active=True,
         ),
     ]
 
-    for r in defaults:
-        await r.insert()
+    await AICustomRule.insert_many(defaults)
 
 
 async def match_custom_rules(query: str) -> list[AICustomRule]:

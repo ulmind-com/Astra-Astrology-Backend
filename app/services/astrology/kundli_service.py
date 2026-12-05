@@ -358,7 +358,10 @@ GEMSTONES_MASTER: dict[str, dict[str, str]] = {
         "wearing_day": "Sunday morning",
         "wearing_day_bn": "রবিবার প্রাতঃকালে",
         "wearing_day_hi": "रविवार प्रातःकाल",
-        "beej_mantra": "ॐ হ্রাং হ্রীং হ্রৌং সঃ সূর্যায় নমঃ",
+        "beej_mantra": "Om Hram Hreem Hroum Sah Suryaya Namah",
+        "beej_mantra_en": "Om Hram Hreem Hroum Sah Suryaya Namah",
+        "beej_mantra_bn": "ওঁ হ্রাং হ্রীং হ্রৌং সঃ সূর্যায় নমঃ",
+        "beej_mantra_hi": "ॐ ह्रां ह्रीं ह्रौं सः सूर्याय नमः",
         "benefit": "Enhances leadership, vitality, governmental favor, and fatherly blessings.",
         "benefit_bn": "নেতৃত্ব ক্ষমতা, জীবনীশক্তি, শারীরিক তেজ এবং সরকারি সম্মান বৃদ্ধিতে সহায়ক।",
         "benefit_hi": "नेतृत्व क्षमता, जीवन शक्ति, शारीरिक तेज और सरकारी प्रतिष्ठा में वृद्धि करता है।",
@@ -377,7 +380,10 @@ GEMSTONES_MASTER: dict[str, dict[str, str]] = {
         "wearing_day": "Monday morning",
         "wearing_day_bn": "সোমবার প্রাতঃকালে",
         "wearing_day_hi": "सोमवार प्रातःकाल",
-        "beej_mantra": "ॐ শ্রাং শ্রীং শ্রৌং সঃ চন্দ্রায় নমঃ",
+        "beej_mantra": "Om Shram Shreem Shroum Sah Chandraya Namah",
+        "beej_mantra_en": "Om Shram Shreem Shroum Sah Chandraya Namah",
+        "beej_mantra_bn": "ওঁ শ্রাং শ্রীং শ্রৌং সঃ চন্দ্রায় নমঃ",
+        "beej_mantra_hi": "ॐ श्रां श्रीं श्रौं सः चन्द्राय नमः",
         "benefit": "Brings mental tranquility, emotional stability, sweet speech, and maternal blessings.",
         "benefit_bn": "মানসিক প্রশান্তি, গভীর স্মৃতিশক্তি, সিদ্ধান্ত গ্রহণের স্থিরতা এবং মায়ের সুস্বাস্থ্য আনে।",
         "benefit_hi": "मानसिक शांति, भावनात्मक संतुलन, मधुर वाणी और माता का आशीर्वाद दिलाता है।",
@@ -396,7 +402,10 @@ GEMSTONES_MASTER: dict[str, dict[str, str]] = {
         "wearing_day": "Tuesday morning",
         "wearing_day_bn": "মঙ্গলবার প্রাতঃকালে",
         "wearing_day_hi": "मंगलवार प्रातःकाल",
-        "beej_mantra": "ॐ ক্রাং ক্রীং ক্রৌং সঃ ভৌমায় নমঃ",
+        "beej_mantra": "Om Kram Kreem Kroum Sah Bhaumaya Namah",
+        "beej_mantra_en": "Om Kram Kreem Kroum Sah Bhaumaya Namah",
+        "beej_mantra_bn": "ওঁ ক্রাং ক্রীং ক্রৌং সঃ ভৌমায় নমঃ",
+        "beej_mantra_hi": "ॐ क्रां क्रीं क्रौं सः भौमाय नमः",
         "benefit": "Increases courage, willpower, muscular vitality, land property gains, and removes obstacles.",
         "benefit_bn": "সাহস, পরাক্রম, ভূমি সম্পত্তি লাভ, রক্ত সঞ্চালন এবং রক্তচাপের ভারসাম্য রক্ষা করে।",
         "benefit_hi": "साहस, पराक्रम, भूमि-भवन लाभ और रक्त संचार संतुलित रखता है।",
@@ -415,7 +424,10 @@ GEMSTONES_MASTER: dict[str, dict[str, str]] = {
         "wearing_day": "Wednesday morning",
         "wearing_day_bn": "বুধবার প্রাতঃকালে",
         "wearing_day_hi": "बुधवार प्रातःकाल",
-        "beej_mantra": "ॐ ব্রাং ব্রীং ব্রৌং সঃ বুধায় নমঃ",
+        "beej_mantra": "Om Bram Breem Broum Sah Budhaya Namah",
+        "beej_mantra_en": "Om Bram Breem Broum Sah Budhaya Namah",
+        "beej_mantra_bn": "ওঁ ব্রাং ব্রীং ব্রৌং সঃ বুধায় নমঃ",
+        "beej_mantra_hi": "ॐ ब्रां ब्रीं ब्रौं सः बुधाय नमः",
         "benefit": "Sharpens analytical intellect, commerce acumen, speech eloquence, and academic success.",
         "benefit_bn": "তীক্ষ্ণ মেধা, ব্যবসায়িক বুদ্ধিমত্তা, মধুর বাচনভঙ্গি এবং হিসাবনিকাশে অসাধারণ দক্ষতা এনে দেয়।",
         "benefit_hi": "तीक्ष्ण बुद्धि, व्यापारिक चातुर्य, वाक्पटुता और विद्या में सफलता प्रदान करता है।",
@@ -434,7 +446,10 @@ GEMSTONES_MASTER: dict[str, dict[str, str]] = {
         "wearing_day": "Thursday morning",
         "wearing_day_bn": "বৃহস্পতিবার প্রাতঃকালে",
         "wearing_day_hi": "गुरुवार प्रातःकाल",
-        "beej_mantra": "ॐ গ্রাং গ্রীং গ্রৌং সঃ গুরবে নমঃ",
+        "beej_mantra": "Om Gram Greem Groum Sah Gurave Namah",
+        "beej_mantra_en": "Om Gram Greem Groum Sah Gurave Namah",
+        "beej_mantra_bn": "ওঁ গ্রাং গ্রীং গ্রৌং সঃ গুরবে নমঃ",
+        "beej_mantra_hi": "ॐ ग्रां ग्रीं ग्रौं सः गुरवे नमः",
         "benefit": "Expands wisdom, spiritual merit, financial affluence, marital harmony, and progeny joy.",
         "benefit_bn": "উচ্চ প্রজ্ঞা, আধ্যাত্মিক সুখ্যাতি, বিপুল ধনসম্পদ এবং দাম্পত্য ও সন্তান সুখ নিশ্চিত করে।",
         "benefit_hi": "उच्च ज्ञान, आध्यात्मिक उन्नति, अपार धन-संपत्ति और दांपत्य व संतान सुख प्रदान करता है।",
@@ -453,7 +468,10 @@ GEMSTONES_MASTER: dict[str, dict[str, str]] = {
         "wearing_day": "Friday morning",
         "wearing_day_bn": "শুক্রবার প্রাতঃকালে",
         "wearing_day_hi": "शुक्रवार प्रातःकाल",
-        "beej_mantra": "ॐ দ্রাং দ্রীং দ্রৌং সঃ শুক্রায় নমঃ",
+        "beej_mantra": "Om Dram Dreem Droum Sah Shukraya Namah",
+        "beej_mantra_en": "Om Dram Dreem Droum Sah Shukraya Namah",
+        "beej_mantra_bn": "ওঁ দ্রাং দ্রীং দ্রৌং সঃ শুক্রায় নমঃ",
+        "beej_mantra_hi": "ॐ द्रां द्रीं द्रौं सः शुक्राय नमः",
         "benefit": "Grants luxury, artistic refinement, marital bliss, aesthetic beauty, and prosperous vehicles.",
         "benefit_bn": "সৌন্দর্য, বৈভব, শিল্পকলায় খ্যাতি, সুমধুর দাম্পত্য প্রেম এবং বিলাসবহুল জীবনযাপন প্রদান করে।",
         "benefit_hi": "ऐश्वर्य, भौतिक सुख-सुविधाएं, दांपत्य प्रेम और कला में ख्याति प्रदान करता है।",
@@ -472,7 +490,10 @@ GEMSTONES_MASTER: dict[str, dict[str, str]] = {
         "wearing_day": "Saturday evening",
         "wearing_day_bn": "শনিবার গোধূলি লগ্নে",
         "wearing_day_hi": "शनिवार सायंकाल",
-        "beej_mantra": "ॐ প্রাং প্রীং প্রৌং সঃ শনৈশ্চরায় নমঃ",
+        "beej_mantra": "Om Pram Preem Proum Sah Shanaishcharaya Namah",
+        "beej_mantra_en": "Om Pram Preem Proum Sah Shanaishcharaya Namah",
+        "beej_mantra_bn": "ওঁ প্রাং প্রীং প্রৌং সঃ শনৈশ্চরায় নমঃ",
+        "beej_mantra_hi": "ॐ प्रां प्रीं प्रौं सः शनैश्चराय नमः",
         "benefit": "Endows discipline, patience, mass leadership, judicial triumph, and enduring career status.",
         "benefit_bn": "দৃঢ় ধৈর্য, কর্মনিষ্ঠা, জননেতৃত্ব, বিচারবুদ্ধি এবং কর্মক্ষেত্রে স্থায়ী প্রতিষ্ঠা দান করে।",
         "benefit_hi": "धैर्य, कर्मठता, जनसमर्थन, न्यायप्रियता और कार्यक्षेत्र में स्थायित्व देता है।",
@@ -480,13 +501,83 @@ GEMSTONES_MASTER: dict[str, dict[str, str]] = {
 }
 
 RUDRAKSHA_MASTER: dict[str, dict[str, str]] = {
-    "Sun": {"mukhi": "1-Mukhi / 12-Mukhi", "bn": "১-মুখী বা ১২-মুখী রুদ্রাক্ষ", "deity": "Lord Shiva & Surya Dev", "desc_bn": "আত্মবিশ্বাস, তেজস্বিতা এবং নেতৃত্ব বিকাশে পরম ফলদায়ী।"},
-    "Moon": {"mukhi": "2-Mukhi", "bn": "২-মুখী রুদ্রাক্ষ (অর্ধনারীশ্বর)", "deity": "Ardhanarishvara", "desc_bn": "মানসিক শান্তি, দাম্পত্য সৌহার্দ্য এবং মানসিক অস্থিরতা নিরাময় করে।"},
-    "Mars": {"mukhi": "3-Mukhi", "bn": "৩-মুখী রুদ্রাক্ষ", "deity": "Agni Dev", "desc_bn": "আত্মশক্তি, পরাক্রম এবং অতীত পাপের গ্লানি দূর করে কর্মোদ্যম বাড়ায়।"},
-    "Mercury": {"mukhi": "4-Mukhi", "bn": "৪-মুখী রুদ্রাক্ষ (চতুরানন ব্রহ্মা)", "deity": "Lord Brahma", "desc_bn": "বুদ্ধিবিকাশ, বাকপটুতা, স্মৃতিশক্তি এবং শিক্ষায় শ্রেষ্ঠত্ব এনে দেয়।"},
-    "Jupiter": {"mukhi": "5-Mukhi", "bn": "৫-মুখী রুদ্রাক্ষ (কালাগ্নি রুদ্র)", "deity": "Lord Kalagni Rudra", "desc_bn": "সর্বপাপহরা, সুস্বাস্থ্য, রক্তচাপ নিয়ন্ত্রণ এবং জ্ঞানসাধনায় অপরিহার্য।"},
-    "Venus": {"mukhi": "6-Mukhi", "bn": "৬-মুখী রুদ্রাক্ষ", "deity": "Lord Kartikeya", "desc_bn": "আকর্ষণ ক্ষমতা, সৌন্দর্য, রোমান্স এবং শিল্পগুণ প্রস্ফুটিত করে।"},
-    "Saturn": {"mukhi": "7-Mukhi / 14-Mukhi", "bn": "৭-মুখী রুদ্রাক্ষ (মহালক্ষ্মী রূপ)", "deity": "Goddess Mahalakshmi", "desc_bn": "আর্থিক সমৃদ্ধি, শনির সাড়ে সাতির উপশম এবং অকালমৃত্যু ভয় দূর করে।"},
+    "Sun": {
+        "mukhi": "1-Mukhi / 12-Mukhi",
+        "bn": "১-মুখী বা ১২-মুখী রুদ্রাক্ষ",
+        "hi": "१-मुखी या १२-मुखी रुद्राक्ष",
+        "deity": "Lord Shiva & Surya Dev",
+        "deity_bn": "দেবাদিদেব মহাদেব ও সূর্যদেব",
+        "deity_hi": "भगवान शिव एवं सूर्यदेव",
+        "desc_en": "Highly auspicious for confidence, leadership authority, and solar vitality.",
+        "desc_bn": "আত্মবিশ্বাস, তেজস্বিতা এবং নেতৃত্ব বিকাশে পরম ফলদায়ী।",
+        "desc_hi": "आत्मविश्वास, तेजस्विता और नेतृत्व क्षमता के विकास में अत्यंत फलदायी।",
+    },
+    "Moon": {
+        "mukhi": "2-Mukhi",
+        "bn": "২-মুখী রুদ্রাক্ষ (অর্ধনারীশ্বর)",
+        "hi": "२-मुखी रुद्राक्ष (अर्धनारीश्वर)",
+        "deity": "Ardhanarishvara",
+        "deity_bn": "ভগবান অর্ধনারীশ্বর",
+        "deity_hi": "भगवान अर्धनारीश्वर",
+        "desc_en": "Promotes mental tranquility, emotional harmony, and marital unity.",
+        "desc_bn": "মানসিক শান্তি, দাম্পত্য সৌহার্দ্য এবং মানসিক অস্থিরতা নিরাময় করে।",
+        "desc_hi": "मानसिक शांति, दांपत्य सौहार्द और भावनात्मक स्थिरता प्रदान करता है।",
+    },
+    "Mars": {
+        "mukhi": "3-Mukhi",
+        "bn": "৩-মুখী রুদ্রাক্ষ",
+        "hi": "३-मुखी रुद्राक्ष",
+        "deity": "Agni Dev",
+        "deity_bn": "অগ্নিদেব",
+        "deity_hi": "अग्निदेव",
+        "desc_en": "Boosts willpower, physical courage, and clears karmic lethargy.",
+        "desc_bn": "আত্মশক্তি, পরাক্রম এবং অতীত পাপের গ্লানি দূর করে কর্মোদ্যম বাড়ায়।",
+        "desc_hi": "आत्मबल, पराक्रम और कर्मशक्ति में वृद्धि करता है।",
+    },
+    "Mercury": {
+        "mukhi": "4-Mukhi",
+        "bn": "৪-মুখী রুদ্রাক্ষ (চতুরানন ব্রহ্মা)",
+        "hi": "४-मुखी रुद्राक्ष (चतुरानन ब्रह्मा)",
+        "deity": "Lord Brahma",
+        "deity_bn": "ভগবান ব্রহ্মা",
+        "deity_hi": "भगवान ब्रह्मा",
+        "desc_en": "Sharpens intellect, articulate speech, memory, and scholarly excellence.",
+        "desc_bn": "বুদ্ধিবিকাশ, বাকপটুতা, স্মৃতিশক্তি এবং শিক্ষায় শ্রেষ্ঠত্ব এনে দেয়।",
+        "desc_hi": "बुद्धि विकास, वाक्पटुता, स्मरण शक्ति और विद्या में श्रेष्ठता दिलाता है।",
+    },
+    "Jupiter": {
+        "mukhi": "5-Mukhi",
+        "bn": "৫-মুখী রুদ্রাক্ষ (কালাগ্নি রুদ্র)",
+        "hi": "५-मुखी रुद्राक्ष (कालाग्नि रुद्र)",
+        "deity": "Lord Kalagni Rudra",
+        "deity_bn": "ভগবান কালাগ্নি রুদ্র",
+        "deity_hi": "भगवान कालाग्नि रुद्र",
+        "desc_en": "Bestows spiritual wisdom, inner peace, and balanced physical vitality.",
+        "desc_bn": "সর্বপাপহরা, সুস্বাস্থ্য, রক্তচাপ নিয়ন্ত্রণ এবং জ্ঞানসাধনায় অপরিহার্য।",
+        "desc_hi": "उत्तम स्वास्थ्य, मानसिक शांति और आध्यात्मिक ज्ञान में अत्यंत सहायक।",
+    },
+    "Venus": {
+        "mukhi": "6-Mukhi",
+        "bn": "৬-মুখী রুদ্রাক্ষ",
+        "hi": "६-मुखी रुद्राक्ष",
+        "deity": "Lord Kartikeya",
+        "deity_bn": "ভগবান কার্তিকেয়",
+        "deity_hi": "भगवान कार्तिकेय",
+        "desc_en": "Enhances grace, artistic refinement, personal magnetism, and relationship harmony.",
+        "desc_bn": "আকর্ষণ ক্ষমতা, সৌন্দর্য, রোমান্স এবং শিল্পগুণ প্রস্ফুটিত করে।",
+        "desc_hi": "आकर्षण, कला कौशल, मधुर संबंध और सुख-समृद्धि बढ़ाता है।",
+    },
+    "Saturn": {
+        "mukhi": "7-Mukhi / 14-Mukhi",
+        "bn": "৭-মুখী রুদ্রাক্ষ (মহালক্ষ্মী রূপ)",
+        "hi": "७-मुखी / १४-मुखी रुद्राक्ष (महालक्ष्मी स्वरूप)",
+        "deity": "Goddess Mahalakshmi",
+        "deity_bn": "দেবী মহালক্ষ্মী",
+        "deity_hi": "माँ महालक्ष्मी",
+        "desc_en": "Supports financial steadiness, resilience through Saturn transits, and longevity.",
+        "desc_bn": "আর্থিক সমৃদ্ধি, শনির সাড়ে সাতির উপশম এবং অকালমৃত্যু ভয় দূর করে।",
+        "desc_hi": "आर्थिक समृद्धि, शनि साढ़ेसाती शांति और जीवन में स्थिरता लाता है।",
+    },
 }
 
 
@@ -536,7 +627,19 @@ def _calculate_planetary_dignities(
             disp_from_moon = ((planet_signs.get(disp_lord, 0) - moon_s) % 12) + 1
             if disp_h in (1, 4, 7, 10) or disp_from_moon in (1, 4, 7, 10):
                 neechabhanga = True
-                neechabhanga_reason = f"রাশি অধিপতি {disp_lord} কেন্দ্রে থাকায় নীচভঙ্গ রাজযোগ সৃষ্টি হয়েছে।"
+                disp_local = PLANET_NAMES_LOCALIZED.get(disp_lord, {"bn": disp_lord, "hi": disp_lord})
+                if lang == "bn":
+                    neechabhanga_reason = (
+                        f"রাশি অধিপতি {disp_local['bn']} কেন্দ্রে থাকায় নীচভঙ্গ রাজযোগ সৃষ্টি হয়েছে।"
+                    )
+                elif lang == "hi":
+                    neechabhanga_reason = (
+                        f"राशि स्वामी {disp_local['hi']} के केंद्र में स्थित होने से नीचभंग राजयोग बना है।"
+                    )
+                else:
+                    neechabhanga_reason = (
+                        f"Sign dispositor {disp_lord} is placed in a Kendra, forming Neechabhanga Rajayoga."
+                    )
         elif s_idx == meta.get("moola_sign") and deg_in_s <= 20.0:
             dignity = "Moolatrikona"
             dignity_bn = "মূলত্রিকোণ"
@@ -721,12 +824,15 @@ def _calculate_12_house_predictions(
                 occupants_bn=occupants_bn,
                 occupants_hi=occupants_hi,
                 overview=overview_bn if lang == "bn" else (overview_hi if lang == "hi" else overview_en),
+                overview_en=overview_en,
                 overview_bn=overview_bn,
                 overview_hi=overview_hi,
                 career_wealth_effect=cw_bn if lang == "bn" else (cw_hi if lang == "hi" else cw_en),
+                career_wealth_effect_en=cw_en,
                 career_wealth_effect_bn=cw_bn,
                 career_wealth_effect_hi=cw_hi,
                 relationship_family_effect=rf_bn if lang == "bn" else (rf_hi if lang == "hi" else rf_en),
+                relationship_family_effect_en=rf_en,
                 relationship_family_effect_bn=rf_bn,
                 relationship_family_effect_hi=rf_hi,
             )
@@ -1022,7 +1128,11 @@ def _calculate_doshas_analysis(
         remedy_bn = "নিয়মিত হনুমান চালিসা পাঠ, প্রতি মঙ্গলবার মঙ্গল বীজ মন্ত্র জপ এবং বিবাহ পূর্বে ঘট বিবাহ/কুষ্ঠি মেলবন্ধন শুভ।"
         remedy_en = "Recite Hanuman Chalisa daily, chant Mars Beej Mantra on Tuesdays, and match charts carefully."
         remedy_hi = "नित्य हनुमान चालीसा का पाठ, मंगलवार को मंगल बीज मंत्र का जप और कुंडली मिलान आवश्यक है।"
-        canc_reason = "; ".join(manglik.cancellations) if manglik.cancellations else None
+        canc_by_lang = getattr(manglik, "cancellations_by_lang", {}) or {}
+        canc_en = "; ".join(canc_by_lang.get("en", manglik.cancellations or [])) or None
+        canc_bn = "; ".join(canc_by_lang.get("bn", [])) or canc_en
+        canc_hi = "; ".join(canc_by_lang.get("hi", [])) or canc_en
+        canc_reason = canc_bn if lang == "bn" else (canc_hi if lang == "hi" else canc_en)
         spec_bn = f"{manglik.percentage}% মাঙ্গলিক প্রভাব"
         spec_hi = f"{manglik.percentage}% मांगलिक प्रभाव"
         spec_en = f"{manglik.percentage}% Manglik Influence"
@@ -1034,6 +1144,9 @@ def _calculate_doshas_analysis(
         remedy_en = "No Manglik Dosha present. Normal auspicious Vedic practices apply."
         remedy_hi = "मांगलिक दोष नहीं है। दांपत्य जीवन के लिए शुभ।"
         canc_reason = None
+        canc_en = None
+        canc_bn = None
+        canc_hi = None
         spec_bn = "মাঙ্গলিক দোষ মুক্ত"
         spec_hi = "मांगलिक दोष मुक्त"
         spec_en = "No Manglik Dosha"
@@ -1048,12 +1161,15 @@ def _calculate_doshas_analysis(
             severity_bn=severity_bn,
             severity_hi=severity_hi,
             specific_type=spec_bn if lang == "bn" else (spec_hi if lang == "hi" else spec_en),
+            specific_type_en=spec_en,
             specific_type_bn=spec_bn,
             specific_type_hi=spec_hi,
             cancellation_reason=canc_reason,
-            cancellation_reason_bn=canc_reason,
-            cancellation_reason_hi=canc_reason,
+            cancellation_reason_en=canc_en,
+            cancellation_reason_bn=canc_bn,
+            cancellation_reason_hi=canc_hi,
             remedy=remedy_bn if lang == "bn" else (remedy_hi if lang == "hi" else remedy_en),
+            remedy_en=remedy_en,
             remedy_bn=remedy_bn,
             remedy_hi=remedy_hi,
         )
@@ -1078,11 +1194,15 @@ def _calculate_doshas_analysis(
                 severity_bn="মধ্যম প্রভাব",
                 severity_hi="मध्यम प्रभाव",
                 specific_type=ks_var["bn"] if lang == "bn" else (ks_hi if lang == "hi" else ks_var["name"]),
+                specific_type_en=ks_var["name"],
                 specific_type_bn=ks_var["bn"],
                 specific_type_hi=ks_hi,
                 cancellation_reason=None,
+                cancellation_reason_en=None,
                 cancellation_reason_bn=None,
+                cancellation_reason_hi=None,
                 remedy=remedy_bn if lang == "bn" else (remedy_hi if lang == "hi" else remedy_en),
+                remedy_en=remedy_en,
                 remedy_bn=remedy_bn,
                 remedy_hi=remedy_hi,
             )
@@ -1098,11 +1218,15 @@ def _calculate_doshas_analysis(
                 severity_bn="দোষমুক্ত",
                 severity_hi="दोषमुक्त",
                 specific_type="কালসর্প মুক্ত" if lang == "bn" else ("कालसर्प दोष मुक्त" if lang == "hi" else "No Kaal Sarp Dosha"),
+                specific_type_en="No Kaal Sarp Dosha",
                 specific_type_bn="কালসর্প মুক্ত",
                 specific_type_hi="कालसर्प दोष मुक्त",
                 cancellation_reason=None,
+                cancellation_reason_en=None,
                 cancellation_reason_bn=None,
+                cancellation_reason_hi=None,
                 remedy="কালসর্প যোগ নেই। জন্মছকে গ্রহগণ ভারসাম্যপূর্ণ অবস্থায় রয়েছে।" if lang == "bn" else ("कुंडली में कालसर्प दोष नहीं है। ग्रह पूर्णतः संतुलित हैं।" if lang == "hi" else "No Kaal Sarp Dosha present. Planets are well balanced."),
+                remedy_en="No Kaal Sarp Dosha present. Planets are well balanced.",
                 remedy_bn="কালসর্প যোগ নেই। জন্মছকে গ্রহগণ ভারসাম্যপূর্ণ অবস্থায় রয়েছে।",
                 remedy_hi="कुंडली में कालसर्प दोष नहीं है। ग्रह पूर्णतः संतुलित हैं।",
             )
@@ -1131,11 +1255,15 @@ def _calculate_doshas_analysis(
                 severity_bn="মধ্যম",
                 severity_hi="मध्यम",
                 specific_type="সূর্য বা ৯ম পতির রাহু/কেতু সংযোগ" if lang == "bn" else ("सूर्य या नवमेश की राहु/केतु से युति" if lang == "hi" else "Sun or 9th Lord affiliated with Rahu/Ketu"),
+                specific_type_en="Sun or 9th Lord affiliated with Rahu/Ketu",
                 specific_type_bn="সূর্য বা ৯ম পতির রাহু/কেতু সংযোগ",
                 specific_type_hi="सूर्य या नवमेश की राहु/केतु से युति",
                 cancellation_reason=None,
+                cancellation_reason_en=None,
                 cancellation_reason_bn=None,
+                cancellation_reason_hi=None,
                 remedy=p_remedy_bn if lang == "bn" else (p_remedy_hi if lang == "hi" else p_remedy_en),
+                remedy_en=p_remedy_en,
                 remedy_bn=p_remedy_bn,
                 remedy_hi=p_remedy_hi,
             )
@@ -1154,11 +1282,15 @@ def _calculate_doshas_analysis(
                 severity_bn="দোষমুক্ত",
                 severity_hi="दोषमुक्त",
                 specific_type="পিতৃ দোষ নেই" if lang == "bn" else ("पितृ दोष नहीं है" if lang == "hi" else "No Pitra Dosha"),
+                specific_type_en="No Pitra Dosha",
                 specific_type_bn="পিতৃ দোষ নেই",
                 specific_type_hi="पितृ दोष नहीं है",
                 cancellation_reason=None,
+                cancellation_reason_en=None,
                 cancellation_reason_bn=None,
+                cancellation_reason_hi=None,
                 remedy=p_remedy_bn if lang == "bn" else (p_remedy_hi if lang == "hi" else p_remedy_en),
+                remedy_en=p_remedy_en,
                 remedy_bn=p_remedy_bn,
                 remedy_hi=p_remedy_hi,
             )
@@ -1181,11 +1313,15 @@ def _calculate_doshas_analysis(
                 severity_bn="মধ্যম",
                 severity_hi="मध्यम",
                 specific_type="বৃহস্পতি ও ছায়া গ্রহের একরাশিতে সংযোগ" if lang == "bn" else ("बृहस्पति एवं राहु/केतु की एक ही राशि में युति" if lang == "hi" else "Jupiter conjoined with shadow planet"),
+                specific_type_en="Jupiter conjoined with shadow planet",
                 specific_type_bn="বৃহস্পতি ও ছায়া গ্রহের একরাশিতে সংযোগ",
                 specific_type_hi="बृहस्पति एवं राहु/केतु की एक ही राशि में युति",
                 cancellation_reason=None,
+                cancellation_reason_en=None,
                 cancellation_reason_bn=None,
+                cancellation_reason_hi=None,
                 remedy=g_remedy_bn if lang == "bn" else (g_remedy_hi if lang == "hi" else g_remedy_en),
+                remedy_en=g_remedy_en,
                 remedy_bn=g_remedy_bn,
                 remedy_hi=g_remedy_hi,
             )
@@ -1204,11 +1340,15 @@ def _calculate_doshas_analysis(
                 severity_bn="দোষমুক্ত",
                 severity_hi="दोषमुक्त",
                 specific_type="দোষমুক্ত" if lang == "bn" else ("दोषमुक्त" if lang == "hi" else "Free from Dosha"),
+                specific_type_en="Free from Dosha",
                 specific_type_bn="দোষমুক্ত",
                 specific_type_hi="दोषमुक्त",
                 cancellation_reason=None,
+                cancellation_reason_en=None,
                 cancellation_reason_bn=None,
+                cancellation_reason_hi=None,
                 remedy=g_remedy_bn if lang == "bn" else (g_remedy_hi if lang == "hi" else g_remedy_en),
+                remedy_en=g_remedy_en,
                 remedy_bn=g_remedy_bn,
                 remedy_hi=g_remedy_hi,
             )
@@ -1224,11 +1364,18 @@ def _calculate_personal_remedies(
     raw_planets: dict[str, Any],
     lang: str,
 ) -> PersonalRemedies:
+    mantra_key = f"beej_mantra_{lang}" if lang in ("en", "bn", "hi") else "beej_mantra_en"
+
     # 1. Life Stone (L1 Lord)
     l1_lord = RASHIS_DATA[asc_sign_idx]["lord"]
     l1_meta = GEMSTONES_MASTER.get(l1_lord, GEMSTONES_MASTER["Mars"])
+    life_cat = (
+        "প্রাণ রত্ন / লগ্ন রত্ন" if lang == "bn"
+        else ("प्राण रत्न / लग्न रत्न" if lang == "hi" else "Life Stone")
+    )
     life_stone = GemstoneItem(
-        category="Life Stone (প্রাণ রত্ন)",
+        category=life_cat,
+        category_en="Life Stone",
         category_bn="প্রাণ রত্ন / লগ্ন রত্ন",
         category_hi="प्राण रत्न / लग्न रत्न",
         stone_name=l1_meta["stone_name"],
@@ -1247,7 +1394,10 @@ def _calculate_personal_remedies(
         wearing_day=l1_meta["wearing_day"],
         wearing_day_bn=l1_meta["wearing_day_bn"],
         wearing_day_hi=l1_meta["wearing_day_hi"],
-        beej_mantra=l1_meta["beej_mantra"],
+        beej_mantra=l1_meta.get(mantra_key, l1_meta["beej_mantra_en"]),
+        beej_mantra_en=l1_meta["beej_mantra_en"],
+        beej_mantra_bn=l1_meta["beej_mantra_bn"],
+        beej_mantra_hi=l1_meta["beej_mantra_hi"],
         benefit=l1_meta["benefit"],
         benefit_bn=l1_meta["benefit_bn"],
         benefit_hi=l1_meta["benefit_hi"],
@@ -1256,8 +1406,13 @@ def _calculate_personal_remedies(
     # 2. Lucky Stone (L9 Lord - Bhagya)
     l9_lord = RASHIS_DATA[(asc_sign_idx + 8) % 12]["lord"]
     l9_meta = GEMSTONES_MASTER.get(l9_lord, GEMSTONES_MASTER["Jupiter"])
+    lucky_cat = (
+        "ভাগ্য রত্ন / ধর্ম রত্ন" if lang == "bn"
+        else ("भाग्य रत्न / धर्म रत्न" if lang == "hi" else "Lucky Stone")
+    )
     lucky_stone = GemstoneItem(
-        category="Lucky Stone (ভাগ্য রত্ন)",
+        category=lucky_cat,
+        category_en="Lucky Stone",
         category_bn="ভাগ্য রত্ন / ধর্ম রত্ন",
         category_hi="भाग्य रत्न / धर्म रत्न",
         stone_name=l9_meta["stone_name"],
@@ -1276,7 +1431,10 @@ def _calculate_personal_remedies(
         wearing_day=l9_meta["wearing_day"],
         wearing_day_bn=l9_meta["wearing_day_bn"],
         wearing_day_hi=l9_meta["wearing_day_hi"],
-        beej_mantra=l9_meta["beej_mantra"],
+        beej_mantra=l9_meta.get(mantra_key, l9_meta["beej_mantra_en"]),
+        beej_mantra_en=l9_meta["beej_mantra_en"],
+        beej_mantra_bn=l9_meta["beej_mantra_bn"],
+        beej_mantra_hi=l9_meta["beej_mantra_hi"],
         benefit=l9_meta["benefit"],
         benefit_bn=l9_meta["benefit_bn"],
         benefit_hi=l9_meta["benefit_hi"],
@@ -1285,8 +1443,13 @@ def _calculate_personal_remedies(
     # 3. Career Stone (L10 Lord)
     l10_lord = RASHIS_DATA[(asc_sign_idx + 9) % 12]["lord"]
     l10_meta = GEMSTONES_MASTER.get(l10_lord, GEMSTONES_MASTER["Mercury"])
+    career_cat = (
+        "কর্ম রত্ন / প্রতিষ্ঠা রত্ন" if lang == "bn"
+        else ("कर्म रत्न / प्रतिष्ठा रत्न" if lang == "hi" else "Career Stone")
+    )
     career_stone = GemstoneItem(
-        category="Career Stone (কর্ম রত্ন)",
+        category=career_cat,
+        category_en="Career Stone",
         category_bn="কর্ম রত্ন / প্রতিষ্ঠা রত্ন",
         category_hi="कर्म रत्न / प्रतिष्ठा रत्न",
         stone_name=l10_meta["stone_name"],
@@ -1305,7 +1468,10 @@ def _calculate_personal_remedies(
         wearing_day=l10_meta["wearing_day"],
         wearing_day_bn=l10_meta["wearing_day_bn"],
         wearing_day_hi=l10_meta["wearing_day_hi"],
-        beej_mantra=l10_meta["beej_mantra"],
+        beej_mantra=l10_meta.get(mantra_key, l10_meta["beej_mantra_en"]),
+        beej_mantra_en=l10_meta["beej_mantra_en"],
+        beej_mantra_bn=l10_meta["beej_mantra_bn"],
+        beej_mantra_hi=l10_meta["beej_mantra_hi"],
         benefit=l10_meta["benefit"],
         benefit_bn=l10_meta["benefit_bn"],
         benefit_hi=l10_meta["benefit_hi"],
@@ -1313,9 +1479,9 @@ def _calculate_personal_remedies(
 
     # Rudraksha
     rud_info = RUDRAKSHA_MASTER.get(l1_lord, RUDRAKSHA_MASTER["Jupiter"])
-    rud_bn = f"{rud_info['bn']} — অধিপতি দেবতা: {rud_info['deity']}। {rud_info['desc_bn']}"
-    rud_en = f"{rud_info['mukhi']} Rudraksha blessed by {rud_info['deity']}."
-    rud_hi = f"{rud_info['mukhi']} रुद्राक्ष — देवता: {rud_info['deity']}।"
+    rud_bn = f"{rud_info['bn']} — অধিপতি দেবতা: {rud_info['deity_bn']}। {rud_info['desc_bn']}"
+    rud_en = f"{rud_info['mukhi']} Rudraksha blessed by {rud_info['deity']}. {rud_info['desc_en']}"
+    rud_hi = f"{rud_info['hi']} — अधिष्ठाता देवता: {rud_info['deity_hi']}। {rud_info['desc_hi']}"
 
     # Ishta Devata (based on 5th house sign)
     l5_lord = RASHIS_DATA[(asc_sign_idx + 4) % 12]["lord"]
@@ -1363,16 +1529,22 @@ def _calculate_personal_remedies(
         lucky_stone=lucky_stone,
         career_stone=career_stone,
         rudraksha_recommendation=rud_bn if lang == "bn" else (rud_hi if lang == "hi" else rud_en),
+        rudraksha_recommendation_en=rud_en,
         rudraksha_recommendation_bn=rud_bn,
         rudraksha_recommendation_hi=rud_hi,
         ishta_devata=ishta_bn if lang == "bn" else (ishta_hi if lang == "hi" else ishta_en),
+        ishta_devata_en=ishta_en,
         ishta_devata_bn=ishta_bn,
         ishta_devata_hi=ishta_hi,
         lucky_colors=cols_bn if lang == "bn" else (cols_hi if lang == "hi" else cols_en),
+        lucky_colors_en=cols_en,
         lucky_colors_bn=cols_bn,
+        lucky_colors_hi=cols_hi,
         lucky_numbers=nums,
         favorable_direction=dir_bn if lang == "bn" else (dir_hi if lang == "hi" else dir_en),
+        favorable_direction_en=dir_en,
         favorable_direction_bn=dir_bn,
+        favorable_direction_hi=dir_hi,
     )
 
 
@@ -1423,9 +1595,11 @@ def _calculate_current_dasha(
                         start_date=now.strftime("%d-%m-%Y"),
                         end_date=ant.end_date,
                         verdict=verdict_bn if lang == "bn" else (verdict_hi if lang == "hi" else verdict_en),
+                        verdict_en=verdict_en,
                         verdict_bn=verdict_bn,
                         verdict_hi=verdict_hi,
                         guidance=guidance_bn if lang == "bn" else (guidance_hi if lang == "hi" else guidance_en),
+                        guidance_en=guidance_en,
                         guidance_bn=guidance_bn,
                         guidance_hi=guidance_hi,
                     )
@@ -1450,9 +1624,11 @@ def _calculate_current_dasha(
             start_date=now.strftime("%d-%m-%Y"),
             end_date=ad_first.end_date if ad_first else "2030-01-01",
             verdict="চলতি বিংশোত্তরী দশা সক্রিয় রয়েছে।" if lang == "bn" else ("विंशोत्तरी दशा सक्रिय है।" if lang == "hi" else "Current Vimshottari Dasha is active."),
+            verdict_en="Current Vimshottari Dasha is active.",
             verdict_bn="চলতি বিংশোত্তরী দশা সক্রিয় রয়েছে।",
             verdict_hi="विंशोत्तरी दशा सक्रिय है।",
             guidance="দশাপতির বৈদিক প্রতিকার ও বীজ মন্ত্র জপ করুন।" if lang == "bn" else ("दशा स्वामी के बीज मंत्र का जप करें।" if lang == "hi" else "Chant the dasha lord's beej mantra."),
+            guidance_en="Chant the dasha lord's beej mantra.",
             guidance_bn="দশাপতির বৈদিক প্রতিকার ও বীজ মন্ত্র জপ করুন।",
             guidance_hi="दशा स्वामी के बीज मंत्र का जप करें।",
         )
@@ -2075,40 +2251,104 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
     # 8. Dhurdhura Yoga: Planets on both sides of Moon
     is_dhurdhura = is_sunapha and is_anapha
 
-    # Build Yogas Status List matching Screenshot 5 left column
+    # Build Yogas Status List (always retaining trilingual descriptions so UI language switching works in 0ms)
+    _lang = payload.language if payload.language in ("en", "bn", "hi") else "en"
+
+    def _manglik_desc_for(target_l: str) -> str:
+        m_loc = (
+            manglik
+            if target_l == _lang
+            else assess_manglik(
+                planet_signs=planet_signs,
+                ascendant_sign=asc_sign_idx,
+                moon_sign=moon_sign,
+                lang=target_l,
+            )
+        )
+        parts = [m_loc.summary]
+        if target_l == "bn":
+            parts.append(f"প্রাবল্য {m_loc.percentage}%।")
+            if m_loc.factors:
+                parts.append(f"কারণসমূহ: {'; '.join(m_loc.factor_lines('bn')[:3])}।")
+            if m_loc.cancellations:
+                parts.append(f"প্রশমন: {' '.join(m_loc.cancellations)}")
+        elif target_l == "hi":
+            parts.append(f"तीव्रता {m_loc.percentage}%।")
+            if m_loc.factors:
+                parts.append(f"प्रमुख कारण: {'; '.join(m_loc.factor_lines('hi')[:3])}।")
+            if m_loc.cancellations:
+                parts.append(f"परिहार: {' '.join(m_loc.cancellations)}")
+        else:
+            parts.append(f"Strength {m_loc.percentage}%.")
+            if m_loc.factors:
+                parts.append(f"Contributing: {'; '.join(m_loc.factor_lines('en')[:3])}.")
+            if m_loc.cancellations:
+                parts.append(f"Relief: {' '.join(m_loc.cancellations)}")
+        return " ".join(parts)
+
+    _m_desc_en = _manglik_desc_for("en")
+    _m_desc_bn = _manglik_desc_for("bn")
+    _m_desc_hi = _manglik_desc_for("hi")
+    _ks_en = "Formed when all planets are placed between Rahu and Ketu axis."
+    _ks_bn = "সকল গ্রহ রাহু ও কেতুর অক্ষের মধ্যে অবস্থান করলে কালসর্প দোষ গঠিত হয়।"
+    _ks_hi = "जब सभी सात ग्रह राहु और केतु के अक्ष के मध्य स्थित हों तो कालसर्प दोष बनता है।"
+    _budh_en = "Intellectual brilliance formed by close conjunction of Sun and Mercury."
+    _budh_bn = "রবি ও বুধের শুভ সংযোগে প্রখর মেধা ও পাণ্ডিত্যের বুধাদিত্য যোগ গঠিত হয়।"
+    _budh_hi = "सूर्य और बुध की निकट युति से प्रखर बुद्धि व यश प्रदान करने वाला बुधादित्य योग बनता है।"
+    _gaja_en = "Powerful royal yoga formed when Jupiter is in Kendra (1st, 4th, 7th, 10th) from Moon."
+    _gaja_bn = "চন্দ্র থেকে কেন্দ্রে (১ম, ৪র্থ, ৭ম, ১০ম) বৃহস্পতি অবস্থান করলে রাজকীয় গজকেশরী যোগ সৃষ্টি হয়।"
+    _gaja_hi = "चंद्रमा से केंद्र (1, 4, 7, 10) में बृहस्पति स्थित होने पर राजसी गजकेसरी योग निर्मित होता है।"
+    _kema_en = "Absence of planets in 2nd and 12th from Moon; requires spiritual grounding and mental focus."
+    _kema_bn = "চন্দ্রের ২য় ও ১২শ ভাবে গ্রহ না থাকলে কেমদ্রুম যোগ হয়; ধ্যান ও অধ্যাত্মসাধনায় শুভ ফল মেলে।"
+    _kema_hi = "चंद्रमा से द्वितीय और द्वादश भाव में ग्रह न होने पर केमद्रुम योग बनता है; शिव आराधना से शांति मिलती है।"
+
+    def _pick(en_s: str, bn_s: str, hi_s: str) -> str:
+        return bn_s if _lang == "bn" else (hi_s if _lang == "hi" else en_s)
+
     yogas_status: list[KundliYogaItem] = [
         KundliYogaItem(
             name="Mangalik",
             is_present=is_manglik,
-            description=" ".join(
-                [manglik.summary, f"Strength {manglik.percentage}%."]
-                + ([f"Contributing: {'; '.join(manglik.factor_lines()[:3])}."] if manglik.factors else [])
-                + ([f"Relief: {' '.join(manglik.cancellations)}"] if manglik.cancellations else [])
-            ),
+            description=_pick(_m_desc_en, _m_desc_bn, _m_desc_hi),
+            description_en=_m_desc_en,
+            description_bn=_m_desc_bn,
+            description_hi=_m_desc_hi,
             auspicious=not is_manglik,
         ),
         KundliYogaItem(
             name="Kaal Sarp Dosh",
             is_present=is_kaal_sarp,
-            description="Formed when all planets are placed between Rahu and Ketu axis.",
+            description=_pick(_ks_en, _ks_bn, _ks_hi),
+            description_en=_ks_en,
+            description_bn=_ks_bn,
+            description_hi=_ks_hi,
             auspicious=not is_kaal_sarp,
         ),
         KundliYogaItem(
             name="Budhaditya Yoga",
             is_present=is_budhaditya,
-            description="Intellectual brilliance formed by close conjunction of Sun and Mercury.",
+            description=_pick(_budh_en, _budh_bn, _budh_hi),
+            description_en=_budh_en,
+            description_bn=_budh_bn,
+            description_hi=_budh_hi,
             auspicious=True,
         ),
         KundliYogaItem(
             name="Gaja Kesari Yoga",
             is_present=is_gaja_kesari,
-            description="Powerful royal yoga formed when Jupiter is in Kendra (1st, 4th, 7th, 10th) from Moon.",
+            description=_pick(_gaja_en, _gaja_bn, _gaja_hi),
+            description_en=_gaja_en,
+            description_bn=_gaja_bn,
+            description_hi=_gaja_hi,
             auspicious=True,
         ),
         KundliYogaItem(
             name="Kemadruma Yoga",
             is_present=is_kemadruma,
-            description="Absence of planets in 2nd and 12th from Moon; requires spiritual grounding and mental focus.",
+            description=_pick(_kema_en, _kema_bn, _kema_hi),
+            description_en=_kema_en,
+            description_bn=_kema_bn,
+            description_hi=_kema_hi,
             auspicious=False,
         ),
     ]
@@ -2117,43 +2357,103 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
     active_yogas_details: list[KundliActiveYogaDetail] = []
 
     if is_gaja_kesari:
+        _g_d_en = "Jupiter is placed in a Kendra house from natal Moon."
+        _g_d_bn = "জন্মচন্দ্র থেকে কেন্দ্রস্থানে বৃহস্পতির শুভ অবস্থান।"
+        _g_d_hi = "जन्म चंद्र से केंद्र भाव में बृहस्पति की शुभ स्थिति।"
+        _g_e_en = "Grants high social reputation, enduring intellect, administrative respect, wealth, and moral authority in leadership."
+        _g_e_bn = "উচ্চ সামাজিক খ্যাতি, স্থায়ী বুদ্ধিমত্তা, প্রশাসনিক সম্মান, ধনসম্পদ ও নৈতিক নেতৃত্ব প্রদান করে।"
+        _g_e_hi = "उच्च सामाजिक प्रतिष्ठा, प्रखर बुद्धि, प्रशासनिक सम्मान, धन और नेतृत्व प्रदान करता है।"
         active_yogas_details.append(
             KundliActiveYogaDetail(
                 name="Gaja Kesari Yoga",
-                description="Jupiter is placed in 10th house Kendra from natal Moon.",
-                effects="Grants high social reputation, enduring intellect, administrative respect, wealth, and moral authority in leadership.",
+                description=_pick(_g_d_en, _g_d_bn, _g_d_hi),
+                description_en=_g_d_en,
+                description_bn=_g_d_bn,
+                description_hi=_g_d_hi,
+                effects=_pick(_g_e_en, _g_e_bn, _g_e_hi),
+                effects_en=_g_e_en,
+                effects_bn=_g_e_bn,
+                effects_hi=_g_e_hi,
             )
         )
 
     # Sinapha / Sunapha Yogas definitions
+    _s1_d_en = "Planetary configuration influencing second-house wealth and lunar strength."
+    _s1_d_bn = "দ্বিতীয় ভাব ও চন্দ্রের বলবৃদ্ধিকারী শুভ গ্রহবিন্যাস।"
+    _s1_d_hi = "द्वितीय भाव एवं चंद्रमा को बल प्रदान करने वाला शुभ ग्रह विन्यास।"
+    _s1_e_en = "Confers self-driven prosperity, initiative, steady temperament, and growing social standing."
+    _s1_e_bn = "স্ব-উদ্যোগে অর্থোপার্জন, দৃঢ় সংকল্প, নেতৃত্বগুণ ও পারিবারিক সমৃদ্ধি সূচিত করে।"
+    _s1_e_hi = "स्व-प्रयास से समृद्धि, दृढ़ संकल्प, नेतृत्व कौशल और स्थिर प्रगति प्रदान करता है।"
     active_yogas_details.append(
         KundliActiveYogaDetail(
             name="Sinapha Yoga",
-            description="Aries to Pisces planetary configuration influencing second house dynamics.",
-            effects="Aries is the first astrological sign in the zodiac, spanning the first 30 degrees of celestial longitude, governing initiative and strength.",
+            description=_pick(_s1_d_en, _s1_d_bn, _s1_d_hi),
+            description_en=_s1_d_en,
+            description_bn=_s1_d_bn,
+            description_hi=_s1_d_hi,
+            effects=_pick(_s1_e_en, _s1_e_bn, _s1_e_hi),
+            effects_en=_s1_e_en,
+            effects_bn=_s1_e_bn,
+            effects_hi=_s1_e_hi,
         )
     )
+    _s2_d_en = "Favorable disposition of wealth houses and lunar support."
+    _s2_d_bn = "ধনভাব ও চন্দ্রের অনুকূল সংযোগজনিত শুভ ফল।"
+    _s2_d_hi = "धन भाव एवं चंद्र समर्थन का अनुकूल योग।"
+    _s2_e_en = "Provides self-earned prosperity, eloquence, sharp intelligence, and financial recovery after initial life struggles."
+    _s2_e_bn = "বাক্পটুতা, তীক্ষ্ণ মেধা ও জীবনের প্রাথমিক সংগ্রামের পর দৃঢ় আর্থিক পুনরুত্থান ঘটায়।"
+    _s2_e_hi = "स्व-अर्जित समृद्धि, वाक्पटुता, प्रखर बुद्धि और आर्थिक सुदृढ़ता प्रदान करता है।"
     active_yogas_details.append(
         KundliActiveYogaDetail(
             name="Sinapha Yoga 2",
-            description="Favorable disposition of wealth houses and lunar support.",
-            effects="Provides self-earned prosperity, eloquence, sharp intelligence, and financial recovery after initial life struggles.",
+            description=_pick(_s2_d_en, _s2_d_bn, _s2_d_hi),
+            description_en=_s2_d_en,
+            description_bn=_s2_d_bn,
+            description_hi=_s2_d_hi,
+            effects=_pick(_s2_e_en, _s2_e_bn, _s2_e_hi),
+            effects_en=_s2_e_en,
+            effects_bn=_s2_e_bn,
+            effects_hi=_s2_e_hi,
         )
     )
+    _s3_d_en = "Planetary harmony connecting natal Moon with royal trines."
+    _s3_d_bn = "ত্রিকোণ ও চন্দ্রের সমন্বয়ে মানসিক প্রশান্তিমূলক গ্রহবিন্যাস।"
+    _s3_d_hi = "जन्म चंद्र और शुभ त्रिकोण भावों का सामंजस्यपूर्ण संयोग।"
+    _s3_e_en = "Enhances mental peace, family stability, philosophical wisdom, and enduring societal respect."
+    _s3_e_bn = "মানসিক শান্তি, পারিবারিক স্থিতিশীলতা, দার্শনিক প্রজ্ঞা ও দীর্ঘস্থায়ী সামাজিক মর্যাদা বর্ধন করে।"
+    _s3_e_hi = "मानसिक शांति, पारिवारिक स्थिरता, दार्शनिक ज्ञान और स्थायी सामाजिक सम्मान बढ़ाता है।"
     active_yogas_details.append(
         KundliActiveYogaDetail(
             name="Sinapha Yoga 3",
-            description="Planetary harmony connecting natal Moon with royal trines.",
-            effects="Enhances mental peace, family stability, philosophical wisdom, and enduring societal respect.",
+            description=_pick(_s3_d_en, _s3_d_bn, _s3_d_hi),
+            description_en=_s3_d_en,
+            description_bn=_s3_d_bn,
+            description_hi=_s3_d_hi,
+            effects=_pick(_s3_e_en, _s3_e_bn, _s3_e_hi),
+            effects_en=_s3_e_en,
+            effects_bn=_s3_e_bn,
+            effects_hi=_s3_e_hi,
         )
     )
 
     if is_kemadruma:
+        _k_d_en = "Moon has no supporting planets in 2nd and 12th houses."
+        _k_d_bn = "চন্দ্রের দ্বিতীয় ও দ্বাদশ ভাবে কোনো সহায়ক গ্রহ নেই।"
+        _k_d_hi = "चंद्रमा से द्वितीय और द्वादश भाव में कोई सहायक ग्रह नहीं है।"
+        _k_e_en = "Teaches self-reliance, mental detachment, and deep introspective focus. Practicing Shiva meditation and charity brings auspicious results."
+        _k_e_bn = "আত্মনির্ভরতা, অন্তর্মুখী চিন্তা ও মানসিক সংযম শেখায়; মহাদেবের আরাধনা ও দানে শুভ ফল লাভ হয়।"
+        _k_e_hi = "आत्मनिर्भरता, गहन चिंतन और संयम सिखाता है; शिव आराधना व दान से शुभ फल प्राप्त होता है।"
         active_yogas_details.append(
             KundliActiveYogaDetail(
                 name="Kemadruma Yoga",
-                description="Moon has no supporting planets in 2nd and 12th houses.",
-                effects="Teaches self-reliance, mental detachment, and deep introspective focus. Practicing Shiva meditation and charity brings auspicious results.",
+                description=_pick(_k_d_en, _k_d_bn, _k_d_hi),
+                description_en=_k_d_en,
+                description_bn=_k_d_bn,
+                description_hi=_k_d_hi,
+                effects=_pick(_k_e_en, _k_e_bn, _k_e_hi),
+                effects_en=_k_e_en,
+                effects_bn=_k_e_bn,
+                effects_hi=_k_e_hi,
             )
         )
 

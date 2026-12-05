@@ -526,6 +526,8 @@ def test_conditions_reference_metrics_the_scan_actually_produces():
         "marriage_card_11", "marriage_card_12",
         "archetype_affinity_pct", "archetype_name",
         "saturn_sun_tilt_deg", "pallor_state", "kundli_alignment_pct",
+        "suwon_crease", "board_of_director_score", "earth_variation",
+        "mark_brihaspati_valaya", "mark_dhwaj_flag", "simian_crease", "sydney_line",
     }
     for entry in PALM_RULES_SEED:
         for condition in entry.get("conditions", []):

@@ -3,13 +3,11 @@
 import uuid
 from typing import Annotated
 
-import httpx
 from loguru import logger
 from beanie import PydanticObjectId
-from fastapi import APIRouter, Depends, File, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Query, UploadFile
 
 from app.api.dependencies import AdminUser, get_optional_user
-from app.core.config import settings
 from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError
 from app.models.ai_astrologer import (
     AIChatFeedback,
@@ -163,11 +161,12 @@ async def send_ai_chat_message(
     ]
 
     # Generate AI synthesis via Groq + Swiss Ephemeris
+    target_lang = (payload.preferred_language or "en").strip().lower() or "en"
     result = await generate_astrology_response(
         messages=history_to_send,
         user_id=user.id if user else None,
         user_birth_details=effective_birth,
-        preferred_language=payload.preferred_language or "bn",
+        preferred_language=target_lang,
     )
 
     # Convert citations for chat message item storage
@@ -191,7 +190,7 @@ async def send_ai_chat_message(
         data=AIChatResponse(
             session_id=session.session_id,
             reply=result["reply"],
-            language=payload.preferred_language or "bn",
+            language=target_lang,
             tools_called=result["tools_called"],
             citations=result["citations"],
             suggested_followups=result["suggested_followups"],
@@ -243,13 +242,15 @@ async def stream_ai_chat_message(
     session.messages.append(ChatMessageItem(role="user", content=payload.message))
     history_to_send = [{"role": m.role, "content": m.content} for m in session.messages[-8:]]
 
+    target_lang = (payload.preferred_language or "en").strip().lower() or "en"
+
     async def events():
         final: dict | None = None
         try:
             async for event in stream_astrology_response(
                 messages=history_to_send,
                 user_birth_details=effective_birth,
-                preferred_language=payload.preferred_language or "bn",
+                preferred_language=target_lang,
                 user_id=user.id if user else None,
             ):
                 if event.get("type") == "done":
@@ -257,14 +258,21 @@ async def stream_ai_chat_message(
                 payload_out = dict(event)
                 payload_out["session_id"] = session.session_id
                 yield f"data: {_json.dumps(payload_out, ensure_ascii=False)}\n\n"
-        except Exception as exc:  # noqa: BLE001 - the reader must not get a dead stream
+        except Exception:  # noqa: BLE001 - the reader must not get a dead stream
             logger.exception("AI stream failed")
+            err_msg = (
+                "উত্তর প্রদানে সাময়িক সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।"
+                if target_lang == "bn"
+                else "उत्तर देने में समस्या आई। कृपया पुनः प्रयास करें।"
+                if target_lang == "hi"
+                else "Something went wrong while answering. Please try again."
+            )
             yield (
                 "data: "
                 + _json.dumps(
                     {
                         "type": "error",
-                        "message": "Something went wrong while answering. Please try again.",
+                        "message": err_msg,
                     },
                     ensure_ascii=False,
                 )
