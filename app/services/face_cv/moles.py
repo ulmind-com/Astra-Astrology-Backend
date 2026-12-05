@@ -56,6 +56,11 @@ MAX_MOLES = 12
 # every false spot (eye crease, brow furrow) <= 0.33. Between the two bars a
 # spot is offered to the user as "possible", never read automatically.
 LIKELY_CONFIDENCE = 0.5
+# Around the mouth, chin and jaw a moustache or beard shadow can pass every
+# shape test on a compressed photo, so a spot there needs more to be
+# pre-selected (stress test, 5 Dec 2026: the only real-face false "likely"
+# came from a moustache shadow above the lip at JPEG quality 45).
+LIKELY_CONFIDENCE_HAIR_ZONE = 0.75
 MIN_CONFIDENCE = 0.2
 
 LIPS_OUTER = [
@@ -257,6 +262,21 @@ def _colour(mole_lab: np.ndarray, skin_lab: np.ndarray) -> str:
     return "brown"
 
 
+def _looks_like_bindi(zone_id: str, colour: str, redness: float, d_mm: float) -> bool:
+    """A bindi or tilak, not a mole — never read until the user says otherwise.
+
+    Exactly between the brows a round mark of 2.5 mm or more is far more often
+    a bindi than a mole; in dim light a red bindi loses its redness and looks
+    black, so there anything not clearly brown counts. Elsewhere on the brow
+    line it has to be visibly red.
+    """
+    if d_mm < 2.5 or zone_id not in BINDI_ZONES:
+        return False
+    if zone_id == "between_brows":
+        return redness > 3 or colour in ("black", "red")
+    return redness > 6
+
+
 # ----------------------------------------------------------------------------
 # Detection
 # ----------------------------------------------------------------------------
@@ -427,7 +447,7 @@ def detect_moles(
         cy_n, cx_n = int(cy) - ys2.start, int(cx) - xs2.start
         neigh[max(0, cy_n - own_r) : cy_n + own_r + 1, max(0, cx_n - own_r) : cx_n + own_r + 1] = 0
         density = float(neigh[neigh_mask].mean()) if neigh_mask.any() else 1.0
-        if density > 0.12:
+        if density > (0.06 if zone_here in HAIR_ZONES else 0.12):
             reject(cx + x0, cy + y0, f"texture {density:.3f}")
             continue
 
@@ -465,7 +485,7 @@ def detect_moles(
                 "confidence": round(min(1.0, (contrast / threshold - 1.0) * 0.5 + circ * 0.5), 2),
                 "colour": colour,
                 "medical_flag": bool(medical),
-                "cosmetic_suspect": bool(zone_id in BINDI_ZONES and redness > 6 and d_mm >= 2.5),
+                "cosmetic_suspect": _looks_like_bindi(zone_id, colour, redness, d_mm),
                 "abcde": {
                     "asymmetry": round(asym, 2),
                     "border": round(border, 2),
@@ -519,7 +539,8 @@ def detect_and_interpret(
     for m in raw:
         if m["confidence"] < MIN_CONFIDENCE:
             continue
-        m["detection"] = "likely" if m["confidence"] >= LIKELY_CONFIDENCE else "possible"
+        bar = LIKELY_CONFIDENCE_HAIR_ZONE if m["zone_id"] in HAIR_ZONES else LIKELY_CONFIDENCE
+        m["detection"] = "likely" if m["confidence"] >= bar else "possible"
         reading = mole_rules.interpret(
             m["zone_id"],
             gender,

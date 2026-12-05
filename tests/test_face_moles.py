@@ -235,7 +235,29 @@ def test_sides_follow_the_person_not_the_image(portrait):
 )
 def test_colour_on_fair_and_dark_skin(skin, rgb, expected):
     """Brown stays brown even when it is darker than the skin; black is the neutral one."""
+
     def lab(c):
         return cv2.cvtColor(np.uint8([[c]]), cv2.COLOR_RGB2LAB)[0, 0].astype(float)
 
     assert M._colour(lab(rgb), lab(skin)) == expected
+
+
+@pytest.mark.parametrize(
+    "zone,colour,redness,d_mm,expected",
+    [
+        ("between_brows", "black", 0.0, 3.1, True),  # red bindi in dim light reads as black
+        ("between_brows", "red", 12.0, 4.0, True),
+        ("between_brows", "brown", 1.0, 3.0, False),  # a brown mole stays a mole
+        ("between_brows", "black", 0.0, 2.0, False),  # too small for a bindi
+        ("forehead_lower", "red", 8.0, 3.0, True),
+        ("forehead_lower", "black", 0.0, 3.0, False),
+        ("cheek_left", "red", 20.0, 4.0, False),  # not on the brow line
+    ],
+)
+def test_bindi_rule(zone, colour, redness, d_mm, expected):
+    assert M._looks_like_bindi(zone, colour, redness, d_mm) is expected
+
+
+def test_beard_zones_need_more_confidence():
+    assert M.LIKELY_CONFIDENCE_HAIR_ZONE > M.LIKELY_CONFIDENCE
+    assert {"upper_lip", "below_lip", "chin_center", "jaw"} <= M.HAIR_ZONES
