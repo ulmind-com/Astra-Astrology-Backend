@@ -322,7 +322,7 @@ async def download_kundli_pdf(
     try:
         pdf_bytes = await asyncio.to_thread(generate_comprehensive_kundli_pdf, payload, user)
     except Exception as exc:
-        logger.exception("Failed to generate comprehensive Kundli PDF: %s", exc)
+        logger.exception(f"Failed to generate comprehensive Kundli PDF: {exc!r}")
         if charged > 0 and user is not None:
             from app.services import wallet as wallet_service
 
