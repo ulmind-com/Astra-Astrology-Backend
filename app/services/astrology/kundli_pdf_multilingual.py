@@ -634,7 +634,7 @@ def build_multilingual_kundli_pdf(
             _flush_batch()
         w, h = 595.0, 842.0
         page = doc.new_page(width=w, height=h)
-        bg_path = COVER_GANESHA_PATH if is_cover else PAGE_BACKGROUND_PATH
+        bg_path = PAGE_BACKGROUND_PATH
         if os.path.exists(bg_path):
             cached = bg_xref_cache.get(bg_path)
             if cached:
@@ -644,8 +644,8 @@ def build_multilingual_kundli_pdf(
 
         if is_cover:
             if os.path.exists(DIVINLINK_LOGO_PATH):
-                page.insert_image(pymupdf.Rect(w / 2.0 - 26, 365, w / 2.0 + 26, 417), filename=DIVINLINK_LOGO_PATH)
-            content_rect = pymupdf.Rect(38, 422, w - 38, h - 34)
+                page.insert_image(pymupdf.Rect(w / 2.0 - 115, 95, w / 2.0 + 115, 325), filename=DIVINLINK_LOGO_PATH)
+            content_rect = pymupdf.Rect(38, 355, w - 38, h - 34)
         else:
             page.show_pdf_page(page.rect, hf_doc, 0)
             page.insert_textbox(

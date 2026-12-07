@@ -106,8 +106,8 @@ CHART_FRAME_RECT_PATH = os.path.join(TEMPLATE_DIR, "chart_frame_rect.jpg")
 
 def on_cover_page(canv: canvas.Canvas, doc: Any) -> None:
     canv.saveState()
-    if os.path.exists(COVER_GANESHA_PATH):
-        canv.drawImage(COVER_GANESHA_PATH, 0, 0, width=A4[0], height=A4[1])
+    if os.path.exists(PAGE_BACKGROUND_PATH):
+        canv.drawImage(PAGE_BACKGROUND_PATH, 0, 0, width=A4[0], height=A4[1])
     canv.restoreState()
 
 
@@ -1013,10 +1013,10 @@ def generate_comprehensive_kundli_pdf(
     # PAGE 1: COVER PAGE
     # =========================================================================
     story.append(NextPageTemplate("Later"))
-    story.append(Spacer(1, 335))
+    story.append(Spacer(1, 95))
     if os.path.exists(DIVINLINK_LOGO_PATH):
-        story.append(RLImage(DIVINLINK_LOGO_PATH, width=64, height=64))
-    story.append(Spacer(1, 4))
+        story.append(RLImage(DIVINLINK_LOGO_PATH, width=190, height=190))
+    story.append(Spacer(1, 24))
     story.append(Paragraph("<b>DIVINLINK</b>", ParagraphStyle("CBrand", fontName="Helvetica-Bold", fontSize=22, leading=26, alignment=1, textColor=colors.HexColor("#92400E"))))
     story.append(Spacer(1, 2))
     story.append(Paragraph("<b>COMPREHENSIVE VEDIC KUNDLI MASTER DOSSIER</b>", ParagraphStyle("CSub", fontName="Helvetica-Bold", fontSize=9.5, leading=12, alignment=1, textColor=colors.HexColor("#78350F"))))
