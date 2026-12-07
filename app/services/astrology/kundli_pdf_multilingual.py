@@ -591,6 +591,33 @@ def build_multilingual_kundli_pdf(
 
     chunks: list[bytes] = []
 
+    # Pre-render static header + footer once to avoid 224 redundant insert_htmlbox calls
+    w_a4, h_a4 = 595.0, 842.0
+    hdr_txt = "ডিভিনলিঙ্ক বৈদিক জ্যোতিষশাস্ত্র" if is_bn else "डिविन्लिंक वैदिक ज्योतिषशास्त्र"
+    ftr_txt = (
+        "ডিভিনলিঙ্ক • বৈদিক জ্যোতিষ ও গ্রহবিজ্ঞান • www.divinlink.com"
+        if is_bn
+        else "डिविन्लिंक • वैदिक ज्योतिष एवं ग्रह विज्ञान • www.divinlink.com"
+    )
+    hf_raw = pymupdf.open()
+    hf_pg = hf_raw.new_page(width=w_a4, height=h_a4)
+    hf_pg.insert_htmlbox(
+        pymupdf.Rect(45, 22, w_a4 - 45, 42),
+        f"<div style='text-align:center;font-size:8pt;font-weight:700;color:#92400E;'>{hdr_txt}</div>",
+        css=css,
+        archive=archive,
+    )
+    hf_pg.insert_htmlbox(
+        pymupdf.Rect(45, h_a4 - 40, w_a4 - 75, h_a4 - 22),
+        f"<div style='text-align:left;font-size:7.2pt;color:#78350F;'>{ftr_txt}</div>",
+        css=css,
+        archive=archive,
+    )
+    hf_pg.draw_circle(pymupdf.Point(w_a4 - 55, h_a4 - 33), 10, color=(0.47, 0.21, 0.06), width=0.8)
+    hf_bytes = hf_raw.tobytes(garbage=4, deflate=True)
+    hf_raw.close()
+    hf_doc = pymupdf.open("pdf", hf_bytes)
+
     def _flush_batch() -> None:
         nonlocal doc
         if len(doc) == 0:
@@ -603,7 +630,7 @@ def build_multilingual_kundli_pdf(
         doc = pymupdf.open()
 
     def _new_page(page_idx: int, body_html: str = "", is_cover: bool = False) -> pymupdf.Page:
-        if len(doc) >= 5:
+        if len(doc) >= 10:
             _flush_batch()
         w, h = 595.0, 842.0
         page = doc.new_page(width=w, height=h)
@@ -620,30 +647,14 @@ def build_multilingual_kundli_pdf(
                 page.insert_image(pymupdf.Rect(w / 2.0 - 26, 365, w / 2.0 + 26, 417), filename=DIVINLINK_LOGO_PATH)
             content_rect = pymupdf.Rect(38, 422, w - 38, h - 34)
         else:
-            hdr_txt = "ডিভিনলিঙ্ক বৈদিক জ্যোতিষশাস্ত্র" if is_bn else "डिविन्लिंक वैदिक ज्योतिषशास्त्र"
-            ftr_txt = (
-                "ডিভিনলিঙ্ক • বৈদিক জ্যোতিষ ও গ্রহবিজ্ঞান • www.divinlink.com"
-                if is_bn
-                else "डिविन्लिंक • वैदिक ज्योतिष एवं ग्रह विज्ञान • www.divinlink.com"
-            )
-            page.insert_htmlbox(
-                pymupdf.Rect(45, 22, w - 45, 42),
-                f"<div style='text-align:center;font-size:8pt;font-weight:700;color:#92400E;'>{hdr_txt}</div>",
-                css=css,
-                archive=archive,
-            )
-            page.insert_htmlbox(
-                pymupdf.Rect(45, h - 40, w - 75, h - 22),
-                f"<div style='text-align:left;font-size:7.2pt;color:#78350F;'>{ftr_txt}</div>",
-                css=css,
-                archive=archive,
-            )
-            page.draw_circle(pymupdf.Point(w - 55, h - 33), 10, color=(0.47, 0.21, 0.06), width=0.8)
-            page.insert_htmlbox(
-                pymupdf.Rect(w - 67, h - 41, w - 43, h - 24),
-                f"<div style='text-align:center;font-size:7.5pt;font-weight:700;color:#1E293B;'>{page_idx}</div>",
-                css=css,
-                archive=archive,
+            page.show_pdf_page(page.rect, hf_doc, 0)
+            page.insert_textbox(
+                pymupdf.Rect(w - 67, h - 38, w - 43, h - 24),
+                str(page_idx),
+                fontsize=7.5,
+                fontname="helv",
+                color=(0.12, 0.16, 0.23),
+                align=pymupdf.TEXT_ALIGN_CENTER,
             )
             content_rect = pymupdf.Rect(38, 48, w - 38, h - 46)
 
@@ -1936,6 +1947,7 @@ def build_multilingual_kundli_pdf(
 
     _flush_batch()
     doc.close()
+    hf_doc.close()
     master = pymupdf.open()
     for b in chunks:
         with pymupdf.open("pdf", b) as src:
