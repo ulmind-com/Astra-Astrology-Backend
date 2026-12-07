@@ -8,6 +8,7 @@ cross-language leakage across all 113 Horosoft Model 7 pages.
 
 from __future__ import annotations
 
+import gc
 import html
 import math
 import os
@@ -588,7 +589,22 @@ def build_multilingual_kundli_pdf(
     }.get(ayan_raw.lower(), ayan_raw)
     bg_xref_cache: dict[str, int] = {}
 
+    chunks: list[bytes] = []
+
+    def _flush_batch() -> None:
+        nonlocal doc
+        if len(doc) == 0:
+            return
+        chunks.append(doc.tobytes(garbage=4, deflate=True))
+        doc.close()
+        bg_xref_cache.clear()
+        pymupdf.TOOLS.store_shrink(100)
+        gc.collect()
+        doc = pymupdf.open()
+
     def _new_page(page_idx: int, body_html: str = "", is_cover: bool = False) -> pymupdf.Page:
+        if len(doc) >= 5:
+            _flush_batch()
         w, h = 595.0, 842.0
         page = doc.new_page(width=w, height=h)
         bg_path = COVER_GANESHA_PATH if is_cover else PAGE_BACKGROUND_PATH
@@ -1918,6 +1934,15 @@ def build_multilingual_kundli_pdf(
         "কেপি ভাব চলিত" if is_bn else "केपी भाव चलित", lang, css, archive,
     )
 
-    pdf_bytes = doc.tobytes(garbage=4, deflate=True)
+    _flush_batch()
     doc.close()
+    master = pymupdf.open()
+    for b in chunks:
+        with pymupdf.open("pdf", b) as src:
+            master.insert_pdf(src)
+    chunks.clear()
+    pdf_bytes = master.tobytes(garbage=4, deflate=True)
+    master.close()
+    pymupdf.TOOLS.store_shrink(100)
+    gc.collect()
     return pdf_bytes
