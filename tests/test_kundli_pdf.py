@@ -38,7 +38,7 @@ def test_generate_comprehensive_kundli_pdf_direct():
     assert len(pdf_bytes) > 20000
 
     reader = pypdf.PdfReader(io.BytesIO(pdf_bytes))
-    assert len(reader.pages) >= 35
+    assert len(reader.pages) >= 30
     # Verify title & cover
     cover_text = reader.pages[0].extract_text()
     assert "DIVINLINK" in cover_text
@@ -70,7 +70,7 @@ def test_download_kundli_pdf_endpoint(client: TestClient):
 
     # Ensure valid PDF binary
     reader = pypdf.PdfReader(io.BytesIO(response.content))
-    assert len(reader.pages) >= 35
+    assert len(reader.pages) >= 30
 
 
 def test_shodashvarga_and_chart_alignment_in_pdf():
@@ -92,7 +92,7 @@ def test_shodashvarga_and_chart_alignment_in_pdf():
     )
     pdf_bytes = generate_comprehensive_kundli_pdf(req)
     reader = pypdf.PdfReader(io.BytesIO(pdf_bytes))
-    assert len(reader.pages) >= 35
+    assert len(reader.pages) >= 30
 
     full_text = "\n".join(p.extract_text() or "" for p in reader.pages)
     assert "SHODASHVARGA DIVISIONAL CHARTS (GROUP 1" in full_text
@@ -137,8 +137,8 @@ def test_kundli_pdf_trilingual_script_consistency():
         assert len(pdf_bytes) > 50_000
 
         reader = PdfReader(io.BytesIO(pdf_bytes))
-        assert len(reader.pages) >= 35, (
-            f"Expected >= 35 dense pages for {lang}, got {len(reader.pages)}"
+        assert len(reader.pages) >= 30, (
+            f"Expected >= 30 dense pages for {lang}, got {len(reader.pages)}"
         )
 
         full_text = "\n".join(page.extract_text() or "" for page in reader.pages)
