@@ -1198,7 +1198,7 @@ def generate_comprehensive_kundli_pdf(
         ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
     ]))
     story.append(t_pan)
-    story.append(PageBreak())  # End of Page 3
+    story.append(Spacer(1, 12))
 
     
     # =========================================================================
@@ -1412,7 +1412,7 @@ def generate_comprehensive_kundli_pdf(
             ("RIGHTPADDING", (0, 0), (-1, -1), 0),
         ]))
         story.append(grid)
-        story.append(PageBreak())  # Pages 7, 8, 9, 10
+        story.append(Spacer(1, 12))
 
     # =========================================================================
     # PAGE 11: SUDARSHAN CHAKRA (TRIPLE HARMONIC ZODIACAL MATRIX)
@@ -1557,7 +1557,7 @@ def generate_comprehensive_kundli_pdf(
             ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
         ]))
         story.append(t_sub)
-        story.append(PageBreak())  # Pages 14 to 21
+        story.append(Spacer(1, 12))
 
     # =========================================================================
     # PAGES 22-23: YOGINI 36-YEAR DASHA SYSTEM (2 PAGES)
@@ -1630,7 +1630,7 @@ def generate_comprehensive_kundli_pdf(
             ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]))
         story.append(t_ch)
-        story.append(PageBreak())  # Pages 24, 25, 26
+        story.append(Spacer(1, 12))
 
     # =========================================================================
     # PAGES 27-32: TRANSITS & MICRO-DASHAS (6 PAGES)
@@ -1658,7 +1658,7 @@ def generate_comprehensive_kundli_pdf(
             ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]))
         story.append(t_tr)
-        story.append(PageBreak())  # Pages 27 to 32
+        story.append(Spacer(1, 12))
 
     # =========================================================================
     # PAGE 33: PANCHADHA MAITRI CHAKRA (5-FOLD FRIENDSHIP MATRIX)
@@ -1685,7 +1685,7 @@ def generate_comprehensive_kundli_pdf(
         ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
     ]))
     story.append(t_pm)
-    story.append(PageBreak())  # End of Page 33
+    story.append(Spacer(1, 12))
 
     # =========================================================================
     # PAGES 34-35: PARASHARI PLANETARY ASPECTS (GRAHA DRISHTI) (2 PAGES)
@@ -1711,7 +1711,7 @@ def generate_comprehensive_kundli_pdf(
         ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
     ]))
     story.append(t_dr1)
-    story.append(PageBreak())  # End of Page 34
+    story.append(Spacer(1, 12))
 
     story.append(Paragraph("HOUSE-BY-HOUSE PLANETARY ASPECT MATRIX", page_header))
     story.append(Paragraph("Complete breakdown of which planets cast benign and malefic rays onto each of the 12 Bhavas.", page_subhead))
@@ -1735,7 +1735,7 @@ def generate_comprehensive_kundli_pdf(
         ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
     ]))
     story.append(t_dr2)
-    story.append(PageBreak())  # End of Page 35
+    story.append(Spacer(1, 12))
 
     
     # =========================================================================
@@ -1827,7 +1827,7 @@ def generate_comprehensive_kundli_pdf(
         ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
     ]))
     story.append(t_sl)
-    story.append(PageBreak())  # End of Page 37
+    story.append(Spacer(1, 12))
 
     
     # =========================================================================
@@ -1882,7 +1882,7 @@ def generate_comprehensive_kundli_pdf(
         ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
     ]))
     story.append(sp_banner)
-    story.append(PageBreak())  # End of Page 38
+    story.append(Spacer(1, 12))
 
 # =========================================================================
     # PAGES 39-40: SHADBALA 6-FOLD STRENGTHS (2 PAGES)
@@ -1918,7 +1918,7 @@ def generate_comprehensive_kundli_pdf(
         ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
     ]))
     story.append(t_sb)
-    story.append(PageBreak())  # End of Page 39
+    story.append(Spacer(1, 12))
 
     story.append(Paragraph("SHADBALA: REQUIRED VS ACTUAL RUPAS & RELATIVE RANKINGS", page_header))
     story.append(Paragraph("Planetary rank, strength ratios, and capability to confer benefic promises.", page_subhead))
@@ -2034,7 +2034,7 @@ def generate_comprehensive_kundli_pdf(
             f"<b>Synthesized Astrodynamic Prediction:</b><br/>{raw_pred}",
             body_text
         ))
-        story.append(PageBreak())  # End of Page A for House h
+        story.append(Spacer(1, 12))
 
         # Page B: Practical Manifestations, Career, Relationships & Vedic Remedies
         story.append(Paragraph(f"HOUSE {h}: {t_name.upper()} — LIFE MANIFESTATION & GUIDANCE", page_header))
@@ -2067,7 +2067,7 @@ def generate_comprehensive_kundli_pdf(
             ("RIGHTPADDING", (0, 0), (-1, -1), 10),
         ]))
         story.append(remedy_box)
-        story.append(PageBreak())  # End of Page B for House h (Total 24 pages for 12 houses!)
+        story.append(Spacer(1, 12))
 
     # =========================================================================
     # PAGES 66-68: REMEDIAL SOLUTIONS & GEMSTONES (3 PAGES)
@@ -2106,7 +2106,7 @@ def generate_comprehensive_kundli_pdf(
             ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]))
         story.append(t_rem_sec)
-        story.append(PageBreak())  # Pages 66, 67, 68
+        story.append(Spacer(1, 12))
 
     # =========================================================================
     # PAGES 69-70: NUMEROLOGY DOSSIER & LO SHU 3x3 GRID (2 PAGES)
@@ -2148,7 +2148,7 @@ def generate_comprehensive_kundli_pdf(
         ("BOTTOMPADDING", (0, 0), (-1, -1), 14),
     ]))
     story.append(t_loshu)
-    story.append(PageBreak())  # End of Page 70
+    story.append(Spacer(1, 12))
 
     # =========================================================================
     # PAGES 71-79: AUSPICIOUS VEDIC YOGAS (9 PAGES)
@@ -2196,7 +2196,7 @@ def generate_comprehensive_kundli_pdf(
             ("RIGHTPADDING", (0, 0), (-1, -1), 10),
         ]))
         story.append(y_box)
-        story.append(PageBreak())  # Pages 71 to 79
+        story.append(Spacer(1, 12))
 
     # =========================================================================
     # PAGES 80-88: TAJIKA VARSHAPHALA ANNUAL HOROSCOPE (9 PAGES)
@@ -2241,7 +2241,7 @@ def generate_comprehensive_kundli_pdf(
             ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]))
         story.append(tj_table)
-        story.append(PageBreak())  # Pages 80 to 88
+        story.append(Spacer(1, 12))
 
     # =========================================================================
     # PAGES 89-106: LAL KITAB COMPREHENSIVE KUNDLI & FARMAN (18 PAGES)
@@ -2279,7 +2279,7 @@ def generate_comprehensive_kundli_pdf(
             ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]))
         story.append(lk_f_tbl)
-        story.append(PageBreak())  # Pages 89 to 93
+        story.append(Spacer(1, 12))
 
     # Pages 94-105: 12 Houses Lal Kitab Farman & Specific Remedial Upay (12 Pages!)
     for lk_h in range(1, 13):
@@ -2316,7 +2316,7 @@ def generate_comprehensive_kundli_pdf(
             ("RIGHTPADDING", (0, 0), (-1, -1), 10),
         ]))
         story.append(lk_h_box)
-        story.append(PageBreak())  # Pages 94 to 105
+        story.append(Spacer(1, 12))
 
     # Page 106: Lal Kitab Master Universal Rules & Inviolable Safeguards
     story.append(Paragraph("LAL KITAB MASTER SAFEGUARDS & INVIOLABLE RULES", page_header))
@@ -2389,7 +2389,7 @@ def generate_comprehensive_kundli_pdf(
         ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
     ]))
     story.append(siddh_tbl)
-    story.append(PageBreak())
+    story.append(Spacer(1, 12))
 
     # =========================================================================
     # PAGES 107-112: KRISHNAMURTI PADDHATI (KP SYSTEM - 6 PAGES)
@@ -2464,7 +2464,7 @@ def generate_comprehensive_kundli_pdf(
             ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]))
         story.append(kp_detail_tbl)
-        story.append(PageBreak())  # Pages 108 to 112
+        story.append(Spacer(1, 12))
 
     
     # =========================================================================

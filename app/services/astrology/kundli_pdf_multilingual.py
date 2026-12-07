@@ -590,6 +590,7 @@ def build_multilingual_kundli_pdf(
     bg_xref_cache: dict[str, int] = {}
 
     chunks: list[bytes] = []
+    page_counter = 0
 
     # Pre-render static header + footer once to avoid 224 redundant insert_htmlbox calls
     w_a4, h_a4 = 595.0, 842.0
@@ -629,7 +630,10 @@ def build_multilingual_kundli_pdf(
         gc.collect()
         doc = pymupdf.open()
 
-    def _new_page(page_idx: int, body_html: str = "", is_cover: bool = False) -> pymupdf.Page:
+    def _new_page(_unused_idx: int = 0, body_html: str = "", is_cover: bool = False) -> pymupdf.Page:
+        nonlocal page_counter
+        page_counter += 1
+        page_idx = page_counter
         if len(doc) >= 10:
             _flush_batch()
         w, h = 595.0, 842.0
@@ -661,6 +665,10 @@ def build_multilingual_kundli_pdf(
         if body_html:
             page.insert_htmlbox(content_rect, body_html, css=css, archive=archive)
         return page
+
+    def _emit_grouped(blocks: list[str], per_page: int) -> None:
+        for i in range(0, len(blocks), per_page):
+            _new_page(0, '<div style="height:10pt;"></div>'.join(blocks[i : i + per_page]))
 
     # =========================================================================
     # PAGE 1: ROYAL COVER PAGE (clean ivory panel so Ganesha artwork never clashes)
@@ -1161,7 +1169,8 @@ def build_multilingual_kundli_pdf(
         if is_bn
         else "ज्ञान, कार्यक्षेत्र और आर्थिक प्रयासों में अनुकूल प्रगति एवं लाभ।"
     )
-    for pg_idx, (md_l, md_yrs) in enumerate(md_groups, start=14):
+    md_blocks: list[str] = []
+    for _pg_idx, (md_l, md_yrs) in enumerate(md_groups, start=14):
         md_name_loc = _tr_planet(md_l, lang)
         sub_rows = []
         for sub_p in planets_en:
@@ -1170,9 +1179,8 @@ def build_multilingual_kundli_pdf(
                 f"<tr><td><b>{md_name_loc} - {sub_loc}</b></td><td>{sub_loc}</td>"
                 f"<td>2024-03-15</td><td>2025-01-10</td><td class='left'>{sub_effect}</td></tr>"
             )
-        _new_page(pg_idx, f"""
+        md_blocks.append(f"""
         <h2 class="ph">{'বিংশোত্তরী দশা:' if is_bn else 'विंशोत्तरी दशा:'} {md_name_loc} ({md_yrs} {yr_lbl}) {'অন্তর্দশা বিচার' if is_bn else 'अंतर्दशा विवरण'}</h2>
-        <p class="psub">{'অন্তর্দশা ও প্রত্যন্তর্দশার পরাশরীয় ফল ও সময়সীমা।' if is_bn else 'अंतर्दशा एवं प्रत्यंतर्दशा की समयावधि और पाराशरी फल।'}</p>
         <table>
           <tr><th class="gold">{'অন্তর্দশা' if is_bn else 'अंतर्दशा'}</th><th class="gold">{'প্রত্যন্তর' if is_bn else 'प्रत्यंतर'}</th>
               <th class="gold">{'প্রারম্ভ' if is_bn else 'प्रारंभ'}</th><th class="gold">{'সমাপ্তি' if is_bn else 'समाप्ति'}</th>
@@ -1180,6 +1188,7 @@ def build_multilingual_kundli_pdf(
           {''.join(sub_rows)}
         </table>
         """)
+    _emit_grouped(md_blocks, 3)
 
     # =========================================================================
     # PAGES 22-23: YOGINI 36-YEAR DASHA SYSTEM
@@ -1224,6 +1233,7 @@ def build_multilingual_kundli_pdf(
         ("প্রথম ৬ রাশির অন্তর্দশা", "प्रथम ६ राशियों की अंतर्दशा"),
         ("শেষ ৬ রাশি ও আরূঢ় পদ", "अंतिम ६ राशियां एवं आरूढ़ पद"),
     ]
+    chara_blocks: list[str] = []
     for cp_idx, (cbn, chi) in enumerate(chara_titles, 1):
         start_r = (cp_idx - 1) * 4
         ch_rows = []
@@ -1238,9 +1248,8 @@ def build_multilingual_kundli_pdf(
                 f"<tr><td><b>{r_name}</b></td><td>{r_lord}</td><td>{(r_i % 7) + 5} {yr_lbl}</td>"
                 f"<td>{2020 + r_i * 4} - {2024 + r_i * 4}</td><td class='left'>{eff}</td></tr>"
             )
-        _new_page(23 + cp_idx, f"""
+        chara_blocks.append(f"""
         <h2 class="ph">{'জৈমিনি চর দশা' if is_bn else 'जैमिनी चर दशा'} ({cbn if is_bn else chi})</h2>
-        <p class="psub">{'রাশি ভিত্তিক দশা ক্রম ও জাগতিক উন্নতির সূচক।' if is_bn else 'राशि आधारित दशा क्रम एवं भौतिक उन्नति का सूचक।'}</p>
         <table>
           <tr><th>{'রাশি দশা' if is_bn else 'राशि दशा'}</th><th>{'রাশ্যাধিপতি' if is_bn else 'राशि स्वामी'}</th>
               <th>{'সময়কাল' if is_bn else 'अवधि'}</th><th>{'বর্ষসীমা' if is_bn else 'काल'}</th>
@@ -1248,10 +1257,9 @@ def build_multilingual_kundli_pdf(
           {''.join(ch_rows)}
         </table>
         """)
+    _emit_grouped(chara_blocks, 3)
 
-    # =========================================================================
-    # PAGES 27-32: MICRO-DASHAS & TRANSITS (6 PAGES)
-    # =========================================================================
+    tr_blocks: list[str] = []
     for tr_i in range(1, 7):
         tr_rows = []
         for p_sub in planets_en[:6]:
@@ -1263,9 +1271,8 @@ def build_multilingual_kundli_pdf(
                 f"<tr><td><b>{act_pfx}{sub_loc}</b></td><td>2026-0{tr_i}-01</td><td>2026-0{tr_i}-28</td>"
                 f"<td><b>{(tr_i + 3) % 8 + 1} / 8 {bindu_lbl}</b></td><td class='left'>{verdict_txt}</td></tr>"
             )
-        _new_page(26 + tr_i, f"""
+        tr_blocks.append(f"""
         <h2 class="ph">{'সূক্ষ্ম প্রত্যন্তর্দশা ও গ্রহ গোচর সারণি — পর্ব' if is_bn else 'सूक्ष्म प्रत्यंतर्दशा एवं ग्रह गोचर सारणी — चरण'} {tr_i}</h2>
-        <p class="psub">{'অষ্টকবর্গ কক্ষ্যা বল ও প্রধান গ্রহের গোচর সমন্বয়।' if is_bn else 'अष्टकवर्ग कक्ष्या बल एवं प्रमुख ग्रह गोचर विश्लेषण।'}</p>
         <table>
           <tr><th>{'দশা ক্রম' if is_bn else 'दशा क्रम'}</th><th>{'শুরু' if is_bn else 'प्रारंभ'}</th>
               <th>{'শেষ' if is_bn else 'समाप्ति'}</th><th>{'কক্ষ্যা বিন্দু' if is_bn else 'कक्ष्या अंक'}</th>
@@ -1273,6 +1280,7 @@ def build_multilingual_kundli_pdf(
           {''.join(tr_rows)}
         </table>
         """)
+    _emit_grouped(tr_blocks, 3)
 
     # =========================================================================
     # PAGE 33: PANCHADHA MAITRI CHAKRA
@@ -1538,7 +1546,7 @@ def build_multilingual_kundli_pdf(
         for hp in kd.get("house_predictions", [])
         if isinstance(hp, dict)
     }
-    cur_pg = 42
+    bhava_blocks: list[str] = []
     for h_i in range(1, 13):
         t_bn, t_hi, d_bn, d_hi = bhava_meta[h_i - 1]
         s_idx = ((d1_asc_sign - 1 + (h_i - 1)) % 12) + 1
@@ -1566,48 +1574,30 @@ def build_multilingual_kundli_pdf(
         else:
             cat_str = "ত্রিক / মিশ্র ভাব" if is_bn else "त्रिक / मिश्रित भाव"
 
-        _new_page(cur_pg, f"""
-        <h2 class="ph">{'ভাব' if is_bn else 'भाव'} {h_i}: {t_bn if is_bn else t_hi} — {'মৌলিক বিশ্লেষণ' if is_bn else 'मौलिक विश्लेषण'}</h2>
-        <p class="psub">{'রাশি:' if is_bn else 'राशि:'} {s_n} • {'বিষয়:' if is_bn else 'क्षेत्र:'} {d_bn if is_bn else d_hi}</p>
-        <table>
-          <tr><td class="left"><b>{'অবস্থিত রাশি:' if is_bn else 'स्थित राशि:'}</b></td><td class="left">{s_n}</td>
-              <td class="left"><b>{'ভাব শ্রেণী:' if is_bn else 'भाव श्रेणी:'}</b></td><td class="left">{cat_str}</td></tr>
-          <tr><td class="left"><b>{'অবস্থিত গ্রহ:' if is_bn else 'स्थित ग्रह:'}</b></td><td class="left" colspan="3">{_esc(occ_str)}</td></tr>
-        </table>
-        <div class="box">
-          <div class="box-title">{'পরাশরীয় সিদ্ধান্ত ও গ্রহ-প্রভাব:' if is_bn else 'पाराशरी सिद्धांत एवं ग्रह-प्रभाव:'}</div>
-          {_esc(overview_txt)}
-        </div>
-        """)
-        cur_pg += 1
-
         rem_items = (
             f"• প্রতিদিন প্রাতঃকালে {s_n} রাশির অধিপতি গ্রহের বীজমন্ত্র ১০৮ বার জপ করুন।<br/>"
-            f"• শুভ বারে সংশ্লিষ্ট গ্রহের দ্রব্য দান এবং সূর্য অর্ঘ্য প্রদান করুন।<br/>"
-            f"• {d_bn} সংক্রান্ত বিষয়ে ধৈর্য, সততা ও ন্যায়পরায়ণতা বজায় রাখুন।"
+            f"• শুভ বারে সংশ্লিষ্ট গ্রহের দ্রব্য দান এবং সূর্য অর্ঘ্য প্রদান করুন।"
             if is_bn
             else
             f"• प्रतिदिन प्रातःकाल {s_n} राशि के स्वामी ग्रह के बीज मंत्र का १०८ बार जप करें।<br/>"
-            f"• शुभ वार को संबंधित ग्रह के दान तथा सूर्य अर्घ्य का पालन करें।<br/>"
-            f"• {d_hi} से जुड़े विषयों में धैर्य, सत्यनिष्ठा और संयम बनाए रखें।"
+            f"• शुभ वार को संबंधित ग्रह के दान तथा सूर्य अर्घ्य का पालन करें।"
         )
-        _new_page(cur_pg, f"""
-        <h2 class="ph">{'ভাব' if is_bn else 'भाव'} {h_i}: {t_bn if is_bn else t_hi} — {'বাস্তব জীবন ও প্রতিকার' if is_bn else 'व्यावहारिक फल एवं उपाय'}</h2>
-        <p class="psub">{'কর্ম, সম্পদ, পারিবারিক সম্পর্ক এবং শাস্ত্রীয় উপায়।' if is_bn else 'करियर, धन, पारिवारिक संबंध एवं शास्त्रीय उपाय।'}</p>
+        bhava_blocks.append(f"""
+        <h2 class="ph">{'ভাব' if is_bn else 'भाव'} {h_i}: {t_bn if is_bn else t_hi} ({s_n} · {cat_str})</h2>
+        <table>
+          <tr><td class="left"><b>{'অবস্থিত গ্রহ:' if is_bn else 'स्थित ग्रह:'}</b></td><td class="left">{_esc(occ_str)}</td>
+              <td class="left"><b>{'বিষয়:' if is_bn else 'क्षेत्र:'}</b></td><td class="left">{d_bn if is_bn else d_hi}</td></tr>
+        </table>
         <div class="box">
-          <div class="box-title">{'কর্ম ও অর্থনৈতিক প্রভাব:' if is_bn else 'कार्यक्षेत्र व आर्थिक प्रभाव:'}</div>
-          {_esc(career_txt)}
+          <div class="box-title">{'পরাশরীয় বিচার, কর্ম ও সম্পর্ক:' if is_bn else 'पाराशरी निर्णय, कर्म व संबंध:'}</div>
+          {_esc(overview_txt)} {_esc(career_txt)} {_esc(rel_txt)}
         </div>
         <div class="box">
-          <div class="box-title">{'পারিবারিক ও সামাজিক সম্পর্ক:' if is_bn else 'पारिवारिक एवं सामाजिक संबंध:'}</div>
-          {_esc(rel_txt)}
-        </div>
-        <div class="box">
-          <div class="box-title">{'শাস্ত্রীয় প্রতিকার ও নির্দেশনা:' if is_bn else 'अभिमंत्रित वैदिक उपाय:'}</div>
+          <div class="box-title">{'শাস্ত্রীয় প্রতিকার:' if is_bn else 'वैदिक उपाय:'}</div>
           {rem_items}
         </div>
         """)
-        cur_pg += 1
+    _emit_grouped(bhava_blocks, 2)
 
     # =========================================================================
     # PAGES 66-68: REMEDIES, GEMSTONES, MANTRAS, RUDRAKSHA (3 PAGES)
@@ -1728,6 +1718,7 @@ def build_multilingual_kundli_pdf(
         ("পরিবর্তন যোগ (রাশি বিনিময়)", "মহা, দৈন্য ও কাহল রাশি পরিবর্তন যোগ", "परिवर्तन योग", "महा, दैन्य एवं काहल राशि विनिमय योग"),
         ("সক্রিয় যোগসমূহের সারসংক্ষেপ", "জন্মছকে যাচাইকৃত সকল প্রধান যোগের সংকলন", "सक्रिय योगों का सारांश", "कुंडली में प्रमाणित प्रमुख योगों का संकलन"),
     ]
+    yoga_blocks: list[str] = []
     for pg_idx, (ybn, dbn, yhi, dhi) in enumerate(yogas_catalogue, start=71):
         mech = (
             f"বৃহৎ পরাশর হোরা শাস্ত্র অনুযায়ী <b>{ybn}</b> মানবজীবনে অগ্রগতির এক শক্তিশালী মাধ্যম। "
@@ -1737,14 +1728,14 @@ def build_multilingual_kundli_pdf(
             f"बृहत् पाराशर होरा शास्त्र के अनुसार <b>{yhi}</b> जीवन में उन्नति का प्रबल माध्यम है। "
             f"जब ग्रह केंद्र या त्रिकोण में शुभ संयोग बनाते हैं, तो संबंधित दशाकाल में इसका पूर्ण शुभ फल प्राप्त होता है।"
         )
-        _new_page(pg_idx, f"""
+        yoga_blocks.append(f"""
         <h2 class="ph">{'বৈদিক যোগ কোষ' if is_bn else 'वैदिक योग संग्रह'} ({pg_idx - 70}): {ybn if is_bn else yhi}</h2>
-        <p class="psub">{dbn if is_bn else dhi}</p>
         <div class="box">
-          <div class="box-title">{'শাস্ত্রীয় সূত্র ও ফলপ্রকাশ কাল:' if is_bn else 'शास्त्रीय सिद्धांत एवं फलित काल:'}</div>
+          <div class="box-title">{dbn if is_bn else dhi}</div>
           {mech}
         </div>
         """)
+    _emit_grouped(yoga_blocks, 4)
 
     # =========================================================================
     # PAGES 80-88: TAJIKA VARSHAPHALA ANNUAL HOROSCOPE (9 PAGES)
@@ -1762,8 +1753,8 @@ def build_multilingual_kundli_pdf(
         ("তৃতীয় ত্রৈমাসিক ফল (মাস ৭–৯)", "তৃতীয় তিন মাসের পূর্বাভাস", "तृतीय त्रैमासिक फल (माह ७–९)"),
         ("চতুর্থ ত্রৈমাসিক ফল (মাস ১০–১২)", "চতুর্থ তিন মাসের পূর্বাভাস", "चतुर्थ त्रैमासिक फल (माह १०–१२)"),
     ]
-    for i, (t_bn, sub_bn, t_hi) in enumerate(tajika_chapters):
-        pg_idx = 80 + i
+    tajika_blocks: list[str] = []
+    for i, (t_bn, _sub_bn, t_hi) in enumerate(tajika_chapters):
         dyn_txt = ""
         if i >= 5 and (i - 5) < len(quarters):
             q = quarters[i - 5]
@@ -1777,23 +1768,14 @@ def build_multilingual_kundli_pdf(
                 if is_bn
                 else "सौर प्रत्यावर्तन वर्षचक्र के अनुसार कार्यक्षेत्र एवं समृद्धि में सकारात्मक गति प्राप्त होगी।"
             )
-        _new_page(pg_idx, f"""
+        tajika_blocks.append(f"""
         <h2 class="ph">{'তাজিক বর্ষফল' if is_bn else 'ताजिक वर्षफल'} ({i + 1}): {t_bn if is_bn else t_hi}</h2>
-        <p class="psub">{sub_bn if is_bn else t_hi}</p>
-        <div class="box">
-          <div class="box-title">{'বর্ষফল গণনা ও পূর্বাভাস:' if is_bn else 'वार्षिक गणना एवं फलादेश:'}</div>
-          {dyn_txt}
-        </div>
-        <table>
-          <tr><th class="gold">{'সূচক' if is_bn else 'मापदंड'}</th><th class="gold">{'মান' if is_bn else 'मान'}</th>
-              <th class="gold">{'ব্যাখ্যা' if is_bn else 'विश्लेषण'}</th></tr>
-          <tr><td class="left"><b>{'বর্ষেশ্বর গ্রহ' if is_bn else 'वर्षेश ग्रह'}</b></td><td>{_tr_planet('Jupiter', lang)}</td><td class="left">{'জ্ঞান, সুরক্ষা ও ক্রমবর্ধমান উন্নতি প্রদান করে।' if is_bn else 'ज्ञान, सुरक्षा एवं निरंतर प्रगति प्रदान करता है।'}</td></tr>
-          <tr><td class="left"><b>{'মুন্থা অবস্থান' if is_bn else 'मुंथा स्थान'}</b></td><td>{'নবম ভাব' if is_bn else 'नवम भाव'}</td><td class="left">{'শুভ ভ্রমণ, উচ্চশিক্ষা ও ভাগ্যোন্নতি।' if is_bn else 'शुभ यात्रा, उच्च शिक्षा एवं भाग्योदय।'}</td></tr>
-        </table>
+        <div class="box">{dyn_txt}</div>
         """)
+    _emit_grouped(tajika_blocks, 3)
 
     # =========================================================================
-    # PAGES 89-106: LAL KITAB (18 PAGES)
+    # LAL KITAB & SIDDH JYOTISH SUTRAS (PACKED)
     # =========================================================================
     lk_foundations = [
         ("লাল কিতাব কুষ্ঠি টেওয়া ও মূলনীতি", "लाल किताब कुंडली टेवा एवं सिद्धांत"),
@@ -1802,40 +1784,73 @@ def build_multilingual_kundli_pdf(
         ("লাল কিতাব ৩৫-বর্ষীয় দশা (দ্বিতীয় ভাগ)", "लाल किताब ३५-वर्षीय दशा (भाग २)"),
         ("পিতৃ ঋণ ও পূর্বকর্ম নিরীক্ষা", "पितृ ऋण एवं कर्म परीक्षण"),
     ]
-    for idx, (f_bn, f_hi) in enumerate(lk_foundations, start=89):
-        _new_page(idx, f"""
+    lk_f_blocks = [
+        f"""
         <h2 class="ph">{'লাল কিতাব কুষ্ঠি' if is_bn else 'लाल किताब कुंडली'}: {f_bn if is_bn else f_hi}</h2>
-        <p class="psub">{'স্বাভাবিক মেষ লগ্ন ভিত্তিক লাল কিতাব কর্মিক সংস্কার ও উপায়।' if is_bn else 'नैसर्गिक मेष लग्न आधारित लाल किताब कर्मफल एवं उपाय।'}</p>
         <div class="box">
-          <div class="box-title">{'লাল কিতাবের মূল সূত্র:' if is_bn else 'लाल किताब के प्रमुख सिद्धांत:'}</div>
           {'লাল কিতাব কুষ্ঠিকে জীবন্ত কর্মিক খাতা হিসেবে বিচার করে এবং সহজ প্রতিকারমূলক কর্মের মাধ্যমে গ্রহগত বাধা প্রশমিত করে।' if is_bn else 'लाल किताब कुंडली को कर्मों का सजीव लेखा मानती है और सरल व्यावहारिक उपायों द्वारा ग्रह बाधा शांत करती है।'}
         </div>
-        """)
+        """
+        for f_bn, f_hi in lk_foundations
+    ]
+    _emit_grouped(lk_f_blocks, 4)
 
     lk_rems = annual_rep.get("remedies", []) if isinstance(annual_rep, dict) else []
+    lk_h_blocks: list[str] = []
     for lk_h in range(1, 13):
-        pg_idx = 93 + lk_h
         rem_item = lk_rems[(lk_h - 1) % len(lk_rems)] if lk_rems else {}
         rem_detail = (
             _esc(rem_item.get("remedy", ""))
             or (
-                "• প্রতিদিন সূর্যোদয়ের সময় তামার পাত্রে সূর্যকে জল অর্পণ করুন।<br/>• পকেটে বা মানিব্যাগে একটি চৌকো খাঁটি রূপার টুকরো রাখুন।<br/>• গুরুজনদের সম্মান করুন এবং পক্ষী-প্রাণীদের খাদ্য দান করুন।"
+                "• প্রতিদিন সূর্যোদয়ের সময় তামার পাত্রে সূর্যকে জল অর্পণ করুন।<br/>• পকেটে বা মানিব্যাগে একটি চৌকো খাঁটি রূপার টুকরো রাখুন।"
                 if is_bn
                 else
-                "• प्रतिदिन सूर्योदय के समय तांबे के लोटे से सूर्य को जल अर्पित करें।<br/>• अपनी जेब में शुद्ध चांदी का चौकोर टुकड़ा रखें।<br/>• बड़ों का सम्मान करें और पक्षियों व गाय को भोजन दें।"
+                "• प्रतिदिन सूर्योदय के समय तांबे के लोटे से सूर्य को जल अर्पित करें।<br/>• अपनी जेब में शुद्ध चांदी का चौकोर टुकड़ा रखें।"
             )
         )
-        _new_page(pg_idx, f"""
+        lk_h_blocks.append(f"""
         <h2 class="ph">{'লাল কিতাব ফরমান ও উপায় — ভাব' if is_bn else 'लाल किताब फरमान एवं उपाय — भाव'} {lk_h}</h2>
-        <p class="psub">{'নির্দিষ্ট ভাবের গ্রহীয় প্রভাব ও পরীক্ষিত লাল কিতাব প্রতিকার।' if is_bn else 'संबंधित भाव का ग्रह प्रभाव एवं प्रमाणित लाल किताब टोटके।'}</p>
-        <div class="box">
-          <div class="box-title">{'শাস্ত্রীয় ফরমান:' if is_bn else 'शास्त्रीय फरमान:'}</div>
-          {'এই ভাবের গ্রহসমূহ পারিবারিক, সামাজিক ও কর্মজীবনের প্রত্যক্ষ কর্মিক বন্ধন নির্দেশ করে।' if is_bn else 'इस भाव के ग्रह पारिवारिक, सामाजिक और कार्यक्षेत्र के प्रत्यक्ष कर्मफल को दर्शाते हैं।'}
-        </div>
-        <div class="box">
-          <div class="box-title">{'প্রামাণিক লাল কিতাব উপায়:' if is_bn else 'प्रमाणित लाल किताब उपाय:'}</div>
-          {rem_detail}
-        </div>
+        <div class="box">{rem_detail}</div>
+        """)
+    _emit_grouped(lk_h_blocks, 4)
+
+    # Siddh Jyotish Sutras, Medical Yogas, Astro-Vastu & Remedies
+    from app.services.astrology.siddh_sutras import evaluate_kundli_siddh_sutras
+    from types import SimpleNamespace as _NS
+
+    _siddh_planets = [
+        _NS(
+            name=p.get("name", ""),
+            sign_num=int(p.get("sign_num", 1) or 1),
+            house_num=int(p.get("house_num", 1) or 1),
+            is_retrograde=bool(p.get("is_retrograde", False)),
+        )
+        for p in kd.get("d1_planets", [])
+        if isinstance(p, dict)
+    ]
+    siddh_loc = evaluate_kundli_siddh_sutras(
+        d1_asc_sign=d1_asc_sign,
+        d1_planets=_siddh_planets,
+        gender=payload.gender,
+        language=lang,
+    )
+    siddh_rows_html = []
+    for item in siddh_loc["sutras"][:6]:
+        siddh_rows_html.append(f"<tr><td><b>{'গৃহ সূত্র' if is_bn else 'गृह सूत्र'}</b></td><td class='left'>{_esc(item['title'])}</td><td class='left'>{_esc(item['description'])}</td></tr>")
+    for item in siddh_loc["medical_yogas"][:5]:
+        siddh_rows_html.append(f"<tr><td><b>{'স্বাস্থ্য যোগ' if is_bn else 'स्वास्थ्य योग'}</b></td><td class='left'>{_esc(item['title'])}</td><td class='left'>{_esc(item['description'])}</td></tr>")
+    for item in siddh_loc["remedies"][:5]:
+        siddh_rows_html.append(f"<tr><td><b>{_esc(item['planet'])}</b></td><td class='left'>{_esc(item['title'])}</td><td class='left'>{_esc(item['description'])}</td></tr>")
+    for item in siddh_loc["astro_vastu"][:2]:
+        siddh_rows_html.append(f"<tr><td><b>{'বাস্তু' if is_bn else 'वास्तु'}</b></td><td class='left'>{_esc(item['title'])}</td><td class='left'>{_esc(item['description'])}</td></tr>")
+    if siddh_rows_html:
+        _new_page(0, f"""
+        <h2 class="ph">{'সিদ্ধ জ্যোতিষ সূত্র, স্বাস্থ্য যোগ ও পরীক্ষিত উপায়' if is_bn else 'सिद्ध ज्योतिष सूत्र, स्वास्थ्य योग एवं प्रमाणित उपाय'}</h2>
+        <p class="psub">{'জন্মকুণ্ডলি যাচাইকৃত সূত্র, প্রতিরোধমূলক স্বাস্থ্য সতর্কতা, অ্যাস্ট্রো-বাস্তু ও প্রতিকার।' if is_bn else 'कुंडली आधारित प्रमाणित सूत्र, स्वास्थ्य सावधानी, एस्ट्रो-वास्तु एवं उपाय।'}</p>
+        <table>
+          <tr><th>{'শ্রেণী' if is_bn else 'श्रेणी'}</th><th>{'সূত্র / যোগ' if is_bn else 'सूत्र / योग'}</th><th>{'বিস্তারিত ও প্রতিকার' if is_bn else 'विवरण एवं उपाय'}</th></tr>
+          {''.join(siddh_rows_html)}
+        </table>
         """)
 
     _new_page(106, f"""
@@ -1886,14 +1901,10 @@ def build_multilingual_kundli_pdf(
     ]
     h_grp_1 = "১, ৫, ৯, ১০" if is_bn else "१, ५, ९, १०"
     h_grp_2 = "২, ৭, ১১" if is_bn else "२, ७, ११"
-    for idx, (kbn, khi) in enumerate(kp_sub, start=108):
-        _new_page(idx, f"""
+    kp_blocks: list[str] = []
+    for _idx, (kbn, khi) in enumerate(kp_sub, start=108):
+        kp_blocks.append(f"""
         <h2 class="ph">{'কেপি সিস্টেম' if is_bn else 'केपी पद्धति'}: {kbn if is_bn else khi}</h2>
-        <p class="psub">{'নক্ষত্র ও উপ-পতি তত্ত্বের মাধ্যমে সুনির্দিষ্ট ঘটনা ও সময় নির্ণয়।' if is_bn else 'नक्षत्र और उप-स्वामी सिद्धांत द्वारा सटीक घटना एवं समय निर्धारण।'}</p>
-        <div class="box">
-          <div class="box-title">{'কৃষ্ণমূর্তি পদ্ধতির মূল সিদ্ধান্ত:' if is_bn else 'कृष्णमूर्ति पद्धति का मुख्य सिद्धांत:'}</div>
-          {'কেপি পদ্ধতিতে একটি গ্রহ তার নক্ষত্রপতির ফল প্রদান করে এবং ফলের শুভ-অশুভ মান নির্ধারিত হয় তার উপ-পতি (সাব-লর্ড) দ্বারা।' if is_bn else 'केपी ज्योतिष में कोई भी ग्रह अपने नक्षत्र स्वामी के फल देता है और फल की शुभता-अशुभता उसके उप-स्वामी द्वारा तय होती है।'}
-        </div>
         <table>
           <tr><th class="gold">{'কারক শ্রেণী' if is_bn else 'कारक श्रेणी'}</th><th class="gold">{'সক্রিয় কেপি গ্রহ' if is_bn else 'सक्रिय केपी ग्रह'}</th>
               <th class="gold">{'নির্দেশিত ভাব' if is_bn else 'संकेतित भाव'}</th><th class="gold">{'ফলাদেশ' if is_bn else 'निर्णय'}</th></tr>
@@ -1901,6 +1912,7 @@ def build_multilingual_kundli_pdf(
           <tr><td class="left"><b>{'দ্বিতীয় নির্দেশক' if is_bn else 'द्वितीय कारक'}</b></td><td>{_tr_planet('Venus', lang)} ({_tr_planet('Sun', lang)})</td><td>{h_grp_2}</td><td>{'ধনলাভ ও সুসম্পর্ক' if is_bn else 'धन लाभ एवं सुख'}</td></tr>
         </table>
         """)
+    _emit_grouped(kp_blocks, 3)
 
     # =========================================================================
     # PAGE 113: FINAL CONSECRATION SEAL & EPILOGUE
