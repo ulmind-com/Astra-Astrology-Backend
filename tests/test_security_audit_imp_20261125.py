@@ -117,6 +117,11 @@ async def test_aud003_puja_payment_verification_and_token_gate(monkeypatch):
     booking.razorpay_order_id = "order_rzp_123"
     booking.status = PujaBookingStatus.PENDING
     booking.payment_status = PujaPaymentStatus.PENDING
+    booking.payment_method = "razorpay"
+    booking.payment_expires_at = None
+    booking.accepted_at = None
+    booking.cancel_reason = None
+    booking.refund_id = None
     booking.started_at = None
     booking.completed_at = None
     booking.created_at = "2026-11-25T10:00:00Z"
@@ -162,6 +167,7 @@ async def test_aud003_puja_payment_verification_and_token_gate(monkeypatch):
         fake_booking_col.find_one_and_update = AsyncMock(return_value={"_id": booking.id})
         fake_purohit_col = MagicMock()
         fake_purohit_col.update_one = AsyncMock()
+        fake_purohit_col.find_one_and_update = AsyncMock(return_value={"_id": booking.purohit_id})
         with (
             patch(
                 "app.services.purohit_service.PujaBooking.get",
@@ -170,6 +176,10 @@ async def test_aud003_puja_payment_verification_and_token_gate(monkeypatch):
             patch(
                 "app.services.purohit_service.PujaBooking.get_pymongo_collection",
                 return_value=fake_booking_col,
+            ),
+            patch(
+                "app.services.purohit_service.Purohit.get",
+                AsyncMock(return_value=MagicMock(is_online=True, is_busy=False, current_session_id=None, last_seen_at=datetime.now(UTC))),
             ),
             patch(
                 "app.services.purohit_service.Purohit.get_pymongo_collection",
@@ -239,6 +249,7 @@ async def test_aud007_whiteboard_peer_relationship_verified():
         patch("app.models.call.CallSession.find_one", AsyncMock(return_value=None)),
         patch("app.models.chat.ChatSession.find_one", AsyncMock(return_value=None)),
         patch("app.models.appointment.Appointment.find_one", AsyncMock(return_value=None)),
+        patch("app.models.purohit.PujaBooking.find_one", AsyncMock(return_value=None)),
     ):
         assert await _verify_whiteboard_peer(u1, str(u2), call_id=None) is False
 
