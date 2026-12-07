@@ -1450,6 +1450,39 @@ class CurrentDashaInfo(BaseModel):
     guidance_hi: str
 
 
+class SiddhSutraItem(BaseModel):
+    code: str
+    title: str
+    description: str
+
+
+class SiddhRemedyItem(BaseModel):
+    code: str
+    planet: str
+    title: str
+    description: str
+
+
+class SiddhSutrasReport(BaseModel):
+    sutras: list[SiddhSutraItem] = Field(default_factory=list)
+    medical_yogas: list[SiddhSutraItem] = Field(default_factory=list)
+    remedies: list[SiddhRemedyItem] = Field(default_factory=list)
+    astro_vastu: list[SiddhSutraItem] = Field(default_factory=list)
+
+
+class GocharLagnaOverlayItem(BaseModel):
+    transit_planet: str
+    natal_planet: str
+    relation: str
+    effect: str
+
+
+class GocharEventTriggerItem(BaseModel):
+    event: str
+    trigger: str
+    description: str
+
+
 class KundliCalculateResponse(BaseModel):
     personal_details: KundliPersonalDetails
     astronomical_info: KundliAstronomicalInfo
@@ -1494,6 +1527,9 @@ class KundliCalculateResponse(BaseModel):
     # Kaal Purusha & Nakshatra Deep Predictive Insights
     kaal_purusha_insights: list[KaalPurushaInsight] = Field(default_factory=list)
     nakshatra_predictive_insights: list[NakshatraPredictiveInsight] = Field(default_factory=list)
+
+    # Siddh Jyotish Sutras, Medical Yogas, Astro-Vastu & Remedies
+    siddh_sutras: SiddhSutrasReport | None = None
 
     selected_language: str = "en"
     translations: dict[str, Any] = Field(default_factory=dict)
@@ -2295,6 +2331,8 @@ class GocharCalculateResponse(BaseModel):
     saturn_status: GocharSaturnStatus
     saturn_periods: dict[str, list[GocharSaturnPeriodSpan]] = Field(default_factory=dict)
     ingresses: list[GocharIngressItem] = Field(default_factory=list)
+    lagna_overlays: list[GocharLagnaOverlayItem] = Field(default_factory=list)
+    event_triggers: list[GocharEventTriggerItem] = Field(default_factory=list)
     favourable_count: int
     obstructed_count: int
     unfavourable_count: int

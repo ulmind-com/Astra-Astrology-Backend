@@ -538,7 +538,9 @@ def calculate_gochar_report(payload: Any) -> Any:
     """Computes complete live Gochar (Planetary Transit) report aligned with natal Kundli."""
     from app.schemas.astrology import (
         GocharCalculateResponse,
+        GocharEventTriggerItem,
         GocharIngressItem,
+        GocharLagnaOverlayItem,
         GocharPlanetItem,
         GocharSaturnPeriodPhase,
         GocharSaturnPeriodSpan,
@@ -547,6 +549,7 @@ def calculate_gochar_report(payload: Any) -> Any:
         KundliChartPlanet,
     )
     from app.services.astrology.kundli_service import calculate_kundli
+    from app.services.astrology.siddh_sutras import evaluate_lagna_gochar_overlays
 
     kundli_req = KundliCalculateRequest(
         name=payload.name,
@@ -720,6 +723,20 @@ def calculate_gochar_report(payload: Any) -> Any:
         sum_bn = "সংযম ও সতর্কতার গোচর কাল: বড় ঝুঁকি এড়িয়ে নিয়মিত সাধনা ও শৃঙ্খলা বজায় রাখা শুভ।"
         sum_hi = "संयम एवं सतर्कता का गोचर काल: बड़े जोखिम से बचें और अनुशासन व शांति बनाए रखें।"
 
+    # Lagna-Chart Natal-Planet Jupiter/Saturn Gochar Overlays & Event Triggers
+    transit_pos_map = {e["name"]: {"sign_num": e["sign_num"]} for e in chart["planets"]}
+    overlay_data = evaluate_lagna_gochar_overlays(
+        d1_planets=natal.d1_planets,
+        transit_positions=transit_pos_map,
+        gender=payload.gender,
+        language=payload.language,
+    )
+    lagna_overlays = [
+        GocharLagnaOverlayItem(**ov)
+        for ov in (overlay_data["jupiter_overlays"] + overlay_data["saturn_overlays"])
+    ]
+    event_triggers = [GocharEventTriggerItem(**ev) for ev in overlay_data["event_triggers"]]
+
     return GocharCalculateResponse(
         at=chart["at"],
         local_at=local_date(chart["at"], display_tz),
@@ -740,6 +757,8 @@ def calculate_gochar_report(payload: Any) -> Any:
         saturn_status=GocharSaturnStatus(**chart["saturn_status"]),
         saturn_periods=sat_periods_out,
         ingresses=ingress_items,
+        lagna_overlays=lagna_overlays,
+        event_triggers=event_triggers,
         favourable_count=fav_count,
         obstructed_count=obs_count,
         unfavourable_count=unfav_count,

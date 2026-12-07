@@ -610,6 +610,17 @@ def build_bundle() -> tuple[list[dict[str, Any]], dict[str, int]]:
         source_file="Plam Reading/marriagepalmistry.zip",
     )
 
+    # 10. Siddh Jyotish Sutra & Upay Canon (80p Compendium)
+    siddh_canon_path = REPO_ROOT / "Resource Documents" / "SIDDH-JYOTISH-SUTRA-CANON.md"
+    if siddh_canon_path.exists():
+        b.add_chunked(
+            base_title="Siddh Jyotish Sutra & Upay Canon",
+            category="lal_kitab",
+            text=clean_source_text(siddh_canon_path.read_text(encoding="utf-8", errors="ignore")),
+            tags=["siddh_sutra", "lal_kitab", "medical_astrology", "astro_vastu", "gochar", "remedies"],
+            source_file="Resource Documents/SIDDH-JYOTISH-SUTRA-CANON.md",
+        )
+
     # Save gzipped bundle cleanly
     counts: dict[str, int] = {}
     for d in b.docs:

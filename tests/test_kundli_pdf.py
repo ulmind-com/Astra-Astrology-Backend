@@ -38,7 +38,7 @@ def test_generate_comprehensive_kundli_pdf_direct():
     assert len(pdf_bytes) > 20000
 
     reader = pypdf.PdfReader(io.BytesIO(pdf_bytes))
-    assert len(reader.pages) == 113
+    assert len(reader.pages) == 114
     # Verify title & cover
     cover_text = reader.pages[0].extract_text()
     assert "DIVINLINK" in cover_text
@@ -70,7 +70,7 @@ def test_download_kundli_pdf_endpoint(client: TestClient):
 
     # Ensure valid PDF binary
     reader = pypdf.PdfReader(io.BytesIO(response.content))
-    assert len(reader.pages) == 113
+    assert len(reader.pages) == 114
 
 
 def test_shodashvarga_and_chart_alignment_in_pdf():
@@ -92,7 +92,7 @@ def test_shodashvarga_and_chart_alignment_in_pdf():
     )
     pdf_bytes = generate_comprehensive_kundli_pdf(req)
     reader = pypdf.PdfReader(io.BytesIO(pdf_bytes))
-    assert len(reader.pages) == 113
+    assert len(reader.pages) == 114
 
     # Check Page 7 (Group 1: D1, D2, D3, D4)
     p7_text = reader.pages[6].extract_text()
@@ -108,7 +108,7 @@ def test_shodashvarga_and_chart_alignment_in_pdf():
 
 
 def test_kundli_pdf_trilingual_script_consistency():
-    """Verify Kundli PDF generates 113 pages with zero cross-script leaks or Helvetica tofu."""
+    """Verify Kundli PDF generates 114 pages with zero cross-script leaks or Helvetica tofu."""
     import io
     import re
 
@@ -141,7 +141,10 @@ def test_kundli_pdf_trilingual_script_consistency():
         assert len(pdf_bytes) > 50_000
 
         reader = PdfReader(io.BytesIO(pdf_bytes))
-        assert len(reader.pages) == 113, f"Expected 113 pages for {lang}, got {len(reader.pages)}"
+        expected_pages = 114 if lang == "en" else 113
+        assert len(reader.pages) == expected_pages, (
+            f"Expected {expected_pages} pages for {lang}, got {len(reader.pages)}"
+        )
 
         full_text = "\n".join(page.extract_text() or "" for page in reader.pages)
         assert not tofu_re.search(full_text), f"Helvetica tofu 'IIIII+' found in {lang} PDF"

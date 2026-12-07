@@ -850,7 +850,26 @@ async def _execute_local_tool(
                     if resp.remedies
                     else None
                 ),
+                "siddh_sutras": (
+                    resp.siddh_sutras.model_dump()
+                    if getattr(resp, "siddh_sutras", None)
+                    else None
+                ),
             }
+            try:
+                from datetime import UTC, datetime
+                from app.services.astrology.gochar import positions_at
+                from app.services.astrology.siddh_sutras import evaluate_lagna_gochar_overlays
+
+                live_pos = positions_at(datetime.now(UTC), ayanamsa=req.ayanamsa)
+                summary["live_lagna_gochar"] = evaluate_lagna_gochar_overlays(
+                    d1_planets=resp.d1_planets,
+                    transit_positions=live_pos,
+                    gender=req.gender,
+                    language=norm_lang,
+                )
+            except Exception:
+                pass
             tool_citations.append({
                 "source": _narrative(
                     "Vedic Birth Chart (Swiss Ephemeris)",

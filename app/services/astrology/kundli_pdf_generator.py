@@ -2338,6 +2338,58 @@ def generate_comprehensive_kundli_pdf(
     story.append(lk_rules_tbl)
     story.append(PageBreak())  # End of Page 106
 
+    # Siddh Jyotish Sutras, Medical Care Yogas, Astro-Vastu & Classical Remedies
+    from app.services.astrology.siddh_sutras import evaluate_kundli_siddh_sutras
+
+    siddh_pdf = evaluate_kundli_siddh_sutras(
+        d1_asc_sign=kd_res.d1_asc_sign,
+        d1_planets=kd_res.d1_planets,
+        gender=payload.gender,
+        language="en",
+    )
+    story.append(Paragraph("SIDDH JYOTISH SUTRAS, MEDICAL YOGAS & TARGETED REMEDIES", page_header))
+    story.append(Paragraph("Chart-verified classical house sutras, preventive health yogas, Astro-Vastu & Lal Kitab Upay.", page_subhead))
+    siddh_rows = [[
+        Paragraph("Category", table_header),
+        Paragraph("Sutra / Insight", table_header),
+        Paragraph("Guidance & Remedy", table_header),
+    ]]
+    for item in siddh_pdf["sutras"][:6]:
+        siddh_rows.append([
+            Paragraph("<b>House Sutra</b>", table_cell_bold),
+            Paragraph(item["title"], table_cell_left),
+            Paragraph(item["description"], table_cell_left),
+        ])
+    for item in siddh_pdf["medical_yogas"][:5]:
+        siddh_rows.append([
+            Paragraph("<b>Health Care</b>", table_cell_bold),
+            Paragraph(item["title"], table_cell_left),
+            Paragraph(item["description"], table_cell_left),
+        ])
+    for item in siddh_pdf["remedies"][:5]:
+        siddh_rows.append([
+            Paragraph(f"<b>{item['planet']} Upay</b>", table_cell_bold),
+            Paragraph(item["title"], table_cell_left),
+            Paragraph(item["description"], table_cell_left),
+        ])
+    for item in siddh_pdf["astro_vastu"][:2]:
+        siddh_rows.append([
+            Paragraph("<b>Astro-Vastu</b>", table_cell_bold),
+            Paragraph(item["title"], table_cell_left),
+            Paragraph(item["description"], table_cell_left),
+        ])
+    siddh_tbl = Table(siddh_rows, colWidths=[85, 165, 270])
+    siddh_tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
+        ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+    ]))
+    story.append(siddh_tbl)
+    story.append(PageBreak())
+
     # =========================================================================
     # PAGES 107-112: KRISHNAMURTI PADDHATI (KP SYSTEM - 6 PAGES)
     # =========================================================================

@@ -175,3 +175,42 @@ def test_live_gochar_http_endpoint() -> None:
     assert body["success"] is True
     assert len(body["data"]["planets"]) == 9
     assert body["data"]["rashi"] == 8
+
+
+def test_siddh_sutras_and_lagna_overlays_integration() -> None:
+    from types import SimpleNamespace
+
+    from app.services.astrology.siddh_sutras import (
+        evaluate_kundli_siddh_sutras,
+        evaluate_lagna_gochar_overlays,
+    )
+
+    d1_planets = [
+        SimpleNamespace(name="Sun", sign_num=5, house_num=6, is_retrograde=False),
+        SimpleNamespace(name="Mercury", sign_num=5, house_num=6, is_retrograde=False),
+        SimpleNamespace(name="Venus", sign_num=11, house_num=12, is_retrograde=False),
+        SimpleNamespace(name="Moon", sign_num=7, house_num=8, is_retrograde=False),
+        SimpleNamespace(name="Saturn", sign_num=7, house_num=8, is_retrograde=False),
+    ]
+    res = evaluate_kundli_siddh_sutras(
+        d1_asc_sign=12,
+        d1_planets=d1_planets,
+        gender="female",
+        language="en",
+    )
+    codes = {s["code"] for s in res["sutras"]}
+    med_codes = {m["code"] for m in res["medical_yogas"]}
+    assert {"sutra_12th_venus", "sutra_pisces_lagna", "sutra_moon_3_8_loans"} <= codes
+    assert {"med_sun_mercury_bp", "med_vish_yoga"} <= med_codes
+    assert len(res["remedies"]) >= 2
+    assert len(res["astro_vastu"]) >= 1
+
+    overlays = evaluate_lagna_gochar_overlays(
+        d1_planets=d1_planets,
+        transit_positions={"Jupiter": {"sign_num": 5}, "Saturn": {"sign_num": 7}},
+        gender="male",
+        language="en",
+    )
+    assert any(o["natal_planet"] == "Sun" for o in overlays["jupiter_overlays"])
+    assert any(o["natal_planet"] == "Moon" for o in overlays["saturn_overlays"])
+    assert len(overlays["event_triggers"]) >= 1

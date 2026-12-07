@@ -2497,6 +2497,16 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
         payload.language,
     )
 
+    from app.schemas.astrology import SiddhSutrasReport
+    from app.services.astrology.siddh_sutras import evaluate_kundli_siddh_sutras
+
+    siddh_data = evaluate_kundli_siddh_sutras(
+        d1_asc_sign=asc_sign_num,
+        d1_planets=d1_chart_planets,
+        gender=payload.gender,
+        language=payload.language,
+    )
+
     return KundliCalculateResponse(
         personal_details=personal_details,
         astronomical_info=astronomical_info,
@@ -2521,5 +2531,6 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
         doshas_analysis=doshas_analysis,
         remedies=remedies,
         current_dasha=current_dasha,
+        siddh_sutras=SiddhSutrasReport(**siddh_data),
         selected_language=payload.language,
     )
