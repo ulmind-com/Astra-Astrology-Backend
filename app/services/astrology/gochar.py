@@ -23,6 +23,7 @@ What it gives:
 
 from __future__ import annotations
 
+import contextlib
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -201,7 +202,7 @@ def _longitude(jd: float, planet: str) -> tuple[float, float]:
 
 
 def positions_at(dt: datetime, ayanamsa: str = "lahiri") -> dict[str, dict[str, Any]]:
-    """Sign (1..12), degree in sign, longitude and retrograde state of each planet."""
+    """Sign (1..12), degree in sign, longitude, daily speed and retrograde state of each planet."""
     _require()
     _set_ayanamsa(ayanamsa)
     jd = _jd(dt)
@@ -212,6 +213,7 @@ def positions_at(dt: datetime, ayanamsa: str = "lahiri") -> dict[str, dict[str, 
             "longitude": round(lon, 4),
             "sign_num": int(lon // 30) + 1,
             "degree_in_sign": round(lon % 30, 2),
+            "speed_deg_per_day": round(speed, 4),
             # the nodes always move backwards; only flag the real planets
             "is_retrograde": speed < 0 and p not in ("Rahu", "Ketu"),
         }
@@ -745,4 +747,240 @@ def calculate_gochar_report(payload: Any) -> Any:
         summary_en=sum_en,
         summary_bn=sum_bn,
         summary_hi=sum_hi,
+    )
+
+
+_NAKSHATRAS: list[tuple[str, str, str, str]] = [
+    ("Ashwini", "অশ্বিনী", "अश्विनी", "Ketu"),
+    ("Bharani", "ভরণী", "भरणी", "Venus"),
+    ("Krittika", "কৃত্তিকা", "कृत्तिका", "Sun"),
+    ("Rohini", "রোহিণী", "रोहिणी", "Moon"),
+    ("Mrigashira", "মৃগশিরা", "मृगशिरा", "Mars"),
+    ("Ardra", "আর্দ্রা", "आर्द्रा", "Rahu"),
+    ("Punarvasu", "পুনর্বসু", "पुनर्वसु", "Jupiter"),
+    ("Pushya", "পুষ্যা", "पुष्य", "Saturn"),
+    ("Ashlesha", "অশ্লেষা", "आश्लेषा", "Mercury"),
+    ("Magha", "মঘা", "मघा", "Ketu"),
+    ("Purva Phalguni", "পূর্বফল্গুনী", "पूर्व फाल्गुनी", "Venus"),
+    ("Uttara Phalguni", "উত্তরফল্গুনী", "उत्तर फाल्गुनी", "Sun"),
+    ("Hasta", "হস্তা", "हस्त", "Moon"),
+    ("Chitra", "চিত্রা", "चित्रा", "Mars"),
+    ("Swati", "স্বাতী", "स्वाति", "Rahu"),
+    ("Vishakha", "বিশাখা", "विशाखा", "Jupiter"),
+    ("Anuradha", "অনুরাধা", "अनुराधा", "Saturn"),
+    ("Jyeshtha", "জ্যেষ্ঠা", "ज्येष्ठा", "Mercury"),
+    ("Mula", "মূলা", "मूल", "Ketu"),
+    ("Purva Ashadha", "পূর্বাষাঢ়া", "पूर्वाषाढ़ा", "Venus"),
+    ("Uttara Ashadha", "উত্তরাষাঢ়া", "उत्तराषाढ़ा", "Sun"),
+    ("Shravana", "শ্রবণা", "श्रवण", "Moon"),
+    ("Dhanishta", "ধনিষ্ঠা", "धनिष्ठा", "Mars"),
+    ("Shatabhisha", "শতভিষা", "शतभिषा", "Rahu"),
+    ("Purva Bhadrapada", "পূর্বভাদ্রপদ", "पूर्वभाद्रपद", "Jupiter"),
+    ("Uttara Bhadrapada", "উত্তরভাদ্রপদ", "उत्तरभाद्रपद", "Saturn"),
+    ("Revati", "রেবতী", "रेवती", "Mercury"),
+]
+
+
+def _format_dms(deg: float) -> str:
+    d = int(deg)
+    rem_m = (deg - d) * 60.0
+    m = int(rem_m)
+    s = int(round((rem_m - m) * 60.0))
+    if s >= 60:
+        s -= 60
+        m += 1
+    if m >= 60:
+        m -= 60
+        d += 1
+    return f"{d:02d}°{m:02d}'{s:02d}\""
+
+
+def _nakshatra_from_lon(lon: float) -> tuple[str, str, str, int, str]:
+    span = 360.0 / 27.0
+    idx = int(lon // span) % 27
+    pada = int((lon % span) // (span / 4.0)) + 1
+    en, bn, hi, lord = _NAKSHATRAS[idx]
+    return en, bn, hi, pada, lord
+
+
+def calculate_live_gochar(
+    *,
+    transit_date: str | None = None,
+    transit_time: str | None = None,
+    timezone_name: str = "Asia/Kolkata",
+    ayanamsa: str = "lahiri",
+    rashi: int | None = None,
+    ingress_days: int = 180,
+) -> Any:
+    """Computes live Swiss Ephemeris Gochar positions, exact DMS, Nakshatra/Pada,
+    and optional Rashi-relative Phaladeepika transit results & Sade Sati status.
+    """
+    from app.schemas.astrology import (
+        GocharSaturnStatus,
+        KundliChartPlanet,
+        LiveGocharIngressItem,
+        LiveGocharPlanetItem,
+        LiveGocharResponse,
+    )
+
+    try:
+        tz = ZoneInfo(timezone_name)
+        tz_name = timezone_name
+    except Exception:
+        tz = ZoneInfo("Asia/Kolkata")
+        tz_name = "Asia/Kolkata"
+
+    now_local = datetime.now(tz)
+    target_date = now_local.date()
+    if transit_date:
+        with contextlib.suppress(ValueError):
+            target_date = datetime.strptime(transit_date.strip(), "%Y-%m-%d").date()
+
+    target_time = now_local.time().replace(microsecond=0)
+    if transit_time:
+        for fmt in ("%H:%M:%S", "%H:%M"):
+            try:
+                target_time = datetime.strptime(transit_time.strip(), fmt).time()
+                break
+            except ValueError:
+                continue
+
+    local_dt = datetime.combine(target_date, target_time, tzinfo=tz)
+    at_utc = local_dt.astimezone(UTC)
+
+    pos = positions_at(at_utc, ayanamsa=ayanamsa)
+    ref_rashi = rashi if rashi is not None and 1 <= rashi <= 12 else None
+
+    chart_data = (
+        transit_chart(
+            natal_asc_sign=ref_rashi,
+            natal_moon_sign=ref_rashi,
+            natal_signs={},
+            at=at_utc,
+            ayanamsa=ayanamsa,
+        )
+        if ref_rashi is not None
+        else None
+    )
+    by_name = {e["name"]: e for e in chart_data["planets"]} if chart_data else {}
+
+    chart_asc = ref_rashi or 1
+    chart_planets: list[KundliChartPlanet] = [
+        KundliChartPlanet(
+            name="Asc",
+            symbol="☽" if ref_rashi else "Asc",
+            code="Asc",
+            degree=0,
+            sign_num=chart_asc,
+            house_num=1,
+            d9_sign_num=chart_asc,
+            d9_house_num=1,
+            is_retrograde=False,
+        )
+    ]
+
+    planet_items: list[LiveGocharPlanetItem] = []
+    for p_name in TRANSIT_ORDER:
+        info = pos[p_name]
+        s_idx = info["sign_num"] - 1
+        deg_in_sign = info["longitude"] % 30.0
+        nak_en, nak_bn, nak_hi, pada, lord = _nakshatra_from_lon(info["longitude"])
+        en_name, bn_name, hi_name = PLANET_NAMES[p_name]
+        c_entry = by_name.get(p_name)
+
+        planet_items.append(
+            LiveGocharPlanetItem(
+                name=en_name,
+                name_bn=bn_name,
+                name_hi=hi_name,
+                longitude=info["longitude"],
+                sign_num=info["sign_num"],
+                degree_in_sign=info["degree_in_sign"],
+                dms_in_sign=_format_dms(deg_in_sign),
+                speed_deg_per_day=info["speed_deg_per_day"],
+                is_retrograde=info["is_retrograde"],
+                sign=SIGNS_EN[s_idx],
+                sign_bn=SIGNS_BN[s_idx],
+                sign_hi=SIGNS_HI[s_idx],
+                nakshatra=nak_en,
+                nakshatra_bn=nak_bn,
+                nakshatra_hi=nak_hi,
+                nakshatra_pada=pada,
+                nakshatra_lord=lord,
+                house_from_rashi=c_entry["house_from_moon"] if c_entry else None,
+                result=c_entry["result"] if c_entry else None,
+                vedha_by=c_entry["vedha_by"] if c_entry else [],
+                effect_en=c_entry["effect_en"] if c_entry else None,
+                effect_bn=c_entry["effect_bn"] if c_entry else None,
+                effect_hi=c_entry["effect_hi"] if c_entry else None,
+            )
+        )
+
+        code, sym = PLANET_SHORT_CODES[p_name]
+        house_num = _house(chart_asc, info["sign_num"])
+        chart_planets.append(
+            KundliChartPlanet(
+                name=p_name,
+                symbol=sym,
+                code=code,
+                degree=int(round(info["degree_in_sign"])) % 30,
+                sign_num=info["sign_num"],
+                house_num=house_num,
+                d9_sign_num=info["sign_num"],
+                d9_house_num=house_num,
+                is_retrograde=info["is_retrograde"],
+            )
+        )
+
+    raw_ingresses = ingresses(
+        at_utc,
+        at_utc + timedelta(days=max(30, min(365, ingress_days))),
+        natal_asc_sign=chart_asc,
+        natal_moon_sign=chart_asc,
+        ayanamsa=ayanamsa,
+    )
+    ingress_items: list[LiveGocharIngressItem] = []
+    for ing in raw_ingresses:
+        ing_dt = datetime.fromisoformat(ing["at"]).astimezone(tz)
+        p_en, p_bn, p_hi = PLANET_NAMES[ing["planet"]]
+        to_idx = ing["to_sign"] - 1
+        ingress_items.append(
+            LiveGocharIngressItem(
+                planet=p_en,
+                planet_bn=p_bn,
+                planet_hi=p_hi,
+                at=ing["at"],
+                local_date=ing_dt.strftime("%Y-%m-%d"),
+                local_time=ing_dt.strftime("%H:%M"),
+                from_sign=ing["from_sign"],
+                to_sign=ing["to_sign"],
+                to_sign_name=SIGNS_EN[to_idx],
+                to_sign_bn=SIGNS_BN[to_idx],
+                to_sign_hi=SIGNS_HI[to_idx],
+                is_retrograde=ing["is_retrograde"],
+                house_from_rashi=ing["house_from_moon"] if ref_rashi else None,
+                favourable=ing["favourable"] if ref_rashi else None,
+            )
+        )
+
+    sat_status_obj = (
+        GocharSaturnStatus(**chart_data["saturn_status"])
+        if chart_data
+        else None
+    )
+
+    return LiveGocharResponse(
+        at=at_utc.isoformat(),
+        local_at=local_dt.strftime("%Y-%m-%d %H:%M"),
+        local_time=local_dt.strftime("%H:%M:%S"),
+        timezone_name=tz_name,
+        ayanamsa=ayanamsa,
+        rashi=ref_rashi,
+        rashi_name=SIGNS_EN[ref_rashi - 1] if ref_rashi else None,
+        rashi_name_bn=SIGNS_BN[ref_rashi - 1] if ref_rashi else None,
+        rashi_name_hi=SIGNS_HI[ref_rashi - 1] if ref_rashi else None,
+        planets=planet_items,
+        chart_planets=chart_planets,
+        saturn_status=sat_status_obj,
+        ingresses=ingress_items,
     )

@@ -23,6 +23,7 @@ from app.schemas.astrology import (
     FestivalItem,
     GocharCalculateRequest,
     GocharCalculateResponse,
+    LiveGocharResponse,
     KPCalculateRequest,
     KPCalculateResponse,
     KundliCalculateRequest,
@@ -53,7 +54,7 @@ from app.services.astrology.festival_calculator import (
 )
 from app.services.astrology.muhurat_engine import calculate_muhurat_report
 from app.services.astrology.geocoder import geocode_place
-from app.services.astrology.gochar import calculate_gochar_report
+from app.services.astrology.gochar import calculate_gochar_report, calculate_live_gochar
 from app.services.astrology.kp_calculator import calculate_kp
 from app.services.astrology.kundli_matching_service import calculate_kundli_matching
 from app.services.astrology.kundli_service import calculate_kundli
@@ -1281,5 +1282,34 @@ async def calculate_gochar_endpoint(
     """
     data = _guard(calculate_gochar_report, payload, "gochar")
     msg = f"Gochar calculated for {data.local_at} ({data.natal_moon_name} Janma Rashi)"
+    return ApiResponse(message=msg, data=data)
+
+
+@router.get(
+    "/gochar/live",
+    response_model=ApiResponse[LiveGocharResponse],
+    summary="Get Live Planetary Transit (Gochar) Chart & Positions Right Now",
+)
+async def get_live_gochar_endpoint(
+    transit_date: str | None = Query(default=None, description="YYYY-MM-DD (defaults to today)"),
+    transit_time: str | None = Query(default=None, description="HH:MM or HH:MM:SS (defaults to now)"),
+    timezone_name: str = Query(default="Asia/Kolkata", description="IANA timezone name"),
+    ayanamsa: str = Query(default="lahiri", description="Ayanamsa system"),
+    rashi: int | None = Query(default=None, ge=1, le=12, description="Optional Janma Rashi (1-12)"),
+    ingress_days: int = Query(default=180, ge=30, le=365, description="Upcoming ingress window in days"),
+) -> ApiResponse[LiveGocharResponse]:
+    """Returns real-time Swiss Ephemeris planetary transit positions, exact DMS,
+    Nakshatra/Pada, upcoming sign ingresses, and optional Rashi-relative Gochar & Vedha.
+    """
+    data = _guard(
+        calculate_live_gochar,
+        transit_date=transit_date,
+        transit_time=transit_time,
+        timezone_name=timezone_name,
+        ayanamsa=ayanamsa,
+        rashi=rashi,
+        ingress_days=ingress_days,
+    )
+    msg = f"Live Gochar calculated for {data.local_at} ({data.ayanamsa})"
     return ApiResponse(message=msg, data=data)
 

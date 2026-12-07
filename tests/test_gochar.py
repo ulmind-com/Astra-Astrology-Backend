@@ -12,6 +12,7 @@ from app.services.astrology.gochar import (
     VEDHA,
     ashtakavarga,
     calculate_gochar_report,
+    calculate_live_gochar,
     ingresses,
     positions_at,
     saturn_periods,
@@ -124,3 +125,30 @@ def test_calculate_gochar_report_end_to_end() -> None:
     assert 15 <= res.overall_score <= 98
     assert res.summary_en and res.summary_bn and res.summary_hi
     assert all(p.bav_bindus is not None for p in res.planets if p.name in SEVEN)
+
+
+def test_calculate_live_gochar_without_and_with_rashi() -> None:
+    res_kaal = calculate_live_gochar(
+        transit_date="2026-12-07",
+        transit_time="09:50",
+        timezone_name="Asia/Kolkata",
+        ayanamsa="lahiri",
+    )
+    assert len(res_kaal.planets) == 9
+    assert len(res_kaal.chart_planets) == 10
+    assert res_kaal.rashi is None
+    assert res_kaal.saturn_status is None
+    assert all(1 <= p.nakshatra_pada <= 4 and p.dms_in_sign for p in res_kaal.planets)
+    assert len(res_kaal.ingresses) > 0
+
+    res_rashi = calculate_live_gochar(
+        transit_date="2026-12-07",
+        transit_time="09:50",
+        timezone_name="Asia/Kolkata",
+        ayanamsa="lahiri",
+        rashi=4,
+    )
+    assert res_rashi.rashi == 4
+    assert res_rashi.rashi_name == "Cancer"
+    assert res_rashi.saturn_status is not None
+    assert all(p.house_from_rashi is not None and p.result is not None for p in res_rashi.planets)

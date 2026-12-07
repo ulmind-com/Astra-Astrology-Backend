@@ -2303,3 +2303,62 @@ class GocharCalculateResponse(BaseModel):
     summary_bn: str
     summary_hi: str
 
+
+class LiveGocharPlanetItem(BaseModel):
+    name: str
+    name_bn: str
+    name_hi: str
+    longitude: float
+    sign_num: int
+    degree_in_sign: float
+    dms_in_sign: str
+    speed_deg_per_day: float
+    is_retrograde: bool
+    sign: str
+    sign_bn: str
+    sign_hi: str
+    nakshatra: str
+    nakshatra_bn: str
+    nakshatra_hi: str
+    nakshatra_pada: int
+    nakshatra_lord: str
+    house_from_rashi: int | None = None
+    result: Literal["favourable", "obstructed", "unfavourable"] | None = None
+    vedha_by: list[str] = Field(default_factory=list)
+    effect_en: str | None = None
+    effect_bn: str | None = None
+    effect_hi: str | None = None
+
+
+class LiveGocharIngressItem(BaseModel):
+    planet: str
+    planet_bn: str
+    planet_hi: str
+    at: str
+    local_date: str
+    local_time: str
+    from_sign: int
+    to_sign: int
+    to_sign_name: str
+    to_sign_bn: str
+    to_sign_hi: str
+    is_retrograde: bool
+    house_from_rashi: int | None = None
+    favourable: bool | None = None
+
+
+class LiveGocharResponse(BaseModel):
+    at: str
+    local_at: str
+    local_time: str
+    timezone_name: str
+    ayanamsa: str
+    rashi: int | None = None
+    rashi_name: str | None = None
+    rashi_name_bn: str | None = None
+    rashi_name_hi: str | None = None
+    planets: list[LiveGocharPlanetItem]
+    chart_planets: list[KundliChartPlanet]
+    saturn_status: GocharSaturnStatus | None = None
+    ingresses: list[LiveGocharIngressItem] = Field(default_factory=list)
+
