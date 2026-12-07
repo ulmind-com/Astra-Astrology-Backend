@@ -16,6 +16,7 @@ from app.services.face_cv.measurements import (
     calculate_tri_zone_analysis,
     canonicalize_landmarks_3d,
     extract_measurements,
+    tri_zone_heights,
 )
 from app.services.face_cv.moles import detect_and_interpret, mole_anchors
 from app.services.face_cv.ayurveda import analyze_ayurvedic_prakriti
@@ -60,6 +61,7 @@ def execute_scan_pipeline(
     raw_image_bytes: bytes,
     config: FaceScanConfig = DEFAULT_CONFIG,
     gender: str | None = None,
+    age: int | None = None,
 ) -> ScanPipelineResult:
     """Executes the complete production-grade facial scanning pipeline.
 
@@ -82,9 +84,13 @@ def execute_scan_pipeline(
         raise ValueError(f"Image exceeds maximum allowed size of {max_mb} MB.")
 
     try:
-        img_rgb = decode_and_correct_orientation(raw_image_bytes)
-    except Exception as e:
-        raise ValueError(f"Could not decode image: {str(e)}")
+        img_rgb = decode_and_correct_orientation(
+            raw_image_bytes, max_dimension=config.max_image_dimension
+        )
+    except ValueError:
+        raise
+    except Exception:
+        raise ValueError("The file could not be read as a photo. Please upload a JPG or PNG.")
 
     h, w, _ = img_rgb.shape
     if w < config.min_image_width or h < config.min_image_height:
@@ -157,7 +163,11 @@ def execute_scan_pipeline(
     assert detection.landmarks_norm is not None, "Landmarks must be present for accepted image"
     pose_checks = quality_assessment.checks.head_pose
     rot_mat = pose_checks.rotation_matrix if pose_checks else None
-    canonical_landmarks = canonicalize_landmarks_3d(detection.landmarks_norm, rot_mat)
+    # Measure in pixel space. MediaPipe's normalised x is divided by the image
+    # width and y by its height, so on anything but a square photo every
+    # width-to-height ratio was stretched by the aspect ratio: the same face
+    # read as "long" from a landscape webcam and "round" from a portrait phone.
+    canonical_landmarks = canonicalize_landmarks_3d(detection.landmarks_px, rot_mat)
     measurements, details = extract_measurements(canonical_landmarks)
 
     # 3D Volumetric Depth Calculations
@@ -217,8 +227,8 @@ def execute_scan_pipeline(
     )
 
     tri_zone_res = calculate_tri_zone_analysis(
-        landmarks=canonical_landmarks if canonical_landmarks and len(canonical_landmarks) >= 468 else detection.landmarks_px,
         measurements=measurements,
+        heights=tri_zone_heights(img_rgb, detection.landmarks_px),
     )
     mahabhuta_res = calculate_pancha_mahabhuta(measurements)
 
@@ -237,7 +247,14 @@ def execute_scan_pipeline(
         else []
     )
     ayurveda_res = analyze_ayurvedic_prakriti(measurements, img_rgb)
-    timeline_res = get_timeline_forecast_for_age(28, measurements)
+    # The reading opens on the person's own age when their birth date is known.
+    timeline_res = get_timeline_forecast_for_age(
+        age if age and 1 <= age <= 100 else 28,
+        measurements,
+        gender=gender if gender_known else "male",
+    )
+    timeline_res["age_known"] = bool(age and 1 <= age <= 100)
+    timeline_res["gender"] = gender if gender_known else None
 
     duration_ms = round((time.perf_counter() - start_time) * 1000.0, 1)
 
@@ -261,6 +278,22 @@ def execute_scan_pipeline(
     ]
 
     all_warnings = quality_assessment.checks.issues + quality_assessment.checks.recommendations
+    # An open mouth or broad smile drops the chin, which shifts every ratio
+    # measured against face height. Not a rejection, but the user is told.
+    lm = detection.landmarks_px
+    mouth_gap = float(
+        ((lm[P.LIP_INNER_BOTTOM][0] - lm[P.LIP_INNER_TOP][0]) ** 2
+         + (lm[P.LIP_INNER_BOTTOM][1] - lm[P.LIP_INNER_TOP][1]) ** 2) ** 0.5
+    )
+    mouth_width = float(
+        ((lm[P.MOUTH_CORNER_LEFT][0] - lm[P.MOUTH_CORNER_RIGHT][0]) ** 2
+         + (lm[P.MOUTH_CORNER_LEFT][1] - lm[P.MOUTH_CORNER_RIGHT][1]) ** 2) ** 0.5
+    )
+    if mouth_width > 0 and mouth_gap / mouth_width > 0.08:
+        all_warnings = all_warnings + [
+            "Mouth open or smiling: chin and lower-face proportions are less exact. "
+            "For the most accurate reading, keep a relaxed face with lips closed."
+        ]
 
     return ScanPipelineResult(
         scan_id=scan_id,

@@ -50,23 +50,54 @@ class QualityAssessment:
     message: str
 
 
-def decode_and_correct_orientation(raw_bytes: bytes) -> np.ndarray:
-    """Decodes raw image bytes with EXIF orientation correction and returns RGB uint8 image."""
+# Refuse images whose pixel count could exhaust memory once decoded
+# (a few-MB PNG can expand to gigabytes). 50 MP is above any phone camera.
+MAX_DECODE_PIXELS = 50_000_000
+
+
+def _fit(img: np.ndarray, max_dimension: int) -> np.ndarray:
+    h, w = img.shape[:2]
+    longest = max(h, w)
+    if longest <= max_dimension:
+        return img
+    f = max_dimension / float(longest)
+    return cv2.resize(img, (max(1, round(w * f)), max(1, round(h * f))), interpolation=cv2.INTER_AREA)
+
+
+def decode_and_correct_orientation(raw_bytes: bytes, max_dimension: int = 4096) -> np.ndarray:
+    """Decodes image bytes to RGB uint8, applying EXIF orientation.
+
+    Checks the pixel count from the header before decoding, and scales the
+    longest side down to `max_dimension` so every later stage works on a
+    bounded image.
+    """
+    too_big = ValueError("This photo is too large. Please use a photo under 50 megapixels.")
     try:
-        # Use PIL to read EXIF orientation safely
         pil_image = Image.open(io.BytesIO(raw_bytes))
+        w, h = pil_image.size
+        if w * h > MAX_DECODE_PIXELS:
+            raise too_big
+        if pil_image.format == "JPEG":
+            pil_image.draft("RGB", (max_dimension, max_dimension))
         pil_image = ImageOps.exif_transpose(pil_image)
-        # Convert to RGB (handles RGBA, Grayscale, CMYK, etc.)
         if pil_image.mode != "RGB":
             pil_image = pil_image.convert("RGB")
-        return np.array(pil_image, dtype=np.uint8)
+        return _fit(np.array(pil_image, dtype=np.uint8), max_dimension)
+    except ValueError as e:
+        if e is too_big:
+            raise
+    except Image.DecompressionBombError:
+        raise too_big
     except Exception:
-        # Fallback to OpenCV imdecode if PIL fails on uncommon formats
-        np_arr = np.frombuffer(raw_bytes, np.uint8)
-        bgr = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
-        if bgr is None:
-            raise ValueError("The provided file could not be decoded as an image.")
-        return cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+        pass
+    # Fallback for formats PIL cannot open
+    np_arr = np.frombuffer(raw_bytes, np.uint8)
+    bgr = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
+    if bgr is None:
+        raise ValueError("The file could not be read as a photo. Please upload a JPG or PNG.")
+    if bgr.shape[0] * bgr.shape[1] > MAX_DECODE_PIXELS:
+        raise too_big
+    return _fit(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB), max_dimension)
 
 
 def calculate_sharpness(gray: np.ndarray) -> float:

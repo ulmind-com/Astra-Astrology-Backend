@@ -46,6 +46,124 @@ def _safe_div(numerator: float, denominator: float, default: float = 0.0) -> flo
     return val
 
 
+# Typical adult range of each ratio, measured in pixel space with a relaxed
+# face; the face-rule bands sit at the ends of these ranges (e.g. "long face"
+# below 0.92, "round" above 1.08). The derived engines (elements, doshas,
+# lagna fit, couple match) place a face within these ranges.
+REFERENCE_RANGES: dict[str, tuple[float, float]] = {
+    "wh_ratio": (0.82, 1.10),     # long-narrow .. broad-round
+    "jaw_cheek": (0.77, 0.88),    # tapered .. square jaw
+    "forehead_h": (0.14, 0.21),   # low .. high forehead (to landmark 10)
+    "lip_thick": (0.17, 0.35),    # thin .. full lips (vermilion only)
+    "cheek_full": (0.89, 0.95),   # lean .. full cheeks
+    "eye_open": (0.15, 0.29),     # narrow .. wide-open eyes
+    "eye_size": (0.17, 0.21),     # small .. large eyes
+    "nose_w": (0.25, 0.34),       # narrow .. broad nose
+}
+
+
+def range_position(measurements: dict[str, float], key: str) -> float:
+    """Where a measurement sits in its reference range, clamped to 0..1."""
+    lo, hi = REFERENCE_RANGES[key]
+    return min(1.0, max(0.0, (measurements[key] - lo) / (hi - lo)))
+
+
+# MediaPipe's top landmark (10) sits part-way up the forehead, not at the
+# hairline. Measured on faces where the hairline is visible, the hairline lies
+# 1.6–1.85 × (glabella→landmark 10) above the glabella; 1.7 is used when the
+# hairline cannot be seen (bald, covered, cropped).
+HAIRLINE_FALLBACK_FACTOR = 1.7
+_HAIRLINE_MIN_FACTOR = 1.2
+_HAIRLINE_MAX_FACTOR = 2.4
+
+
+def estimate_hairline(
+    img_rgb: np.ndarray, landmarks_px: list[tuple[float, float, float]]
+) -> tuple[np.ndarray, str]:
+    """Where the forehead skin ends, walking up the face's own vertical axis.
+
+    Returns the hairline point in pixels and how it was found: "hairline" when
+    the skin-to-hair edge was seen, "estimated" when the anatomical fallback
+    was used. A hat, a fringe or a bald head never yields a confident edge
+    inside the plausible range, so those fall back rather than mislead.
+    """
+    import cv2
+
+    p = np.asarray(landmarks_px, dtype=np.float64)[:, :2]
+    top, glab, chin = p[P.FOREHEAD_TOP], p[P.GLABELLA], p[P.CHIN_BOTTOM]
+    span = float(np.linalg.norm(top - glab))
+    fallback = glab + (top - glab) * HAIRLINE_FALLBACK_FACTOR
+    up = top - chin
+    norm = float(np.linalg.norm(up))
+    if span < 4 or norm < 1e-6:
+        return fallback, "estimated"
+    up /= norm
+    side = np.array([-up[1], up[0]])
+    half = 0.12 * float(np.linalg.norm(p[234] - p[454]))
+    h, w = img_rgb.shape[:2]
+    lab = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
+    offsets = np.linspace(-half, half, 25)
+
+    def strip(c: np.ndarray) -> tuple[np.ndarray, float]:
+        xs = c[0] + side[0] * offsets
+        ys = c[1] + side[1] * offsets
+        ok = (xs >= 0) & (xs < w) & (ys >= 0) & (ys < h)
+        return lab[ys[ok].astype(int), xs[ok].astype(int)], float(ok.mean())
+
+    ref = np.concatenate(
+        [strip(glab + (top - glab) * t)[0] for t in np.linspace(0.3, 1.0, 8)]
+    )
+    if len(ref) < 20:
+        return fallback, "estimated"
+    skin = np.median(ref, axis=0)
+    spread = np.linalg.norm(ref - skin, axis=1)
+    threshold = max(14.0, float(np.percentile(spread, 90)) * 1.8)
+    need = max(3, int(0.03 * span))
+    run = 0
+    for s in np.arange(0.0, (_HAIRLINE_MAX_FACTOR - 1.0) * span, 1.0):
+        px, inside = strip(top + up * s)
+        if inside < 0.6:
+            break
+        off_skin = float((np.linalg.norm(px - skin, axis=1) > threshold).mean())
+        run = run + 1 if off_skin > 0.5 else 0
+        if run >= need:
+            edge = s - run + 1
+            factor = (span + edge) / span
+            if factor < _HAIRLINE_MIN_FACTOR:
+                break  # a fringe or hat low on the brow, not the hairline
+            return top + up * edge, "hairline"
+    return fallback, "estimated"
+
+
+def tri_zone_heights(
+    img_rgb: np.ndarray, landmarks_px: list[tuple[float, float, float]]
+) -> tuple[float, float, float, str]:
+    """Heights of the three courts measured along the face's vertical axis.
+
+    Upper = hairline → brow line, middle = brow line → nose base,
+    lower = nose base → chin. Measured in the image plane along the
+    chin→forehead axis so head roll does not distort it and depth does not
+    inflate the lower zone.
+    """
+    p = np.asarray(landmarks_px, dtype=np.float64)[:, :2]
+    hair, source = estimate_hairline(img_rgb, landmarks_px)
+    up = p[P.FOREHEAD_TOP] - p[P.CHIN_BOTTOM]
+    up /= max(1e-6, float(np.linalg.norm(up)))
+
+    def along(a: np.ndarray, b: np.ndarray) -> float:
+        return max(0.0, float(np.dot(a - b, up)))
+
+    lower = along(p[P.NOSE_BASE], p[P.CHIN_BOTTOM])
+    # take out the jaw drop of an open mouth (see extract_measurements)
+    lower = max(lower * 0.6, lower - along(p[P.LIP_INNER_TOP], p[P.LIP_INNER_BOTTOM]))
+    return (
+        along(hair, p[P.GLABELLA]),
+        along(p[P.GLABELLA], p[P.NOSE_BASE]),
+        lower,
+        source,
+    )
+
+
 def canonicalize_landmarks_3d(
     landmarks: list[tuple[float, float, float]],
     rotation_matrix: np.ndarray | None = None,
@@ -86,7 +204,11 @@ def extract_measurements(
 
     # 1. Base Framework Dimensions in 3D anatomical space
     face_w = _dist3d(landmarks[P.CHEEK_RIGHT], landmarks[P.CHEEK_LEFT])
+    # An open mouth drops the chin by about the gap between the lips, which
+    # would make every face read longer when smiling; measure the closed face.
+    mouth_gap = _dist3d(landmarks[P.LIP_INNER_TOP], landmarks[P.LIP_INNER_BOTTOM])
     face_h = _dist3d(landmarks[P.FOREHEAD_TOP], landmarks[P.CHIN_BOTTOM])
+    face_h = max(face_h * 0.75, face_h - mouth_gap)
     jaw_w = _dist3d(landmarks[P.JAW_RIGHT], landmarks[P.JAW_LEFT])
     brow_w = _dist3d(landmarks[P.BROW_RIDGE_RIGHT], landmarks[P.BROW_RIDGE_LEFT])
 
@@ -127,7 +249,11 @@ def extract_measurements(
 
     # 5. Mouth & Lip Dimensions in 3D
     mouth_w = _dist3d(landmarks[P.MOUTH_CORNER_RIGHT], landmarks[P.MOUTH_CORNER_LEFT])
-    lip_h = _dist3d(landmarks[P.LIP_UPPER_TOP], landmarks[P.LIP_LOWER_BOTTOM])
+    # Lip thickness is the two vermilion heights, so a smile or an open mouth
+    # (the gap between 13 and 14) is not counted as lip.
+    lip_h = _dist3d(landmarks[P.LIP_UPPER_TOP], landmarks[P.LIP_INNER_TOP]) + _dist3d(
+        landmarks[P.LIP_INNER_BOTTOM], landmarks[P.LIP_LOWER_BOTTOM]
+    )
     corner_y = (landmarks[P.MOUTH_CORNER_RIGHT][1] + landmarks[P.MOUTH_CORNER_LEFT][1]) / 2.0
 
     # 6. Lower Face & Cheeks in 3D
@@ -305,18 +431,26 @@ def extract_measurements(
 def calculate_tri_zone_analysis(
     landmarks: list[tuple[float, float, float]] | None = None,
     measurements: dict[str, float] | None = None,
+    heights: tuple[float, float, float, str] | None = None,
 ) -> dict[str, Any]:
     """Calculates classical Samudrika Shastra Tri-Zone (Triguna / Three Ages) balance.
+
+    Pass `heights` from `tri_zone_heights` (hairline-based). The landmark-only
+    path is kept for callers without an image; it measures the upper zone
+    from landmark 10 and scales it to the hairline.
 
     Upper Zone (Trichion to Glabella): 0-28 yrs, ruled by Sun & Jupiter.
     Middle Zone (Glabella to Subnasale): 28-50 yrs, ruled by Mars & Mercury.
     Lower Zone (Subnasale to Menton): 50+ yrs, ruled by Venus & Saturn.
     Ideal proportion is 1:1:1 (33.3% each) representing 'Samata Tri-Kuta'.
     """
-    if landmarks and len(landmarks) >= 468:
-        upper_h = _dist3d(landmarks[P.FOREHEAD_TOP], landmarks[P.GLABELLA])
-        middle_h = _dist3d(landmarks[P.GLABELLA], landmarks[P.NOSE_BASE])
-        lower_h = _dist3d(landmarks[P.NOSE_BASE], landmarks[P.CHIN_BOTTOM])
+    upper_source = "estimated"
+    if heights is not None:
+        upper_h, middle_h, lower_h, upper_source = heights
+    elif landmarks and len(landmarks) >= 468:
+        upper_h = _dist2d(landmarks[P.FOREHEAD_TOP], landmarks[P.GLABELLA]) * HAIRLINE_FALLBACK_FACTOR
+        middle_h = _dist2d(landmarks[P.GLABELLA], landmarks[P.NOSE_BASE])
+        lower_h = _dist2d(landmarks[P.NOSE_BASE], landmarks[P.CHIN_BOTTOM])
     elif measurements:
         fh = measurements.get("forehead_h", 0.25)
         nl = measurements.get("nose_len", 0.34)
@@ -405,6 +539,7 @@ def calculate_tri_zone_analysis(
         "lower_pct": lower_pct,
         "ratio_str": ratio_str,
         "status": balance_status,
+        "upper_zone_source": upper_source,
         "title_en": title_en,
         "desc_en": desc_en,
         "desc_bn": desc_bn,
@@ -418,62 +553,35 @@ def calculate_pancha_mahabhuta(measurements: dict[str, float]) -> dict[str, Any]
 
     Maps facial proportions to Agni, Prithvi, Jala, Vayu, and Akasha principles.
     """
-    wh = measurements.get("wh_ratio", 0.95)
-    jc = measurements.get("jaw_cheek", 0.83)
-    fh = measurements.get("forehead_h", 0.25)
-    lt = measurements.get("lip_thick", 0.35)
-    cf = measurements.get("cheek_full", 0.92)
-    eo = measurements.get("eye_open", 0.40)
+    # Each element is scored 0..100 from where the face sits within the
+    # range adults actually measure in this pipeline. The old fixed cut-offs
+    # (e.g. width/height >= 1.02) lay outside that range, so almost every
+    # face came out Vayu.
+    needed = ("wh_ratio", "jaw_cheek", "forehead_h", "lip_thick", "cheek_full", "eye_open")
+    if not all(k in measurements for k in needed):
+        return {}
 
-    # 1. Agni (Fire) - Ruchaka (Mars)
-    # Characterized by tapered/triangular face, sharp jaw/chin, intense alert eyes
-    agni_score = 0.0
-    if wh < 0.90:
-        agni_score += 35.0
-    if jc < 0.82:
-        agni_score += 35.0
-    if eo > 0.42:
-        agni_score += 30.0
+    wh = range_position(measurements, "wh_ratio")
+    jc = range_position(measurements, "jaw_cheek")
+    fh = range_position(measurements, "forehead_h")
+    lt = range_position(measurements, "lip_thick")
+    cf = range_position(measurements, "cheek_full")
+    eo = range_position(measurements, "eye_open")
 
-    # 2. Prithvi (Earth) - Bhadra (Mercury)
-    # Characterized by solid, square proportions, broad grounded jaw
-    prithvi_score = 0.0
-    if wh >= 1.02:
-        prithvi_score += 40.0
-    if jc >= 0.85:
-        prithvi_score += 40.0
-    if cf >= 0.92:
-        prithvi_score += 20.0
+    def mid(x: float) -> float:
+        # 0.5 at the centre so an average face scores every element alike
+        return 0.5 * (1.0 - abs(2.0 * x - 1.0))
 
-    # 3. Jala (Water) - Malavya (Venus)
-    # Characterized by soft curves, full lips, plump cheeks, soothing grace
-    jala_score = 0.0
-    if 0.92 <= wh <= 1.05:
-        jala_score += 30.0
-    if lt >= 0.37:
-        jala_score += 40.0
-    if cf >= 0.93:
-        jala_score += 30.0
-
-    # 4. Vayu (Air) - Sasa (Saturn)
-    # Characterized by oblong/long face, lean cheeks, contemplative gaze
-    vayu_score = 0.0
-    if wh < 0.92:
-        vayu_score += 45.0
-    if cf < 0.92:
-        vayu_score += 35.0
-    if jc < 0.84:
-        vayu_score += 20.0
-
-    # 5. Akasha (Ether) - Hamsa (Jupiter)
-    # Characterized by harmonious oval, broad noble forehead, balanced symmetry
-    akasha_score = 0.0
-    if 0.90 <= wh <= 1.02:
-        akasha_score += 35.0
-    if fh >= 0.26:
-        akasha_score += 40.0
-    if 0.81 <= jc <= 0.85:
-        akasha_score += 25.0
+    # Agni: tapered jaw, lean cheeks, bright open eyes
+    agni_score = 100.0 * ((1 - jc) + (1 - cf) + eo) / 3.0
+    # Prithvi: broad, square, solid
+    prithvi_score = 100.0 * (wh + jc + cf) / 3.0
+    # Jala: round, soft, full lips and cheeks
+    jala_score = 100.0 * (wh + lt + cf) / 3.0
+    # Vayu: long narrow face, lean cheeks, thin lips
+    vayu_score = 100.0 * ((1 - wh) + (1 - cf) + (1 - lt)) / 3.0
+    # Akasha: high broad forehead, balanced oval
+    akasha_score = 100.0 * (fh + mid(wh) + mid(jc)) / 3.0
 
     scores = {
         "Agni (Fire)": round(agni_score, 1),

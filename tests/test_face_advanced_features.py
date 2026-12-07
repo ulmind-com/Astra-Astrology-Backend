@@ -28,44 +28,77 @@ def test_timeline_100():
         assert 0.0 <= forecast["norm_y"] <= 1.0
 
 
-def test_ayurvedic_prakriti():
-    measurements = {
-        "face_ratio": 1.45,
-        "jaw_width_ratio": 0.68,
-        "lip_fullness": 0.28,
-        "eye_aspect_ratio": 0.26,
-    }
-    prakriti = analyze_ayurvedic_prakriti(measurements)
-    assert prakriti["dominant_dosha"] in ("Vata", "Pitta", "Kapha")
-    assert prakriti["vata_percentage"] > 0
-    assert prakriti["pitta_percentage"] > 0
-    assert prakriti["kapha_percentage"] > 0
-    assert prakriti["ojas_score"] >= 60.0
-    assert len(prakriti["diet_advice_bn"]) > 0
-    assert len(prakriti["lifestyle_advice_bn"]) > 0
+# Keys the scanner actually produces. The old tests used names it never
+# produces (face_ratio, lip_fullness, ...), so every engine fell back to its
+# defaults and returned nearly the same answer for every face.
+AVERAGE = {
+    "wh_ratio": 0.96, "jaw_cheek": 0.825, "forehead_h": 0.175, "lip_thick": 0.26,
+    "cheek_full": 0.92, "eye_open": 0.22, "eye_size": 0.19, "nose_w": 0.295,
+}
+LONG_LEAN = {**AVERAGE, "wh_ratio": 0.80, "lip_thick": 0.16, "cheek_full": 0.88,
+             "eye_size": 0.165, "jaw_cheek": 0.76}
+BROAD_FULL = {**AVERAGE, "wh_ratio": 1.12, "lip_thick": 0.36, "cheek_full": 0.95,
+              "eye_size": 0.215, "jaw_cheek": 0.89}
 
 
-def test_birth_rectification():
-    measurements = {
-        "jaw_width_ratio": 0.78,
-        "forehead_height_ratio": 0.35,
-        "symmetry_index": 0.94,
-    }
-    rect = evaluate_birth_time_rectification(
-        birth_lagna_sign="Aries",
-        lagna_lord="Mars",
-        measurements=measurements,
+def test_ayurvedic_prakriti_follows_the_face():
+    lean = analyze_ayurvedic_prakriti(LONG_LEAN)
+    broad = analyze_ayurvedic_prakriti(BROAD_FULL)
+    assert lean["dominant_dosha"] == "Vata"
+    assert broad["dominant_dosha"] == "Kapha"
+    assert round(lean["vata_percentage"] + lean["pitta_percentage"] + lean["kapha_percentage"]) == 100
+    assert lean["ojas_score"] is None  # a photo cannot measure it
+    assert len(lean["diet_advice_bn"]) > 0
+    assert "pulse" in lean["basis_note_en"]
+
+
+def test_average_face_does_not_lean_to_one_dosha():
+    a = analyze_ayurvedic_prakriti(AVERAGE)
+    spread = max(a["vata_percentage"], a["pitta_percentage"], a["kapha_percentage"]) - min(
+        a["vata_percentage"], a["pitta_percentage"], a["kapha_percentage"]
     )
-    assert rect["birth_lagna"] == "Aries"
-    assert rect["match_confidence_pct"] >= 75.0
-    assert len(rect["rectification_guidance_bn"]) > 0
+    assert spread < 6
 
 
-def test_couple_face_compatibility():
-    p1 = {"symmetry_index": 0.92, "lip_fullness": 0.36, "face_ratio": 1.34}
-    p2 = {"symmetry_index": 0.90, "lip_fullness": 0.38, "face_ratio": 1.32}
-    match = calculate_couple_face_compatibility(p1, p2)
-    assert match["overall_compatibility_score"] >= 70.0
-    assert len(match["strengths_en"]) > 0
-    assert len(match["strengths_bn"]) > 0
-    assert len(match["harmonizing_advice_bn"]) > 0
+def test_ayurveda_without_measurements_gives_nothing():
+    assert analyze_ayurvedic_prakriti({"face_ratio": 1.45}) == {}
+
+
+def test_birth_rectification_uses_the_face():
+    # a long, lean, thin-lipped face fits Saturn, not Venus
+    sat = evaluate_birth_time_rectification("Capricorn", "Saturn", LONG_LEAN, ascendant_degree=10)
+    ven = evaluate_birth_time_rectification("Taurus", "Venus", LONG_LEAN, ascendant_degree=10)
+    assert sat["is_exact_match"] is True
+    assert ven["is_exact_match"] is False
+    assert sat["match_confidence_pct"] > ven["match_confidence_pct"]
+    assert "cannot prove" in sat["rectification_guidance_en"]
+    assert len(sat["rectification_guidance_bn"]) > 0
+
+
+def test_birth_rectification_minutes_come_from_the_ascendant_degree():
+    # Pisces lagna (Jupiter) at 25°; Aries (Mars) rises 5° = ~20 min later
+    m = {**AVERAGE, "jaw_cheek": 0.89, "cheek_full": 0.88, "lip_thick": 0.16,
+         "forehead_h": 0.14, "nose_w": 0.25}
+    r = evaluate_birth_time_rectification("Pisces", "Jupiter", m, ascendant_degree=25)
+    assert r["is_exact_match"] is False
+    assert r["suggested_lagna"] == "Aries"
+    assert r["suggested_offset_minutes"] == 20
+
+
+def test_birth_rectification_without_data_gives_nothing():
+    assert evaluate_birth_time_rectification("Aries", "Mars", {"jaw_width_ratio": 0.78}) is None
+
+
+def test_couple_face_compatibility_depends_on_both_faces():
+    same = calculate_couple_face_compatibility(AVERAGE, AVERAGE)
+    apart = calculate_couple_face_compatibility(LONG_LEAN, BROAD_FULL)
+    assert same["overall_compatibility_score"] != apart["overall_compatibility_score"]
+    assert apart["communication_harmony_score"] < same["communication_harmony_score"]
+    assert apart["challenges_en"]
+    assert len(same["strengths_bn"]) > 0
+    assert len(same["harmonizing_advice_bn"]) > 0
+
+
+def test_couple_face_compatibility_refuses_a_missing_face():
+    with pytest.raises(ValueError):
+        calculate_couple_face_compatibility(AVERAGE, {})

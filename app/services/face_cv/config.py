@@ -51,7 +51,8 @@ class FaceScanConfig:
 
 
     # Landmark mapping version
-    landmark_mapping_version: str = "canonical_478_v1"
+    # v2: measured in pixel space (v1 used aspect-stretched normalised coords)
+    landmark_mapping_version: str = "pixel_478_v2"
     model_version: str = "mediapipe_tasks_vision_1.1.1"
 
 

@@ -6,71 +6,102 @@ the native's dominant Ayurvedic constitution (Prakriti) and prescribed diet/life
 
 from __future__ import annotations
 
-import numpy as np
 from typing import Any
+
+import numpy as np
+
+from app.services.face_cv.measurements import REFERENCE_RANGES
+
+
+def _pos(x: float, lo: float, hi: float) -> float:
+    """Where x sits between lo and hi, clamped to 0..1."""
+    return min(1.0, max(0.0, (x - lo) / (hi - lo)))
+
+
+def _low(x: float, lo: float, hi: float) -> float:
+    return 1.0 - _pos(x, lo, hi)
+
+
+def _high(x: float, lo: float, hi: float) -> float:
+    return _pos(x, lo, hi)
+
+
+def _mid(x: float, lo: float, hi: float) -> float:
+    # peaks at 0.5 in the middle, so a perfectly average face scores the
+    # three doshas equally instead of leaning to Pitta
+    return 0.5 * (1.0 - abs(2.0 * _pos(x, lo, hi) - 1.0))
+
+
+RANGES = {
+    k: REFERENCE_RANGES[k]
+    for k in ("wh_ratio", "jaw_cheek", "lip_thick", "eye_size", "nose_w", "cheek_full")
+}
+
+
+def dosha_scores(m: dict[str, float]) -> dict[str, float] | None:
+    """Vata/Pitta/Kapha from the classical facial signs, or None without data.
+
+    Vata: thin, long or narrow face, thin lips, small eyes, tapered jaw.
+    Pitta: medium proportions, sharp narrow nose, medium lips and jaw.
+    Kapha: broad round face, full lips, large eyes, wide jaw, full cheeks.
+    """
+    if not all(k in m for k in RANGES):
+        return None
+    r = {k: (m[k], *RANGES[k]) for k in RANGES}
+    vata = (
+        _low(*r["wh_ratio"]) + _low(*r["lip_thick"]) + _low(*r["eye_size"])
+        + _low(*r["jaw_cheek"]) + _low(*r["cheek_full"])
+    ) / 5.0
+    pitta = (
+        _mid(*r["wh_ratio"]) + _mid(*r["lip_thick"]) + _mid(*r["jaw_cheek"])
+        + _low(*r["nose_w"]) + _mid(*r["eye_size"])
+    ) / 5.0
+    kapha = (
+        _high(*r["wh_ratio"]) + _high(*r["lip_thick"]) + _high(*r["eye_size"])
+        + _high(*r["jaw_cheek"]) + _high(*r["cheek_full"])
+    ) / 5.0
+    total = vata + pitta + kapha
+    if total <= 0:
+        return None
+    return {"Vata": vata / total, "Pitta": pitta / total, "Kapha": kapha / total}
 
 
 def analyze_ayurvedic_prakriti(
     measurements: dict[str, float],
     img_rgb: np.ndarray | None = None,
 ) -> dict[str, Any]:
-    """Calculates Vata, Pitta, and Kapha percentages, plus Ojas skin radiance score."""
-    # 1. Structural indicators from geometric measurements
-    face_ratio = measurements.get("face_ratio", 1.35)
-    jaw_ratio = measurements.get("jaw_width_ratio", 0.72)
-    lip_fullness = measurements.get("lip_fullness", 0.35)
-    eye_aspect = measurements.get("eye_aspect_ratio", 0.28)
-    chin_prominence = measurements.get("chin_prominence", 0.40)
-    cheek_prominence = measurements.get("cheek_prominence_3d", 0.35)
-    forehead_height = measurements.get("forehead_height_ratio", 0.33)
+    """Vata, Pitta and Kapha shares read from face shape.
 
-    # Vata Indicators: Angularity, elongated/narrow face, thinner lips, variable spacing
-    vata_raw = (
-        (1.0 if face_ratio > 1.4 else 0.4) * 25.0
-        + (1.0 if lip_fullness < 0.32 else 0.3) * 25.0
-        + (1.0 if jaw_ratio < 0.70 else 0.3) * 25.0
-        + (1.0 if chin_prominence < 0.38 else 0.4) * 25.0
+    `img_rgb` is accepted for compatibility and not used: an "Ojas" or skin
+    radiance score from a phone photo measures the lighting and the camera,
+    not the person, so none is given (`ojas_score` is None).
+
+    This is the face-shape part of a prakriti assessment only; pulse, body
+    build and digestion are not seen in a photo, and the result says so.
+    """
+    scores = dosha_scores(measurements)
+    if scores is None:
+        return {}
+    vata_pct = round(scores["Vata"] * 100.0, 1)
+    pitta_pct = round(scores["Pitta"] * 100.0, 1)
+    kapha_pct = round(100.0 - vata_pct - pitta_pct, 1)
+
+    ranked = sorted(
+        (("Vata", vata_pct), ("Pitta", pitta_pct), ("Kapha", kapha_pct)),
+        key=lambda x: x[1],
+        reverse=True,
     )
+    dominant_dosha = ranked[0][0]
+    secondary_dosha = ranked[1][0]
+    # within 3 points the face does not single out one dosha
+    if ranked[0][1] - ranked[2][1] < 3.0:
+        prakriti_type = "Sama (balanced)"
+    elif ranked[0][1] - ranked[1][1] < 3.0:
+        prakriti_type = f"{dominant_dosha}-{secondary_dosha}"
+    else:
+        prakriti_type = dominant_dosha
 
-    # Pitta Indicators: Sharp angular jaw, prominent cheekbones, medium face frame, sharp nose
-    pitta_raw = (
-        (1.0 if 0.70 <= jaw_ratio <= 0.82 else 0.4) * 25.0
-        + (1.0 if cheek_prominence > 0.32 else 0.4) * 25.0
-        + (1.0 if 0.30 <= lip_fullness <= 0.42 else 0.4) * 25.0
-        + (1.0 if forehead_height > 0.32 else 0.4) * 25.0
-    )
-
-    # Kapha Indicators: Full lips, broad soft contours, wide gentle eyes, rounded jaw
-    kapha_raw = (
-        (1.0 if lip_fullness > 0.38 else 0.3) * 25.0
-        + (1.0 if jaw_ratio > 0.78 else 0.3) * 25.0
-        + (1.0 if eye_aspect > 0.29 else 0.4) * 25.0
-        + (1.0 if face_ratio < 1.32 else 0.3) * 25.0
-    )
-
-    total = vata_raw + pitta_raw + kapha_raw + 1e-6
-    vata_pct = round((vata_raw / total) * 100.0, 1)
-    pitta_pct = round((pitta_raw / total) * 100.0, 1)
-    kapha_pct = round((kapha_raw / total) * 100.0, 1)
-
-    # Determine dominant doshas
-    scores = [("Vata", vata_pct), ("Pitta", pitta_pct), ("Kapha", kapha_pct)]
-    scores.sort(key=lambda x: x[1], reverse=True)
-    dominant_dosha = scores[0][0]
-    secondary_dosha = scores[1][0]
-    prakriti_type = f"{dominant_dosha}-{secondary_dosha}"
-
-    # Calculate Ojas (Skin Radiance / Vitality) Score
-    ojas_score = 82.0
-    if img_rgb is not None:
-        try:
-            # Measure luminosity uniformity and vibrant contrast
-            gray = np.mean(img_rgb, axis=2)
-            std_dev = float(np.std(gray))
-            mean_lum = float(np.mean(gray))
-            ojas_score = round(min(98.0, max(65.0, 60.0 + (mean_lum / 255.0) * 25.0 + (min(std_dev, 45.0) / 45.0) * 13.0)), 1)
-        except Exception:
-            ojas_score = 84.0
+    ojas_score = None
 
     recommendations = {
         "Vata": {
@@ -118,6 +149,20 @@ def analyze_ayurvedic_prakriti(
         "pitta_percentage": pitta_pct,
         "kapha_percentage": kapha_pct,
         "ojas_score": ojas_score,
+        "basis_note_en": (
+            "Read from face shape only. A full prakriti assessment also looks at "
+            "pulse, body build and digestion; consult an Ayurvedic practitioner "
+            "before changing diet or treatment."
+        ),
+        "basis_note_bn": (
+            "শুধু মুখের গঠন থেকে পড়া। পূর্ণ প্রকৃতি নির্ণয়ে নাড়ি, দেহের গঠন ও হজমও "
+            "দেখা হয়; খাদ্য বা চিকিৎসা বদলানোর আগে আয়ুর্বেদ চিকিৎসকের পরামর্শ নিন।"
+        ),
+        "basis_note_hi": (
+            "केवल चेहरे की बनावट से पढ़ा गया। पूर्ण प्रकृति निर्धारण में नाड़ी, शरीर की "
+            "बनावट और पाचन भी देखे जाते हैं; आहार या उपचार बदलने से पहले आयुर्वेद "
+            "चिकित्सक से सलाह लें।"
+        ),
         "constitution_en": rec["nature_en"],
         "constitution_bn": rec["nature_bn"],
         "constitution_hi": rec["nature_hi"],

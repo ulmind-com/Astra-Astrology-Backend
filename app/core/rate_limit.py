@@ -33,7 +33,8 @@ ROUTE_RULES: dict[str, WindowRule] = {
 }
 
 DEFAULT_AUTH_RULE = WindowRule(max_requests=30, window_seconds=60)
-DEFAULT_SCAN_RULE = WindowRule(max_requests=60, window_seconds=60)
+# Each scan runs the full vision pipeline (seconds of CPU), so keep this low.
+DEFAULT_SCAN_RULE = WindowRule(max_requests=20, window_seconds=60)
 
 
 class InMemoryRateLimiter:

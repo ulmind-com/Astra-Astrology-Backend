@@ -79,9 +79,9 @@ def test_pancha_mahabhuta_akasha_hamsa():
         "wh_ratio": 0.96,
         "jaw_cheek": 0.83,
         "forehead_h": 0.28,
-        "lip_thick": 0.35,
+        "lip_thick": 0.26,  # balanced; 0.35 is "full lips", a Jala sign
         "cheek_full": 0.92,
-        "eye_open": 0.40,
+        "eye_open": 0.22,
     }
     res = calculate_pancha_mahabhuta(measurements)
     assert res["dominant_element"] == "Akasha (Ether)"

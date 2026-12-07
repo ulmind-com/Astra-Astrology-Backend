@@ -161,7 +161,7 @@ def test_image_decoding_valid():
 
 def test_image_decoding_corrupted():
     """Ensures corrupt bytes raise ValueError."""
-    with pytest.raises(ValueError, match="could not be decoded as an image"):
+    with pytest.raises(ValueError, match="could not be read as a photo"):
         decode_and_correct_orientation(b"not an image at all corrupt garbage")
 
 

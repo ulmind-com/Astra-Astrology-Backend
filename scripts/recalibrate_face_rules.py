@@ -22,6 +22,9 @@ import sys
 
 from app.db.mongodb import close_mongo_connection, connect_to_mongo
 from app.models.face_reading import FaceReading, FaceRule
+from app.services.face_cv.config import DEFAULT_CONFIG
+
+CURRENT_MEASUREMENT_VERSION = DEFAULT_CONFIG.landmark_mapping_version
 
 # Measured with this exact pipeline from MediaPipe's own sample portraits.
 # Used only until real readings exist.
@@ -114,7 +117,11 @@ async def main() -> None:
     apply = "--apply" in sys.argv
     await connect_to_mongo()
 
-    readings = await FaceReading.find_all().to_list()
+    # Only readings measured in pixel space: older ones were stretched by the
+    # photo's aspect ratio and would drag every band the wrong way.
+    readings = await FaceReading.find(
+        FaceReading.measurement_version == CURRENT_MEASUREMENT_VERSION
+    ).to_list()
     samples = [r.measurements for r in readings if r.measurements]
     source = f"{len(samples)} stored readings"
     if len(samples) < 30:

@@ -137,6 +137,10 @@ class FaceReading(TimestampedDocument):
     # The ratios the browser measured. Kept so a reading can be explained, and
     # so thresholds can be re-tested against real faces later.
     measurements: dict[str, float] = Field(default_factory=dict)
+    # Which measuring method produced `measurements`. Readings before
+    # "pixel_478_v2" measured in aspect-stretched coordinates, so their
+    # width-to-height style ratios are not comparable with later ones.
+    measurement_version: str | None = None
 
     sections: list[ReadingSection] = Field(default_factory=list)
 

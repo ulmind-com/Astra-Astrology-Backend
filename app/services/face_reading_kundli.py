@@ -496,7 +496,13 @@ def synchronize_face_with_kundli(
     planets_in_1st: list[str] = []
     house_planets_map: dict[int, list[str]] = {h: [] for h in range(1, 13)}
 
+    asc_degree: float | None = None
     for p in getattr(kundli_res, "d1_planets", []):
+        if getattr(p, "name", "") in ("Asc", "Lagna", "Ascendant"):
+            try:
+                asc_degree = float(getattr(p, "degree"))
+            except (TypeError, ValueError):
+                asc_degree = None
         h_num = getattr(p, "house_num", 1)
         p_name = getattr(p, "name", "")
         if p_name and p_name != "Asc":
@@ -652,6 +658,8 @@ def synchronize_face_with_kundli(
         "ascendant_sign_bn": sign_name_bn,
         "ascendant_sign_hi": sign_name_hi,
         "ascendant_lord": lagna_lord,
+        "ascendant_sign_num": int(asc_sign_num),
+        "ascendant_degree": asc_degree,
         "physiognomy_traits": lord_phys,
         "first_house_conjunction": conjunction_info,
         "house_correlations": house_correlations,

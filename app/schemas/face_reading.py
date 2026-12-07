@@ -49,6 +49,8 @@ class TriZoneAnalysisOut(BaseModel):
     lower_pct: float = 33.4
     ratio_str: str = "1.0 : 1.0 : 1.0"
     status: str = "balanced"
+    # "hairline" when the hairline was seen in the photo, "estimated" otherwise
+    upper_zone_source: str = "estimated"
     title_en: str = ""
     desc_en: str = ""
     desc_bn: str = ""
@@ -241,13 +243,17 @@ class MoleInterpretRequest(BaseModel):
     mirrored: bool = False
 
 
+# a 15 MB photo is about 20 M characters of base64
+MAX_IMAGE_B64_CHARS = 21_000_000
+
+
 class CoupleFaceMatchRequest(BaseModel):
-    partner_a_image: str | None = None
-    partner_b_image: str | None = None
-    partner_a_measurements: dict[str, float] | None = None
-    partner_b_measurements: dict[str, float] | None = None
-    partner_a_name: str = "Partner 1"
-    partner_b_name: str = "Partner 2"
+    partner_a_image: str | None = Field(default=None, max_length=MAX_IMAGE_B64_CHARS)
+    partner_b_image: str | None = Field(default=None, max_length=MAX_IMAGE_B64_CHARS)
+    partner_a_measurements: dict[str, float] | None = Field(default=None, max_length=80)
+    partner_b_measurements: dict[str, float] | None = Field(default=None, max_length=80)
+    partner_a_name: str = Field(default="Partner 1", max_length=60)
+    partner_b_name: str = Field(default="Partner 2", max_length=60)
 
 
 class CoupleFaceMatchResponse(BaseModel):
@@ -255,9 +261,14 @@ class CoupleFaceMatchResponse(BaseModel):
     is_harmonious: bool
     communication_harmony_score: float
     destiny_alignment_score: float
+    partner_a_element: str = ""
+    partner_b_element: str = ""
     strengths_en: list[str] = Field(default_factory=list)
     strengths_bn: list[str] = Field(default_factory=list)
     strengths_hi: list[str] = Field(default_factory=list)
+    challenges_en: list[str] = Field(default_factory=list)
+    challenges_bn: list[str] = Field(default_factory=list)
+    challenges_hi: list[str] = Field(default_factory=list)
     harmonizing_advice_en: str = ""
     harmonizing_advice_bn: str = ""
     harmonizing_advice_hi: str = ""

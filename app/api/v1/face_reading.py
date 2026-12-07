@@ -7,7 +7,7 @@ from beanie import PydanticObjectId
 from fastapi import APIRouter, Query, Request, status
 from loguru import logger
 
-from app.api.dependencies import AdminUser, CurrentUser, OptionalUser
+from app.api.dependencies import AdminUser, CurrentUser
 from app.core.exceptions import BadRequestError, NotFoundError, ServiceUnavailableError
 from app.models.enums import TransactionReason
 from app.models.face_reading import Condition, FaceReading, FaceRule
@@ -125,6 +125,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
     from app.services import wallet as wallet_service
 
     content_type = request.headers.get("content-type", "")
+    _reject_oversized_body(request)
     raw_bytes: bytes = b""
     birth_details: dict[str, Any] | None = None
     explicit_name: str | None = None
@@ -218,13 +219,19 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
             bd_gender = str(birth_details.get("gender") or "").strip().lower()
             explicit_gender = bd_gender if bd_gender in ("male", "female") else None
         cv_result = await asyncio.to_thread(
-            execute_scan_pipeline, raw_bytes, gender=explicit_gender
+            execute_scan_pipeline,
+            raw_bytes,
+            gender=explicit_gender,
+            age=_age_from_birth_details(birth_details),
         )
     except ValueError as e:
         raise BadRequestError(str(e), error_code="invalid_image")
-    except Exception as e:
+    except Exception:
         logger.exception("Face CV scan failed unexpectedly")
-        raise BadRequestError(f"Facial scanning failed: {str(e)}", error_code="scan_failed")
+        raise ServiceUnavailableError(
+            "The face scan could not be completed. Please try again; no coins were charged.",
+            error_code="scan_failed",
+        )
 
 
     pose_out = None
@@ -294,12 +301,15 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
             tri_zone=cv_result.tri_zone_analysis,
             mahabhuta=cv_result.pancha_mahabhuta,
         )
-        if kundli_sync_dict:
+        # The birth-time check needs a chart that was actually computed and a
+        # birth time the user actually entered.
+        tob = str((birth_details or {}).get("tob") or "").strip()
+        if kundli_sync_dict and kundli_sync_dict.get("sync_available") and tob:
             birth_rect_dict = evaluate_birth_time_rectification(
-                birth_lagna_sign=kundli_sync_dict.get("ascendant_sign", "Aries"),
-                lagna_lord=kundli_sync_dict.get("ascendant_lord", "Mars"),
+                birth_lagna_sign=str(kundli_sync_dict.get("ascendant_sign") or ""),
+                lagna_lord=str(kundli_sync_dict.get("ascendant_lord") or ""),
                 measurements=cv_result.measurements,
-                birth_time_str=str((birth_details or {}).get("tob", "12:00")),
+                ascendant_degree=kundli_sync_dict.get("ascendant_degree"),
             )
 
     from app.services.astrology.numerology_engine import generate_name_vibration_insight
@@ -316,6 +326,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
     reading = FaceReading(
         user_id=user.id,
         measurements=cv_result.measurements,
+        measurement_version=cv_result.landmark_mapping_version,
         sections=sections,
         coins_charged=platform.face_reading_coins,
         quality=round(cv_result.quality_score, 3),
@@ -395,6 +406,43 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
     )
 
 
+# multipart/base64 overhead on top of the 15 MB image limit
+MAX_SCAN_BODY_BYTES = 22 * 1024 * 1024
+
+
+def _reject_oversized_body(request: Request) -> None:
+    """Refuse an oversized upload from its header, before reading it."""
+    try:
+        length = int(request.headers.get("content-length") or 0)
+    except ValueError:
+        length = 0
+    if length > MAX_SCAN_BODY_BYTES:
+        raise BadRequestError(
+            "This photo is too large. Please use a photo under 15 MB.",
+            error_code="image_too_large",
+        )
+
+
+def _age_from_birth_details(bd: dict[str, Any] | None) -> int | None:
+    """Age in whole years from `dob` (YYYY-MM-DD) or day/month/year, else None."""
+    from datetime import date
+
+    if not isinstance(bd, dict):
+        return None
+    try:
+        dob = str(bd.get("dob") or "").strip()
+        if dob:
+            y, m, d = (int(x) for x in dob.split("-")[:3])
+        else:
+            y, m, d = int(bd["year"]), int(bd["month"]), int(bd["day"])
+        born = date(y, m, d)
+    except Exception:
+        return None
+    today = date.today()
+    age = today.year - born.year - ((today.month, today.day) < (born.month, born.day))
+    return age if 0 < age <= 100 else None
+
+
 def _moles_for_client(moles: list[dict[str, Any]], gender: str | None) -> list[dict[str, Any]]:
     """Moles as the calling page can show them.
 
@@ -448,7 +496,9 @@ async def interpret_moles(
 )
 async def get_timeline_age(
     age: int = Query(..., ge=1, le=100, description="Age in years (1 to 100)"),
-    gender: str = Query(default="male", description="Gender for ear and eye polarity"),
+    gender: str = Query(
+        default="male", pattern="^(male|female)$", description="Gender for ear and eye polarity"
+    ),
 ) -> ApiResponse[dict]:
     """Resolves specific facial coordinate and classical Samudrika forecast for any age from 1 to 100."""
     forecast = get_timeline_forecast_for_age(age=age, measurements={}, gender=gender)
@@ -462,44 +512,58 @@ async def get_timeline_age(
 )
 async def couple_match(
     payload: CoupleFaceMatchRequest,
-    user: OptionalUser = None,
+    user: CurrentUser,
 ) -> ApiResponse[CoupleFaceMatchResponse]:
-    """Compares two partner faces for Pancha Mahabhuta, Tri-zone, and Shiva-Shakti balance."""
-    m_a = payload.partner_a_measurements or {}
-    m_b = payload.partner_b_measurements or {}
+    """Compares two measured faces: element friendship, dosha balance, feature harmony.
 
-    if payload.partner_a_image:
+    A partner's measurements from an earlier scan are used as they are; a
+    photo is scanned only when no measurements were sent. A photo that fails
+    the quality check is refused, never replaced with defaults.
+    """
+    from app.services.face_cv.couple_matching import has_face_measurements
+
+    async def measure(label: str, given: dict[str, float] | None, image: str | None) -> dict[str, float]:
+        if has_face_measurements(given):
+            return dict(given or {})
+        if not image:
+            raise BadRequestError(
+                f"Add a clear front-facing photo of {label}.", error_code="partner_missing"
+            )
+        val = image.split(",", 1)[1] if "," in image else image
         try:
-            val_a = payload.partner_a_image
-            if "," in val_a:
-                val_a = val_a.split(",", 1)[1]
-            raw_a = base64.b64decode(val_a)
-            from app.services.face_cv import execute_scan_pipeline
-            res_a = await asyncio.to_thread(execute_scan_pipeline, raw_a)
-            if res_a.measurements:
-                m_a = res_a.measurements
-        except Exception as e:
-            logger.warning(f"Partner A image scan failed: {e}")
+            raw = base64.b64decode(val, validate=False)
+        except Exception:
+            raise BadRequestError(f"{label}'s photo could not be read.", error_code="invalid_base64")
+        from app.services.face_cv import QualityStatus, execute_scan_pipeline
 
-    if payload.partner_b_image:
         try:
-            val_b = payload.partner_b_image
-            if "," in val_b:
-                val_b = val_b.split(",", 1)[1]
-            raw_b = base64.b64decode(val_b)
-            from app.services.face_cv import execute_scan_pipeline
-            res_b = await asyncio.to_thread(execute_scan_pipeline, raw_b)
-            if res_b.measurements:
-                m_b = res_b.measurements
-        except Exception as e:
-            logger.warning(f"Partner B image scan failed: {e}")
+            res = await asyncio.to_thread(execute_scan_pipeline, raw)
+        except ValueError as e:
+            raise BadRequestError(f"{label}: {e}", error_code="invalid_image")
+        except Exception:
+            logger.exception("Couple-match scan failed for {}", label)
+            raise ServiceUnavailableError(
+                "The photo could not be scanned. Please try again.", error_code="scan_failed"
+            )
+        if res.status == QualityStatus.REJECTED or not has_face_measurements(res.measurements):
+            reason = res.error_message or "the face could not be measured"
+            raise BadRequestError(
+                f"{label}'s photo cannot be used: {reason}", error_code="partner_photo_rejected"
+            )
+        return res.measurements
 
-    result = calculate_couple_face_compatibility(
-        partner_a_measurements=m_a,
-        partner_b_measurements=m_b,
-        partner_a_name=payload.partner_a_name,
-        partner_b_name=payload.partner_b_name,
-    )
+    m_a = await measure(payload.partner_a_name, payload.partner_a_measurements, payload.partner_a_image)
+    m_b = await measure(payload.partner_b_name, payload.partner_b_measurements, payload.partner_b_image)
+
+    try:
+        result = calculate_couple_face_compatibility(
+            partner_a_measurements=m_a,
+            partner_b_measurements=m_b,
+            partner_a_name=payload.partner_a_name,
+            partner_b_name=payload.partner_b_name,
+        )
+    except ValueError as e:
+        raise BadRequestError(str(e), error_code="partner_missing")
     return ApiResponse(message="Couple face compatibility calculated.", data=CoupleFaceMatchResponse(**result))
 
 
