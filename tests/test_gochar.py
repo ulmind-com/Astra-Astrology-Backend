@@ -1,0 +1,126 @@
+"""Comprehensive tests for the Gochar (Planetary Transit) & BPHS Ashtakavarga engine."""
+
+from datetime import UTC, datetime
+
+import pytest
+
+from app.schemas.astrology import GocharCalculateRequest
+from app.services.astrology.gochar import (
+    BAV_RULES,
+    NO_VEDHA,
+    SEVEN,
+    VEDHA,
+    ashtakavarga,
+    calculate_gochar_report,
+    ingresses,
+    positions_at,
+    saturn_periods,
+    saturn_status,
+)
+from app.services.astrology.kundli_pdf_generator import compute_parashara_ashtakavarga
+
+
+def test_bphs_ashtakavarga_totals_always_337() -> None:
+    expected_totals = {
+        "Sun": 48,
+        "Moon": 49,
+        "Mars": 39,
+        "Mercury": 54,
+        "Jupiter": 56,
+        "Venus": 52,
+        "Saturn": 39,
+    }
+    for planet, expected in expected_totals.items():
+        assert sum(len(v) for v in BAV_RULES[planet].values()) == expected
+
+    # Arbitrary natal chart
+    natal = {"Sun": 5, "Moon": 12, "Mars": 2, "Mercury": 6, "Jupiter": 9, "Venus": 4, "Saturn": 11, "Asc": 8}
+    res = ashtakavarga(natal)
+    for planet, expected in expected_totals.items():
+        assert sum(res["bhinnashtakavarga"][planet]) == expected
+    assert sum(res["sarvashtakavarga"]) == 337
+    assert len(res["sarvashtakavarga"]) == 12
+
+
+def test_pdf_ashtakavarga_matches_real_bphs_337() -> None:
+    # 15 deg Aries = sign 1, 45 deg Taurus = sign 2, etc.
+    lons = {
+        "Sun": 125.0, "Moon": 335.0, "Mars": 40.0,
+        "Mercury": 160.0, "Jupiter": 250.0, "Venus": 100.0, "Saturn": 310.0,
+    }
+    pdf_av = compute_parashara_ashtakavarga(lons, asc_lon=215.0)
+    assert sum(pdf_av["sarvashtakavarga"]) == 337
+    natal_signs = {p: int(v // 30) + 1 for p, v in lons.items()}
+    natal_signs["Asc"] = int(215.0 // 30) + 1
+    bphs = ashtakavarga(natal_signs)
+    assert pdf_av["sarvashtakavarga"] == bphs["sarvashtakavarga"]
+
+
+def test_vedha_and_no_vedha_exceptions() -> None:
+    assert frozenset(["Sun", "Saturn"]) in NO_VEDHA
+    assert frozenset(["Moon", "Mercury"]) in NO_VEDHA
+    assert VEDHA["Jupiter"][5] == 4
+    assert VEDHA["Saturn"][11] == 5
+
+
+def test_saturn_sade_sati_and_dhaiya_phases() -> None:
+    # Moon in Taurus (2)
+    assert saturn_status(2, 1)["code"] == "sade_sati_rising"    # Aries (12th)
+    assert saturn_status(2, 2)["code"] == "sade_sati_peak"      # Taurus (1st)
+    assert saturn_status(2, 3)["code"] == "sade_sati_setting"   # Gemini (2nd)
+    assert saturn_status(2, 5)["code"] == "kantaka_dhaiya"      # Leo (4th)
+    assert saturn_status(2, 9)["code"] == "ashtama_dhaiya"      # Sagittarius (8th)
+    assert saturn_status(2, 12)["code"] == "free"               # Aries/Pisces (11th)
+
+
+@pytest.mark.parametrize("ayanamsa", ["lahiri", "krishnamurti", "bv_raman", "yukteshwar", "suryasiddhanta", "true_pushya"])
+def test_positions_at_supports_all_six_ayanamsas(ayanamsa: str) -> None:
+    dt = datetime(2026, 6, 15, 12, 0, tzinfo=UTC)
+    pos = positions_at(dt, ayanamsa=ayanamsa)
+    assert len(pos) == 9
+    assert all(1 <= d["sign_num"] <= 12 for d in pos.values())
+    assert pos["Rahu"]["is_retrograde"] is False
+    assert pos["Ketu"]["is_retrograde"] is False
+
+
+def test_ingresses_and_saturn_periods_find_real_dates() -> None:
+    start = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+    end = datetime(2026, 7, 1, 0, 0, tzinfo=UTC)
+    rows = ingresses(start, end, natal_asc_sign=1, natal_moon_sign=4)
+    assert len(rows) > 5
+    # Chronological order
+    assert [r["at"] for r in rows] == sorted(r["at"] for r in rows)
+
+    sat = saturn_periods(11, datetime(2024, 1, 1, tzinfo=UTC), datetime(2028, 1, 1, tzinfo=UTC))
+    assert len(sat["sade_sati"]) >= 1
+
+
+def test_calculate_gochar_report_end_to_end() -> None:
+    req = GocharCalculateRequest(
+        name="Test Native",
+        gender="male",
+        day=15,
+        month=8,
+        year=1995,
+        hour=10,
+        minute=30,
+        period="AM",
+        place="Kolkata, West Bengal, India",
+        latitude=22.5726,
+        longitude=88.3639,
+        timezone=5.5,
+        timezone_name="Asia/Kolkata",
+        transit_date="2026-12-07",
+        transit_time="09:00",
+        transit_timezone_name="Asia/Kolkata",
+        language="en",
+    )
+    res = calculate_gochar_report(req)
+    assert len(res.planets) == 9
+    assert len(res.gochar_lagna_planets) == 10  # Asc + 9 planets
+    assert len(res.gochar_moon_planets) == 10   # Moon Asc + 9 planets
+    assert sum(res.sarvashtakavarga) == 337
+    assert res.favourable_count + res.obstructed_count + res.unfavourable_count == 9
+    assert 15 <= res.overall_score <= 98
+    assert res.summary_en and res.summary_bn and res.summary_hi
+    assert all(p.bav_bindus is not None for p in res.planets if p.name in SEVEN)

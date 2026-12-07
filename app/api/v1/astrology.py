@@ -21,6 +21,8 @@ from app.schemas.astrology import (
     DailyPanchangSummary,
     FestivalCalendarResponse,
     FestivalItem,
+    GocharCalculateRequest,
+    GocharCalculateResponse,
     KPCalculateRequest,
     KPCalculateResponse,
     KundliCalculateRequest,
@@ -51,6 +53,7 @@ from app.services.astrology.festival_calculator import (
 )
 from app.services.astrology.muhurat_engine import calculate_muhurat_report
 from app.services.astrology.geocoder import geocode_place
+from app.services.astrology.gochar import calculate_gochar_report
 from app.services.astrology.kp_calculator import calculate_kp
 from app.services.astrology.kundli_matching_service import calculate_kundli_matching
 from app.services.astrology.kundli_service import calculate_kundli
@@ -1262,5 +1265,21 @@ async def post_muhurat_endpoint(
     data = calculate_muhurat_report(payload)
     lang = payload.language if payload.language in ("en", "bn", "hi") else "en"
     msg = f"Vedic Muhurat calculated for {data.date} ({data.weekday.get(lang, data.weekday.get('en'))})"
+    return ApiResponse(message=msg, data=data)
+
+
+@router.post(
+    "/gochar",
+    response_model=ApiResponse[GocharCalculateResponse],
+    summary="Calculate Live Gochar (Planetary Transit) Chart with Vedha & BPHS Ashtakavarga",
+)
+async def calculate_gochar_endpoint(
+    payload: GocharCalculateRequest,
+) -> ApiResponse[GocharCalculateResponse]:
+    """Calculates Swiss Ephemeris Gochar transits, Phaladeepika Vedha, BPHS 337-bindu
+    Ashtakavarga strength, Sade Sati/Dhaiya periods, and upcoming sign ingresses.
+    """
+    data = _guard(calculate_gochar_report, payload, "gochar")
+    msg = f"Gochar calculated for {data.local_at} ({data.natal_moon_name} Janma Rashi)"
     return ApiResponse(message=msg, data=data)
 

@@ -529,25 +529,18 @@ def compute_shodashvarga(lon: float) -> dict[str, int]:
 
 
 def compute_parashara_ashtakavarga(planet_positions: dict[str, float], asc_lon: float) -> dict[str, Any]:
-    """Computes Ashtakavarga matrices, Trikona & Ekadhipatya Shodhana, and Shodhya Pinda."""
-    planets = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn"]
-    p_signs = {p: int(planet_positions.get(p, 0.0) / 30.0) % 12 for p in planets}
+    """Computes authentic BPHS Ashtakavarga matrices (337 bindus), Trikona & Ekadhipatya Shodhana, and Shodhya Pinda."""
+    from app.services.astrology.gochar import SEVEN, ashtakavarga as compute_bphs_ashtakavarga
+
+    natal_signs: dict[str, int] = {
+        p: (int(planet_positions.get(p, 0.0) / 30.0) % 12) + 1 for p in SEVEN
+    }
     asc_sign = int(asc_lon / 30.0) % 12
+    natal_signs["Asc"] = asc_sign + 1
 
-    bhavas_bindus = {p: [4] * 12 for p in planets}
-    for p in planets:
-        s = p_signs[p]
-        for offset in [0, 2, 4, 6, 8, 10]:
-            bhavas_bindus[p][(s + offset) % 12] = 5
-        bhavas_bindus[p][(s + 1) % 12] = 3
-        bhavas_bindus[p][(s + 5) % 12] = 3
-
-    sarvashtakavarga = [0] * 12
-    for s_idx in range(12):
-        sarvashtakavarga[s_idx] = sum(bhavas_bindus[p][s_idx] for p in planets)
-
-    diff = 337 - sum(sarvashtakavarga)
-    sarvashtakavarga[asc_sign] += diff
+    bphs = compute_bphs_ashtakavarga(natal_signs)
+    bhavas_bindus = bphs["bhinnashtakavarga"]
+    sarvashtakavarga = bphs["sarvashtakavarga"]
 
     trikona = [0] * 12
     for i in range(4):

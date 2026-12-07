@@ -2192,3 +2192,114 @@ class MuhuratResponse(BaseModel):
     engine: str = "Swiss Ephemeris 2.10 (pyswisseph)"
     calculated_at: str
 
+
+# ==============================================================================
+# Gochar (Planetary Transit) Schemas — Phaladeepika Vedha + BPHS Ashtakavarga
+# ==============================================================================
+
+
+class GocharCalculateRequest(KundliCalculateRequest):
+    transit_date: str | None = Field(
+        default=None, description="Optional target transit date YYYY-MM-DD (defaults to today)"
+    )
+    transit_time: str | None = Field(
+        default=None, description="Optional target transit time HH:MM in 24h format"
+    )
+    transit_timezone_name: str | None = Field(
+        default=None, description="Optional IANA timezone for target transit date/time"
+    )
+    ingress_days: int = Field(default=180, ge=30, le=365)
+
+
+class GocharPlanetItem(BaseModel):
+    name: str
+    name_bn: str
+    name_hi: str
+    longitude: float
+    sign_num: int
+    degree_in_sign: float
+    is_retrograde: bool
+    sign: str
+    sign_bn: str
+    sign_hi: str
+    house_from_lagna: int
+    house_from_moon: int
+    result: Literal["favourable", "obstructed", "unfavourable"]
+    vedha_by: list[str] = Field(default_factory=list)
+    bav_bindus: int | None = None
+    strength: Literal["weak", "average", "strong"] | None = None
+    effect_en: str
+    effect_bn: str
+    effect_hi: str
+
+
+class GocharSaturnStatus(BaseModel):
+    code: str
+    house_from_moon: int
+    label_en: str
+    label_bn: str
+    label_hi: str
+
+
+class GocharSaturnPeriodPhase(BaseModel):
+    house_from_moon: int
+    sign: str
+    start: str
+    end: str
+
+
+class GocharSaturnPeriodSpan(BaseModel):
+    start: str
+    end: str
+    start_local: str
+    end_local: str
+    starts_before_window: bool
+    ends_after_window: bool
+    phases: list[GocharSaturnPeriodPhase] = Field(default_factory=list)
+
+
+class GocharIngressItem(BaseModel):
+    planet: str
+    planet_bn: str
+    planet_hi: str
+    at: str
+    local_date: str
+    from_sign: int
+    to_sign: int
+    to_sign_name: str
+    to_sign_bn: str
+    to_sign_hi: str
+    is_retrograde: bool
+    house_from_lagna: int
+    house_from_moon: int
+    favourable: bool
+
+
+class GocharCalculateResponse(BaseModel):
+    at: str
+    local_at: str
+    timezone_name: str
+    ayanamsa: str
+    natal_asc_sign: int
+    natal_asc_name: str
+    natal_asc_name_bn: str
+    natal_asc_name_hi: str
+    natal_moon_sign: int
+    natal_moon_name: str
+    natal_moon_name_bn: str
+    natal_moon_name_hi: str
+    planets: list[GocharPlanetItem]
+    gochar_lagna_planets: list[KundliChartPlanet]
+    gochar_moon_planets: list[KundliChartPlanet]
+    sarvashtakavarga: list[int] = Field(default_factory=list)
+    saturn_status: GocharSaturnStatus
+    saturn_periods: dict[str, list[GocharSaturnPeriodSpan]] = Field(default_factory=dict)
+    ingresses: list[GocharIngressItem] = Field(default_factory=list)
+    favourable_count: int
+    obstructed_count: int
+    unfavourable_count: int
+    overall_score: int
+    summary_en: str
+    summary_bn: str
+    summary_hi: str
+
