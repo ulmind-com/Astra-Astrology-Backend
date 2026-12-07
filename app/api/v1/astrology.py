@@ -1302,13 +1302,16 @@ async def get_live_gochar_endpoint(
     Nakshatra/Pada, upcoming sign ingresses, and optional Rashi-relative Gochar & Vedha.
     """
     data = _guard(
-        calculate_live_gochar,
-        transit_date=transit_date,
-        transit_time=transit_time,
-        timezone_name=timezone_name,
-        ayanamsa=ayanamsa,
-        rashi=rashi,
-        ingress_days=ingress_days,
+        lambda _unused: calculate_live_gochar(
+            transit_date=transit_date,
+            transit_time=transit_time,
+            timezone_name=timezone_name,
+            ayanamsa=ayanamsa,
+            rashi=rashi,
+            ingress_days=ingress_days,
+        ),
+        None,
+        "gochar_live",
     )
     msg = f"Live Gochar calculated for {data.local_at} ({data.ayanamsa})"
     return ApiResponse(message=msg, data=data)

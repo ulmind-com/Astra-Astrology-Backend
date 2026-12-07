@@ -152,3 +152,26 @@ def test_calculate_live_gochar_without_and_with_rashi() -> None:
     assert res_rashi.rashi_name == "Cancer"
     assert res_rashi.saturn_status is not None
     assert all(p.house_from_rashi is not None and p.result is not None for p in res_rashi.planets)
+
+
+def test_live_gochar_http_endpoint() -> None:
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    client = TestClient(app)
+    resp = client.get(
+        "/api/v1/astrology/gochar/live",
+        params={
+            "transit_date": "2026-12-07",
+            "transit_time": "10:31",
+            "timezone_name": "Asia/Kolkata",
+            "ayanamsa": "lahiri",
+            "rashi": 8,
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["success"] is True
+    assert len(body["data"]["planets"]) == 9
+    assert body["data"]["rashi"] == 8
