@@ -574,7 +574,10 @@ def calculate_gochar_report(payload: Any) -> Any:
     natal = calculate_kundli(kundli_req)
 
     natal_asc_sign = natal.d1_asc_sign
-    natal_moon_sign = natal.moon_chart_asc_sign
+    natal_moon_sign = next(
+        (p.sign_num for p in natal.d1_planets if p.name == "Moon"),
+        natal.moon_chart_asc_sign,
+    )
     natal_signs: dict[str, int] = {"Asc": natal_asc_sign}
     for p in natal.d1_planets:
         if p.name in SEVEN:

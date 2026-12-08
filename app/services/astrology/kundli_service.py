@@ -2516,6 +2516,7 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
         d9_planets=d9_chart_planets,
         d1_asc_sign=asc_sign_num,
         d9_asc_sign=d9_asc_sign_num,
+        moon_chart_asc_sign=next((p.sign_num for p in d1_chart_planets if p.name == "Moon"), 1),
         d10_planets=d10_chart_planets,
         d10_asc_sign=d10_asc_sign_num,
         d7_planets=d7_chart_planets,
