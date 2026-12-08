@@ -1962,6 +1962,10 @@ def calculate_full_numerology(
     if mobile_number and len(re.sub(r"[^0-9]", "", mobile_number)) >= 10:
         mobile_analysis = calculate_mobile_numerology(mobile_number, mulank, bhagyank, birth_date_str)
 
+    # Vedic Numerology Grid (3-1-9 / 6-7-5 / 2-8-4) + 45-Year Dasha
+    from app.services.astrology.vedic_numerology import calculate_vedic_numerology
+    vedic_num = calculate_vedic_numerology(birth_date_str, mulank, bhagyank)
+
     return NumerologyCalculateResponse(
         name=full_name,
         birth_date=birth_date_str,
@@ -1978,6 +1982,7 @@ def calculate_full_numerology(
         dasha_timeline=dasha_timeline,
         name_analysis=name_analysis,
         mobile_analysis=mobile_analysis,
+        vedic_numerology=vedic_num,
     )
 
 

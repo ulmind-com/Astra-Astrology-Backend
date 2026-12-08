@@ -2381,6 +2381,61 @@ def generate_comprehensive_kundli_pdf(
     story.append(t_loshu)
     story.append(Spacer(1, 12))
 
+    # Vedic Numerology 3x3 Grid (3-1-9 / 6-7-5 / 2-8-4) + Yogas
+    from app.services.astrology.vedic_numerology import calculate_vedic_numerology
+    from app.services.astrology.numerology_engine import calculate_bhagyank, calculate_mulank
+
+    v_dob_iso = f"{payload.year:04d}-{payload.month:02d}-{payload.day:02d}"
+    v_mulank = calculate_mulank(payload.day)
+    v_bhagyank = calculate_bhagyank(v_dob_iso)
+    v_num = calculate_vedic_numerology(v_dob_iso, v_mulank, v_bhagyank)
+
+    story.append(Paragraph("VEDIC NUMEROLOGY 3x3 GRID (3-1-9 / 6-7-5 / 2-8-4)", page_header))
+    story.append(Paragraph("Classical Indian Vedic Numerology grid populated from birth date, Mulank, and Bhagyank.", page_subhead))
+    v_cells = v_num["grid_cells"]
+    v_grid_rows = []
+    for r_i in range(3):
+        row_cells = []
+        for c_i in range(3):
+            vc = v_cells[r_i * 3 + c_i]
+            val_txt = vc["repeated"] if vc["count"] > 0 else f"({vc['digit']} Missing)"
+            row_cells.append(
+                Paragraph(
+                    f"<b>{val_txt}</b><br/>{vc['planet_en']} ({vc['direction_en']})<br/><i>{vc['trait_en']}</i>",
+                    table_cell_bold if vc["count"] > 0 else table_cell,
+                )
+            )
+        v_grid_rows.append(row_cells)
+    t_vedic_grid = Table(v_grid_rows, colWidths=[160, 160, 160])
+    t_vedic_grid.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), GOLD_LIGHT),
+        ("GRID", (0, 0), (-1, -1), 1.0, GOLD_PRIMARY),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 10),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
+    ]))
+    story.append(t_vedic_grid)
+    story.append(Spacer(1, 8))
+
+    vy_rows = [[Paragraph("Vedic Yoga / Column", table_header), Paragraph("Status", table_header), Paragraph("Interpretation", table_header)]]
+    for yg in v_num["yogas"]:
+        vy_rows.append([
+            Paragraph(f"<b>{_xml_escape(yg['name_en'])}</b>", table_cell_bold),
+            Paragraph(f"{yg['completion_pct']}% ({'Active' if yg['is_active'] else 'Partial'})", table_cell_bold if yg["is_active"] else table_cell),
+            Paragraph(_xml_escape(yg["desc_en"]), table_cell_left),
+        ])
+    t_vy = Table(vy_rows, colWidths=[175, 85, 260])
+    t_vy.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
+        ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+    ]))
+    story.append(t_vy)
+    story.append(Spacer(1, 12))
+
     # =========================================================================
     # PAGES 71-79: AUSPICIOUS VEDIC YOGAS (9 PAGES)
     # =========================================================================

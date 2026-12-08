@@ -214,6 +214,84 @@ class NumerologyCalculateRequest(BaseModel):
     calling_names_count: int = Field(default=1, ge=1, le=10, description="Number of pet/calling names native is addressed by")
 
 
+class VedicGridCell(BaseModel):
+    digit: int
+    count: int
+    repeated: str
+    planet_en: str
+    planet_bn: str
+    planet_hi: str
+    direction_en: str
+    direction_bn: str
+    direction_hi: str
+    trait_en: str
+    trait_bn: str
+    trait_hi: str
+    verdict_en: str
+    verdict_bn: str
+    verdict_hi: str
+
+
+class VedicYogaItem(BaseModel):
+    code: str
+    type: str
+    digits: list[int]
+    is_active: bool
+    completion_pct: int
+    present_digits: list[int]
+    missing_digits: list[int]
+    name_en: str
+    name_bn: str
+    name_hi: str
+    desc_en: str
+    desc_bn: str
+    desc_hi: str
+
+
+class VedicMissingRemedy(BaseModel):
+    digit: int
+    planet_en: str
+    planet_bn: str
+    planet_hi: str
+    direction_en: str
+    remedy_en: str
+    remedy_bn: str
+    remedy_hi: str
+
+
+class VedicDashaAntardasha(BaseModel):
+    number: int
+    planet_en: str
+    planet_bn: str
+    planet_hi: str
+    start_date: str
+    end_date: str
+    is_current: bool
+    synergy_en: str
+    synergy_bn: str
+    synergy_hi: str
+
+
+class VedicDashaPeriod(BaseModel):
+    number: int
+    planet_en: str
+    planet_bn: str
+    planet_hi: str
+    duration_years: int
+    start_date: str
+    end_date: str
+    is_current: bool
+    antardashas: list[VedicDashaAntardasha]
+
+
+class VedicNumerologyReport(BaseModel):
+    grid_sequence: str
+    grid_cells: list[VedicGridCell]
+    yogas: list[VedicYogaItem]
+    missing_numbers: list[VedicMissingRemedy]
+    dasha_cycle: list[VedicDashaPeriod]
+
+
 class NumerologyCalculateResponse(BaseModel):
     name: str
     birth_date: str
@@ -230,6 +308,7 @@ class NumerologyCalculateResponse(BaseModel):
     dasha_timeline: list[NumerologyDashaPeriod]
     name_analysis: NameAnalysisResponse
     mobile_analysis: MobileAnalysisResponse | None = None
+    vedic_numerology: VedicNumerologyReport | None = None
 
 
 # ---------------------------------------------------------------------------

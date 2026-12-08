@@ -1858,6 +1858,38 @@ def build_multilingual_kundli_pdf(
     <table>{ls_rows}</table>
     """)
 
+    from app.services.astrology.vedic_numerology import calculate_vedic_numerology
+    from app.services.astrology.numerology_engine import calculate_bhagyank, calculate_mulank
+
+    v_dob_iso = f"{payload.year:04d}-{payload.month:02d}-{payload.day:02d}"
+    v_num = calculate_vedic_numerology(v_dob_iso, calculate_mulank(payload.day), calculate_bhagyank(v_dob_iso))
+    v_cells = v_num["grid_cells"]
+    vg_rows = []
+    for r_i in range(3):
+        tds = []
+        for c_i in range(3):
+            vc = v_cells[r_i * 3 + c_i]
+            val_txt = vc["repeated"] if vc["count"] > 0 else f"({vc['digit']} {'অনুপস্থিত' if is_bn else 'अनुपस्थित'})"
+            pl_n = vc["planet_bn" if is_bn else "planet_hi"]
+            dir_n = vc["direction_bn" if is_bn else "direction_hi"]
+            bg_c = "#FCF8EE" if vc["count"] > 0 else "#F8FAFC"
+            tds.append(f"<td style='padding:12pt 6pt;background:{bg_c};'><b>{_esc(val_txt)}</b><br/><span style='font-size:7pt;'>{_esc(pl_n)} ({_esc(dir_n)})</span></td>")
+        vg_rows.append("<tr>" + "".join(tds) + "</tr>")
+    vy_rows = "".join(
+        f"<tr><td class='left'><b>{_esc(yg['name_bn' if is_bn else 'name_hi'])}</b></td>"
+        f"<td><b>{yg['completion_pct']}%</b></td><td class='left'>{_esc(yg['desc_bn' if is_bn else 'desc_hi'])}</td></tr>"
+        for yg in v_num["yogas"]
+    )
+    _queue_html(f"""
+    <h2 class="ph">{'বৈদিক নিউমারোলজি ৩×৩ গ্রিড ও যোগ (৩-১-৯ / ৬-৭-৫ / ২-৮-৪)' if is_bn else 'वैदिक न्यूमरोलॉजी ३×३ ग्रिड एवं योग (३-१-९ / ६-७-५ / २-८-४)'}</h2>
+    <p class="psub">{'জন্মতারিখ, মূলাঙ্ক ও ভাগ্যাঙ্ক অনুসারে ভারতীয় বৈদিক গ্রিড ও যোগ বিচার।' if is_bn else 'जन्मतिथि, मूलांक एवं भाग्यांक आधारित भारतीय वैदिक ग्रिड एवं योग विश्लेषण।'}</p>
+    <table>{''.join(vg_rows)}</table>
+    <table style="margin-top:8pt;">
+      <tr><th class="gold">{'বৈদিক যোগ / স্তম্ভ' if is_bn else 'वैदिक योग / स्तंभ'}</th><th class="gold">{'পূর্ণতা' if is_bn else 'पूर्णता'}</th><th class="gold">{'ফল ও প্রভাব' if is_bn else 'प्रभाव'}</th></tr>
+      {vy_rows}
+    </table>
+    """)
+
     # =========================================================================
     # KAAL PURUSHA, NAKSHATRA INSIGHTS & ACTIVE YOGAS
     # =========================================================================
