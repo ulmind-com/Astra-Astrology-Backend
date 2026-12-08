@@ -442,7 +442,7 @@ def saturn_periods(
     _set_ayanamsa(ayanamsa)
     jd_start = _jd(start)
     first = _sign_on(jd_start, "Saturn")
-    changes = sign_changes("Saturn", start, end, ayanamsa, step_days=5.0)
+    changes = sign_changes("Saturn", start, end, ayanamsa, step_days=10.0)
     # (sign, from, to) segments covering the whole window
     segs: list[tuple[int, datetime, datetime]] = []
     cur_sign, cur_from = first, start
@@ -667,13 +667,21 @@ def calculate_gochar_report(payload: Any) -> Any:
         for row in raw_ingresses
     ]
 
-    # Saturn periods in a 5-year window centered around transit instant
+    # Scan ±11 years (22-year window) so active/nearby ~7.5-year Sade Sati
+    # spans overlapping [at_utc - 2y, at_utc + 3y] never get truncated.
+    disp_start = at_utc - timedelta(days=365 * 2)
+    disp_end = at_utc + timedelta(days=365 * 3)
     raw_sat = saturn_periods(
         natal_moon_sign,
-        at_utc - timedelta(days=365 * 2),
-        at_utc + timedelta(days=365 * 3),
+        at_utc - timedelta(days=365 * 11),
+        at_utc + timedelta(days=365 * 11),
         ayanamsa=payload.ayanamsa,
     )
+
+    def _overlaps_display(s: dict[str, Any]) -> bool:
+        s_dt = datetime.fromisoformat(s["start"])
+        e_dt = datetime.fromisoformat(s["end"])
+        return e_dt >= disp_start and s_dt <= disp_end
 
     def _convert_spans(items: list[dict[str, Any]]) -> list[GocharSaturnPeriodSpan]:
         return [
@@ -687,6 +695,7 @@ def calculate_gochar_report(payload: Any) -> Any:
                 phases=[GocharSaturnPeriodPhase(**ph) for ph in s["phases"]],
             )
             for s in items
+            if _overlaps_display(s)
         ]
 
     sat_periods_out = {
