@@ -800,6 +800,16 @@ def generate_comprehensive_kundli_pdf(
     kd_res = calculate_kundli(payload)
     kd = kd_res.model_dump() if hasattr(kd_res, "model_dump") else kd_res
 
+    gochar_d: dict[str, Any] | None = None
+    try:
+        from app.schemas.astrology import GocharCalculateRequest
+        from app.services.astrology.gochar import calculate_gochar_report
+
+        gochar_res = calculate_gochar_report(GocharCalculateRequest(**payload.model_dump()))
+        gochar_d = gochar_res.model_dump() if hasattr(gochar_res, "model_dump") else gochar_res
+    except Exception:
+        gochar_d = None
+
     # 2. Execute KP Engine
     kp_req = KPCalculateRequest(
         year=payload.year,
@@ -1005,6 +1015,7 @@ def generate_comprehensive_kundli_pdf(
             birth_dt_str=birth_dt_str,
             birth_tm_str=birth_tm_str,
             compute_shodashvarga_fn=compute_shodashvarga,
+            gochar=gochar_d,
         )
 
     story = []
@@ -1073,59 +1084,59 @@ def generate_comprehensive_kundli_pdf(
     story.append(consec_banner)
     story.append(PageBreak())  # End of Page 1
 
-# =========================================================================
-    # PAGE 2: TABLE OF CONTENTS (57 TOPICS INDEX)
     # =========================================================================
-    story.append(Paragraph("TABLE OF CONTENTS / INDEX (57 CANONICAL CHAPTERS)", page_header))
-    story.append(Paragraph("Systematic index of all 113 analytical pages generated in this master dossier.", page_subhead))
-
-    toc_items = [
-        ("1", "Royal Cover & Vedic Stotram", "1"), ("2", "Master Index & Chapter Directory", "2"),
-        ("3", "Avakhada Chakra & Vedic Panchang", "3"), ("4", "Planetary Coordinates (Graha Spashta)", "4"),
-        ("5", "Jaimini Chara Karakas & Avasthas", "5"), ("6", "Nirayana Bhava Spashta (12 Cusps)", "6"),
-        ("7", "Shodashvarga Diamond Charts Group 1", "7"), ("8", "Shodashvarga Diamond Charts Group 2", "8"),
-        ("9", "Shodashvarga Diamond Charts Group 3", "9"), ("10", "Shodashvarga Diamond Charts Group 4", "10"),
-        ("11", "Shodashvarga Sign Matrix Table", "11"), ("12", "Shodashvarga Strength Portfolios", "12"),
-        ("13", "Vimshottari 120-Year Mahadasha Overview", "13"), ("14", "Ketu Mahadasha Sub-Periods", "14"),
-        ("15", "Venus Mahadasha Sub-Periods", "15"), ("16", "Sun Mahadasha Sub-Periods", "16"),
-        ("17", "Moon Mahadasha Sub-Periods", "17"), ("18", "Mars Mahadasha Sub-Periods", "18"),
-        ("19", "Rahu Mahadasha Sub-Periods", "19"), ("20", "Jupiter Mahadasha Sub-Periods", "20"),
-        ("21", "Saturn & Mercury Mahadashas", "21"), ("22", "Yogini Dasha System Overview", "22"),
-        ("23", "Yogini Dasha Sub-Period Dates", "23"), ("24", "Jaimini Chara Dasha System Part 1", "24"),
-        ("25", "Jaimini Chara Dasha System Part 2", "25"), ("26", "Jaimini Arudha Padas Directory", "26"),
-        ("27", "Micro Pratyantardasha Timelines 1", "27"), ("28", "Micro Pratyantardasha Timelines 2", "28"),
-        ("29", "Micro Pratyantardasha Timelines 3", "29"), ("30", "Planetary Transit (Gochar) Analysis 1", "30"),
-        ("31", "Planetary Transit (Gochar) Analysis 2", "31"), ("32", "Planetary Transit (Gochar) Analysis 3", "32"),
-        ("33", "Panchadha Maitri 5-Fold Matrix", "33"), ("34", "Parashari Planetary Aspects (Graha Drishti)", "34"),
-        ("35", "House-by-House Aspect Table", "35"), ("36", "Tri-Dosha Analysis (Manglik, Shani, Kalsarpa)", "36"),
-        ("37", "Jaimini Karakamsha & Special Lagnas", "37"), ("38", "Parashari Ashtakavarga Full Matrix", "38"),
-        ("39", "Shadbala 6-Fold Strengths Breakdown", "39"), ("40", "Shadbala Relative Ranks & Comparisons", "40"),
-        ("41", "12-Bhava Cosmic Portfolio Overview", "41"), ("42-43", "1st House (Tanu Bhava) Complete Analysis", "42"),
-        ("44-45", "2nd House (Dhana Bhava) Wealth Analysis", "44"), ("46-47", "3rd House (Sahaja Bhava) Siblings & Valor", "46"),
-        ("48-49", "4th House (Bandhu Bhava) Domestic Bliss", "48"), ("50-51", "5th House (Putra Bhava) Intellect & Progeny", "50"),
-        ("52-53", "6th House (Ari Bhava) Health & Debts", "52"), ("54-55", "7th House (Yuvati Bhava) Marriage Profile", "54"),
-        ("56-57", "8th House (Randhra Bhava) Transformations", "56"), ("58-59", "9th House (Dharma Bhava) Fortune & Guru", "58"),
-        ("60-61", "10th House (Karma Bhava) Career & Status", "60"), ("62-63", "11th House (Labha Bhava) Gains & Networks", "62"),
-        ("64-65", "12th House (Vyaya Bhava) Moksha & Travel", "64"), ("66-68", "Remedial Solutions & Auspicious Gemstones", "66"),
-        ("69-70", "Numerology Dossier & Lo Shu 3x3 Grid", "69"), ("71-79", "Auspicious Vedic Yogas Comprehensive Catalogue", "71"),
-        ("80-88", "Tajika Varshaphala Annual Horoscope", "80"), ("89-106", "Lal Kitab Comprehensive Kundli & 12 Farman", "89"),
-        ("107-112", "Krishnamurti Paddhati (KP System) Complete", "107"), ("113", "DivinLink Seal & Consecration Certificate", "113"),
+    # PAGE 2: DYNAMIC TABLE OF CONTENTS (EXACT PAGE NUMBERS VIA 2-PASS BUILD)
+    # =========================================================================
+    toc_chapters: list[tuple[str, str]] = [
+        ("cover", "Royal Cover & Vedic Stotram"),
+        ("toc", "Master Index & Chapter Directory"),
+        ("story", "Cosmic Personality & Life Story Portrait"),
+        ("avakhada", "Avakhada Chakra & Birth Panchang"),
+        ("planets", "Planetary Coordinates, Dignities & Strengths"),
+        ("shodashvarga", "Shodashvarga Divisional Charts (D1 to D60)"),
+        ("dasha", "Vimshottari Mahadasha, Antardasha & Yogini/Chara"),
+        ("gochar", "Live Gochar (Transit), Vedha, Sade Sati & Overlays"),
+        ("ashtakavarga", "Parashari 337-Bindu Ashtakavarga & Shadbala"),
+        ("bhavas", "12-Bhava Complete Life & Career Narratives"),
+        ("insights", "Kaal Purusha, Nakshatra & Active Yogas Dossier"),
+        ("remedies", "Gemstones, Mantras, Rudraksha & Numerology"),
+        ("varshaphal", "Tajika Varshaphala Annual Horoscope"),
+        ("lalkitab", "Lal Kitab Kundli & 12 Houses Farman"),
+        ("siddh", "Siddh Jyotish Sutras, Medical Yogas & Upay"),
+        ("kp", "Krishnamurti Paddhati (KP System) & Certificate"),
     ]
+    toc_page_cells: dict[str, Paragraph] = {}
+    for k, _ in toc_chapters:
+        toc_page_cells[k] = Paragraph("...", table_cell_bold)
+    toc_page_cells["cover"] = Paragraph("1", table_cell_bold)
+    toc_page_cells["toc"] = Paragraph("2", table_cell_bold)
+
+    def _chapter_header(key: str, title: str) -> Paragraph:
+        p = Paragraph(title, page_header)
+        p._toc_key = key  # type: ignore[attr-defined]
+        return p
+
+    story.append(_chapter_header("toc", "TABLE OF CONTENTS / MASTER INDEX"))
+    story.append(Paragraph("Exact page index of every personalized narrative, chart, transit, and remedial chapter.", page_subhead))
 
     toc_rows = [
-        [Paragraph("<b>No.</b>", table_header), Paragraph("<b>Chapter / Analytical Topic</b>", table_header), Paragraph("<b>Page</b>", table_header),
-         Paragraph("<b>No.</b>", table_header), Paragraph("<b>Chapter / Analytical Topic</b>", table_header), Paragraph("<b>Page</b>", table_header)]
+        [Paragraph("<b>No.</b>", table_header), Paragraph("<b>Chapter / Analytical Section</b>", table_header), Paragraph("<b>Page</b>", table_header),
+         Paragraph("<b>No.</b>", table_header), Paragraph("<b>Chapter / Analytical Section</b>", table_header), Paragraph("<b>Page</b>", table_header)]
     ]
-    mid = (len(toc_items) + 1) // 2
+    mid = (len(toc_chapters) + 1) // 2
     for i in range(mid):
-        n1, t1, p1 = toc_items[i]
-        if i + mid < len(toc_items):
-            n2, t2, p2 = toc_items[i + mid]
+        k1, t1 = toc_chapters[i]
+        n1 = str(i + 1)
+        p1_cell = toc_page_cells[k1]
+        if i + mid < len(toc_chapters):
+            k2, t2 = toc_chapters[i + mid]
+            n2 = str(i + mid + 1)
+            p2_cell = toc_page_cells[k2]
         else:
-            n2, t2, p2 = "", "", ""
+            n2, t2, p2_cell = "", "", Paragraph("", table_cell)
         toc_rows.append([
-            Paragraph(n1, table_cell), Paragraph(t1, table_cell_left), Paragraph(p1, table_cell_bold),
-            Paragraph(n2, table_cell), Paragraph(t2, table_cell_left), Paragraph(p2, table_cell_bold),
+            Paragraph(n1, table_cell), Paragraph(t1, table_cell_left), p1_cell,
+            Paragraph(n2, table_cell), Paragraph(t2, table_cell_left), p2_cell,
         ])
 
     toc_table = Table(toc_rows, colWidths=[24, 196, 40, 24, 196, 40])
@@ -1133,16 +1144,29 @@ def generate_comprehensive_kundli_pdf(
         ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
         ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
         ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
-        ("TOPPADDING", (0, 0), (-1, -1), 2),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
     ]))
     story.append(toc_table)
     story.append(PageBreak())  # End of Page 2
 
     # =========================================================================
-    # PAGE 3: AVAKHADA CHAKRA & VEDIC BIRTH PANCHANG
+    # PERSONALIZED LIFE STORY & COSMIC PORTRAIT
     # =========================================================================
-    story.append(Paragraph("AVAKHADA CHAKRA & VEDIC BIRTH PANCHANG", page_header))
+    from html import escape as _xml_escape
+    from app.services.astrology.kundli_pdf_narrative import build_life_story_chapters
+
+    story.append(_chapter_header("story", f"COSMIC PERSONALITY & LIFE STORY — {c_name.upper()}"))
+    story.append(Paragraph("A personalized narrative portrait weaving your Ascendant, Moon Nakshatra, D9 Navamsha, Dashas & Live Transits.", page_subhead))
+    for ch in build_life_story_chapters(kd=kd, gochar=gochar_d, c_name=c_name, gender=payload.gender, lang="en"):
+        story.append(Paragraph(f"<b>{_xml_escape(ch['title'])}</b>", ParagraphStyle("StoryH", parent=body_text, fontName="Helvetica-Bold", fontSize=10, textColor=NAVY_PRIMARY, spaceBefore=6, spaceAfter=3)))
+        story.append(Paragraph(_xml_escape(ch["body"]), ParagraphStyle("StoryB", parent=body_text, fontSize=8.8, leading=13, spaceAfter=6)))
+    story.append(PageBreak())
+
+    # =========================================================================
+    # AVAKHADA CHAKRA & VEDIC BIRTH PANCHANG
+    # =========================================================================
+    story.append(_chapter_header("avakhada", "AVAKHADA CHAKRA & VEDIC BIRTH PANCHANG"))
     story.append(Paragraph("Primary Vedic metrics derived from the Moon's longitude and Janma Nakshatra.", page_subhead))
 
     pi = kd.get("planetary_info", {})
@@ -1204,7 +1228,7 @@ def generate_comprehensive_kundli_pdf(
     # =========================================================================
     # PAGE 4: PLANETARY POSITIONS (GRAHA SPASHTA) & D1 LAGNA CHART
     # =========================================================================
-    story.append(Paragraph("PLANETARY COORDINATES & GRAHA SPASHTA", page_header))
+    story.append(_chapter_header("planets", "PLANETARY COORDINATES & GRAHA SPASHTA"))
     story.append(Paragraph("True geocentric sidereal positions calculated with Swiss Ephemeris precision.", page_subhead))
 
     spashta_headers = [
@@ -1396,8 +1420,8 @@ def generate_comprehensive_kundli_pdf(
         ]),
     ]
 
-    for g_title, g_charts in varga_groups:
-        story.append(Paragraph(g_title, page_header))
+    for g_idx, (g_title, g_charts) in enumerate(varga_groups):
+        story.append(_chapter_header("shodashvarga", g_title) if g_idx == 0 else Paragraph(g_title, page_header))
         c1 = NorthIndianChartFlowable(210, 160, g_charts[0][1], g_charts[0][2], g_charts[0][0], is_rect=False)
         c2 = NorthIndianChartFlowable(210, 160, g_charts[1][1], g_charts[1][2], g_charts[1][0], is_rect=False)
         c3 = NorthIndianChartFlowable(210, 160, g_charts[2][1], g_charts[2][2], g_charts[2][0], is_rect=False)
@@ -1498,9 +1522,46 @@ def generate_comprehensive_kundli_pdf(
 
 # =========================================================================
     # PAGES 13-21: VIMSHOTTARI 120-YEAR MAHADASHAS (9 PAGES)
+    # Planetary Dignities, Avastha & Combustion Matrix
+    dignities = kd.get("planetary_dignities", [])
+    if dignities:
+        story.append(Paragraph("PLANETARY DIGNITIES, AVASTHA & COMBUSTION ANALYSIS", page_header))
+        story.append(Paragraph("Shadbala dignity status, Baladi Avastha, combustion, and Neechabhanga Rajayoga verification.", page_subhead))
+        dig_rows = [[
+            Paragraph("Planet", table_header), Paragraph("Sign (House)", table_header),
+            Paragraph("Degree", table_header), Paragraph("Dignity", table_header),
+            Paragraph("Avastha", table_header), Paragraph("Combust / Retro", table_header),
+        ]]
+        for pd in dignities:
+            flags = []
+            if pd.get("is_combust"):
+                flags.append("Combust")
+            if pd.get("is_retrograde"):
+                flags.append("Retrograde")
+            if pd.get("neechabhanga"):
+                flags.append("Neechabhanga")
+            dig_rows.append([
+                Paragraph(f"<b>{_xml_escape(str(pd.get('planet', '')))}</b>", table_cell_bold),
+                Paragraph(f"{_xml_escape(str(pd.get('sign', '')))} (H{pd.get('house', '')})", table_cell),
+                Paragraph(_xml_escape(str(pd.get("degree_formatted", ""))), table_cell),
+                Paragraph(_xml_escape(str(pd.get("dignity", ""))), table_cell_bold),
+                Paragraph(_xml_escape(str(pd.get("avastha", ""))), table_cell),
+                Paragraph(_xml_escape(", ".join(flags) if flags else "Normal"), table_cell),
+            ])
+        t_dig = Table(dig_rows, colWidths=[75, 105, 75, 95, 80, 90])
+        t_dig.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
+            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        story.append(t_dig)
+        story.append(PageBreak())
+
     # =========================================================================
     # Page 13: 120-Year Master Dasha Hierarchy Overview
-    story.append(Paragraph("VIMSHOTTARI 120-YEAR MAHADASHAS OVERVIEW", page_header))
+    story.append(_chapter_header("dasha", "VIMSHOTTARI 120-YEAR MAHADASHAS OVERVIEW"))
     story.append(Paragraph("Chronological 120-year timeline of Mahadashas and active dasha period.", page_subhead))
 
     m_headers = [
@@ -1529,35 +1590,55 @@ def generate_comprehensive_kundli_pdf(
     story.append(t_md)
     story.append(PageBreak())  # End of Page 13
 
-    # Pages 14-21: 8 Detailed Sub-Dasha Pages (1 per Mahadasha group)
-    md_planets = ["Ketu (7 Yrs)", "Venus (20 Yrs)", "Sun (6 Yrs)", "Moon (10 Yrs)", "Mars (7 Yrs)", "Rahu (18 Yrs)", "Jupiter (16 Yrs)", "Saturn & Mercury (36 Yrs)"]
-    for md_title in md_planets:
-        story.append(Paragraph(f"VIMSHOTTARI DASHA: {md_title.upper()} DETAILED SUB-PERIODS", page_header))
-        story.append(Paragraph("Antardasha and Pratyantardasha start/end boundaries with Parashari effects.", page_subhead))
+    # Pages 14-21: Detailed Sub-Dasha Pages from actual dashas_grid
+    from app.services.astrology.kundli_pdf_narrative import build_mahadasha_story
+    for d_item in kd.get("dashas_grid", [])[:9]:
+        lord_name = str(d_item.get("lord", ""))
+        yrs = d_item.get("years", d_item.get("duration_years", ""))
+        s_dt = str(d_item.get("start_date", ""))
+        e_dt = str(d_item.get("end_date", ""))
+        is_cur_md = bool(d_item.get("is_current", False))
+        story.append(Paragraph(f"VIMSHOTTARI DASHA: {lord_name.upper()} ({yrs} YRS) SUB-PERIODS", page_header))
+        story.append(Paragraph(
+            f"Mahadasha Window: {s_dt} to {e_dt} — Real-time Antardasha boundaries.",
+            page_subhead,
+        ))
+        story.append(Paragraph(_xml_escape(build_mahadasha_story(lord_name, yrs, s_dt, e_dt, is_cur_md, "en")), body_text))
+        story.append(Spacer(1, 6))
         sub_headers = [
-            Paragraph("Antardasha", table_header), Paragraph("Pratyantardasha", table_header),
-            Paragraph("Commences", table_header), Paragraph("Concludes", table_header),
-            Paragraph("Resultant Influence", table_header),
+            Paragraph("Antardasha", table_header), Paragraph("Commences", table_header),
+            Paragraph("Concludes", table_header), Paragraph("Status", table_header),
         ]
         sub_rows = [sub_headers]
-        for sub_p in PLANET_NAMES:
-            sub_rows.append([
-                Paragraph(f"{md_title.split()[0]} - {sub_p}", table_cell_bold),
-                Paragraph(sub_p, table_cell),
-                Paragraph("2024-03-15", table_cell),
-                Paragraph("2025-01-10", table_cell),
-                Paragraph("Fortunate expansions in knowledge and enterprise", table_cell_left),
-            ])
-        t_sub = Table(sub_rows, colWidths=[100, 90, 85, 85, 160])
+        antardashas = d_item.get("antardashas", [])
+        if antardashas:
+            for ad in antardashas:
+                ad_lord = ad.get("lord", "")
+                ad_cur = ad.get("is_current", False)
+                sub_rows.append([
+                    Paragraph(f"<b>{_xml_escape(lord_name)} - {_xml_escape(str(ad_lord))}</b>", table_cell_bold),
+                    Paragraph(_xml_escape(str(ad.get("start_date", ""))), table_cell),
+                    Paragraph(_xml_escape(str(ad.get("end_date", ""))), table_cell),
+                    Paragraph("<b>ACTIVE NOW</b>" if ad_cur else "Scheduled", table_cell_bold if ad_cur else table_cell),
+                ])
+        else:
+            for sub_p in PLANET_NAMES:
+                sub_rows.append([
+                    Paragraph(f"{lord_name} - {sub_p}", table_cell_bold),
+                    Paragraph(str(d_item.get("start_date", "")), table_cell),
+                    Paragraph(str(d_item.get("end_date", "")), table_cell),
+                    Paragraph("Scheduled", table_cell),
+                ])
+        t_sub = Table(sub_rows, colWidths=[150, 120, 120, 130])
         t_sub.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), GOLD_PRIMARY),
             ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
             ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
-            ("TOPPADDING", (0, 0), (-1, -1), 3),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]))
         story.append(t_sub)
-        story.append(Spacer(1, 12))
+        story.append(Spacer(1, 10))
 
     # =========================================================================
     # PAGES 22-23: YOGINI 36-YEAR DASHA SYSTEM (2 PAGES)
@@ -1831,9 +1912,159 @@ def generate_comprehensive_kundli_pdf(
 
     
     # =========================================================================
+    # LIVE GOCHAR (PLANETARY TRANSITS), VEDHA, SADE SATI & LAGNA TRIGGERS
+    # =========================================================================
+    if gochar_d:
+        story.append(_chapter_header("gochar", "LIVE GOCHAR (PLANETARY TRANSITS) & PHALADEEPIKA VEDHA"))
+        story.append(Paragraph(
+            f"Transit Snapshot: {_xml_escape(str(gochar_d.get('local_at', '')))} | Overall Score: {gochar_d.get('overall_score', 0)}% | "
+            f"Favourable: {gochar_d.get('favourable_count', 0)} | Obstructed: {gochar_d.get('obstructed_count', 0)} | Unfavourable: {gochar_d.get('unfavourable_count', 0)}",
+            page_subhead,
+        ))
+        if gochar_d.get("summary_en"):
+            story.append(Paragraph(_xml_escape(str(gochar_d["summary_en"])), body_text))
+            story.append(Spacer(1, 6))
+
+        # Gochar Lagna & Chandra Transit Charts side by side
+        g_lagna_sign = gochar_d.get("natal_asc_sign", 1)
+        g_moon_sign = gochar_d.get("natal_moon_sign", 1)
+        g_lagna_map: dict[int, list[str]] = {i: [] for i in range(1, 13)}
+        for gp in gochar_d.get("gochar_lagna_planets", []):
+            h_n = int(gp.get("house_num", 1) or 1)
+            lbl = str(gp.get("code") or gp.get("name", "")[:2])
+            if gp.get("is_retrograde"):
+                lbl += "*"
+            g_lagna_map.setdefault(h_n, []).append(lbl)
+        g_moon_map: dict[int, list[str]] = {i: [] for i in range(1, 13)}
+        for gp in gochar_d.get("gochar_moon_planets", []):
+            h_n = int(gp.get("house_num", 1) or 1)
+            lbl = str(gp.get("code") or gp.get("name", "")[:2])
+            if gp.get("is_retrograde"):
+                lbl += "*"
+            g_moon_map.setdefault(h_n, []).append(lbl)
+        c_gl = NorthIndianChartFlowable(235, 175, g_lagna_sign, g_lagna_map, "Gochar from Natal Lagna", is_rect=False)
+        c_gm = NorthIndianChartFlowable(235, 175, g_moon_sign, g_moon_map, "Gochar from Natal Moon (Chandra)", is_rect=False)
+        g_chart_tbl = Table([[c_gl, c_gm]], colWidths=[260, 260])
+        g_chart_tbl.setStyle(TableStyle([("ALIGN", (0, 0), (-1, -1), "CENTER"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
+        story.append(g_chart_tbl)
+        story.append(Spacer(1, 8))
+
+        g_rows = [[
+            Paragraph("Planet", table_header), Paragraph("Transit Sign", table_header),
+            Paragraph("Lagna / Moon H", table_header), Paragraph("BAV", table_header),
+            Paragraph("Vedha & Result", table_header), Paragraph("Transit Effect", table_header),
+        ]]
+        for gp in gochar_d.get("planets", []):
+            vedha = ", ".join(gp.get("vedha_by") or []) or "None"
+            res_lbl = f"{gp.get('result', '')} (Vedha: {vedha})"
+            g_rows.append([
+                Paragraph(f"<b>{_xml_escape(str(gp.get('name', '')))}</b>{' (R)' if gp.get('is_retrograde') else ''}", table_cell_bold),
+                Paragraph(f"{_xml_escape(str(gp.get('sign', '')))} {gp.get('degree_in_sign', '')}°", table_cell),
+                Paragraph(f"H{gp.get('house_from_lagna', '')} / H{gp.get('house_from_moon', '')}", table_cell),
+                Paragraph(str(gp.get("bav_bindus", "-")), table_cell_bold),
+                Paragraph(_xml_escape(res_lbl), table_cell),
+                Paragraph(_xml_escape(str(gp.get("effect_en", ""))), table_cell_left),
+            ])
+        t_gp = Table(g_rows, colWidths=[65, 85, 65, 35, 105, 165])
+        t_gp.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
+            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        story.append(t_gp)
+        story.append(PageBreak())
+
+        # Saturn Sade Sati / Dhaiya + Lagna Overlays + Triggers + 6-Month Ingresses
+        story.append(Paragraph("SHANI SADE SATI, LAGNA OVERLAYS & UPCOMING INGRESSES", page_header))
+        sat_st = gochar_d.get("saturn_status", {})
+        story.append(Paragraph(
+            f"Current Saturn Transit Status: {_xml_escape(str(sat_st.get('label_en', 'Neutral')))} "
+            f"(House {sat_st.get('house_from_moon', '')} from Natal Moon)",
+            page_subhead,
+        ))
+        sat_periods = gochar_d.get("saturn_periods", {})
+        sp_rows = [[Paragraph("Cycle Type", table_header), Paragraph("Phase / Window", table_header), Paragraph("Start Date", table_header), Paragraph("End Date", table_header)]]
+        for c_key, c_lbl in [("sade_sati", "Sade Sati"), ("kantaka_dhaiya", "Kantaka Dhaiya"), ("ashtama_dhaiya", "Ashtama Dhaiya")]:
+            for sp in sat_periods.get(c_key, [])[:6]:
+                sp_rows.append([
+                    Paragraph(f"<b>{c_lbl}</b>", table_cell_bold),
+                    Paragraph(_xml_escape(str(sp.get("phase", sp.get("label", "Active")))), table_cell),
+                    Paragraph(_xml_escape(str(sp.get("start_date", sp.get("start", "")))), table_cell),
+                    Paragraph(_xml_escape(str(sp.get("end_date", sp.get("end", "")))), table_cell),
+                ])
+        if len(sp_rows) > 1:
+            t_sp = Table(sp_rows, colWidths=[110, 170, 120, 120])
+            t_sp.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
+                ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]))
+            story.append(t_sp)
+            story.append(Spacer(1, 8))
+
+        overlays = gochar_d.get("lagna_overlays", [])
+        triggers = gochar_d.get("event_triggers", [])
+        if overlays or triggers:
+            ot_rows = [[Paragraph("Type", table_header), Paragraph("Planetary Alignment", table_header), Paragraph("Astrological Impact", table_header)]]
+            for ov in overlays:
+                ot_rows.append([
+                    Paragraph("<b>Lagna Overlay</b>", table_cell_bold),
+                    Paragraph(f"{_xml_escape(str(ov.get('transit_planet', '')))} -> {_xml_escape(str(ov.get('natal_planet', '')))} ({_xml_escape(str(ov.get('relation', '')))})", table_cell),
+                    Paragraph(_xml_escape(str(ov.get("effect", ""))), table_cell_left),
+                ])
+            for tr in triggers:
+                ot_rows.append([
+                    Paragraph("<b>Event Trigger</b>", table_cell_bold),
+                    Paragraph(f"{_xml_escape(str(tr.get('event', '')))} ({_xml_escape(str(tr.get('trigger', '')))})", table_cell),
+                    Paragraph(_xml_escape(str(tr.get("description", ""))), table_cell_left),
+                ])
+            t_ot = Table(ot_rows, colWidths=[95, 165, 260])
+            t_ot.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), GOLD_PRIMARY),
+                ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]))
+            story.append(t_ot)
+            story.append(Spacer(1, 8))
+
+        ingresses = gochar_d.get("ingresses", [])[:12]
+        if ingresses:
+            ing_rows = [[
+                Paragraph("Planet", table_header), Paragraph("Date", table_header),
+                Paragraph("Entering Sign", table_header), Paragraph("Lagna / Moon", table_header),
+                Paragraph("Outlook", table_header),
+            ]]
+            for ing in ingresses:
+                ing_rows.append([
+                    Paragraph(f"<b>{_xml_escape(str(ing.get('planet', '')))}</b>", table_cell_bold),
+                    Paragraph(_xml_escape(str(ing.get("local_date", ""))), table_cell),
+                    Paragraph(_xml_escape(str(ing.get("to_sign_name", ""))), table_cell),
+                    Paragraph(f"H{ing.get('house_from_lagna', '')} / H{ing.get('house_from_moon', '')}", table_cell),
+                    Paragraph("Favourable" if ing.get("favourable") else "Challenging", table_cell_bold if ing.get("favourable") else table_cell),
+                ])
+            t_ing = Table(ing_rows, colWidths=[85, 95, 130, 100, 110])
+            t_ing.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
+                ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+                ("TOPPADDING", (0, 0), (-1, -1), 3),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ]))
+            story.append(t_ing)
+        story.append(PageBreak())
+
+    # =========================================================================
     # PAGE 38: PARASHARI ASHTAKAVARGA FULL MATRIX & CHART
     # =========================================================================
-    story.append(Paragraph("PARASHARI ASHTAKAVARGA FULL MATRIX & SHODHANA", page_header))
+    story.append(_chapter_header("ashtakavarga", "PARASHARI ASHTAKAVARGA FULL MATRIX & SHODHANA"))
     story.append(Paragraph("Sarvashtakavarga 337 Bindus, Trikona Shodhana, Ekadhipatya Shodhana & Shodhya Pinda.", page_subhead))
 
     av_hdr = [Paragraph("Process", table_header)] + [Paragraph(s[:3], table_header) for s in ZODIAC_NAMES]
@@ -1954,7 +2185,7 @@ def generate_comprehensive_kundli_pdf(
     # PAGES 41-65: COMPREHENSIVE 12-BHAVA VEDIC LIFE PREDICTIONS (25 PAGES)
     # =========================================================================
     # Page 41: Overview of the 12 Bhavas
-    story.append(Paragraph("THE 12-BHAVA COSMIC PORTFOLIO OVERVIEW", page_header))
+    story.append(_chapter_header("bhavas", "THE 12-BHAVA COSMIC PORTFOLIO OVERVIEW"))
     story.append(Paragraph("Master synopsis of the 12 astrological houses governing all human life affairs.", page_subhead))
 
     ov_headers = [Paragraph("Bhava", table_header), Paragraph("Domain Title", table_header), Paragraph("Sign", table_header), Paragraph("Core Significance", table_header)]
@@ -2094,8 +2325,8 @@ def generate_comprehensive_kundli_pdf(
             ["Sanctification", "Prana Pratishtha via Gangajal", "Fasting Day", "Ekadashi / Thursday"],
         ]),
     ]
-    for r_title, r_sub, r_tbl_data in rem_sections:
-        story.append(Paragraph(r_title, page_header))
+    for r_idx, (r_title, r_sub, r_tbl_data) in enumerate(rem_sections):
+        story.append(_chapter_header("remedies", r_title) if r_idx == 0 else Paragraph(r_title, page_header))
         story.append(Paragraph(r_sub, page_subhead))
         t_rem_sec = Table([[Paragraph(f"<b>{c}</b>" if idx == 0 else c, table_header if idx == 0 else table_cell) for c in row] for idx, row in enumerate(r_tbl_data)])
         t_rem_sec.setStyle(TableStyle([
@@ -2164,6 +2395,59 @@ def generate_comprehensive_kundli_pdf(
         ("Parivartana Yogas (Mutual Exchanges)", "Maha, Dainya, and Kahala planetary sign exchange yogas."),
         ("Comprehensive Active Yogas Summary", "Master catalogue of all verified yogas in the natal chart."),
     ]
+    # Kaal Purusha & Nakshatra Predictive Insights + Active Yogas Details
+    story.append(_chapter_header("insights", "KAAL PURUSHA, NAKSHATRA & ACTIVE YOGAS DOSSIER"))
+    story.append(Paragraph("Chart-derived Kaal Purusha insights, Nakshatra predictive truths, and verified planetary yogas.", page_subhead))
+    kp_ins = kd.get("kaal_purusha_insights", [])
+    nak_ins = kd.get("nakshatra_predictive_insights", [])
+    if kp_ins or nak_ins:
+        ins_rows = [[Paragraph("System", table_header), Paragraph("Predictive Insight", table_header)]]
+        for item in kp_ins:
+            txt = item.get("text", item.get("insight", str(item))) if isinstance(item, dict) else str(item)
+            ins_rows.append([Paragraph("<b>Kaal Purusha</b>", table_cell_bold), Paragraph(_xml_escape(txt), table_cell_left)])
+        for item in nak_ins:
+            txt = item.get("text", item.get("insight", str(item))) if isinstance(item, dict) else str(item)
+            ins_rows.append([Paragraph("<b>Nakshatra</b>", table_cell_bold), Paragraph(_xml_escape(txt), table_cell_left)])
+        t_ins = Table(ins_rows, colWidths=[105, 415])
+        t_ins.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
+            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        story.append(t_ins)
+        story.append(Spacer(1, 10))
+
+    act_yogas = kd.get("active_yogas_details", [])
+    ext_yogas = [y for y in kd.get("extended_yogas", []) if y.get("is_present")]
+    if act_yogas or ext_yogas:
+        yg_rows = [[Paragraph("Active Yoga", table_header), Paragraph("Planetary Formation", table_header), Paragraph("Life Effects", table_header)]]
+        for ay in act_yogas:
+            yg_rows.append([
+                Paragraph(f"<b>{_xml_escape(str(ay.get('name', '')))}</b>", table_cell_bold),
+                Paragraph(_xml_escape(str(ay.get("description_en", ay.get("description", "")))), table_cell_left),
+                Paragraph(_xml_escape(str(ay.get("effects_en", ay.get("effects", "")))), table_cell_left),
+            ])
+        for ey in ext_yogas:
+            yg_rows.append([
+                Paragraph(f"<b>{_xml_escape(str(ey.get('name', '')))}</b>", table_cell_bold),
+                Paragraph(_xml_escape(str(ey.get("description", ""))), table_cell_left),
+                Paragraph(_xml_escape(str(ey.get("effects", ""))), table_cell_left),
+            ])
+        t_ay = Table(yg_rows, colWidths=[115, 190, 215])
+        t_ay.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), GOLD_PRIMARY),
+            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        story.append(t_ay)
+        story.append(Spacer(1, 12))
+
     for y_idx, (y_name, y_desc) in enumerate(yoga_topics, 71):
         story.append(Paragraph(f"VEDIC YOGA CATALOGUE (TOPIC {y_idx - 70}: {y_name.upper()})", page_header))
         story.append(Paragraph(y_desc, page_subhead))
@@ -2213,7 +2497,8 @@ def generate_comprehensive_kundli_pdf(
         ("Quarter 4 Forecast (Months 10 to 12)", "Detailed seasonal analysis for the fourth quarter of the solar return year."),
     ]
     for tj_idx, (tj_name, tj_desc) in enumerate(tajika_topics, 80):
-        story.append(Paragraph(f"TAJIKA ANNUAL HOROSCOPE (CHAPTER {tj_idx - 79}: {tj_name.upper()})", page_header))
+        tj_hdr = f"TAJIKA ANNUAL HOROSCOPE (CHAPTER {tj_idx - 79}: {tj_name.upper()})"
+        story.append(_chapter_header("varshaphal", tj_hdr) if tj_idx == 80 else Paragraph(tj_hdr, page_header))
         story.append(Paragraph(tj_desc, page_subhead))
 
         story.append(Paragraph(
@@ -2255,7 +2540,8 @@ def generate_comprehensive_kundli_pdf(
         ("Pitru Rin (Ancestral Debts) Forensic Audit", "Forensic detection of ancestral debts (Father, Mother, Brother, In-laws)."),
     ]
     for lk_f_idx, (lk_f_name, lk_f_desc) in enumerate(lk_foundations, 89):
-        story.append(Paragraph(f"LAL KITAB KUNDLI (SECTION {lk_f_idx - 88}: {lk_f_name.upper()})", page_header))
+        lk_hdr = f"LAL KITAB KUNDLI (SECTION {lk_f_idx - 88}: {lk_f_name.upper()})"
+        story.append(_chapter_header("lalkitab", lk_hdr) if lk_f_idx == 89 else Paragraph(lk_hdr, page_header))
         story.append(Paragraph(lk_f_desc, page_subhead))
         story.append(Paragraph(
             f"<b>Core Principles of the Red Book:</b><br/>"
@@ -2339,7 +2625,6 @@ def generate_comprehensive_kundli_pdf(
     story.append(PageBreak())  # End of Page 106
 
     # Siddh Jyotish Sutras, Medical Care Yogas, Astro-Vastu & Classical Remedies
-    from html import escape as _xml_escape
     from app.services.astrology.siddh_sutras import evaluate_kundli_siddh_sutras
 
     siddh_pdf = evaluate_kundli_siddh_sutras(
@@ -2348,7 +2633,7 @@ def generate_comprehensive_kundli_pdf(
         gender=payload.gender,
         language="en",
     )
-    story.append(Paragraph("SIDDH JYOTISH SUTRAS, MEDICAL YOGAS &amp; TARGETED REMEDIES", page_header))
+    story.append(_chapter_header("siddh", "SIDDH JYOTISH SUTRAS, MEDICAL YOGAS &amp; TARGETED REMEDIES"))
     story.append(Paragraph("Chart-verified classical house sutras, preventive health yogas, Astro-Vastu &amp; Lal Kitab Upay.", page_subhead))
     siddh_rows = [[
         Paragraph("Category", table_header),
@@ -2395,7 +2680,7 @@ def generate_comprehensive_kundli_pdf(
     # PAGES 107-112: KRISHNAMURTI PADDHATI (KP SYSTEM - 6 PAGES)
     # =========================================================================
     # Page 107: KP Placidus Cusps Table
-    story.append(Paragraph("KRISHNAMURTI PADDHATI (KP SYSTEM: 12 PLACIDUS CUSPS)", page_header))
+    story.append(_chapter_header("kp", "KRISHNAMURTI PADDHATI (KP SYSTEM: 12 PLACIDUS CUSPS)"))
     story.append(Paragraph("Exact Placidus cusp coordinates, Sign Lords, Star Lords, Sub-Lords, and Sub-Sub Lords.", page_subhead))
     kp_cusps_raw = kpd.get("cusps", [])
     kp_header = [
@@ -2528,6 +2813,38 @@ def generate_comprehensive_kundli_pdf(
     ]))
     story.append(cert_table)
 
-    # Build Document with Numbered Canvas
-    doc.build(story, canvasmaker=DivinLinkNumberedCanvas)
+    # Build Document with 2-Pass Exact TOC Page Tracking
+    toc_pages_found: dict[str, int] = {}
+
+    class _TrackingDocTemplate(BaseDocTemplate):
+        def afterFlowable(self, flowable: Any) -> None:
+            key = getattr(flowable, "_toc_key", None)
+            if key and key not in toc_pages_found:
+                toc_pages_found[key] = self.page
+
+    import copy
+    pass1_buf = io.BytesIO()
+    frame_cover_p1 = Frame(frame_cover._x1, frame_cover._y1, frame_cover._width, frame_cover._height, id="F_Cover_P1", leftPadding=frame_cover.leftPadding, rightPadding=frame_cover.rightPadding, topPadding=frame_cover.topPadding, bottomPadding=frame_cover.bottomPadding)
+    frame_later_p1 = Frame(frame_later._x1, frame_later._y1, frame_later._width, frame_later._height, id="F_Later_P1", leftPadding=frame_later.leftPadding, rightPadding=frame_later.rightPadding, topPadding=frame_later.topPadding, bottomPadding=frame_later.bottomPadding)
+    doc1 = _TrackingDocTemplate(
+        pass1_buf,
+        pagesize=A4,
+        pageTemplates=[
+            PageTemplate(id="Cover", frames=frame_cover_p1, onPage=on_cover_page),
+            PageTemplate(id="Later", frames=frame_later_p1, onPage=on_later_pages),
+        ],
+    )
+    doc1.build(copy.deepcopy(story), canvasmaker=DivinLinkNumberedCanvas)
+
+    for k, cell_p in toc_page_cells.items():
+        if k in toc_pages_found:
+            cell_p._text = str(toc_pages_found[k])
+            cell_p.frags[0].text = str(toc_pages_found[k])
+
+    doc2 = BaseDocTemplate(
+        buffer,
+        pagesize=A4,
+        pageTemplates=[template_cover, template_later],
+    )
+    doc2.build(story, canvasmaker=DivinLinkNumberedCanvas)
     return buffer.getvalue()

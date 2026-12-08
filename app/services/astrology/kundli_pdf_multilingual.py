@@ -572,8 +572,9 @@ def build_multilingual_kundli_pdf(
     birth_dt_str: str,
     birth_tm_str: str,
     compute_shodashvarga_fn: Any,
+    gochar: dict[str, Any] | None = None,
 ) -> bytes:
-    """Builds the 113-page DivinLink Kundli Master Dossier purely in Bengali (`bn`) or Hindi (`hi`)."""
+    """Builds the DivinLink Kundli Master Dossier purely in Bengali (`bn`) or Hindi (`hi`)."""
     doc = pymupdf.open()
     archive = pymupdf.Archive(FONT_DIR)
     css = _page_css(lang)
@@ -671,28 +672,48 @@ def build_multilingual_kundli_pdf(
             _new_page(0, '<div style="height:10pt;"></div>'.join(blocks[i : i + per_page]))
 
     flow_blocks: list[str] = []
+    flow_markers: dict[int, str] = {}
+    toc_entries: list[tuple[str, str]] = [
+        ("রাজকীয় প্রচ্ছদ ও বৈদিক স্তোত্র" if is_bn else "राजसी आवरण एवं वैदिक मंगलाचरण", "1"),
+        ("প্রধান সূচিপত্র ও অধ্যায় নির্দেশিকা" if is_bn else "मुख्य अनुक्रमणिका एवं अध्याय निर्देशिका", "2"),
+    ]
 
-    def _queue_html(block: str) -> None:
+    def _loc_num(val: int | str) -> str:
+        s = str(val)
+        if is_bn:
+            return s.translate(str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯"))
+        return s.translate(str.maketrans("0123456789", "०१२३४५६७८९"))
+
+    def _queue_html(block: str, toc_title: str | None = None) -> None:
+        if toc_title:
+            flow_markers[len(flow_blocks)] = toc_title
         flow_blocks.append(block.strip())
 
     def _flush_flow() -> None:
         if not flow_blocks:
             return
         fit_rect = pymupdf.Rect(38, 48, 557, 790)
-        cur: list[str] = []
-        for blk in flow_blocks:
-            candidate_parts = cur + [blk]
-            candidate_html = '<div style="height:10pt;"></div>'.join(candidate_parts)
+        cur: list[tuple[int, str]] = []
+        for idx, blk in enumerate(flow_blocks):
+            candidate_parts = cur + [(idx, blk)]
+            candidate_html = '<div style="height:10pt;"></div>'.join(p for _, p in candidate_parts)
             story = pymupdf.Story(html=candidate_html, user_css=css, archive=archive)
             more, _filled = story.place(fit_rect)
             if cur and more:
-                _new_page(0, '<div style="height:10pt;"></div>'.join(cur))
-                cur = [blk]
+                _new_page(0, '<div style="height:10pt;"></div>'.join(p for _, p in cur))
+                for c_idx, _ in cur:
+                    if c_idx in flow_markers:
+                        toc_entries.append((flow_markers.pop(c_idx), str(page_counter)))
+                cur = [(idx, blk)]
             else:
                 cur = candidate_parts
         if cur:
-            _new_page(0, '<div style="height:10pt;"></div>'.join(cur))
+            _new_page(0, '<div style="height:10pt;"></div>'.join(p for _, p in cur))
+            for c_idx, _ in cur:
+                if c_idx in flow_markers:
+                    toc_entries.append((flow_markers.pop(c_idx), str(page_counter)))
         flow_blocks.clear()
+        flow_markers.clear()
 
     # =========================================================================
     # PAGE 1: ROYAL COVER PAGE (clean ivory panel so Ganesha artwork never clashes)
@@ -751,100 +772,8 @@ def build_multilingual_kundli_pdf(
         </div>
         """
     _new_page(1, cov_html, is_cover=True)
-
-    # =========================================================================
-    # PAGE 2: MASTER TABLE OF CONTENTS (57 CHAPTERS)
-    # =========================================================================
-    if is_bn:
-        toc_title = "বিষয়সূচি ও অধ্যায় তালিকা (৫৭টি মূল অধ্যায়)"
-        toc_sub = "এই ১১৩ পৃষ্ঠার মহাগ্রন্থে অন্তর্ভুক্ত সকল জ্যোতিষীয় বিষয়ের ক্রমিক সূচি।"
-        toc_hdrs = ("নং", "অধ্যায় / বিশ্লেষণের বিষয়", "পৃষ্ঠা")
-        toc_items = [
-            ("১", "রাজকীয় প্রচ্ছদ ও বৈদিক স্তোত্র", "১"), ("২", "প্রধান সূচিপত্র ও অধ্যায় নির্দেশিকা", "২"),
-            ("৩", "অবকহড়া চক্র ও জন্ম পঞ্চাঙ্গ", "৩"), ("৪", "গ্রহ স্পষ্ট ও লগ্ন কুষ্ঠি (D1)", "৪"),
-            ("৫", "জৈমিনি চর কারক ও নবাংশ চক্র", "৫"), ("৬", "নিরয়ণ ভাব স্পষ্ট ও চলিত চক্র", "৬"),
-            ("৭", "ষোড়শবর্গ চার্ট — প্রথম বিভাগ", "৭"), ("৮", "ষোড়শবর্গ চার্ট — দ্বিতীয় বিভাগ", "৮"),
-            ("৯", "ষোড়শবর্গ চার্ট — তৃতীয় বিভাগ", "৯"), ("১০", "ষোড়শবর্গ চার্ট — চতুর্থ বিভাগ", "১০"),
-            ("১১", "সুদর্শন চক্র (ত্রি-রাশি সামঞ্জস্য)", "১১"), ("১২", "ষোড়শবর্গ রাশি তালিকা ও বিংশোপক বল", "১২"),
-            ("১৩", "বিংশোত্তরী ১২০-বর্ষ মহাদশা সারণি", "১৩"), ("১৪", "কেতু মহাদশা ও অন্তর্দশা বিচার", "১৪"),
-            ("১৫", "শুক্র মহাদশা ও অন্তর্দশা বিচার", "১৫"), ("১৬", "সূর্য মহাদশা ও অন্তর্দশা বিচার", "১৬"),
-            ("১৭", "চন্দ্র মহাদশা ও অন্তর্দশা বিচার", "১৭"), ("১৮", "মঙ্গল মহাদশা ও অন্তর্দশা বিচার", "১৮"),
-            ("১৯", "রাহু মহাদশা ও অন্তর্দশা বিচার", "১৯"), ("২০", "বৃহস্পতি মহাদশা ও অন্তর্দশা বিচার", "২০"),
-            ("২১", "শনি ও বুধ মহাদশা বিস্তার", "২১"), ("২২", "যোগিনী ৩৬-বর্ষ দশা (প্রথম ভাগ)", "২২"),
-            ("২৩", "যোগিনী ৩৬-বর্ষ দশা (দ্বিতীয় ভাগ)", "২৩"), ("২৪", "জৈমিনি চর দশা — নীতি ও বিবরণ", "২৪"),
-            ("২৫", "জৈমিনি চর দশা (মেষ–কন্যা)", "২৫"), ("২৬", "জৈমিনি চর দশা (তুলা–মীন)", "২৬"),
-            ("২৭", "সূক্ষ্ম প্রত্যন্তর্দশা ও গোচর তালিকা ১", "২৭"), ("২৮", "সূক্ষ্ম প্রত্যন্তর্দশা ও গোচর তালিকা ২", "২৮"),
-            ("২৯", "সূক্ষ্ম প্রত্যন্তর্দশা ও গোচর তালিকা ৩", "২৯"), ("৩০", "গ্রহ গোচর বিশ্লেষণ পর্ব ১", "৩০"),
-            ("৩১", "গ্রহ গোচর বিশ্লেষণ পর্ব ২", "৩১"), ("৩২", "গ্রহ গোচর বিশ্লেষণ পর্ব ৩", "৩২"),
-            ("৩৩", "পঞ্চধা মৈত্রী চক্র (পঞ্চবিধ মিত্রতা)", "৩৩"), ("৩৪", "পরাশরীয় গ্রহদৃষ্টি বিশ্লেষণ", "৩৪"),
-            ("৩৫", "দ্বাদশ ভাব অনুযায়ী গ্রহদৃষ্টি সারণি", "৩৫"), ("৩৬", "ত্রি-দোষ বিচার (মাঙ্গলিক, সাড়ে সাতি, কালসর্প)", "৩৬"),
-            ("৩৭", "কারকাংশ, আরূঢ় ও বিশেষ লগ্নসমূহ", "৩৭"), ("৩৮", "সর্বাষ্টকবর্গ ৩৩৭ বিন্দু ও শোধ্যা পিণ্ড", "৩৮"),
-            ("৩৯", "ষড়বল — ষড়বিধ গ্রহবল বিভাজন", "৩৯"), ("৪০", "ষড়বল অনুপাত ও গ্রহের ক্রমবিন্যাস", "৪০"),
-            ("৪১", "দ্বাদশ ভাবের সামগ্রিক পরিচয়", "৪১"), ("৪২-৪৩", "প্রথম ভাব (তনু ভাব) সম্পূর্ণ ফল", "৪২"),
-            ("৪৪-৪৫", "দ্বিতীয় ভাব (ধন ভাব) অর্থ ও বাণী", "৪৪"), ("৪৬-৪৭", "তৃতীয় ভাব (সহজ ভাব) পরাক্রম ও ভ্রাতা", "৪৬"),
-            ("৪৮-৪৯", "চতুর্থ ভাব (বন্ধু ভাব) মাতা ও গৃহসুখ", "৪৮"), ("৫০-৫১", "পঞ্চম ভাব (পুত্র ভাব) বিদ্যা ও সন্তান", "৫০"),
-            ("৫২-৫৩", "ষষ্ঠ ভাব (রিপু ভাব) স্বাস্থ্য ও প্রতিযোগিতা", "৫২"), ("৫৪-৫৫", "সপ্তম ভাব (যুবতি ভাব) বিবাহ ও অংশীদারি", "৫৪"),
-            ("৫৬-৫৭", "অষ্টম ভাব (রন্ধ্র ভাব) আয়ু ও রূপান্তর", "৫৬"), ("৫৮-৫৯", "নবম ভাব (ধর্ম ভাব) ভাগ্য ও পিতৃআশীর্বাদ", "৫৮"),
-            ("৬০-৬১", "দশম ভাব (কর্ম ভাব) পেশা ও রাজসম্মান", "৬০"), ("৬২-৬৩", "একাদশ ভাব (লাভ ভাব) আয় ও মিত্রমণ্ডল", "৬২"),
-            ("৬৪-৬৫", "দ্বাদশ ভাব (ব্যয় ভাব) বিদেশযাত্রা ও মোক্ষ", "৬৪"), ("৬৬-৬৮", "শাস্ত্রীয় রত্ন, বীজমন্ত্র ও রুদ্রাক্ষ প্রতিকার", "৬৬"),
-            ("৬৯-৭০", "সংখ্যাতত্ত্ব ও লো শু ৩×৩ জাদু ছক", "৬৯"), ("৭১-৭৯", "বৈদিক রাজযোগ ও ধনযোগ মহাকোষ", "৭১"),
-            ("৮০-৮৮", "তাজিক বর্ষফল ও ত্রৈমাসিক ভবিষ্যৎবাণী", "৮০"), ("৮৯-১০৬", "লাল কিতাব কুষ্ঠি, ঋণ ও ১২ ভাবের ফরমান", "৮৯"),
-            ("১০৭-১১২", "কৃষ্ণমূর্তি পদ্ধতি (কেপি সিস্টেম) বিশ্লেষণ", "১০৭"), ("১১৩", "ডিভিনলিঙ্ক অভিমন্ত্রিত প্রমাণপত্র ও শান্তিপাঠ", "১১৩"),
-        ]
-    else:
-        toc_title = "विषय-सूची एवं अध्याय अनुक्रमणिका (५७ मुख्य अध्याय)"
-        toc_sub = "इस ११३ पृष्ठीय महाग्रंथ में संकलित सभी ज्योतिषीय विषयों की क्रमबद्ध सूची।"
-        toc_hdrs = ("क्र.", "अध्याय / विश्लेषण का विषय", "पृष्ठ")
-        toc_items = [
-            ("१", "राजसी आवरण एवं वैदिक मंगलाचरण", "१"), ("२", "मुख्य अनुक्रमणिका एवं अध्याय निर्देशिका", "२"),
-            ("३", "अवकहड़ा चक्र एवं जन्म पंचांग", "३"), ("४", "ग्रह स्पष्ट एवं लग्न कुंडली (D1)", "४"),
-            ("५", "जैमिनी चर कारक एवं नवांश चक्र", "५"), ("६", "निरयण भाव स्पष्ट एवं चलित चक्र", "६"),
-            ("७", "षोडशवर्ग चक्र — समूह १ (D1–D4)", "७"), ("८", "षोडशवर्ग चक्र — समूह २ (D7–D12)", "८"),
-            ("९", "षोडशवर्ग चक्र — समूह ३ (D16–D27)", "९"), ("१०", "षोडशवर्ग चक्र — समूह ४ (D30–D60)", "१०"),
-            ("११", "सुदर्शन चक्र (त्रि-लग्न समन्वय)", "११"), ("१२", "षोडशवर्ग राशि तालिका एवं विशोपक बल", "१२"),
-            ("१३", "विंशोत्तरी १२०-वर्षीय महादशा सारणी", "१३"), ("१४", "केतु महादशा एवं अंतर्दशा फल", "१४"),
-            ("१५", "शुक्र महादशा एवं अंतर्दशा फल", "१५"), ("१६", "सूर्य महादशा एवं अंतर्दशा फल", "१६"),
-            ("१७", "चन्द्र महादशा एवं अंतर्दशा फल", "१७"), ("१८", "मंगल महादशा एवं अंतर्दशा फल", "१८"),
-            ("१९", "राहु महादशा एवं अंतर्दशा फल", "१९"), ("२०", "बृहस्पति महादशा एवं अंतर्दशा फल", "२०"),
-            ("२१", "शनि एवं बुध महादशा विस्तार", "२१"), ("२२", "योगिनी ३६-वर्षीय दशा (भाग १)", "२२"),
-            ("२३", "योगिनी ३६-वर्षीय दशा (भाग २)", "२३"), ("२४", "जैमिनी चर दशा — सिद्धांत एवं परिचय", "२४"),
-            ("२५", "जैमिनी चर दशा (मेष से कन्या)", "२५"), ("२६", "जैमिनी चर दशा (तुला से मीन)", "२६"),
-            ("२७", "सूक्ष्म प्रत्यंतर्दशा एवं गोचर तालिका १", "२७"), ("२८", "सूक्ष्म प्रत्यंतर्दशा एवं गोचर तालिका २", "२८"),
-            ("२९", "सूक्ष्म प्रत्यंतर्दशा एवं गोचर तालिका ३", "२९"), ("३०", "ग्रह गोचर फल विश्लेषण भाग १", "३०"),
-            ("३१", "ग्रह गोचर फल विश्लेषण भाग २", "३१"), ("३२", "ग्रह गोचर फल विश्लेषण भाग ३", "३२"),
-            ("३३", "पंचधा मैत्री चक्र (पाँच प्रकार की मित्रता)", "३३"), ("३४", "पाराशरी ग्रह दृष्टि विश्लेषण", "३४"),
-            ("३५", "द्वादश भाव ग्रह दृष्टि सारणी", "३५"), ("३६", "त्रि-दोष विश्लेषण (मांगलिक, साढ़ेसाती, कालसर्प)", "३६"),
-            ("३७", "कारकांश, आरूढ़ एवं विशेष लग्न", "३७"), ("३८", "सर्वाष्टकवर्ग ३३७ बिंदु एवं शोध्य पिंड", "३८"),
-            ("३९", "षड्बल — षड्विध ग्रह बल विभाजन", "३९"), ("४०", "षड्बल अनुपात एवं ग्रह वरीयता क्रम", "४०"),
-            ("४१", "द्वादश भाव समग्र जीवन परिचय", "४१"), ("४२-४३", "प्रथम भाव (तनु भाव) सम्पूर्ण विश्लेषण", "४२"),
-            ("४४-४५", "द्वितीय भाव (धन भाव) संपत्ति एवं वाणी", "४४"), ("४६-४७", "तृतीय भाव (सहज भाव) पराक्रम एवं भाई-बहन", "४६"),
-            ("४८-४९", "चतुर्थ भाव (बंधु भाव) माता, भूमि व सुख", "४८"), ("५०-५१", "पंचम भाव (पुत्र भाव) बुद्धि एवं संतान", "५०"),
-            ("५२-५३", "षष्ठ भाव (रिपु भाव) स्वास्थ्य एवं शत्रु विजय", "५२"), ("५४-५५", "सप्तम भाव (युवति भाव) विवाह एवं साझेदारी", "५४"),
-            ("५६-५७", "अष्टम भाव (रंध्र भाव) आयु एवं गूढ़ ज्ञान", "५६"), ("५८-५९", "नवम भाव (धर्म भाव) भाग्य एवं गुरु कृपा", "५८"),
-            ("६०-६१", "दशम भाव (कर्म भाव) करियर एवं राजसम्मान", "६०"), ("६२-६३", "एकादश भाव (लाभ भाव) आय एवं मित्र मंडल", "६२"),
-            ("६४-६५", "द्वादश भाव (व्यय भाव) विदेश यात्रा व मोक्ष", "६४"), ("६६-६८", "शास्त्रीय रत्न, बीज मंत्र एवं रुद्राक्ष उपाय", "६६"),
-            ("६९-७०", "अंक ज्योतिष एवं लो शू ३×३ चक्र", "६९"), ("७१-७९", "वैदिक राजयोग एवं धनयोग संग्रह", "७१"),
-            ("८०-८८", "ताजिक वर्षफल एवं त्रैमासिक भविष्यवाणी", "८०"), ("८९-१०६", "लाल किताब कुंडली, ऋण व १२ भाव फरमान", "८९"),
-            ("१०७-११२", "कृष्णमूर्ति पद्धति (केपी सिस्टम) विश्लेषण", "१०७"), ("११३", "डिविन्लिंक प्रमाणित प्रशस्ति पत्र एवं शांतिपाठ", "११३"),
-        ]
-    mid = (len(toc_items) + 1) // 2
-    toc_rows = []
-    for i in range(mid):
-        n1, t1, p1 = toc_items[i]
-        n2, t2, p2 = toc_items[i + mid] if i + mid < len(toc_items) else ("", "", "")
-        toc_rows.append(
-            f"<tr><td>{n1}</td><td class='left'>{t1}</td><td><b>{p1}</b></td>"
-            f"<td>{n2}</td><td class='left'>{t2}</td><td><b>{p2}</b></td></tr>"
-        )
-    _new_page(2, f"""
-    <h2 class="ph">{toc_title}</h2>
-    <p class="psub">{toc_sub}</p>
-    <table style="font-size:6.8pt;">
-      <tr><th>{toc_hdrs[0]}</th><th>{toc_hdrs[1]}</th><th>{toc_hdrs[2]}</th>
-          <th>{toc_hdrs[0]}</th><th>{toc_hdrs[1]}</th><th>{toc_hdrs[2]}</th></tr>
-      {''.join(toc_rows)}
-    </table>
-    """)
+    # Reserve Page 2 for dynamic Master Table of Contents (inserted at end)
+    page_counter = 2
 
     # =========================================================================
     # PAGE 3: AVAKHADA CHAKRA & BIRTH PANCHANG
@@ -934,6 +863,61 @@ def build_multilingual_kundli_pdf(
         </table>
         """
     _new_page(3, p3_html)
+    toc_entries.append(("অবকহড়া চক্র ও জন্ম পঞ্চাঙ্গ" if is_bn else "अवकहड़ा चक्र एवं जन्म पंचांग", str(page_counter)))
+
+    # =========================================================================
+    # PERSONALIZED LIFE STORY & COSMIC PORTRAIT (5 CHAPTERS)
+    # =========================================================================
+    from app.services.astrology.kundli_pdf_narrative import build_life_story_chapters
+
+    story_title = f"{'ব্যক্তিগত জীবনকথা ও ভাগ্য বিশ্লেষণ' if is_bn else 'व्यक्तिगत जीवन कथा एवं भाग्य विश्लेषण'} — {_esc(c_name)}"
+    story_chapters = build_life_story_chapters(
+        kd=kd, gochar=gochar, c_name=c_name, gender=payload.gender, lang=lang,
+    )
+    for st_idx, ch in enumerate(story_chapters):
+        _queue_html(
+            f"""
+            <h2 class="ph">{_esc(ch['title'])}</h2>
+            <div class="box"><p style="font-size:8.6pt;line-height:1.55;margin:0;">{_esc(ch['body'])}</p></div>
+            """,
+            toc_title=story_title if st_idx == 0 else None,
+        )
+
+    # Planetary Dignities, Avastha & Combustion Matrix
+    dig_list = kd.get("planetary_dignities", [])
+    if dig_list:
+        dig_rows = []
+        for pd_item in dig_list:
+            pl_n = pd_item.get("planet_bn" if is_bn else "planet_hi") or _tr_planet(pd_item.get("planet", ""), lang)
+            sg_n = pd_item.get("sign_bn" if is_bn else "sign_hi") or _tr_rashi_name(pd_item.get("sign", ""), lang)
+            dg_n = pd_item.get("dignity_bn" if is_bn else "dignity_hi") or _tr_dignity(pd_item.get("dignity", ""), lang)
+            av_n = pd_item.get("avastha_bn" if is_bn else "avastha_hi") or str(pd_item.get("avastha", ""))
+            flags = []
+            if pd_item.get("is_combust"):
+                flags.append("অস্ত" if is_bn else "अस्त")
+            if pd_item.get("is_retrograde"):
+                flags.append("বক্রী" if is_bn else "वक्री")
+            if pd_item.get("neechabhanga"):
+                flags.append("নীচভঙ্গ" if is_bn else "नीचभंग")
+            fl_str = ", ".join(flags) if flags else ("স্বাভাবিক" if is_bn else "सामान्य")
+            dig_rows.append(
+                f"<tr><td><b>{_esc(pl_n)}</b></td><td>{_esc(sg_n)} (H{pd_item.get('house', '')})</td>"
+                f"<td>{_esc(pd_item.get('degree_formatted', ''))}</td><td><b>{_esc(dg_n)}</b></td>"
+                f"<td>{_esc(av_n)}</td><td>{_esc(fl_str)}</td></tr>"
+            )
+        _queue_html(
+            f"""
+            <h2 class="ph">{'গ্রহ বলাবল, অবস্থা, অস্ত ও নীচভঙ্গ বিচার' if is_bn else 'ग्रह बलाबल, अवस्था, अस्त एवं नीचभंग विश्लेषण'}</h2>
+            <table>
+              <tr><th>{'গ্রহ' if is_bn else 'ग्रह'}</th><th>{'রাশি (ভাব)' if is_bn else 'राशि (भाव)'}</th>
+                  <th>{'অংশ' if is_bn else 'अंश'}</th><th>{'মর্যাদা' if is_bn else 'मर्यादा'}</th>
+                  <th>{'অবস্থা' if is_bn else 'अवस्था'}</th><th>{'বিশেষ স্থিতি' if is_bn else 'विशेष स्थिति'}</th></tr>
+              {''.join(dig_rows)}
+            </table>
+            """,
+            toc_title="গ্রহ বলাবল, অবস্থা ও স্পষ্ট" if is_bn else "ग्रह बलाबल, अवस्था एवं स्पष्ट",
+        )
+    _flush_flow()
 
     # =========================================================================
     # PAGE 4: PLANETARY COORDINATES & D1 LAGNA CHART
@@ -1182,33 +1166,43 @@ def build_multilingual_kundli_pdf(
           <th>{'বর্তমান স্থিতি' if is_bn else 'वर्तमान स्थिति'}</th></tr>
       {''.join(md_rows)}
     </table>
-    """)
+    """, toc_title="বিংশোত্তরী মহাদশা ও অন্তর্দশা" if is_bn else "विंशोत्तरी महादशा एवं अंतर्दशा")
 
-    md_groups = [
-        ("Ketu", 7), ("Venus", 20), ("Sun", 6), ("Moon", 10),
-        ("Mars", 7), ("Rahu", 18), ("Jupiter", 16), ("Saturn", 19),
-    ]
-    sub_effect = (
-        "বিদ্যা, কর্মক্ষেত্র ও আর্থিক প্রচেষ্টায় অনুকূল অগ্রগতি ও ধনাগম।"
-        if is_bn
-        else "ज्ञान, कार्यक्षेत्र और आर्थिक प्रयासों में अनुकूल प्रगति एवं लाभ।"
-    )
+    from app.services.astrology.kundli_pdf_narrative import build_mahadasha_story
     md_blocks: list[str] = []
-    for _pg_idx, (md_l, md_yrs) in enumerate(md_groups, start=14):
-        md_name_loc = _tr_planet(md_l, lang)
+    for d_item in kd.get("dashas_grid", [])[:9]:
+        md_lord_en = str(d_item.get("lord", ""))
+        md_name_loc = _tr_planet(md_lord_en, lang)
+        md_yrs = d_item.get("years", d_item.get("duration_years", ""))
+        md_s = str(d_item.get("start_date", ""))
+        md_e = str(d_item.get("end_date", ""))
+        md_cur = bool(d_item.get("is_current", False))
+        md_story_txt = build_mahadasha_story(md_lord_en, md_yrs, md_s, md_e, md_cur, lang)
         sub_rows = []
-        for sub_p in planets_en:
-            sub_loc = _tr_planet(sub_p, lang)
-            sub_rows.append(
-                f"<tr><td><b>{md_name_loc} - {sub_loc}</b></td><td>{sub_loc}</td>"
-                f"<td>2024-03-15</td><td>2025-01-10</td><td class='left'>{sub_effect}</td></tr>"
-            )
+        antardashas = d_item.get("antardashas", [])
+        if antardashas:
+            for ad in antardashas:
+                ad_loc = _tr_planet(ad.get("lord", ""), lang)
+                ad_cur = ad.get("is_current", False)
+                st_lbl = ("<b>" + ("সক্রিয়" if is_bn else "सक्रिय") + "</b>") if ad_cur else ("আগত / পূর্ণ" if is_bn else "पूर्ण / आगामी")
+                sub_rows.append(
+                    f"<tr><td><b>{md_name_loc} - {ad_loc}</b></td><td>{_esc(ad.get('start_date', ''))}</td>"
+                    f"<td>{_esc(ad.get('end_date', ''))}</td><td>{st_lbl}</td></tr>"
+                )
+        else:
+            for sub_p in planets_en:
+                sub_loc = _tr_planet(sub_p, lang)
+                sub_rows.append(
+                    f"<tr><td><b>{md_name_loc} - {sub_loc}</b></td><td>{_esc(md_s)}</td>"
+                    f"<td>{_esc(md_e)}</td><td>{'নির্ধারিত' if is_bn else 'निर्धारित'}</td></tr>"
+                )
         md_blocks.append(f"""
         <h2 class="ph">{'বিংশোত্তরী দশা:' if is_bn else 'विंशोत्तरी दशा:'} {md_name_loc} ({md_yrs} {yr_lbl}) {'অন্তর্দশা বিচার' if is_bn else 'अंतर्दशा विवरण'}</h2>
+        <div class="box" style="margin-bottom:5pt;">{_esc(md_story_txt)}</div>
         <table>
-          <tr><th class="gold">{'অন্তর্দশা' if is_bn else 'अंतर्दशा'}</th><th class="gold">{'প্রত্যন্তর' if is_bn else 'प्रत्यंतर'}</th>
+          <tr><th class="gold">{'অন্তর্দশা' if is_bn else 'अंतर्दशा'}</th>
               <th class="gold">{'প্রারম্ভ' if is_bn else 'प्रारंभ'}</th><th class="gold">{'সমাপ্তি' if is_bn else 'समाप्ति'}</th>
-              <th class="gold">{'ফল ও প্রভাব' if is_bn else 'परिणाम एवं प्रभाव'}</th></tr>
+              <th class="gold">{'স্থিতি' if is_bn else 'स्थिति'}</th></tr>
           {''.join(sub_rows)}
         </table>
         """)
@@ -1309,6 +1303,137 @@ def build_multilingual_kundli_pdf(
         _queue_html(blk)
 
     # =========================================================================
+    # LIVE GOCHAR (PLANETARY TRANSITS), VEDHA, SADE SATI & LAGNA TRIGGERS
+    # =========================================================================
+    if gochar:
+        _flush_flow()
+        g_lagna_sign = int(gochar.get("natal_asc_sign", d1_asc_sign) or d1_asc_sign)
+        g_moon_sign = int(gochar.get("natal_moon_sign", moon_sign) or moon_sign)
+        g_lagna_map: dict[int, list[str]] = {i: [] for i in range(1, 13)}
+        for gp in gochar.get("gochar_lagna_planets", []):
+            h_n = int(gp.get("house_num", 1) or 1)
+            lbl = _tr_planet(gp.get("name", ""), lang, short=True)
+            if gp.get("is_retrograde"):
+                lbl += "*"
+            g_lagna_map.setdefault(h_n, []).append(lbl)
+        g_moon_map: dict[int, list[str]] = {i: [] for i in range(1, 13)}
+        for gp in gochar.get("gochar_moon_planets", []):
+            h_n = int(gp.get("house_num", 1) or 1)
+            lbl = _tr_planet(gp.get("name", ""), lang, short=True)
+            if gp.get("is_retrograde"):
+                lbl += "*"
+            g_moon_map.setdefault(h_n, []).append(lbl)
+
+        g_sum = gochar.get("summary_bn" if is_bn else "summary_hi") or gochar.get("summary_en", "")
+        pg_gochar = _new_page(0, f"""
+        <h2 class="ph">{'লাইভ গ্রহ গোচর, ফলদীপিকা বেধ ও লগ্ন-চন্দ্র কুষ্ঠি' if is_bn else 'लाइव ग्रह गोचर, फलदीपिका वेध एवं लग्न-चंद्र कुंडली'}</h2>
+        <p class="psub">{'বর্তমান স্কোর:' if is_bn else 'वर्तमान स्कोर:'} {gochar.get('overall_score', 0)}% |
+          {'শুভ:' if is_bn else 'शुभ:'} {gochar.get('favourable_count', 0)} |
+          {'বেধযুক্ত:' if is_bn else 'वेधयुक्त:'} {gochar.get('obstructed_count', 0)} |
+          {'প্রতিকূল:' if is_bn else 'प्रतिकूल:'} {gochar.get('unfavourable_count', 0)}</p>
+        <div class="box">{_esc(g_sum)}</div>
+        """)
+        toc_entries.append(("লাইভ গোচর, সাড়ে সাতি ও রাশি পরিবর্তন" if is_bn else "लाइव गोचर, साढ़ेसाती एवं राशि परिवर्तन", str(page_counter)))
+        _draw_north_indian_chart_on_page(
+            pg_gochar, 42, 260, 248, 225, g_lagna_sign, g_lagna_map,
+            "লগ্ন গোচর কুষ্ঠি" if is_bn else "लग्न गोचर कुंडली", lang, css, archive,
+        )
+        _draw_north_indian_chart_on_page(
+            pg_gochar, 305, 260, 248, 225, g_moon_sign, g_moon_map,
+            "চন্দ্র গোচর কুষ্ঠি" if is_bn else "चंद्र गोचर कुंडली", lang, css, archive,
+        )
+
+        g_rows = []
+        for gp in gochar.get("planets", []):
+            p_nm = gp.get("name_bn" if is_bn else "name_hi") or _tr_planet(gp.get("name", ""), lang)
+            s_nm = gp.get("sign_bn" if is_bn else "sign_hi") or _tr_rashi_name(gp.get("sign", ""), lang)
+            ved = ", ".join(_tr_planet(v, lang) for v in (gp.get("vedha_by") or [])) or ("নেই" if is_bn else "कोई नहीं")
+            eff = gp.get("effect_bn" if is_bn else "effect_hi") or gp.get("effect_en", "")
+            g_rows.append(
+                f"<tr><td><b>{_esc(p_nm)}</b></td><td>{_esc(s_nm)} {gp.get('degree_in_sign', '')}°</td>"
+                f"<td>H{gp.get('house_from_lagna', '')}/H{gp.get('house_from_moon', '')}</td>"
+                f"<td><b>{gp.get('bav_bindus', '-')}</b></td><td>{_esc(gp.get('result', ''))} ({_esc(ved)})</td>"
+                f"<td class='left'>{_esc(eff)}</td></tr>"
+            )
+        _queue_html(f"""
+        <h2 class="ph">{'নবগ্রহ গোচর ফল, বেধ ও অষ্টকবর্গ বিন্দু' if is_bn else 'नवग्रह गोचर फल, वेध एवं अष्टकवर्ग बिंदु'}</h2>
+        <table>
+          <tr><th>{'গ্রহ' if is_bn else 'ग्रह'}</th><th>{'গোচর রাশি' if is_bn else 'गोचर राशि'}</th>
+              <th>{'লগ্ন/চন্দ্র' if is_bn else 'लग्न/चंद्र'}</th><th>{'বিন্দু' if is_bn else 'बिंदु'}</th>
+              <th>{'ফল ও বেধ' if is_bn else 'फल व वेध'}</th><th>{'গোচর প্রভাব' if is_bn else 'गोचर प्रभाव'}</th></tr>
+          {''.join(g_rows)}
+        </table>
+        """)
+
+        sat_st = gochar.get("saturn_status", {})
+        sat_lbl = sat_st.get("label_bn" if is_bn else "label_hi") or sat_st.get("label_en", "")
+        sat_p = gochar.get("saturn_periods", {})
+        sp_rows = []
+        for c_k, c_lbl in [
+            ("sade_sati", "সাড়ে সাতি" if is_bn else "साढ़ेसाती"),
+            ("kantaka_dhaiya", "কণ্টক ঢাইয়া" if is_bn else "कंटक ढैय्या"),
+            ("ashtama_dhaiya", "অষ্টম ঢাইয়া" if is_bn else "अष्टम ढैय्या"),
+        ]:
+            for sp in sat_p.get(c_k, [])[:6]:
+                sp_rows.append(
+                    f"<tr><td><b>{c_lbl}</b></td><td>{_esc(sp.get('phase', sp.get('label', '')))}</td>"
+                    f"<td>{_esc(sp.get('start_date', sp.get('start', '')))}</td><td>{_esc(sp.get('end_date', sp.get('end', '')))}</td></tr>"
+                )
+        if sp_rows:
+            _queue_html(f"""
+            <h2 class="ph">{'শনি সাড়ে সাতি ও ঢাইয়া ৫-বর্ষীয় সময়সূচি' if is_bn else 'शनि साढ़ेसाती एवं ढैय्या ५-वर्षीय सारणी'}</h2>
+            <p class="psub">{_esc(sat_lbl)}</p>
+            <table>
+              <tr><th>{'চক্র' if is_bn else 'चक्र'}</th><th>{'পর্যায়' if is_bn else 'चरण'}</th>
+                  <th>{'শুরু' if is_bn else 'प्रारंभ'}</th><th>{'সমাপ্তি' if is_bn else 'समाप्ति'}</th></tr>
+              {''.join(sp_rows)}
+            </table>
+            """)
+
+        ot_rows = []
+        for ov in gochar.get("lagna_overlays", []):
+            ot_rows.append(
+                f"<tr><td><b>{'লগ্ন গোচর' if is_bn else 'लग्न युति'}</b></td>"
+                f"<td>{_esc(ov.get('transit_planet', ''))} -> {_esc(ov.get('natal_planet', ''))}</td>"
+                f"<td class='left'>{_esc(ov.get('effect', ''))}</td></tr>"
+            )
+        for tr in gochar.get("event_triggers", []):
+            ot_rows.append(
+                f"<tr><td><b>{'ট্রিগার' if is_bn else 'ट्रिगर'}</b></td>"
+                f"<td>{_esc(tr.get('event', ''))}</td>"
+                f"<td class='left'>{_esc(tr.get('description', ''))}</td></tr>"
+            )
+        if ot_rows:
+            _queue_html(f"""
+            <h2 class="ph">{'লগ্ন গোচর ও ইভেন্ট ট্রিগার' if is_bn else 'लग्न गोचर एवं इवेंट ट्रिगर'}</h2>
+            <table>
+              <tr><th class="gold">{'ধরন' if is_bn else 'प्रकार'}</th><th class="gold">{'যোগসূত্র' if is_bn else 'संयोग'}</th><th class="gold">{'প্রভাব' if is_bn else 'प्रभाव'}</th></tr>
+              {''.join(ot_rows)}
+            </table>
+            """)
+
+        ing_rows = []
+        for ing in gochar.get("ingresses", [])[:12]:
+            p_nm = ing.get("planet_bn" if is_bn else "planet_hi") or _tr_planet(ing.get("planet", ""), lang)
+            s_nm = ing.get("to_sign_bn" if is_bn else "to_sign_hi") or _tr_rashi_name(ing.get("to_sign_name", ""), lang)
+            fav_lbl = ("শুভ" if is_bn else "शुभ") if ing.get("favourable") else ("সতর্কতা" if is_bn else "सावधानी")
+            ing_rows.append(
+                f"<tr><td><b>{_esc(p_nm)}</b></td><td>{_esc(ing.get('local_date', ''))}</td>"
+                f"<td>{_esc(s_nm)}</td><td>H{ing.get('house_from_lagna', '')}/H{ing.get('house_from_moon', '')}</td>"
+                f"<td><b>{fav_lbl}</b></td></tr>"
+            )
+        if ing_rows:
+            _queue_html(f"""
+            <h2 class="ph">{'আগামী ৬ মাসের গ্রহ রাশি পরিবর্তন (রাশি প্রবেশ)' if is_bn else 'आगामी ६ माह के प्रमुख ग्रह राशि परिवर्तन'}</h2>
+            <table>
+              <tr><th>{'গ্রহ' if is_bn else 'ग्रह'}</th><th>{'তারিখ' if is_bn else 'तिथि'}</th>
+                  <th>{'প্রবেশ রাশি' if is_bn else 'प्रवेश राशि'}</th><th>{'লগ্ন/চন্দ্র' if is_bn else 'लग्न/चंद्र'}</th>
+                  <th>{'ফলাফল' if is_bn else 'परिणाम'}</th></tr>
+              {''.join(ing_rows)}
+            </table>
+            """)
+
+    # =========================================================================
     # PAGE 33: PANCHADHA MAITRI CHAKRA
     # =========================================================================
     pm_map_bn = {"Self": "স্বয়ং", "G.Frd": "অধি-মিত্র", "Frd": "মিত্র", "Neu": "সম", "B.Enm": "অধি-শত্রু", "Enm": "শত্রু"}
@@ -1328,7 +1453,7 @@ def build_multilingual_kundli_pdf(
       <tr><th>{'গ্রহ' if is_bn else 'ग्रह'}</th>{''.join(f'<th>{_tr_planet(pl, lang, short=True)}</th>' for pl in planets_7)}</tr>
       {''.join(pm_rows)}
     </table>
-    """)
+    """, toc_title="পঞ্চধা মৈত্রী, দৃষ্টি ও ত্রি-দোষ" if is_bn else "पंचधा मैत्री, दृष्टि एवं त्रि-दोष")
 
     # =========================================================================
     # PAGES 34-35: PARASHARI GRAHA DRISHTI
@@ -1567,7 +1692,7 @@ def build_multilingual_kundli_pdf(
           <th>{'রাশি' if is_bn else 'राशि'}</th><th>{'মূল কারকত্ব' if is_bn else 'मुख्य कारकत्व'}</th></tr>
       {''.join(ov_rows)}
     </table>
-    """)
+    """, toc_title="দ্বাদশ ভাবের সম্পূর্ণ ফল ও প্রতিকার" if is_bn else "द्वादश भाव सम्पूर्ण फल एवं उपाय")
 
     hp_by_num: dict[int, dict[str, Any]] = {
         int(hp.get("house_number") or hp.get("house", 1)): hp
@@ -1734,6 +1859,48 @@ def build_multilingual_kundli_pdf(
     """)
 
     # =========================================================================
+    # KAAL PURUSHA, NAKSHATRA INSIGHTS & ACTIVE YOGAS
+    # =========================================================================
+    kp_ins = kd.get("kaal_purusha_insights", [])
+    nak_ins = kd.get("nakshatra_predictive_insights", [])
+    if kp_ins or nak_ins:
+        ins_rows = []
+        for item in kp_ins:
+            txt = item.get("text", item.get("insight", str(item))) if isinstance(item, dict) else str(item)
+            ins_rows.append(f"<tr><td><b>{'কালপুরুষ' if is_bn else 'कालपुरुष'}</b></td><td class='left'>{_esc(txt)}</td></tr>")
+        for item in nak_ins:
+            txt = item.get("text", item.get("insight", str(item))) if isinstance(item, dict) else str(item)
+            ins_rows.append(f"<tr><td><b>{'নক্ষত্র' if is_bn else 'नक्षत्र'}</b></td><td class='left'>{_esc(txt)}</td></tr>")
+        _queue_html(f"""
+        <h2 class="ph">{'কালপুরুষ ও নক্ষত্র বিশেষ ভবিষ্যৎবাণী' if is_bn else 'कालपुरुष एवं नक्षत्र विशेष फलादेश'}</h2>
+        <table>
+          <tr><th>{'বিভাগ' if is_bn else 'विभाग'}</th><th>{'গভীর অন্তর্দৃষ্টি' if is_bn else 'गूढ़ अंतर्दृष्टि'}</th></tr>
+          {''.join(ins_rows)}
+        </table>
+        """, toc_title="কালপুরুষ, নক্ষত্র ও সক্রিয় যোগ" if is_bn else "कालपुरुष, नक्षत्र एवं सक्रिय योग")
+
+    act_yogas = kd.get("active_yogas_details", [])
+    ext_yogas = [y for y in kd.get("extended_yogas", []) if y.get("is_present")]
+    if act_yogas or ext_yogas:
+        ay_rows = []
+        for ay in act_yogas:
+            dsc = ay.get("description_bn" if is_bn else "description_hi") or ay.get("description_en", ay.get("description", ""))
+            eff = ay.get("effects_bn" if is_bn else "effects_hi") or ay.get("effects_en", ay.get("effects", ""))
+            ay_rows.append(f"<tr><td><b>{_esc(ay.get('name', ''))}</b></td><td class='left'>{_esc(dsc)}</td><td class='left'>{_esc(eff)}</td></tr>")
+        for ey in ext_yogas:
+            nm = ey.get("name_bn" if is_bn else "name_hi") or ey.get("name", "")
+            dsc = ey.get("description_bn" if is_bn else "description_hi") or ey.get("description", "")
+            eff = ey.get("effects_bn" if is_bn else "effects_hi") or ey.get("effects", "")
+            ay_rows.append(f"<tr><td><b>{_esc(nm)}</b></td><td class='left'>{_esc(dsc)}</td><td class='left'>{_esc(eff)}</td></tr>")
+        _queue_html(f"""
+        <h2 class="ph">{'জন্মছকে সক্রিয় বিশিষ্ট যোগসমূহ' if is_bn else 'कुंडली में सक्रिय विशिष्ट राजयोग'}</h2>
+        <table>
+          <tr><th class="gold">{'যোগ' if is_bn else 'योग'}</th><th class="gold">{'গঠন' if is_bn else 'निर्माण'}</th><th class="gold">{'জীবনফল' if is_bn else 'प्रभाव'}</th></tr>
+          {''.join(ay_rows)}
+        </table>
+        """)
+
+    # =========================================================================
     # PAGES 71-79: VEDIC YOGAS CATALOGUE (9 PAGES)
     # =========================================================================
     yogas_catalogue = [
@@ -1802,8 +1969,8 @@ def build_multilingual_kundli_pdf(
         <h2 class="ph">{'তাজিক বর্ষফল' if is_bn else 'ताजिक वर्षफल'} ({i + 1}): {t_bn if is_bn else t_hi}</h2>
         <div class="box">{dyn_txt}</div>
         """)
-    for blk in tajika_blocks:
-        _queue_html(blk)
+    for idx, blk in enumerate(tajika_blocks):
+        _queue_html(blk, toc_title=("তাজিক বর্ষফল ও ত্রৈমাসিক ফল" if is_bn else "ताजिक वर्षफल एवं त्रैमासिक फल") if idx == 0 else None)
 
     # =========================================================================
     # LAL KITAB & SIDDH JYOTISH SUTRAS (PACKED)
@@ -1824,8 +1991,8 @@ def build_multilingual_kundli_pdf(
         """
         for f_bn, f_hi in lk_foundations
     ]
-    for blk in lk_f_blocks:
-        _queue_html(blk)
+    for idx, blk in enumerate(lk_f_blocks):
+        _queue_html(blk, toc_title=("লাল কিতাব, সিদ্ধ সূত্র ও উপায়" if is_bn else "लाल किताब, सिद्ध सूत्र एवं उपाय") if idx == 0 else None)
 
     lk_rems = annual_rep.get("remedies", []) if isinstance(annual_rep, dict) else []
     lk_h_blocks: list[str] = []
@@ -1983,6 +2150,7 @@ def build_multilingual_kundli_pdf(
         </div>
         """
     pg113 = _new_page(113, p113_html)
+    toc_entries.append(("প্রামাণিক গণনা সনদ ও শান্তিপাঠ" if is_bn else "प्रामाणिक गणना प्रमाणपत्र एवं शांतिपाठ", str(page_counter)))
     _draw_north_indian_chart_on_page(
         pg113, 42, 105, 248, 225, d1_asc_sign, d1_house_map,
         "কেপি লগ্ন চক্র" if is_bn else "केपी लग्न चक्र", lang, css, archive,
@@ -1994,12 +2162,62 @@ def build_multilingual_kundli_pdf(
 
     _flush_batch()
     doc.close()
+
+    # Build 1-page exact dynamic Table of Contents & insert at Page 2 (index 1)
+    toc_title = "বিষয়সূচি ও অধ্যায় তালিকা" if is_bn else "विषय-सूची एवं अध्याय अनुक्रमणिका"
+    toc_sub = (
+        f"মোট {_loc_num(page_counter)} পৃষ্ঠার এই মহাগ্রন্থের প্রতিটি অধ্যায়ের নির্ভুল পৃষ্ঠা নির্দেশিকা।"
+        if is_bn
+        else f"कुल {_loc_num(page_counter)} पृष्ठों के इस महाग्रंथ के प्रत्येक अध्याय की सटीक पृष्ठ अनुक्रमणिका।"
+    )
+    toc_hdrs = ("নং", "অধ্যায় / বিশ্লেষণের বিষয়", "পৃষ্ঠা") if is_bn else ("क्र.", "अध्याय / विश्लेषण का विषय", "पृष्ठ")
+    mid = (len(toc_entries) + 1) // 2
+    toc_rows = []
+    for i in range(mid):
+        t1, p1 = toc_entries[i]
+        n1 = _loc_num(i + 1)
+        if i + mid < len(toc_entries):
+            t2, p2 = toc_entries[i + mid]
+            n2 = _loc_num(i + mid + 1)
+            p2_loc = _loc_num(p2)
+        else:
+            n2, t2, p2_loc = "", "", ""
+        toc_rows.append(
+            f"<tr><td>{n1}</td><td class='left'>{_esc(t1)}</td><td><b>{_loc_num(p1)}</b></td>"
+            f"<td>{n2}</td><td class='left'>{_esc(t2)}</td><td><b>{p2_loc}</b></td></tr>"
+        )
+    toc_html = f"""
+    <h2 class="ph">{toc_title}</h2>
+    <p class="psub">{toc_sub}</p>
+    <table style="font-size:7pt;">
+      <tr><th>{toc_hdrs[0]}</th><th>{toc_hdrs[1]}</th><th>{toc_hdrs[2]}</th>
+          <th>{toc_hdrs[0]}</th><th>{toc_hdrs[1]}</th><th>{toc_hdrs[2]}</th></tr>
+      {''.join(toc_rows)}
+    </table>
+    """
+    toc_doc = pymupdf.open()
+    toc_pg = toc_doc.new_page(width=w_a4, height=h_a4)
+    if os.path.exists(PAGE_BACKGROUND_PATH):
+        toc_pg.insert_image(pymupdf.Rect(0, 0, w_a4, h_a4), filename=PAGE_BACKGROUND_PATH)
+    toc_pg.show_pdf_page(toc_pg.rect, hf_doc, 0)
+    toc_pg.insert_textbox(
+        pymupdf.Rect(w_a4 - 67, h_a4 - 38, w_a4 - 43, h_a4 - 24),
+        "2",
+        fontsize=7.5,
+        fontname="helv",
+        color=(0.12, 0.16, 0.23),
+        align=pymupdf.TEXT_ALIGN_CENTER,
+    )
+    toc_pg.insert_htmlbox(pymupdf.Rect(38, 48, w_a4 - 38, h_a4 - 46), toc_html, css=css, archive=archive)
+
     hf_doc.close()
     master = pymupdf.open()
     for b in chunks:
         with pymupdf.open("pdf", b) as src:
             master.insert_pdf(src)
     chunks.clear()
+    master.insert_pdf(toc_doc, start_at=1)
+    toc_doc.close()
     pdf_bytes = master.tobytes(garbage=4, deflate=True)
     master.close()
     pymupdf.TOOLS.store_shrink(100)
