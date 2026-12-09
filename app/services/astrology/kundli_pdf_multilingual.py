@@ -1480,7 +1480,9 @@ def build_multilingual_kundli_pdf(
         for ov in gochar.get("lagna_overlays", []):
             ot_rows.append(
                 f"<tr><td><b>{'লগ্ন গোচর' if is_bn else 'लग्न युति'}</b></td>"
-                f"<td>{_esc(ov.get('transit_planet', ''))} -> {_esc(ov.get('natal_planet', ''))}</td>"
+                f"<td>{_esc(ov.get('transit_planet', ''))} -> {_esc(ov.get('natal_planet', ''))}"
+                f"<br/><small>{_esc(ov.get('relation_label') or ov.get('relation', ''))}"
+                f"{(' · ' + _esc(ov['strength_label'])) if ov.get('strength_label') else ''}</small></td>"
                 f"<td class='left'>{_esc(ov.get('effect', ''))}</td></tr>"
             )
         for tr in gochar.get("event_triggers", []):

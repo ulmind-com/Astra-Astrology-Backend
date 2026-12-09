@@ -821,7 +821,7 @@ def calculate_gochar_report(payload: Any) -> Any:
         sum_bn = "সংযম ও সতর্কতার গোচর কাল: বড় ঝুঁকি এড়িয়ে নিয়মিত সাধনা ও শৃঙ্খলা বজায় রাখা শুভ।"
         sum_hi = "संयम एवं सतर्कता का गोचर काल: बड़े जोखिम से बचें और अनुशासन व शांति बनाए रखें।"
 
-    # Lagna-Chart Natal-Planet Jupiter/Saturn Gochar Overlays & Event Triggers
+    # Bhrigu Nandi Nadi transit overlays on natal Lagna-chart planets & event triggers
     transit_pos_map = {e["name"]: {"sign_num": e["sign_num"]} for e in chart["planets"]}
     overlay_data = evaluate_lagna_gochar_overlays(
         d1_planets=natal.d1_planets,
@@ -829,10 +829,7 @@ def calculate_gochar_report(payload: Any) -> Any:
         gender=payload.gender,
         language=payload.language,
     )
-    lagna_overlays = [
-        GocharLagnaOverlayItem(**ov)
-        for ov in (overlay_data["jupiter_overlays"] + overlay_data["saturn_overlays"])
-    ]
+    lagna_overlays = [GocharLagnaOverlayItem(**ov) for ov in overlay_data["all_overlays"]]
     event_triggers = [GocharEventTriggerItem(**ev) for ev in overlay_data["event_triggers"]]
 
     return GocharCalculateResponse(

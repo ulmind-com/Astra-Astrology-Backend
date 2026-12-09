@@ -861,12 +861,21 @@ async def _execute_local_tool(
                 from app.services.astrology.siddh_sutras import evaluate_lagna_gochar_overlays
 
                 live_pos = positions_at(datetime.now(timezone.utc), ayanamsa=req.ayanamsa)
-                summary["live_lagna_gochar"] = evaluate_lagna_gochar_overlays(
+                live_overlays = evaluate_lagna_gochar_overlays(
                     d1_planets=resp.d1_planets,
                     transit_positions=live_pos,
                     gender=req.gender,
                     language=norm_lang,
                 )
+                # Only the strong links and the events, to keep the prompt small.
+                summary["live_lagna_gochar"] = {
+                    "overlays": [
+                        {k: ov[k] for k in ("transit_planet", "natal_planet", "relation", "effect")}
+                        for ov in live_overlays["all_overlays"]
+                        if ov["strength"] == "strong"
+                    ],
+                    "event_triggers": live_overlays["event_triggers"],
+                }
             except Exception:
                 pass
             tool_citations.append({

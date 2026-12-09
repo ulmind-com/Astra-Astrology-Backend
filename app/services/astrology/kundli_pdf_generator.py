@@ -2150,8 +2150,13 @@ def generate_comprehensive_kundli_pdf(
             ot_rows = [[Paragraph("Type", table_header), Paragraph("Planetary Alignment", table_header), Paragraph("Astrological Impact", table_header)]]
             for ov in overlays:
                 ot_rows.append([
-                    Paragraph("<b>Lagna Overlay</b>", table_cell_bold),
-                    Paragraph(f"{_xml_escape(str(ov.get('transit_planet', '')))} -> {_xml_escape(str(ov.get('natal_planet', '')))} ({_xml_escape(str(ov.get('relation', '')))})", table_cell),
+                    Paragraph("<b>BNN Transit</b>", table_cell_bold),
+                    Paragraph(
+                        f"{_xml_escape(str(ov.get('transit_planet', '')))} -> {_xml_escape(str(ov.get('natal_planet', '')))} "
+                        f"({_xml_escape(str(ov.get('relation_label') or ov.get('relation', '')))}"
+                        f"{(', ' + _xml_escape(str(ov['strength_label']))) if ov.get('strength_label') else ''})",
+                        table_cell,
+                    ),
                     Paragraph(_xml_escape(str(ov.get("effect", ""))), table_cell_left),
                 ])
             for tr in triggers:

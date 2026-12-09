@@ -1473,8 +1473,14 @@ class SiddhSutrasReport(BaseModel):
 class GocharLagnaOverlayItem(BaseModel):
     transit_planet: str
     natal_planet: str
+    # "conjunction" | "5/9" | "1/7" | "2/12" | "3/11" (Bhrigu Nandi Nadi sign links)
     relation: str
     effect: str
+    relation_label: str = ""
+    sign_distance: int = 0
+    strength: str = ""  # "strong" | "moderate" | "mild"
+    strength_label: str = ""
+    source: str = ""  # "client_canon" | "bnn"
 
 
 class GocharEventTriggerItem(BaseModel):

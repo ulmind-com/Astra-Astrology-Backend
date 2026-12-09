@@ -1,8 +1,8 @@
 """Siddh Jyotish Sutra & Upay Engine (सिद्ध ज्योतिष सूत्र एवं उपाय).
 
 Deterministic, chart-verified predictive sutras, medical astrology yogas,
-Astro-Vastu correlations, classical Lal Kitab remedies, and Lagna-chart
-Jupiter/Saturn transit overlays derived from the client's 80-page canon
+Astro-Vastu correlations, classical Lal Kitab remedies, and Bhrigu Nandi Nadi
+transit overlays on the Lagna chart, derived from the client's 80-page canon
 (`Resource Documents/05-Lal-Kitab-and-Varshphal/ॐ श्री गणेशाय नमः.docx`).
 """
 
@@ -111,18 +111,6 @@ SATURN_NATAL_PLANET_EFFECTS: dict[str, tuple[str, str, str]] = {
 
 def _pick(lang: str, en: str, bn: str, hi: str) -> str:
     return bn if lang == "bn" else hi if lang == "hi" else en
-
-
-def _aspect_relation(transit_sign: int, natal_sign: int) -> str | None:
-    """Returns 'conjunction', '1/7', or '5/9' if transit_sign aligns with natal_sign."""
-    diff = (transit_sign - natal_sign) % 12 + 1
-    if diff == 1:
-        return "conjunction"
-    if diff == 7:
-        return "1/7"
-    if diff in (5, 9):
-        return "5/9"
-    return None
 
 
 def evaluate_kundli_siddh_sutras(
@@ -495,6 +483,219 @@ def evaluate_kundli_siddh_sutras(
     }
 
 
+# ---------------------------------------------------------------------------
+# Bhrigu Nandi Nadi (BNN) transit overlays
+#
+# BNN reads transits sign to sign: a transiting planet "touches" a natal planet
+# when it stands in the same sign, a trine (5th/9th), the 7th, the 2nd/12th or
+# the 3rd/11th from it. Jupiter and Saturn effects on the strong links come
+# word for word from the client's canon (tables above). Mars, Venus, Rahu and
+# Ketu, and the weaker 2/12 and 3/11 links, are read from standard BNN
+# significations: what the transiting planet does x what the natal planet
+# stands for. Life-event triggers below use only the client's own rules.
+# ---------------------------------------------------------------------------
+
+TRANSIT_PLANETS: tuple[str, ...] = ("Jupiter", "Saturn", "Mars", "Venus", "Rahu", "Ketu")
+NATAL_PLANETS: tuple[str, ...] = (
+    "Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu",
+)
+NODES = frozenset({"Rahu", "Ketu"})
+
+PLANET_LOCAL: dict[str, tuple[str, str, str]] = {
+    "Sun": ("Sun", "সূর্য", "सूर्य"),
+    "Moon": ("Moon", "চন্দ্র", "चंद्र"),
+    "Mars": ("Mars", "মঙ্গল", "मंगल"),
+    "Mercury": ("Mercury", "বুধ", "बुध"),
+    "Jupiter": ("Jupiter", "বৃহস্পতি", "गुरु"),
+    "Venus": ("Venus", "শুক্র", "शुक्र"),
+    "Saturn": ("Saturn", "শনি", "शनि"),
+    "Rahu": ("Rahu", "রাহু", "राहु"),
+    "Ketu": ("Ketu", "কেতু", "केतु"),
+}
+
+# Bengali possessive ("of Mars" = মঙ্গলের, "of Rahu" = রাহুর).
+PLANET_BN_GENITIVE: dict[str, str] = {
+    "Sun": "সূর্যের",
+    "Moon": "চন্দ্রের",
+    "Mars": "মঙ্গলের",
+    "Mercury": "বুধের",
+    "Jupiter": "বৃহস্পতির",
+    "Venus": "শুক্রের",
+    "Saturn": "শনির",
+    "Rahu": "রাহুর",
+    "Ketu": "কেতুর",
+}
+
+# Sign distance from the natal planet to the transiting planet (1 = same sign).
+# code, strength, label (en, bn, hi), lead-in for the effect (en, bn, hi)
+BNN_RELATIONS: dict[int, tuple[str, str, tuple[str, str, str], tuple[str, str, str]]] = {
+    1: ("conjunction", "strong", ("Conjunction (1/1)", "যুতি (১/১)", "युति (1/1)"), ("", "", "")),
+    5: ("5/9", "strong", ("Trine (5th, 1-5-9)", "ত্রিকোণ (৫ম, ১-৫-৯)", "त्रिकोण (5वाँ, 1-5-9)"), ("", "", "")),
+    9: ("5/9", "strong", ("Trine (9th, 1-5-9)", "ত্রিকোণ (৯ম, ১-৫-৯)", "त्रिकोण (9वाँ, 1-5-9)"), ("", "", "")),
+    7: ("1/7", "strong", ("Opposition (1/7)", "সম্মুখ (১/৭)", "सम्मुख (1/7)"), ("", "", "")),
+    2: (
+        "2/12", "moderate",
+        ("2nd from natal (ahead)", "জন্মকালীন গ্রহের ২য় (সামনে)", "जन्म ग्रह से 2रा (आगे)"),
+        ("Coming phase: ", "আসন্ন পর্যায়: ", "आगामी चरण: "),
+    ),
+    12: (
+        "2/12", "moderate",
+        ("12th from natal (behind)", "জন্মকালীন গ্রহের ১২তম (পেছনে)", "जन्म ग्रह से 12वाँ (पीछे)"),
+        (
+            "From behind (expenses, preparation or work in the background): ",
+            "পেছন থেকে (খরচ, প্রস্তুতি বা আড়ালের কাজ): ",
+            "पीछे से (खर्च, तैयारी या पर्दे के पीछे का काम): ",
+        ),
+    ),
+    3: (
+        "3/11", "mild",
+        ("3rd from natal (effort)", "জন্মকালীন গ্রহের ৩য় (উদ্যোগ)", "जन्म ग्रह से 3रा (प्रयास)"),
+        ("Through effort and initiative: ", "পরিশ্রম ও উদ্যোগের মাধ্যমে: ", "प्रयास और पहल से: "),
+    ),
+    11: (
+        "3/11", "mild",
+        ("11th from natal (gain)", "জন্মকালীন গ্রহের ১১তম (লাভ)", "जन्म ग्रह से 11वाँ (लाभ)"),
+        ("Through gains and support: ", "লাভ ও সহায়তার মাধ্যমে: ", "लाभ और सहयोग से: "),
+    ),
+}
+STRENGTH_ORDER = {"strong": 0, "moderate": 1, "mild": 2}
+STRENGTH_LOCAL = {
+    "strong": ("Strong", "প্রবল", "प्रबल"),
+    "moderate": ("Moderate", "মধ্যম", "मध्यम"),
+    "mild": ("Mild", "মৃদু", "हल्का"),
+}
+
+# What each transiting planet does when it touches a natal planet (BNN).
+TRANSIT_NATURE: dict[str, tuple[str, str, str]] = {
+    "Jupiter": (
+        "growth, blessings and good fortune",
+        "বৃদ্ধি, আশীর্বাদ ও সৌভাগ্য",
+        "वृद्धि, आशीर्वाद और सौभाग्य",
+    ),
+    "Saturn": (
+        "delays, responsibility and hard work that bring lasting results",
+        "বিলম্ব, দায়িত্ব ও কঠোর পরিশ্রম, যার ফল স্থায়ী",
+        "विलंब, जिम्मेदारी और कड़ी मेहनत, जिसका फल स्थायी होता है",
+    ),
+    "Mars": (
+        "quick action and energy; take care against haste, quarrels, cuts or injury, "
+        "blood-related trouble or surgery; land and property matters also move",
+        "দ্রুত পদক্ষেপ ও উদ্যম; তাড়াহুড়ো, বিবাদ, কাটা-ছেঁড়া বা চোট, রক্ত-সংক্রান্ত সমস্যা "
+        "বা অস্ত্রোপচারে সতর্কতা; জমি ও সম্পত্তির কাজও এগোয়",
+        "तेज़ कार्य और ऊर्जा; जल्दबाज़ी, विवाद, चोट या कट, रक्त संबंधी परेशानी या सर्जरी से "
+        "सावधान; भूमि और संपत्ति के काम भी आगे बढ़ते हैं",
+    ),
+    "Venus": (
+        "love, attraction, comforts, luxury and money coming in",
+        "প্রেম, আকর্ষণ, আরাম, বিলাসিতা ও অর্থাগম",
+        "प्रेम, आकर्षण, सुख-सुविधा, विलासिता और धन आगमन",
+    ),
+    "Rahu": (
+        "sudden, unusual or foreign developments; desires grow, and so can confusion or illusion",
+        "আকস্মিক, অপ্রচলিত বা বিদেশ-সংক্রান্ত ঘটনা; আকাঙ্ক্ষা বাড়ে, সাথে বিভ্রান্তি বা মোহও",
+        "अचानक, असामान्य या विदेश से जुड़ी घटनाएँ; इच्छाएँ बढ़ती हैं, साथ में भ्रम या माया भी",
+    ),
+    "Ketu": (
+        "detachment, separation or loss and a spiritual turn; take care of nerves, joints "
+        "or minor surgery",
+        "নির্লিপ্ততা, বিচ্ছেদ বা ক্ষতি এবং আধ্যাত্মিক মোড়; স্নায়ু, গাঁট বা ছোট অস্ত্রোপচারে সতর্কতা",
+        "वैराग्य, अलगाव या हानि और आध्यात्मिक मोड़; नसों, जोड़ों या छोटी सर्जरी में सावधानी",
+    ),
+}
+
+# What each natal planet stands for in BNN (karakatva), gender-aware where BNN is.
+_KARAKA_BASE: dict[str, tuple[str, str, str]] = {
+    "Sun": ("father, authority, government and reputation", "পিতা, কর্তৃত্ব, সরকার ও সুনাম", "पिता, अधिकार, सरकार और प्रतिष्ठा"),
+    "Moon": (
+        "mother, mind, home, travel or change of place",
+        "মাতা, মন, গৃহ, ভ্রমণ বা স্থান পরিবর্তন",
+        "माता, मन, घर, यात्रा या स्थान परिवर्तन",
+    ),
+    "Mars": ("brothers, land and property, courage", "ভাই, জমি ও সম্পত্তি, সাহস", "भाई, भूमि व संपत्ति, साहस"),
+    "Mercury": (
+        "education, friends, business and communication",
+        "শিক্ষা, বন্ধু, ব্যবসা ও যোগাযোগ",
+        "शिक्षा, मित्र, व्यापार और संचार",
+    ),
+    "Jupiter": ("wisdom, children, teachers and fortune", "জ্ঞান, সন্তান, গুরু ও ভাগ্য", "ज्ञान, संतान, गुरु और भाग्य"),
+    "Venus": ("wealth, vehicles, comforts and luxury", "ধন, বাহন, আরাম ও বিলাসিতা", "धन, वाहन, सुख-सुविधा और विलासिता"),
+    "Saturn": (
+        "career and karma, workplace and long-term duties",
+        "কর্মজীবন ও কর্ম, কর্মস্থল ও দীর্ঘমেয়াদি দায়িত্ব",
+        "करियर और कर्म, कार्यस्थल और दीर्घकालिक दायित्व",
+    ),
+    "Rahu": (
+        "foreign links, ambition, technology and unconventional matters",
+        "বিদেশ-যোগ, উচ্চাকাঙ্ক্ষা, প্রযুক্তি ও অপ্রচলিত বিষয়",
+        "विदेश संबंध, महत्वाकांक्षा, तकनीक और अपरंपरागत विषय",
+    ),
+    "Ketu": (
+        "spirituality, detachment, past karma and hidden matters",
+        "আধ্যাত্মিকতা, নির্লিপ্ততা, পূর্বকর্ম ও গোপন বিষয়",
+        "आध्यात्म, वैराग्य, पूर्व कर्म और गुप्त विषय",
+    ),
+}
+# BNN: Jupiter is the native in a man's chart, Venus the wife; in a woman's
+# chart Venus is the native and Mars the husband.
+_KARAKA_GENDER: dict[tuple[str, str], tuple[str, str, str]] = {
+    ("Jupiter", "male"): ("self (jeeva)", "নিজে (জীব)", "स्वयं (जीव)"),
+    ("Venus", "male"): ("wife or partner", "স্ত্রী বা সঙ্গী", "पत्नी या जीवनसाथी"),
+    ("Venus", "female"): ("self", "নিজে", "स्वयं"),
+    ("Mars", "female"): ("husband", "স্বামী", "पति"),
+}
+
+
+def natal_karakas(planet: str, gender: str, lang: str) -> str:
+    base = _pick(lang, *_KARAKA_BASE[planet])
+    extra = _KARAKA_GENDER.get((planet, gender))
+    return f"{_pick(lang, *extra)}, {base}" if extra else base
+
+
+def bnn_relation(transit_sign: int, natal_sign: int) -> int | None:
+    """Sign distance (1-12) from natal to transit when BNN counts it as a link, else None."""
+    if not (1 <= transit_sign <= 12 and 1 <= natal_sign <= 12):
+        return None
+    distance = (transit_sign - natal_sign) % 12 + 1
+    return distance if distance in BNN_RELATIONS else None
+
+
+def _overlay_effect(transit: str, natal: str, distance: int, gender: str, lang: str) -> tuple[str, str]:
+    """Effect text and its source for one transit-natal link."""
+    code, strength, _, lead_in = BNN_RELATIONS[distance]
+    canon = (
+        JUPITER_NATAL_PLANET_EFFECTS if transit == "Jupiter"
+        else SATURN_NATAL_PLANET_EFFECTS if transit == "Saturn"
+        else None
+    )
+    if canon is not None and strength == "strong" and natal in canon:
+        return _pick(lang, *canon[natal]), "client_canon"
+
+    nature = _pick(lang, *TRANSIT_NATURE[transit])
+    karakas = natal_karakas(natal, gender, lang)
+    natal_name = _pick(lang, *PLANET_LOCAL[natal])
+    prefix = _pick(lang, *lead_in)
+    if lang == "bn":
+        text = f"{prefix}{nature} — জন্মকালীন {PLANET_BN_GENITIVE[natal]} বিষয়ে: {karakas}।"
+    elif lang == "hi":
+        text = f"{prefix}{nature} — जन्मकालीन {natal_name} के विषय: {karakas}।"
+    else:
+        body = nature if prefix else nature[:1].upper() + nature[1:]
+        text = f"{prefix}{body}, touching natal {natal_name}: {karakas}."
+    return text, "bnn"
+
+
+# Life events from the client's canon ("EVENT — JUPITER TRANSIT ON LAGAN KUNDALI
+# PLANETS" and the transit health rules). Marriage explicitly counts trine and
+# 1/7 ("TRINE PAR YA 1/7 PAR BI TRANSIT"); the other events read "over" the
+# natal planet, i.e. the same sign.
+MARRIAGE_RELATIONS = frozenset({1, 5, 7, 9})
+OVER = frozenset({1})
+
+
+def _house_from(asc_sign: int, sign: int) -> int:
+    return (sign - asc_sign) % 12 + 1
+
+
 def evaluate_lagna_gochar_overlays(
     *,
     d1_planets: list[Any],
@@ -502,103 +703,307 @@ def evaluate_lagna_gochar_overlays(
     gender: str = "male",
     language: str = "en",
 ) -> dict[str, Any]:
-    """Evaluates Jupiter & Saturn transits over natal Lagna-chart planets
-    (conjunction 1/1, opposition 1/7, and trine 5/9) plus Life-Event triggers.
+    """BNN transit overlays of Jupiter, Saturn, Mars, Venus, Rahu and Ketu on the
+    natal Lagna-chart planets (1/1, 1-5-9, 1/7, 2/12, 3/11), plus the client's
+    life-event triggers.
+
+    Returns per-planet overlay lists (`jupiter_overlays` ... `ketu_overlays`),
+    `all_overlays` (strongest first) and `event_triggers`.
     """
     lang = language if language in ("en", "bn", "hi") else "en"
-    jup_sign = int((transit_positions.get("Jupiter") or {}).get("sign_num", 0) or 0)
-    sat_sign = int((transit_positions.get("Saturn") or {}).get("sign_num", 0) or 0)
-    rahu_sign = int((transit_positions.get("Rahu") or {}).get("sign_num", 0) or 0)
-    ketu_sign = int((transit_positions.get("Ketu") or {}).get("sign_num", 0) or 0)
+    sex = gender if gender in ("male", "female") else "other"
 
-    jupiter_overlays: list[dict[str, str]] = []
-    saturn_overlays: list[dict[str, str]] = []
-    event_triggers: list[dict[str, str]] = []
+    def transit_sign(name: str) -> int:
+        try:
+            value = int((transit_positions.get(name) or {}).get("sign_num", 0) or 0)
+        except (TypeError, ValueError):
+            return 0
+        return value if 1 <= value <= 12 else 0
 
-    natal_by_name: dict[str, int] = {}
+    natal: dict[str, int] = {}
+    asc_sign = 0
     for p in d1_planets:
         name = getattr(p, "name", "")
-        s_num = int(getattr(p, "sign_num", 0) or 0)
-        if name and name != "Asc" and 1 <= s_num <= 12:
-            natal_by_name[name] = s_num
+        try:
+            s_num = int(getattr(p, "sign_num", 0) or 0)
+        except (TypeError, ValueError):
+            continue
+        if not 1 <= s_num <= 12:
+            continue
+        if name == "Asc":
+            asc_sign = s_num
+        elif name in NATAL_PLANETS:
+            natal[name] = s_num
 
-    for natal_planet, n_sign in natal_by_name.items():
-        if jup_sign and natal_planet in JUPITER_NATAL_PLANET_EFFECTS:
-            rel = _aspect_relation(jup_sign, n_sign)
-            if rel:
-                jupiter_overlays.append({
-                    "transit_planet": "Jupiter",
-                    "natal_planet": natal_planet,
-                    "relation": rel,
-                    "effect": _pick(lang, *JUPITER_NATAL_PLANET_EFFECTS[natal_planet]),
-                })
-        if sat_sign and natal_planet in SATURN_NATAL_PLANET_EFFECTS:
-            rel = _aspect_relation(sat_sign, n_sign)
-            if rel:
-                saturn_overlays.append({
-                    "transit_planet": "Saturn",
-                    "natal_planet": natal_planet,
-                    "relation": rel,
-                    "effect": _pick(lang, *SATURN_NATAL_PLANET_EFFECTS[natal_planet]),
-                })
+    t_sign = {name: transit_sign(name) for name in PLANET_LOCAL}
 
-    # Event Triggers
-    marriage_target = "Mars" if gender == "female" else "Venus"
-    if jup_sign and marriage_target in natal_by_name and _aspect_relation(jup_sign, natal_by_name[marriage_target]):
+    # ------------------------------------------------------------- overlays
+    per_planet: dict[str, list[dict[str, Any]]] = {t: [] for t in TRANSIT_PLANETS}
+    for transit in TRANSIT_PLANETS:
+        ts = t_sign[transit]
+        if not ts:
+            continue
+        for natal_planet in NATAL_PLANETS:
+            if natal_planet not in natal:
+                continue
+            distance = bnn_relation(ts, natal[natal_planet])
+            if distance is None:
+                continue
+            # Rahu and Ketu are always opposite: a node in 1/7 to a planet means
+            # the other node sits on it, which is listed there already. Likewise
+            # Ketu's links to the natal nodes mirror Rahu's exactly.
+            if transit in NODES and distance == 7:
+                continue
+            if transit == "Ketu" and natal_planet in NODES:
+                continue
+            code, strength, label, _ = BNN_RELATIONS[distance]
+            effect, source = _overlay_effect(transit, natal_planet, distance, sex, lang)
+            per_planet[transit].append({
+                "transit_planet": transit,
+                "natal_planet": natal_planet,
+                "relation": code,
+                "relation_label": _pick(lang, *label),
+                "sign_distance": distance,
+                "strength": strength,
+                "strength_label": _pick(lang, *STRENGTH_LOCAL[strength]),
+                "source": source,
+                "effect": effect,
+            })
+
+    transit_rank = {t: i for i, t in enumerate(TRANSIT_PLANETS)}
+    natal_rank = {n: i for i, n in enumerate(NATAL_PLANETS)}
+    all_overlays = sorted(
+        (ov for items in per_planet.values() for ov in items),
+        key=lambda ov: (
+            STRENGTH_ORDER[ov["strength"]],
+            transit_rank[ov["transit_planet"]],
+            natal_rank[ov["natal_planet"]],
+        ),
+    )
+
+    # ------------------------------------------------------------- life events
+    event_triggers: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+
+    def link(transit: str, natal_planet: str, allowed: frozenset[int]) -> int | None:
+        ts = t_sign[transit]
+        if not ts or natal_planet not in natal:
+            return None
+        distance = (ts - natal[natal_planet]) % 12 + 1
+        return distance if distance in allowed else None
+
+    def add_event(key: str, event: tuple[str, str, str], trigger: str, desc: tuple[str, str, str]) -> None:
+        if (key, trigger) in seen:
+            return
+        seen.add((key, trigger))
         event_triggers.append({
-            "event": _pick(lang, "Marriage / Relationship", "বিবাহ ও সম্পর্ক", "विवाह एवं संबंध"),
-            "trigger": f"Jupiter -> Natal {marriage_target}",
-            "description": _pick(
-                lang,
-                f"Jupiter transits in harmony ({_aspect_relation(jup_sign, natal_by_name[marriage_target])}) with natal {marriage_target}, activating marriage/relationship milestones.",
-                f"বৃহস্পতির গোচর জন্মকালীন {marriage_target}-এর সাথে শুভ সংযোগে থাকায় বিবাহ ও সম্পর্কের যোগ সক্রিয় রয়েছে।",
-                f"गुरु का गोचर जन्मकालीन {marriage_target} पर होने से विवाह और संबंधों का प्रबल योग सक्रिय है।",
-            ),
+            "event": _pick(lang, *event),
+            "trigger": trigger,
+            "description": _pick(lang, *desc),
         })
 
-    if jup_sign and ("Jupiter" in natal_by_name and _aspect_relation(jup_sign, natal_by_name["Jupiter"]) or jup_sign == 5):
-        event_triggers.append({
-            "event": _pick(lang, "Childbirth / Family Growth", "সন্তান ও পরিবার বৃদ্ধি", "संतान प्राप्ति एवं परिवार"),
-            "trigger": "Jupiter -> Natal Jupiter / Leo",
-            "description": _pick(
-                lang,
-                "Jupiter aligns with natal Jupiter or Leo Rashi, supporting family expansion & children's milestones.",
-                "বৃহস্পতির এই অবস্থান সন্তান ও পরিবারের উন্নতি এবং শুভ মাঙ্গলিক কাজের সহায়ক।",
-                "गुरु का यह गोचर संतान प्राप्ति एवं पारिवारिक शुभ कार्यों के लिए सहायक है।",
-            ),
-        })
+    def rel_tag(distance: int) -> str:
+        return BNN_RELATIONS[distance][0]
 
-    if (sat_sign and "Saturn" in natal_by_name and _aspect_relation(sat_sign, natal_by_name["Saturn"])) or (
-        jup_sign and "Sun" in natal_by_name and _aspect_relation(jup_sign, natal_by_name["Sun"])
-    ):
-        event_triggers.append({
-            "event": _pick(lang, "Job & Promotion", "চাকরি ও পদোন্নতি", "नौकरी और पदोन्नति"),
-            "trigger": "Saturn/Jupiter -> Natal Saturn/Sun",
-            "description": _pick(
-                lang,
-                "Active transit alignment with natal Saturn/Sun indicates career restructuring, role shift, or promotion.",
-                "জন্মকালীন শনি বা সূর্যের ওপর গোচর সংযোগে কর্মক্ষেত্রে পদোন্নতি বা পেশাগত পরিবর্তনের যোগ রয়েছে।",
-                "जन्मकालीन शनि या सूर्य पर गोचर से करियर बदलाव, नौकरी या पदोन्नति के योग बन रहे हैं।",
-            ),
-        })
+    jup = t_sign["Jupiter"]
 
-    if rahu_sign and (
-        ("Rahu" in natal_by_name and _aspect_relation(rahu_sign, natal_by_name["Rahu"]))
-        or ("Asc" in natal_by_name and _aspect_relation(rahu_sign, natal_by_name["Asc"]))
-    ) or (ketu_sign and "Ketu" in natal_by_name and _aspect_relation(ketu_sign, natal_by_name["Ketu"])):
-        event_triggers.append({
-            "event": _pick(lang, "Health & Joint Care", "স্বাস্থ্য ও স্নায়ু সতর্কতা", "स्वास्थ्य और सावधानी"),
-            "trigger": "Rahu/Ketu Transit",
-            "description": _pick(
-                lang,
-                "Nodal transit advises extra care with diagnostics, medication reactions, and joint/nerve rest.",
-                "রাহু/কেতু গোচরের কারণে স্বাস্থ্য পরীক্ষা, ওষুধের ব্যবহার ও গাঁটের যত্নে বাড়তি সতর্কতা রাখুন।",
-                "राहु/केतु गोचर के कारण स्वास्थ्य जांच, दवा के रिएक्शन और जोड़ों की देखभाल में सावधानी रखें।",
+    # Marriage: Jupiter over natal Venus (man) / natal Mars (woman), incl. trine & 1/7.
+    marriage_targets = ["Mars"] if sex == "female" else ["Venus"] if sex == "male" else ["Venus", "Mars"]
+    for target in marriage_targets:
+        d = link("Jupiter", target, MARRIAGE_RELATIONS)
+        if d:
+            add_event(
+                "marriage",
+                ("Marriage / Relationship", "বিবাহ ও সম্পর্ক", "विवाह एवं संबंध"),
+                f"Jupiter -> Natal {target} ({rel_tag(d)})",
+                (
+                    f"Jupiter is transiting natal {target} ({rel_tag(d)}), the classic window for "
+                    "marriage or a committed relationship.",
+                    f"গোচরের বৃহস্পতি জন্মকালীন {PLANET_BN_GENITIVE[target]} ওপর ({rel_tag(d)}); "
+                    "বিবাহ বা স্থায়ী সম্পর্কের যোগ সক্রিয়।",
+                    f"गोचर का गुरु जन्मकालीन {_pick('hi', *PLANET_LOCAL[target])} पर ({rel_tag(d)}); "
+                    "विवाह या स्थायी संबंध का योग सक्रिय है।",
+                ),
+            )
+
+    # Childbirth: Jupiter over natal Jupiter or Sun, the 5th house, or Leo.
+    child_reasons: list[str] = []
+    for target in ("Jupiter", "Sun"):
+        if link("Jupiter", target, OVER):
+            child_reasons.append(f"Natal {target}")
+    if jup and asc_sign and _house_from(asc_sign, jup) == 5:
+        child_reasons.append("5th house")
+    if jup == 5:
+        child_reasons.append("Leo")
+    if child_reasons:
+        add_event(
+            "childbirth",
+            ("Childbirth / Family Growth", "সন্তান ও পরিবার বৃদ্ধি", "संतान प्राप्ति एवं परिवार"),
+            "Jupiter -> " + " / ".join(child_reasons),
+            (
+                "Jupiter is over " + ", ".join(child_reasons)
+                + ": good news of a child in the family or close relatives.",
+                "বৃহস্পতির গোচর সন্তানযোগ সক্রিয় করছে: পরিবারে বা নিকট আত্মীয়দের মধ্যে সন্তানের সুখবর।",
+                "गुरु का गोचर संतान योग सक्रिय कर रहा है: परिवार या करीबी रिश्तेदारों में संतान की खुशखबरी।",
             ),
-        })
+        )
+
+    # Job & promotion: Jupiter over natal Saturn (employment / career change) or Sun (govt job / high post).
+    if link("Jupiter", "Saturn", OVER):
+        add_event(
+            "job",
+            ("Job & Promotion", "চাকরি ও পদোন্নতি", "नौकरी और पदोन्नति"),
+            "Jupiter -> Natal Saturn",
+            (
+                "Jupiter over natal Saturn: employment, promotion or a change of role.",
+                "জন্মকালীন শনির ওপর বৃহস্পতি: কর্মসংস্থান, পদোন্নতি বা কাজের পরিবর্তন।",
+                "जन्मकालीन शनि पर गुरु: रोजगार, पदोन्नति या कार्य-परिवर्तन।",
+            ),
+        )
+    if link("Jupiter", "Sun", OVER):
+        add_event(
+            "job",
+            ("Job & Promotion", "চাকরি ও পদোন্নতি", "नौकरी और पदोन्नति"),
+            "Jupiter -> Natal Sun",
+            (
+                "Jupiter over natal Sun: government job, high post or recognition from authority.",
+                "জন্মকালীন সূর্যের ওপর বৃহস্পতি: সরকারি চাকরি, উচ্চ পদ বা কর্তৃপক্ষের স্বীকৃতি।",
+                "जन्मकालीन सूर्य पर गुरु: सरकारी नौकरी, उच्च पद या अधिकारियों से मान्यता।",
+            ),
+        )
+
+    # Property & vehicle: Jupiter over natal Venus (home/vehicle), Mars (construction/land), Mercury (land deals).
+    property_rules = {
+        "Venus": (
+            "Jupiter over natal Venus: buying a home or vehicle.",
+            "জন্মকালীন শুক্রের ওপর বৃহস্পতি: বাড়ি বা গাড়ি কেনার যোগ।",
+            "जन्मकालीन शुक्र पर गुरु: घर या वाहन खरीद का योग।",
+        ),
+        "Mars": (
+            "Jupiter over natal Mars: construction work or land.",
+            "জন্মকালীন মঙ্গলের ওপর বৃহস্পতি: নির্মাণ কাজ বা জমি।",
+            "जन्मकालीन मंगल पर गुरु: निर्माण कार्य या भूमि।",
+        ),
+        "Mercury": (
+            "Jupiter over natal Mercury: gains from land deals.",
+            "জন্মকালীন বুধের ওপর বৃহস্পতি: জমির লেনদেনে লাভ।",
+            "जन्मकालीन बुध पर गुरु: भूमि सौदों से लाभ।",
+        ),
+    }
+    for target, desc in property_rules.items():
+        if link("Jupiter", target, OVER):
+            add_event(
+                "property",
+                ("Property & Vehicle", "সম্পত্তি ও বাহন", "संपत्ति एवं वाहन"),
+                f"Jupiter -> Natal {target}",
+                desc,
+            )
+
+    # Sudden wealth (rule 162): Jupiter passing over a natal Venus-Rahu conjunction.
+    if "Venus" in natal and natal.get("Rahu") == natal["Venus"] and jup == natal["Venus"]:
+        add_event(
+            "wealth",
+            ("Sudden Wealth Gain", "আকস্মিক ধনলাভ", "अचानक धन लाभ"),
+            "Jupiter -> Natal Venus + Rahu",
+            (
+                "Jupiter is passing over your natal Venus-Rahu conjunction: unexpected money, "
+                "large inflows and a quick rise in comforts and luxury.",
+                "জন্মকালীন শুক্র-রাহু যুতির ওপর দিয়ে বৃহস্পতি যাচ্ছে: অপ্রত্যাশিত ধনলাভ, বড় অর্থাগম "
+                "ও সুখ-স্বাচ্ছন্দ্যে দ্রুত বৃদ্ধি।",
+                "जन्मकालीन शुक्र-राहु युति के ऊपर से गुरु गुजर रहा है: अचानक धन लाभ, बड़ा धन आगमन "
+                "और सुख-सुविधा में तेज़ वृद्धि।",
+            ),
+        )
+
+    # Health & surgery.
+    health = ("Health & Surgery Care", "স্বাস্থ্য ও অস্ত্রোপচার সতর্কতা", "स्वास्थ्य एवं सर्जरी सावधानी")
+    if link("Jupiter", "Rahu", OVER):
+        add_event(
+            "health", health, "Jupiter -> Natal Rahu",
+            (
+                "Jupiter over natal Rahu: take care with hospital visits, surgery or medicine reactions.",
+                "জন্মকালীন রাহুর ওপর বৃহস্পতি: হাসপাতাল, অস্ত্রোপচার বা ওষুধের প্রতিক্রিয়ায় সতর্ক থাকুন।",
+                "जन्मकालीन राहु पर गुरु: अस्पताल, सर्जरी या दवा के रिएक्शन से सावधान रहें।",
+            ),
+        )
+    if link("Jupiter", "Ketu", OVER):
+        add_event(
+            "health", health, "Jupiter -> Natal Ketu",
+            (
+                "Jupiter over natal Ketu: joint pain or general weakness needs care.",
+                "জন্মকালীন কেতুর ওপর বৃহস্পতি: গাঁটে ব্যথা বা দুর্বলতার যত্ন নিন।",
+                "जन्मकालीन केतु पर गुरु: जोड़ों के दर्द या कमजोरी का ध्यान रखें।",
+            ),
+        )
+    rahu = t_sign["Rahu"]
+    rahu_points = []
+    if rahu and asc_sign and rahu == asc_sign:
+        rahu_points.append("Lagna")
+    if link("Rahu", "Rahu", OVER):
+        rahu_points.append("Natal Rahu")
+    if rahu_points:
+        add_event(
+            "health", health, "Rahu -> " + " / ".join(rahu_points),
+            (
+                "Rahu is transiting " + " and ".join(rahu_points)
+                + ": chance of a hospital visit or admission; do not skip check-ups.",
+                "রাহুর গোচর লগ্ন বা জন্মকালীন রাহুর ওপর: হাসপাতালে যাওয়া বা ভর্তির যোগ; পরীক্ষা এড়াবেন না।",
+                "राहु का गोचर लग्न या जन्मकालीन राहु पर: अस्पताल जाने या भर्ती होने के योग; जांच न टालें।",
+            ),
+        )
+    if link("Ketu", "Mercury", OVER):
+        add_event(
+            "health", health, "Ketu -> Natal Mercury",
+            (
+                "Ketu over natal Mercury (Mercury-Ketu transit): watch for stones, skin or teeth trouble.",
+                "জন্মকালীন বুধের ওপর কেতু (বুধ-কেতু গোচর): পাথরি, ত্বক বা দাঁতের সমস্যায় সতর্কতা।",
+                "जन्मकालीन बुध पर केतु (बुध-केतु गोचर): पथरी, त्वचा या दाँत की समस्या से सावधान।",
+            ),
+        )
+    sat = t_sign["Saturn"]
+    if sat and asc_sign and _house_from(asc_sign, sat) in (10, 11):
+        h = _house_from(asc_sign, sat)
+        add_event(
+            "health", health, f"Saturn -> {h}th house",
+            (
+                f"Saturn is transiting your {h}th house: minor injuries, boils or scars, and strain "
+                "in the legs or knees.",
+                f"শনি আপনার {h}তম ভাবে গোচর করছে: ছোটখাটো চোট, ফোঁড়া বা দাগ এবং পা বা হাঁটুতে কষ্ট।",
+                f"शनि आपके {h}वें भाव में गोचर कर रहा है: छोटी चोट, फोड़े या दाग और पैरों या घुटनों में कष्ट।",
+            ),
+        )
+
+    # Mars-Rahu yoga formed by transit: blood-related sensitivity; hormonal care for women.
+    mars = t_sign["Mars"]
+    mars_rahu = []
+    if link("Mars", "Rahu", OVER):
+        mars_rahu.append("Mars -> Natal Rahu")
+    if link("Rahu", "Mars", OVER):
+        mars_rahu.append("Rahu -> Natal Mars")
+    if mars and rahu and mars == rahu:
+        mars_rahu.append("Mars + Rahu in transit")
+    if mars_rahu:
+        female = sex == "female"
+        add_event(
+            "blood", ("Blood & Hormonal Care", "রক্ত ও হরমোন সতর্কতা", "रक्त एवं हार्मोन सावधानी"),
+            " / ".join(mars_rahu),
+            (
+                "A Mars-Rahu link is active in transit: take care of blood-related health"
+                + (" and hormonal or uterine health." if female else "."),
+                "গোচরে মঙ্গল-রাহু যোগ সক্রিয়: রক্ত-সংক্রান্ত স্বাস্থ্যের"
+                + (" এবং হরমোন বা জরায়ুর স্বাস্থ্যের যত্ন নিন।" if female else " যত্ন নিন।"),
+                "गोचर में मंगल-राहु योग सक्रिय: रक्त संबंधी स्वास्थ्य"
+                + (" और हार्मोनल या गर्भाशय स्वास्थ्य का ध्यान रखें।" if female else " का ध्यान रखें।"),
+            ),
+        )
 
     return {
-        "jupiter_overlays": jupiter_overlays,
-        "saturn_overlays": saturn_overlays,
+        "jupiter_overlays": per_planet["Jupiter"],
+        "saturn_overlays": per_planet["Saturn"],
+        "mars_overlays": per_planet["Mars"],
+        "venus_overlays": per_planet["Venus"],
+        "rahu_overlays": per_planet["Rahu"],
+        "ketu_overlays": per_planet["Ketu"],
+        "all_overlays": all_overlays,
         "event_triggers": event_triggers,
     }
