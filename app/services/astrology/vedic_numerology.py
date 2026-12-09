@@ -13,6 +13,7 @@ Implements the classical Indian Vedic Numerology system:
 
 from __future__ import annotations
 
+import calendar
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -211,6 +212,13 @@ def _synergy_label(md: int, ad: int) -> tuple[str, str, str]:
     return ("Mixed / Effort Needed (Inimical)", "শত্রু/মিশ্র যোগ (সতর্কতা)", "शत्रु/मिश्रित योग (सावधानी)")
 
 
+def _anniversary(birth: date, years: int) -> date:
+    """The birthday `years` after birth. 29 February falls on the 28th in common years."""
+    year = birth.year + years
+    last_day = calendar.monthrange(year, birth.month)[1]
+    return date(year, birth.month, min(birth.day, last_day))
+
+
 def calculate_vedic_numerology(
     birth_date_str: str,
     mulank: int,
@@ -289,19 +297,31 @@ def calculate_vedic_numerology(
     dashas = []
     cur_start = birth_dt
     cur_num = mulank
+    elapsed_years = 0
     for _ in range(18):  # 2 x 45 = 90 years
         dur_yrs = cur_num
-        cur_end = date(cur_start.year + dur_yrs, cur_start.month, min(cur_start.day, 28))
+        elapsed_years += dur_yrs
+        # Each boundary is measured from birth, never chained from the previous one,
+        # so the birth day (29th-31st included) is kept for all 90 years.
+        cur_end = _anniversary(birth_dt, elapsed_years)
         is_cur_md = cur_start <= ref_today < cur_end
         meta = VEDIC_CELL_META[cur_num]
 
+        # Antardashas run through all nine numbers (1+...+9 = 45), each taking
+        # number/45 of the mahadasha. Boundaries come from the running total, so
+        # rounding never builds up across the nine.
         antardashas = []
         ad_start = cur_start
         ad_num = cur_num
         total_md_days = (cur_end - cur_start).days
+        ad_elapsed = 0
         for i in range(9):
-            ad_days = round(total_md_days * (ad_num / 45.0))
-            ad_end = cur_end if i == 8 else (ad_start + timedelta(days=ad_days))
+            ad_elapsed += ad_num
+            ad_end = (
+                cur_end
+                if i == 8
+                else cur_start + timedelta(days=round(total_md_days * ad_elapsed / 45))
+            )
             ad_meta = VEDIC_CELL_META[ad_num]
             syn_en, syn_bn, syn_hi = _synergy_label(cur_num, ad_num)
             antardashas.append({
