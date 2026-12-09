@@ -219,6 +219,17 @@ async def set_feature_pricing(
 ) -> PlatformSettings:
     """Sets coin cost and availability for astrology and scanning features."""
     from app.db.mongodb import is_ready
+    from app.services.feature_pricing import PAID_REPORT_FEATURES
+
+    # Checked before anything is applied, so a refused change leaves every price as it was.
+    for feature_id in sorted(PAID_REPORT_FEATURES):
+        price = changes.get(f"{feature_id}_coins")
+        if price is not None and price < 1:
+            raise BadRequestError(
+                "The Kundli PDF is a paid report, so its price must be at least 1 coin. "
+                "To stop selling it, switch it off instead.",
+                error_code="paid_report_price_required",
+            )
 
     doc = await get_settings()
 

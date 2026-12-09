@@ -115,22 +115,26 @@ async def charge_feature(
 
     from app.core.exceptions import BadRequestError, ServiceUnavailableError, UnauthorizedError
     from app.models.enums import TransactionReason
+    from app.services import feature_pricing
     from app.services import settings as settings_service
     from app.services import wallet as wallet_service
 
-    # In automated pytest runs where no user was supplied, let calculation tests pass
-    if os.environ.get("PYTEST_CURRENT_TEST") and user is None:
+    paid_report = feature_pricing.is_paid_report(feature_id)
+
+    # In automated pytest runs where no user was supplied, let calculation tests pass.
+    # Paid reports are never exempt, so their tests exercise the real gate.
+    if os.environ.get("PYTEST_CURRENT_TEST") and user is None and not paid_report:
         return 0, None
 
     platform = await settings_service.get_settings()
-    enabled = getattr(platform, f"{feature_id}_enabled", True)
-    if not enabled:
+    if not feature_pricing.feature_enabled(platform, feature_id):
         raise ServiceUnavailableError(
             f"{feature_name} is currently unavailable.",
             error_code="feature_disabled",
         )
 
-    cost = int(getattr(platform, f"{feature_id}_coins", 0))
+    # A paid report never costs 0 here, so a guest always reaches the sign-in error.
+    cost = feature_pricing.feature_coins(platform, feature_id)
     if cost <= 0:
         return 0, None
 
@@ -167,117 +171,14 @@ _charge_feature = charge_feature
     summary="Get public coin pricing and status for all astrology features",
 )
 async def get_features_pricing(response: Response) -> ApiResponse[dict[str, FeaturePricingItem]]:
+    from app.services import feature_pricing
     from app.services import settings as settings_service
 
     response.headers["Cache-Control"] = "public, max-age=60, s-maxage=300, stale-while-revalidate=600"
     platform = await settings_service.get_settings()
     pricing = {
-        "daily_horoscope": FeaturePricingItem(
-            feature_id="daily_horoscope",
-            name="Daily Horoscope",
-            # Free, public homepage teaser — never charged, so always report free
-            # regardless of any stray daily_horoscope_coins value in settings.
-            coins=0,
-            is_free=True,
-            enabled=getattr(platform, "daily_horoscope_enabled", True),
-            description="Vedic Moon Transit (Gochar) & Daily Panchang",
-        ),
-        "annual_horoscope": FeaturePricingItem(
-            feature_id="annual_horoscope",
-            name="1-Year Annual Horoscope & Lal Kitab Report",
-            coins=getattr(platform, "annual_horoscope_coins", 50),
-            is_free=getattr(platform, "annual_horoscope_coins", 50) == 0,
-            enabled=getattr(platform, "annual_horoscope_enabled", True),
-            description="1-Year Varshphal & Authentic Lal Kitab Remedies Dossier",
-        ),
-        "kundli": FeaturePricingItem(
-            feature_id="kundli",
-            name="Kundli (Birth Chart)",
-            coins=getattr(platform, "kundli_coins", 20),
-            is_free=getattr(platform, "kundli_coins", 20) == 0,
-            enabled=getattr(platform, "kundli_enabled", True),
-            description="Lagna D1, Navamsa D9, Vimshottari Dasha & Yogas",
-        ),
-        "kundli_pdf": FeaturePricingItem(
-            feature_id="kundli_pdf",
-            name="Kundli Full PDF Report (DivinLink Horosoft Edition)",
-            coins=getattr(platform, "kundli_pdf_coins", 50),
-            is_free=getattr(platform, "kundli_pdf_coins", 50) == 0,
-            enabled=getattr(platform, "kundli_pdf_enabled", True),
-            description="113-Page Horosoft Model 7 Comprehensive Kundli PDF Dossier with Shodashvarga, Vimshottari/Yogini Dashas, Ashtakavarga, Shadbala, Lal Kitab & KP Analysis",
-        ),
-        "kundli_matching": FeaturePricingItem(
-            feature_id="kundli_matching",
-            name="Kundli Matching",
-            coins=getattr(platform, "kundli_matching_coins", 20),
-            is_free=getattr(platform, "kundli_matching_coins", 20) == 0,
-            enabled=getattr(platform, "kundli_matching_enabled", True),
-            description="36 Gunas Ashtakoot Milan & Dosha Check",
-        ),
-        "kp_calculator": FeaturePricingItem(
-            feature_id="kp_calculator",
-            name="KP Astrology",
-            coins=getattr(platform, "kp_calculator_coins", 20),
-            is_free=getattr(platform, "kp_calculator_coins", 20) == 0,
-            enabled=getattr(platform, "kp_calculator_enabled", True),
-            description="Placidus Cusps, Ruling Planets & Sub-Lords",
-        ),
-        "dasha_calculator": FeaturePricingItem(
-            feature_id="dasha_calculator",
-            name="Dasha Calculator",
-            coins=getattr(platform, "dasha_calculator_coins", 15),
-            is_free=getattr(platform, "dasha_calculator_coins", 15) == 0,
-            enabled=getattr(platform, "dasha_calculator_enabled", True),
-            description="Complete Vimshottari Mahadasha/Antardasha Tree",
-        ),
-        "rashi_calculator": FeaturePricingItem(
-            feature_id="rashi_calculator",
-            name="Rashi Calculator",
-            coins=getattr(platform, "rashi_calculator_coins", 10),
-            is_free=getattr(platform, "rashi_calculator_coins", 10) == 0,
-            enabled=getattr(platform, "rashi_calculator_enabled", True),
-            description="Moon Sign, Traits, Remedies & Avakahada",
-        ),
-        "nakshatra_calculator": FeaturePricingItem(
-            feature_id="nakshatra_calculator",
-            name="Nakshatra Calculator",
-            coins=getattr(platform, "nakshatra_calculator_coins", 10),
-            is_free=getattr(platform, "nakshatra_calculator_coins", 10) == 0,
-            enabled=getattr(platform, "nakshatra_calculator_enabled", True),
-            description="Janma Nakshatra, Pada, Tarabala & Sacred Mantras",
-        ),
-        "palm_reading": FeaturePricingItem(
-            feature_id="palm_reading",
-            name="Palm Reading",
-            coins=getattr(platform, "palm_reading_coins", 25),
-            is_free=getattr(platform, "palm_reading_coins", 25) == 0,
-            enabled=getattr(platform, "palm_reading_enabled", True),
-            description="AI Computer Vision Palmistry & Crease Analysis",
-        ),
-        "face_reading": FeaturePricingItem(
-            feature_id="face_reading",
-            name="Face Reading",
-            coins=getattr(platform, "face_reading_coins", 25),
-            is_free=getattr(platform, "face_reading_coins", 25) == 0,
-            enabled=getattr(platform, "face_reading_enabled", True),
-            description="Facial Morphology & Vedic Samudrika Shastra",
-        ),
-        "numerology": FeaturePricingItem(
-            feature_id="numerology",
-            name="Numerology",
-            coins=getattr(platform, "numerology_coins", 20),
-            is_free=getattr(platform, "numerology_coins", 20) == 0,
-            enabled=getattr(platform, "numerology_enabled", True),
-            description="Vedic & Chaldean Numerology, Lo Shu Grid, Dasha & Mobile Audit",
-        ),
-        "vastu": FeaturePricingItem(
-            feature_id="vastu",
-            name="Vastu Shastra",
-            coins=getattr(platform, "vastu_coins", 25),
-            is_free=getattr(platform, "vastu_coins", 25) == 0,
-            enabled=getattr(platform, "vastu_enabled", True),
-            description="16-Zone & 32-Pada Vastu Compass, Ayadi Shadvarga & Remedies",
-        ),
+        feature_id: FeaturePricingItem(**item)
+        for feature_id, item in feature_pricing.build_pricing(platform).items()
     }
     return ApiResponse(message="Feature pricing fetched.", data=pricing)
 

@@ -1,6 +1,7 @@
 """Test for Comprehensive Kundli PDF Generation and Endpoint."""
 
 import io
+from unittest.mock import AsyncMock, patch
 
 import pypdf
 import pytest
@@ -62,8 +63,12 @@ def test_download_kundli_pdf_endpoint(client: TestClient):
         "timezone": 5.5,
         "language": "en",
     }
-    response = client.post("/api/v1/astrology/kundli/pdf", json=payload)
+    # A paid report: a guest is refused, so stand in for a signed-in purchase.
+    with patch("app.api.v1.astrology._charge_feature", AsyncMock(return_value=(50, 450))):
+        response = client.post("/api/v1/astrology/kundli/pdf", json=payload)
     assert response.status_code == 200
+    assert response.headers["x-coins-spent"] == "50"
+    assert response.headers["x-wallet-balance"] == "450"
     assert response.headers["content-type"] == "application/pdf"
     assert "attachment; filename=" in response.headers["content-disposition"]
     assert len(response.content) > 20000
