@@ -29,6 +29,7 @@ from app.schemas.astrology import (
     KPRemedyItem,
     KPRulingPlanets,
 )
+from app.services.astrology.house_utils import sidereal_houses
 from app.services.astrology.timezone_resolver import resolve as resolve_timezone
 from app.services.astrology.rashi_rules import (
     NAKSHATRAS_DATA,
@@ -1133,7 +1134,7 @@ def _calculate_ruling_planets_at_jd(
     """
     if HAS_SWISSEPH and swe is not None:
         swe.set_sid_mode(swe.SIDM_KRISHNAMURTI)
-        cusps, ascmc = swe.houses_ex(jd, lat, lon, b"P", swe.FLG_SIDEREAL)
+        cusps, ascmc = sidereal_houses(jd, lat, lon, b"P")
         asc_lon = ascmc[0] % 360.0
 
         m_res, _ = swe.calc_ut(jd, swe.MOON, swe.FLG_SIDEREAL | swe.FLG_SPEED)
@@ -1452,7 +1453,7 @@ def calculate_kp(payload: KPCalculateRequest) -> KPCalculateResponse:
                 payload.horary_number, lat, jd_dob, ayanamsa_deg
             )
         else:
-            raw_cusps, ascmc = swe.houses_ex(jd_dob, lat, lon, b"P", swe.FLG_SIDEREAL)
+            raw_cusps, ascmc = sidereal_houses(jd_dob, lat, lon, b"P")
             asc_lon = ascmc[0] % 360.0
             cusps_list = [c % 360.0 for c in raw_cusps]
 

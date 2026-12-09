@@ -42,6 +42,7 @@ from app.schemas.astrology import (
     DashaComparisonResult,
     ChartPlanetSet,
 )
+from app.services.astrology.house_utils import sidereal_houses
 from app.services.astrology.doshas import assess_manglik, manglik_match
 from app.services.astrology.timezone_resolver import resolve as resolve_timezone
 
@@ -306,7 +307,7 @@ def _calculate_person_chart(p: KundliMatchingPersonInput, lang: str = "en") -> d
             swe.set_sid_mode(swe.SIDM_LAHIRI)
 
         h_sys_code = b"P" if p.house_system == "placidus" else (b"W" if p.house_system == "whole_sign" else b"E")
-        cusps, ascmc = swe.houses_ex(tjd_ut, lat, lon, h_sys_code, swe.FLG_SIDEREAL)
+        cusps, ascmc = sidereal_houses(tjd_ut, lat, lon, h_sys_code)
         asc_lon = ascmc[0] % 360.0
 
         planet_ids = {

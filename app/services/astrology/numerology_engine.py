@@ -1791,104 +1791,112 @@ def calculate_lo_shu_grid(birth_date_str: str, mulank: int, bhagyank: int, kua: 
     return grid_cells, planes, raj_yogas, digit_repetitions, missing_remedies
 
 
-def calculate_numerology_dasha(birth_date_str: str, mulank: int, bhagyank: int) -> list[NumerologyDashaPeriod]:
-    """Calculates Vedic Numerology Dasha hierarchy (MD, AD, PD) using the exact /45 formula from `vedic numero.docx`."""
+def calculate_numerology_dasha(
+    birth_date_str: str, mulank: int, bhagyank: int, today: date | None = None
+) -> list[NumerologyDashaPeriod]:
+    """Current Mahadasha, Antardasha and Pratyantardasha (client's `vedic numero` rules).
+
+    * The first Mahadasha is the Mulank and starts at birth; numbers follow 1..9
+      cyclically and each lasts its own number of years. Every Mahadasha ends on
+      the exact birth anniversary (same rule as vedic_numerology).
+    * Antardasha n inside Mahadasha N lasts N x n / 45 of it, and "the AD sequence
+      always starts with the active MD number itself".
+    * Pratyantardasha n inside an Antardasha lasts n / 45 of it, starting with the
+      Antardasha number (the same principle one level down).
+    Boundaries come from running totals, so rounding never accumulates.
+    """
+    from app.services.astrology.vedic_numerology import _anniversary
+
     b_date = datetime.strptime(birth_date_str, "%Y-%m-%d").date()
-    today = date.today()
+    ref = today or date.today()
 
     PLANET_NAMES = {
         1: "Sun (সূর্য)", 2: "Moon (চন্দ্র)", 3: "Jupiter (বৃহস্পতি)",
         4: "Rahu (রাহু)", 5: "Mercury (বুধ)", 6: "Venus (শুক্র)",
         7: "Ketu (কেতু)", 8: "Saturn (শনি)", 9: "Mars (মঙ্গল)"
     }
-
-    # MD cycle: Starts with Mulank number, duration = MD number of years
-    # Sequence follows 1 through 9 cyclically
-    dasha_timeline: list[NumerologyDashaPeriod] = []
-    curr_start = b_date
-
-    # Find the current active MD for today
-    curr_md_num = mulank
-    while True:
-        md_years = curr_md_num
-        # Approximation of years in days (accounting for leap years)
-        md_days = md_years * 365.25
-        curr_end = curr_start + timedelta(days=md_days)
-        if curr_start <= today < curr_end or curr_start > today:
-            break
-        curr_start = curr_end
-        curr_md_num = (curr_md_num % 9) + 1
-
-    # Record Active Mahadasha
     m_friends = FRIENDSHIP_TABLE.get(mulank, {}).get("friends", [])
     m_enemies = FRIENDSHIP_TABLE.get(mulank, {}).get("enemies", [])
-    f_score = "Favorable" if curr_md_num in m_friends else ("Unfavorable" if curr_md_num in m_enemies else "Neutral")
 
-    dasha_timeline.append(NumerologyDashaPeriod(
-        level="MD (Mahadasha)",
-        planet=PLANET_NAMES[curr_md_num],
-        number=curr_md_num,
-        start_date=curr_start.isoformat(),
-        end_date=curr_end.isoformat(),
-        duration_days=round(md_days, 1),
-        friendship_score=f_score,
-        guidance=f"{PLANET_NAMES[curr_md_num]}-এর মহাদশা চলছে ({curr_md_num} বছর)। সামগ্রিক জীবনধারায় এর প্রভাব প্রধান থাকবে।",
-    ))
+    def score(num: int) -> str:
+        return "Favorable" if num in m_friends else ("Unfavorable" if num in m_enemies else "Neutral")
 
-    # Calculate Antardashas within this MD
-    # Formula from docx: AD duration (years) = (MD_years * AD_num) / 45
-    # Total AD sum across 1 to 9 = MD_years * (1+2+...+9)/45 = MD_years * 45 / 45 = MD_years!
-    ad_start = curr_start
-    active_ad_num = 1
-    active_ad_start = ad_start
-    active_ad_days = 0.0
-
-    for ad_num in range(1, 10):
-        ad_years = (curr_md_num * ad_num) / 45.0
-        ad_days = ad_years * 365.25
-        ad_end = ad_start + timedelta(days=ad_days)
-
-        if ad_start <= today < ad_end:
-            active_ad_num = ad_num
-            active_ad_start = ad_start
-            active_ad_days = ad_days
-            ad_score = "Favorable" if ad_num in m_friends else ("Unfavorable" if ad_num in m_enemies else "Neutral")
-            dasha_timeline.append(NumerologyDashaPeriod(
-                level="AD (Antardasha)",
-                planet=PLANET_NAMES[ad_num],
-                number=ad_num,
-                start_date=ad_start.isoformat(),
-                end_date=ad_end.isoformat(),
-                duration_days=round(ad_days, 1),
-                friendship_score=ad_score,
-                guidance=f"বর্তমানে সক্রিয় অন্তর্দশা: {PLANET_NAMES[ad_num]}। এই সময়ে অন্তর্দশাপতি গ্রহের কারকতা ফলিত হবে।",
-            ))
+    # Mahadasha in force on `ref` (or the first one, for a future birth date).
+    md_num, md_start, elapsed = mulank, b_date, 0
+    while True:
+        elapsed += md_num
+        md_end = _anniversary(b_date, elapsed)
+        if ref < md_end:
             break
-        ad_start = ad_end
+        md_start, md_num = md_end, (md_num % 9) + 1
 
-    # Calculate Pratyantardashas within active AD
-    # Formula: PD days = (AD_days * PD_num) / 45
-    pd_start = active_ad_start
-    for pd_num in range(1, 10):
-        pd_days = (active_ad_days * pd_num) / 45.0
-        pd_end = pd_start + timedelta(days=pd_days)
+    def split(
+        start: datetime, end: datetime, first: int, whole_days: bool
+    ) -> list[tuple[int, datetime, datetime]]:
+        """Nine sub-periods starting with `first`, each number/45 of [start, end).
 
-        if pd_start <= today < pd_end:
-            pd_score = "Favorable" if pd_num in m_friends else ("Unfavorable" if pd_num in m_enemies else "Neutral")
-            dasha_timeline.append(NumerologyDashaPeriod(
-                level="PD (Pratyantardasha)",
-                planet=PLANET_NAMES[pd_num],
-                number=pd_num,
-                start_date=pd_start.isoformat(),
-                end_date=pd_end.isoformat(),
-                duration_days=round(pd_days, 1),
-                friendship_score=pd_score,
-                guidance=f"প্রত্যন্তর্দশা: {PLANET_NAMES[pd_num]}। প্রতিদিনের কার্যক্রমে এই গ্রহের শক্তি ক্রিয়াশীল থাকবে।",
-            ))
-            break
-        pd_start = pd_end
+        Antardashas use whole days rounded like vedic_numerology, so both engines
+        print the same dates; Pratyantardashas keep fractions (they can be < 1 day).
+        """
+        total = end - start
+        parts, num, run, cur = [], first, 0, start
+        for i in range(9):
+            run += num
+            if i == 8:
+                nxt = end
+            elif whole_days:
+                nxt = start + timedelta(days=round(total.days * run / 45))
+            else:
+                nxt = start + total * run / 45
+            parts.append((num, cur, nxt))
+            cur, num = nxt, (num % 9) + 1
+        return parts
 
-    return dasha_timeline
+    def at(d: date) -> datetime:
+        return datetime(d.year, d.month, d.day)
+
+    ref_dt = at(ref)
+    md_s, md_e = at(md_start), at(md_end)
+    ads = split(md_s, md_e, md_num, whole_days=True)
+    ad_num, ad_s, ad_e = next((p for p in ads if p[1] <= ref_dt < p[2]), ads[0])
+    pds = split(ad_s, ad_e, ad_num, whole_days=False)
+    pd_num, pd_s, pd_e = next((p for p in pds if p[1] <= ref_dt < p[2]), pds[0])
+
+    def days(s_: datetime, e_: datetime) -> float:
+        return round((e_ - s_).total_seconds() / 86400, 1)
+
+    return [
+        NumerologyDashaPeriod(
+            level="MD (Mahadasha)",
+            planet=PLANET_NAMES[md_num],
+            number=md_num,
+            start_date=md_start.isoformat(),
+            end_date=md_end.isoformat(),
+            duration_days=days(md_s, md_e),
+            friendship_score=score(md_num),
+            guidance=f"{PLANET_NAMES[md_num]}-এর মহাদশা চলছে ({md_num} বছর)। সামগ্রিক জীবনধারায় এর প্রভাব প্রধান থাকবে।",
+        ),
+        NumerologyDashaPeriod(
+            level="AD (Antardasha)",
+            planet=PLANET_NAMES[ad_num],
+            number=ad_num,
+            start_date=ad_s.date().isoformat(),
+            end_date=ad_e.date().isoformat(),
+            duration_days=days(ad_s, ad_e),
+            friendship_score=score(ad_num),
+            guidance=f"বর্তমানে সক্রিয় অন্তর্দশা: {PLANET_NAMES[ad_num]}। এই সময়ে অন্তর্দশাপতি গ্রহের কারকতা ফলিত হবে।",
+        ),
+        NumerologyDashaPeriod(
+            level="PD (Pratyantardasha)",
+            planet=PLANET_NAMES[pd_num],
+            number=pd_num,
+            start_date=pd_s.date().isoformat(),
+            end_date=pd_e.date().isoformat(),
+            duration_days=days(pd_s, pd_e),
+            friendship_score=score(pd_num),
+            guidance=f"প্রত্যন্তর্দশা: {PLANET_NAMES[pd_num]}। প্রতিদিনের কার্যক্রমে এই গ্রহের শক্তি ক্রিয়াশীল থাকবে।",
+        ),
+    ]
 
 
 # ---------------------------------------------------------------------------

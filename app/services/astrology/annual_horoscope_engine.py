@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 from loguru import logger
 
+from app.services.astrology.house_utils import sidereal_houses
 from app.services.astrology.calculator import (
     HAS_SWISSEPH,
     _require_swisseph,
@@ -161,7 +162,7 @@ def generate_annual_lal_kitab_report(
     if HAS_SWISSEPH:
         sun_natal = swe.calc_ut(jd_birth, swe.SUN, swe.FLG_SIDEREAL)[0][0]
         moon_natal = swe.calc_ut(jd_birth, swe.MOON, swe.FLG_SIDEREAL)[0][0]
-        cusps_natal, ascmc_natal = swe.houses_ex(jd_birth, latitude, longitude, b'P', swe.FLG_SIDEREAL)
+        cusps_natal, ascmc_natal = sidereal_houses(jd_birth, latitude, longitude, b'P')
         natal_asc_deg = ascmc_natal[0] % 360.0
     else:
         # Fallback mean longitudes
@@ -190,7 +191,7 @@ def generate_annual_lal_kitab_report(
     )
 
     if HAS_SWISSEPH:
-        cusps_varsha, ascmc_varsha = swe.houses_ex(jd_return, latitude, longitude, b'P', swe.FLG_SIDEREAL)
+        cusps_varsha, ascmc_varsha = sidereal_houses(jd_return, latitude, longitude, b'P')
         varsha_asc_deg = ascmc_varsha[0] % 360.0
     else:
         varsha_asc_deg = (natal_asc_deg + ((target_yr - by) * 45.0)) % 360.0

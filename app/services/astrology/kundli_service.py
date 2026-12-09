@@ -43,6 +43,7 @@ from app.schemas.astrology import (
     KaalPurushaInsight,
     NakshatraPredictiveInsight,
 )
+from app.services.astrology.house_utils import sidereal_houses
 from app.services.astrology.doshas import assess_manglik
 from app.services.astrology.timezone_resolver import resolve as resolve_timezone
 
@@ -1711,7 +1712,7 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
             ayan_name = "Lahiri"
 
         # 12 Placidus Cusps & Ascendant
-        raw_cusps, ascmc = swe.houses_ex(jd_dob, lat, lon, b"P", swe.FLG_SIDEREAL)
+        raw_cusps, ascmc = sidereal_houses(jd_dob, lat, lon, b"P")
         asc_lon = ascmc[0] % 360.0
         cusps_list = [c % 360.0 for c in raw_cusps]
 

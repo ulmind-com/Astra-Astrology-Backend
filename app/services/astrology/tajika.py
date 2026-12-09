@@ -36,6 +36,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from app.services.astrology.house_utils import sidereal_houses
 from app.services.astrology.calculator import HAS_SWISSEPH
 
 try:  # pragma: no cover - exercised wherever pyswisseph is installed
@@ -355,7 +356,7 @@ def calculate_varshaphala(
         return None
     _set_ayanamsa(ayanamsa)
     jd = solar_return_jd(natal_sun, target_year, birth_month, birth_day)
-    _, ascmc = swe.houses_ex(jd, latitude, longitude, b"P", swe.FLG_SIDEREAL)
+    _, ascmc = sidereal_houses(jd, latitude, longitude, b"P")
     varsha_asc = ascmc[0] % 360.0
 
     codes = {

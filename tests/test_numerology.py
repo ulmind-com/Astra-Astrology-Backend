@@ -314,3 +314,43 @@ def test_name_correction_negative_syllables_and_multilingual():
 
 
 
+
+
+def test_numerology_dasha_matches_vedic_engine_and_client_rules():
+    """dasha_timeline and vedic_numerology.dasha_cycle must agree, on every day."""
+    from datetime import date, timedelta
+
+    from app.services.astrology.vedic_numerology import calculate_vedic_numerology
+
+    for birth, mulank in (("1990-05-30", 3), ("1996-02-29", 2), ("1987-08-12", 3), ("2001-12-31", 4)):
+        vedic = calculate_vedic_numerology(birth, mulank, 1)["dasha_cycle"]
+        day = date.fromisoformat(birth)
+        for _ in range(400):
+            day += timedelta(days=37)
+            if day.year > int(birth[:4]) + 80:
+                break
+            md, ad, pd = calculate_numerology_dasha(birth, mulank, 1, today=day)
+            cur = next(x for x in vedic if x["start_date"] <= day.isoformat() < x["end_date"])
+            cur_ad = next(
+                a for a in cur["antardashas"] if a["start_date"] <= day.isoformat() < a["end_date"]
+            )
+            assert (md.number, md.start_date, md.end_date) == (
+                cur["number"], cur["start_date"], cur["end_date"],
+            )
+            assert (ad.number, ad.start_date, ad.end_date) == (
+                cur_ad["number"], cur_ad["start_date"], cur_ad["end_date"],
+            )
+            assert pd.start_date <= day.isoformat() <= pd.end_date
+            # PD sequence starts with the AD number.
+            assert md.start_date[5:] == birth[5:] or birth[5:] == "02-29"
+
+
+def test_numerology_dasha_antardasha_starts_with_mahadasha_number():
+    from datetime import date
+
+    md, ad, pd = calculate_numerology_dasha("1990-05-30", 3, 1, today=date(2023, 6, 1))
+    assert (md.number, md.start_date, md.end_date) == (9, "2023-05-30", "2032-05-30")
+    assert ad.number == 9 and ad.start_date == "2023-05-30"  # MD 9 opens with AD 9
+    assert pd.number == 9  # and AD 9 opens with PD 9
+    md, ad, pd = calculate_numerology_dasha("1990-05-30", 3, 1, today=date(2026, 12, 9))
+    assert (ad.number, ad.start_date, ad.end_date) == (4, "2026-05-30", "2027-03-18")
