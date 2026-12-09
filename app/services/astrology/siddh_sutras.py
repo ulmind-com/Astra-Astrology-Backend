@@ -558,6 +558,7 @@ BNN_RELATIONS: dict[int, tuple[str, str, tuple[str, str, str], tuple[str, str, s
         ("Through gains and support: ", "লাভ ও সহায়তার মাধ্যমে: ", "लाभ और सहयोग से: "),
     ),
 }
+SADE_SATI_DISTANCES = frozenset({12, 1, 2})
 STRENGTH_ORDER = {"strong": 0, "moderate": 1, "mild": 2}
 STRENGTH_LOCAL = {
     "strong": ("Strong", "প্রবল", "प्रबल"),
@@ -667,7 +668,13 @@ def _overlay_effect(transit: str, natal: str, distance: int, gender: str, lang: 
         else SATURN_NATAL_PLANET_EFFECTS if transit == "Saturn"
         else None
     )
-    if canon is not None and strength == "strong" and natal in canon:
+    if transit == "Saturn" and natal == "Moon":
+        # The canon labels this entry Sade Sati, which is Saturn in the 12th,
+        # 1st or 2nd sign from the natal Moon, and nothing else.
+        if distance in SADE_SATI_DISTANCES:
+            return _pick(lang, *SATURN_NATAL_PLANET_EFFECTS["Moon"]), "client_canon"
+    elif canon is not None and strength == "strong" and natal in canon:
+        # Client note under the transit events: "TRINE PAR YA 1/7 PAR BI TRANSIT".
         return _pick(lang, *canon[natal]), "client_canon"
 
     nature = _pick(lang, *TRANSIT_NATURE[transit])

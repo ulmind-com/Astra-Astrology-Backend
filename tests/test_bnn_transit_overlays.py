@@ -315,3 +315,19 @@ def test_unknown_language_and_gender_fall_back():
         "Jupiter -> Natal Venus (conjunction)",
         "Jupiter -> Natal Mars (conjunction)",
     ]
+
+
+@pytest.mark.parametrize("saturn", [12, 1, 2])  # natal Moon in Aries(1): Pisces, Aries, Taurus
+def test_sade_sati_text_only_in_the_three_sade_sati_signs(saturn):
+    ov = run(chart(Moon=1), {"Saturn": saturn})["saturn_overlays"][0]
+    assert ov["effect"] == SATURN_NATAL_PLANET_EFFECTS["Moon"][0]
+    assert ov["source"] == "client_canon"
+
+
+@pytest.mark.parametrize("saturn", [5, 7, 9, 3, 11])  # trine, 1/7, 3/11 from natal Moon
+def test_no_sade_sati_text_outside_sade_sati(saturn):
+    for lang in ("en", "bn", "hi"):
+        ov = run(chart(Moon=1), {"Saturn": saturn}, language=lang)["saturn_overlays"][0]
+        assert ov["source"] == "bnn"
+        assert ov["effect"] != SATURN_NATAL_PLANET_EFFECTS["Moon"][("en", "bn", "hi").index(lang)]
+        assert "Sade Sati" not in ov["effect"] and "সাড়ে সাতি" not in ov["effect"]
