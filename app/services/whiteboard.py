@@ -110,7 +110,10 @@ def calculate_charts_and_transits(
         period="24H",
         latitude=lat,
         longitude=lon,
-        timezone_offset=tz_offset,
+        # The request field is `timezone` (a `timezone_offset=` keyword was
+        # silently dropped). It is only the fallback: the engine prefers the
+        # zone it finds at the birth coordinates, DST included.
+        timezone=tz_offset,
         name="Seeker",
     )
     natal_res = kundli_service.calculate_kundli(natal_req)
@@ -134,6 +137,10 @@ def calculate_charts_and_transits(
         )
 
     # 2. Current Real-Time Gochar (Transit)
+    # The clock is read in UTC, so the request must name UTC explicitly.
+    # Without it the engine looked up the zone at the coordinates and read
+    # this UTC time as local time: for India every transit ran 5.5 hours
+    # behind, enough to move the Moon about 3 degrees.
     now = datetime.now(timezone.utc)
     transit_req = KundliCalculateRequest(
         day=now.day,
@@ -144,7 +151,8 @@ def calculate_charts_and_transits(
         period="24H",
         latitude=lat,
         longitude=lon,
-        timezone_offset=tz_offset,
+        timezone=0.0,
+        timezone_name="UTC",
         name="Transit",
     )
     transit_res = kundli_service.calculate_kundli(transit_req)
@@ -214,7 +222,8 @@ async def get_or_create_whiteboard(
             birth_place = client_user.birth.place or birth_place
             lat = client_user.birth.latitude or lat
             lon = client_user.birth.longitude or lon
-            tz = client_user.birth.timezone_offset or tz
+            if client_user.birth.timezone_offset is not None:
+                tz = client_user.birth.timezone_offset
 
     try:
         asc_sign, planets, transits = calculate_charts_and_transits(birth_date, birth_time, lat, lon, tz)

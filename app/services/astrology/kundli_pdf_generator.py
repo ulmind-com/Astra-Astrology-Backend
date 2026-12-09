@@ -17,7 +17,7 @@ Sections Covered (113 Canonical Pages):
 - P013-P021: 120-Year Vimshottari Mahadasha, Antardasha & Pratyantardasha Systems (9 Pages)
 - P022-P023: Yogini 36-Year Dasha System & Sub-Periods (2 Pages)
 - P024-P026: Jaimini Chara Dasha System & Rashi Mahadashas (3 Pages)
-- P027-P032: Micro-Pratyantardasha Timelines & Planetary Transit (Gochar) Tables (6 Pages)
+- P027+: 12-Month Gochar Transit Timeline (real ingress dates, BAV bindus & running Vimshottari dasha)
 - P033: Panchadha Maitri Chakra (5-Fold Friendship Matrix)
 - P034-P035: Parashari Planetary Aspects (Graha Drishti on Houses & Planets - 2 Pages)
 - P036: Tri-Dosha Analysis: Manglik Kuja Dosha, Shani Sade Sati & Kalsarpa Yoga + Dual Charts
@@ -39,7 +39,7 @@ from __future__ import annotations
 import io
 import math
 import os
-from datetime import datetime, date
+from datetime import UTC, date, datetime
 from typing import Any
 
 from reportlab.lib import colors
@@ -1095,6 +1095,7 @@ def generate_comprehensive_kundli_pdf(
         ("planets", "Planetary Coordinates, Dignities & Strengths"),
         ("shodashvarga", "Shodashvarga Divisional Charts (D1 to D60)"),
         ("dasha", "Vimshottari Mahadasha, Antardasha & Yogini/Chara"),
+        ("transits", "12-Month Transit Timeline & Running Dasha"),
         ("gochar", "Live Gochar (Transit), Vedha, Sade Sati & Overlays"),
         ("ashtakavarga", "Parashari 337-Bindu Ashtakavarga & Shadbala"),
         ("bhavas", "12-Bhava Complete Life & Career Narratives"),
@@ -1714,32 +1715,65 @@ def generate_comprehensive_kundli_pdf(
         story.append(Spacer(1, 12))
 
     # =========================================================================
-    # PAGES 27-32: TRANSITS & MICRO-DASHAS (6 PAGES)
+    # 12-MONTH GOCHAR TRANSIT TIMELINE (REAL INGRESS DATES + RUNNING DASHA)
     # =========================================================================
-    for tr_i in range(1, 7):
-        story.append(Paragraph(f"MICRO-PRATYANTARDASHA & PLANETARY TRANSITS (TIMETABLE {tr_i})", page_header))
-        story.append(Paragraph(f"High-resolution Sookshma dasha intervals and major planetary Gochar alignments (Phase {tr_i}).", page_subhead))
-        tr_rows = [
-            [Paragraph("Dasha Hierarchy", table_header), Paragraph("Span Starts", table_header), Paragraph("Span Ends", table_header), Paragraph("Kakshya Score", table_header), Paragraph("Transit Verdict", table_header)],
-        ]
-        for p_sub in PLANET_NAMES[:6]:
-            tr_rows.append([
-                Paragraph(f"Active Dasha > {p_sub}", table_cell_bold),
-                Paragraph(f"2026-0{tr_i}-01", table_cell),
-                Paragraph(f"2026-0{tr_i}-28", table_cell),
-                Paragraph(f"{(tr_i + 3) % 8 + 1} / 8 Bindus", table_cell_bold),
-                Paragraph("Highly auspicious alignment for endeavors", table_cell_left),
-            ])
-        t_tr = Table(tr_rows, colWidths=[110, 80, 80, 85, 165])
-        t_tr.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY if tr_i % 2 == 1 else GOLD_PRIMARY),
-            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
-            ("TOPPADDING", (0, 0), (-1, -1), 4),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-        ]))
-        story.append(t_tr)
-        story.append(Spacer(1, 12))
+    transit_rows_data: list[dict[str, Any]] = []
+    try:
+        from app.services.astrology.gochar import transit_timeline
+
+        tl_asc = int((gochar_d or {}).get("natal_asc_sign") or d1_asc_sign)
+        tl_moon = int((gochar_d or {}).get("natal_moon_sign") or moon_sign)
+        transit_rows_data = transit_timeline(
+            datetime.now(UTC),
+            natal_asc_sign=tl_asc,
+            natal_moon_sign=tl_moon,
+            bhinnashtakavarga=ashtakavarga.get("bhinnashtakavarga"),
+            dashas_grid=kd.get("dashas_grid"),
+            days=365,
+            ayanamsa=getattr(payload, "ayanamsa", "lahiri") or "lahiri",
+            display_tz=str((gochar_d or {}).get("timezone_name") or "Asia/Kolkata"),
+        )
+    except Exception:
+        transit_rows_data = []
+
+    story.append(_chapter_header("transits", "12-MONTH GOCHAR TRANSIT TIMELINE & RUNNING DASHA"))
+    story.append(Paragraph(
+        "Every sign change (ingress) of Sun, Mercury, Venus, Mars, Jupiter, Saturn, Rahu and Ketu over the next "
+        "12 months, computed from the Swiss Ephemeris. Houses are counted from your natal Lagna and natal Moon; "
+        "Outlook follows the Phaladeepika Gochara rule from the Moon; BAV is the planet's own Ashtakavarga bindus "
+        "in the sign it enters (0-3 weak, 4 average, 5-8 strong); Dasha is the Vimshottari period running on that date.",
+        page_subhead,
+    ))
+    tl_rows = [[
+        Paragraph("Date (local)", table_header), Paragraph("Planet", table_header),
+        Paragraph("Enters Sign", table_header), Paragraph("Lagna / Moon H", table_header),
+        Paragraph("BAV", table_header), Paragraph("Outlook", table_header),
+        Paragraph("Running Dasha", table_header),
+    ]]
+    for tr in transit_rows_data:
+        bindus = tr.get("bav_bindus")
+        md, ad = tr.get("mahadasha"), tr.get("antardasha")
+        tl_rows.append([
+            Paragraph(_xml_escape(str(tr.get("local_date", ""))), table_cell),
+            Paragraph(f"<b>{_xml_escape(str(tr.get('planet', '')))}</b>" + (" (R)" if tr.get("is_retrograde") else ""), table_cell_bold),
+            Paragraph(_xml_escape(str(tr.get("to_sign_name", ""))), table_cell),
+            Paragraph(f"{tr.get('house_from_lagna', '-')} / {tr.get('house_from_moon', '-')}", table_cell),
+            Paragraph("-" if bindus is None else f"{bindus} ({tr.get('strength')})", table_cell),
+            Paragraph("Favourable" if tr.get("favourable") else "Challenging", table_cell_bold if tr.get("favourable") else table_cell),
+            Paragraph(f"{_xml_escape(str(md))} - {_xml_escape(str(ad))}" if md else "-", table_cell),
+        ])
+    if len(tl_rows) == 1:
+        tl_rows.append([Paragraph("Transit timeline could not be computed for this chart.", table_cell_left)] + [Paragraph("", table_cell)] * 6)
+    t_tl = Table(tl_rows, colWidths=[80, 62, 70, 62, 62, 72, 112], repeatRows=1)
+    t_tl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
+        ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+    ]))
+    story.append(t_tl)
+    story.append(PageBreak())
 
     # =========================================================================
     # PAGE 33: PANCHADHA MAITRI CHAKRA (5-FOLD FRIENDSHIP MATRIX)
@@ -1843,6 +1877,28 @@ def generate_comprehensive_kundli_pdf(
     sade_sati_d = dosh_dict.get("sade_sati", {})
     kalsarpa_d = dosh_dict.get("kalsarpa", {})
 
+    # Sade Sati is a transit condition: take it from today's Saturn (gochar engine),
+    # not from a fixed default sentence.
+    ss_live = (gochar_d or {}).get("saturn_status") or {}
+    ss_code = str(ss_live.get("code") or "")
+    if ss_code:
+        ss_status_txt = "ACTIVE" if ss_code.startswith("sade_sati") else ("DHAIYA" if ss_code.endswith("dhaiya") else "INACTIVE")
+        ss_severity_txt = {"sade_sati_peak": "High", "sade_sati_rising": "Moderate", "sade_sati_setting": "Moderate",
+                           "ashtama_dhaiya": "High", "kantaka_dhaiya": "Moderate"}.get(ss_code, "None")
+        ss_next = ""
+        for sp in ((gochar_d or {}).get("saturn_periods") or {}).get("sade_sati", []):
+            if str(sp.get("end", "")) >= datetime.now(UTC).isoformat():
+                ss_next = f" Sade Sati span: {str(sp.get('start_local') or sp.get('start', ''))[:10]} to {str(sp.get('end_local') or sp.get('end', ''))[:10]}."
+                break
+        ss_detail_txt = _xml_escape(
+            f"Transit Saturn is in house {ss_live.get('house_from_moon', '-')} from natal Moon: "
+            f"{ss_live.get('label_en', '')}.{ss_next}"
+        )
+    else:
+        ss_status_txt = "ACTIVE" if sade_sati_d.get("is_present") else "INACTIVE"
+        ss_severity_txt = str(sade_sati_d.get("severity", "-"))
+        ss_detail_txt = _xml_escape(str(sade_sati_d.get("specific_type") or "-"))
+
     dosh_rows = [
         [Paragraph("Vedic Dosha", table_header), Paragraph("Status", table_header), Paragraph("Severity", table_header), Paragraph("Cancellation / Neutralizing Factors", table_header)],
         [Paragraph("<b>Manglik Kuja Dosha</b>", table_cell_bold),
@@ -1850,9 +1906,9 @@ def generate_comprehensive_kundli_pdf(
          Paragraph(str(manglik_d.get("severity", "Low")), table_cell),
          Paragraph(str(manglik_d.get("cancellation_reason") or "Jupiter aspect provides natural mitigation."), table_cell_left)],
         [Paragraph("<b>Shani Sade Sati</b>", table_cell_bold),
-         Paragraph("ACTIVE" if sade_sati_d.get("is_present") else "INACTIVE", table_cell_bold),
-         Paragraph(str(sade_sati_d.get("severity", "Moderate")), table_cell),
-         Paragraph(str(sade_sati_d.get("specific_type") or "Setting Phase / Transit via 2nd from Natal Moon."), table_cell_left)],
+         Paragraph(ss_status_txt, table_cell_bold),
+         Paragraph(ss_severity_txt, table_cell),
+         Paragraph(ss_detail_txt, table_cell_left)],
         [Paragraph("<b>Kalsarpa Yoga</b>", table_cell_bold),
          Paragraph("PRESENT" if kalsarpa_d.get("is_present") else "ABSENT", table_cell_bold),
          Paragraph(str(kalsarpa_d.get("severity", "None")), table_cell),
@@ -1871,7 +1927,22 @@ def generate_comprehensive_kundli_pdf(
 
     # Dual Square Charts: Manglik Analysis and Sade Sati
     c_manglik = NorthIndianChartFlowable(215, 205, d1_asc_sign, d1_house_map, "Manglik Kuja Vichar", is_rect=False)
-    c_sade = NorthIndianChartFlowable(215, 205, moon_sign, moon_house_map, "Shani Sade Sati Gochar", is_rect=False)
+    # Sade Sati is read from TODAY's planets counted from the natal Moon, so the
+    # chart shows the transit (gochar) positions, not the birth positions.
+    sade_map: dict[int, list[str]] = {i: [] for i in range(1, 13)}
+    sade_asc = moon_sign
+    if gochar_d and gochar_d.get("gochar_moon_planets"):
+        sade_asc = int(gochar_d.get("natal_moon_sign") or moon_sign)
+        for gp in gochar_d.get("gochar_moon_planets", []):
+            lbl = str(gp.get("code") or str(gp.get("name", ""))[:2])
+            if gp.get("is_retrograde"):
+                lbl += "*"
+            sade_map.setdefault(int(gp.get("house_num", 1) or 1), []).append(lbl)
+        sade_title = "Shani Gochar from Natal Moon (Today)"
+    else:
+        sade_map = moon_house_map
+        sade_title = "Chandra Kundli (Natal)"
+    c_sade = NorthIndianChartFlowable(215, 205, sade_asc, sade_map, sade_title, is_rect=False)
     grid_p36 = Table([[c_manglik, c_sade]], colWidths=[260, 260])
     grid_p36.setStyle(TableStyle([
         ("ALIGN", (0,0), (-1,-1), "CENTER"),
@@ -1985,15 +2056,18 @@ def generate_comprehensive_kundli_pdf(
             f"(House {sat_st.get('house_from_moon', '')} from Natal Moon)",
             page_subhead,
         ))
+        from app.services.astrology.gochar import describe_saturn_span
+
         sat_periods = gochar_d.get("saturn_periods", {})
         sp_rows = [[Paragraph("Cycle Type", table_header), Paragraph("Phase / Window", table_header), Paragraph("Start Date", table_header), Paragraph("End Date", table_header)]]
         for c_key, c_lbl in [("sade_sati", "Sade Sati"), ("kantaka_dhaiya", "Kantaka Dhaiya"), ("ashtama_dhaiya", "Ashtama Dhaiya")]:
             for sp in sat_periods.get(c_key, [])[:6]:
+                sp_phase, sp_start, sp_end = describe_saturn_span(sp, "en", str(gochar_d.get("timezone_name") or "Asia/Kolkata"))
                 sp_rows.append([
                     Paragraph(f"<b>{c_lbl}</b>", table_cell_bold),
-                    Paragraph(_xml_escape(str(sp.get("phase", sp.get("label", "Active")))), table_cell),
-                    Paragraph(_xml_escape(str(sp.get("start_date", sp.get("start", "")))), table_cell),
-                    Paragraph(_xml_escape(str(sp.get("end_date", sp.get("end", "")))), table_cell),
+                    Paragraph(_xml_escape(sp_phase), table_cell),
+                    Paragraph(_xml_escape(sp_start), table_cell),
+                    Paragraph(_xml_escape(sp_end), table_cell),
                 ])
         if len(sp_rows) > 1:
             t_sp = Table(sp_rows, colWidths=[110, 170, 120, 120])

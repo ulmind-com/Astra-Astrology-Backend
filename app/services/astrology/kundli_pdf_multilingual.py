@@ -12,10 +12,12 @@ import gc
 import html
 import math
 import os
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 import pymupdf
+
+from app.services.astrology.gochar import describe_saturn_span, transit_timeline
 
 ASSET_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../assets/kundli_template")
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../assets/fonts")
@@ -1278,29 +1280,72 @@ def build_multilingual_kundli_pdf(
     for blk in chara_blocks:
         _queue_html(blk)
 
-    tr_blocks: list[str] = []
-    for tr_i in range(1, 7):
-        tr_rows = []
-        for p_sub in planets_en[:6]:
-            sub_loc = _tr_planet(p_sub, lang)
-            act_pfx = "সক্রিয় দশা > " if is_bn else "सक्रिय दशा > "
-            bindu_lbl = "বিন্দু" if is_bn else "बिंदु"
-            verdict_txt = "শুভ উদ্যোগ ও অগ্রগতির জন্য প্রশস্ত গোচর" if is_bn else "शुभ कार्यों और उन्नति के लिए अनुकूल गोचर"
-            tr_rows.append(
-                f"<tr><td><b>{act_pfx}{sub_loc}</b></td><td>2026-0{tr_i}-01</td><td>2026-0{tr_i}-28</td>"
-                f"<td><b>{(tr_i + 3) % 8 + 1} / 8 {bindu_lbl}</b></td><td class='left'>{verdict_txt}</td></tr>"
-            )
-        tr_blocks.append(f"""
-        <h2 class="ph">{'সূক্ষ্ম প্রত্যন্তর্দশা ও গ্রহ গোচর সারণি — পর্ব' if is_bn else 'सूक्ष्म प्रत्यंतर्दशा एवं ग्रह गोचर सारणी — चरण'} {tr_i}</h2>
+    # 12-month transit timeline: real ingress dates, BAV bindus and running dasha.
+    tl_data: list[dict[str, Any]] = []
+    try:
+        tl_data = transit_timeline(
+            datetime.now(UTC),
+            natal_asc_sign=int((gochar or {}).get("natal_asc_sign") or d1_asc_sign),
+            natal_moon_sign=int((gochar or {}).get("natal_moon_sign") or moon_sign),
+            bhinnashtakavarga=ashtakavarga.get("bhinnashtakavarga"),
+            dashas_grid=kd.get("dashas_grid"),
+            days=365,
+            ayanamsa=getattr(payload, "ayanamsa", "lahiri") or "lahiri",
+            display_tz=str((gochar or {}).get("timezone_name") or "Asia/Kolkata"),
+        )
+    except Exception:
+        tl_data = []
+    strength_lbl = (
+        {"weak": "দুর্বল", "average": "মধ্যম", "strong": "প্রবল"} if is_bn
+        else {"weak": "दुर्बल", "average": "मध्यम", "strong": "प्रबल"}
+    )
+    tl_rows = []
+    for tr in tl_data:
+        bindus = tr.get("bav_bindus")
+        md, ad = tr.get("mahadasha"), tr.get("antardasha")
+        retro = " (ব)" if is_bn else " (व)"
+        good = tr.get("favourable")
+        bav_txt = "-" if bindus is None else f"{bindus} ({strength_lbl.get(str(tr.get('strength')), '')})"
+        tl_rows.append(
+            f"<tr><td>{_esc(tr.get('local_date', ''))}</td>"
+            f"<td><b>{_esc(tr.get('planet_bn' if is_bn else 'planet_hi', tr.get('planet', '')))}</b>{retro if tr.get('is_retrograde') else ''}</td>"
+            f"<td>{_esc(tr.get('to_sign_bn' if is_bn else 'to_sign_hi', ''))}</td>"
+            f"<td>{tr.get('house_from_lagna', '-')} / {tr.get('house_from_moon', '-')}</td>"
+            f"<td>{bav_txt}</td>"
+            f"<td><b>{('শুভ' if is_bn else 'शुभ') if good else ('প্রতিকূল' if is_bn else 'प्रतिकूल')}</b></td>"
+            f"<td>{_esc(_tr_planet(str(md), lang) + ' - ' + _tr_planet(str(ad), lang)) if md else '-'}</td></tr>"
+        )
+    if not tl_rows:
+        tl_rows.append(
+            f"<tr><td colspan='7'>{'এই কুষ্ঠির গোচর সময়সূচি গণনা করা যায়নি।' if is_bn else 'इस कुंडली की गोचर समय-सारणी की गणना नहीं हो सकी।'}</td></tr>"
+        )
+    tl_hdr = (
+        "<tr><th>তারিখ</th><th>গ্রহ</th><th>প্রবেশ রাশি</th><th>লগ্ন / চন্দ্র ভাব</th><th>অষ্টকবর্গ</th><th>ফল</th><th>চলতি দশা</th></tr>"
+        if is_bn else
+        "<tr><th>तिथि</th><th>ग्रह</th><th>प्रवेश राशि</th><th>लग्न / चंद्र भाव</th><th>अष्टकवर्ग</th><th>फल</th><th>चालू दशा</th></tr>"
+    )
+    tl_sub = (
+        "আগামী ১২ মাসে সূর্য, বুধ, শুক্র, মঙ্গল, বৃহস্পতি, শনি, রাহু ও কেতুর প্রতিটি রাশি পরিবর্তন (সুইস এফিমেরিস থেকে গণিত)। "
+        "ভাব গোনা হয়েছে জন্ম লগ্ন ও জন্ম চন্দ্র থেকে; ফল ফলদীপিকার চন্দ্র-গোচর নিয়মে; অষ্টকবর্গ = প্রবেশ রাশিতে গ্রহের নিজস্ব বিন্দু "
+        "(০-৩ দুর্বল, ৪ মধ্যম, ৫-৮ প্রবল); দশা = সেই তারিখে চলতি বিংশোত্তরী মহাদশা - অন্তর্দশা।"
+        if is_bn else
+        "अगले १२ महीनों में सूर्य, बुध, शुक्र, मंगल, गुरु, शनि, राहु और केतु का हर राशि परिवर्तन (स्विस एफेमेरिस से गणित)। "
+        "भाव जन्म लग्न और जन्म चंद्र से गिने गए हैं; फल फलदीपिका के चंद्र-गोचर नियम से; अष्टकवर्ग = प्रवेश राशि में ग्रह के अपने बिंदु "
+        "(०-३ दुर्बल, ४ मध्यम, ५-८ प्रबल); दशा = उस तिथि को चल रही विंशोत्तरी महादशा - अंतर्दशा।"
+    )
+    # Long tables are split into page-sized chunks; each chunk repeats the header.
+    for chunk_i in range(0, len(tl_rows), 22):
+        _queue_html(
+            f"""
+        <h2 class="ph">{'১২ মাসের গ্রহ গোচর সময়সূচি ও চলতি দশা' if is_bn else '१२ माह की ग्रह गोचर समय-सारणी एवं चालू दशा'}</h2>
+        {f'<p class="psub">{tl_sub}</p>' if chunk_i == 0 else ''}
         <table>
-          <tr><th>{'দশা ক্রম' if is_bn else 'दशा क्रम'}</th><th>{'শুরু' if is_bn else 'प्रारंभ'}</th>
-              <th>{'শেষ' if is_bn else 'समाप्ति'}</th><th>{'কক্ষ্যা বিন্দু' if is_bn else 'कक्ष्या अंक'}</th>
-              <th>{'গোচর ফল' if is_bn else 'गोचर निर्णय'}</th></tr>
-          {''.join(tr_rows)}
+          {tl_hdr}
+          {''.join(tl_rows[chunk_i:chunk_i + 22])}
         </table>
-        """)
-    for blk in tr_blocks:
-        _queue_html(blk)
+        """,
+            toc_title=("১২ মাসের গোচর সময়সূচি ও চলতি দশা" if is_bn else "१२ माह की गोचर समय-सारणी एवं चालू दशा") if chunk_i == 0 else None,
+        )
 
     # =========================================================================
     # LIVE GOCHAR (PLANETARY TRANSITS), VEDHA, SADE SATI & LAGNA TRIGGERS
@@ -1375,9 +1420,10 @@ def build_multilingual_kundli_pdf(
             ("ashtama_dhaiya", "অষ্টম ঢাইয়া" if is_bn else "अष्टम ढैय्या"),
         ]:
             for sp in sat_p.get(c_k, [])[:6]:
+                sp_phase, sp_start, sp_end = describe_saturn_span(sp, lang, str(gochar.get("timezone_name") or "Asia/Kolkata"))
                 sp_rows.append(
-                    f"<tr><td><b>{c_lbl}</b></td><td>{_esc(sp.get('phase', sp.get('label', '')))}</td>"
-                    f"<td>{_esc(sp.get('start_date', sp.get('start', '')))}</td><td>{_esc(sp.get('end_date', sp.get('end', '')))}</td></tr>"
+                    f"<tr><td><b>{c_lbl}</b></td><td>{_esc(sp_phase)}</td>"
+                    f"<td>{_esc(sp_start)}</td><td>{_esc(sp_end)}</td></tr>"
                 )
         if sp_rows:
             _queue_html(f"""
@@ -1548,9 +1594,21 @@ def build_multilingual_kundli_pdf(
         pg36, 42, 240, 248, 240, d1_asc_sign, d1_house_map,
         "মাঙ্গলিক কুজ বিচার" if is_bn else "मांगलिक कुज विचार", lang, css, archive,
     )
+    # Sade Sati is read from TODAY's planets counted from the natal Moon, so draw
+    # the transit (gochar) positions, not the birth positions.
+    sade_asc, sade_map = moon_sign, moon_house_map
+    sade_title = "চন্দ্র কুষ্ঠি (জন্মকালীন)" if is_bn else "चंद्र कुंडली (जन्मकालीन)"
+    if gochar and gochar.get("gochar_moon_planets"):
+        sade_asc = int(gochar.get("natal_moon_sign") or moon_sign)
+        sade_map = {i: [] for i in range(1, 13)}
+        for gp in gochar.get("gochar_moon_planets", []):
+            lbl = _tr_planet(gp.get("name", ""), lang, short=True)
+            if gp.get("is_retrograde"):
+                lbl += "*"
+            sade_map.setdefault(int(gp.get("house_num", 1) or 1), []).append(lbl)
+        sade_title = "আজকের শনি গোচর (জন্ম চন্দ্র থেকে)" if is_bn else "आज का शनि गोचर (जन्म चंद्र से)"
     _draw_north_indian_chart_on_page(
-        pg36, 305, 240, 248, 240, moon_sign, moon_house_map,
-        "শনি সাড়ে সাতি গোচর" if is_bn else "शनि साढ़ेसाती गोचर", lang, css, archive,
+        pg36, 305, 240, 248, 240, sade_asc, sade_map, sade_title, lang, css, archive,
     )
 
     # =========================================================================

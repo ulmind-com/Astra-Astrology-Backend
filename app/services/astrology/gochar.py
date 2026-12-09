@@ -493,6 +493,92 @@ def local_date(iso: str, tz: str = "Asia/Kolkata") -> str:
     return datetime.fromisoformat(iso).astimezone(zone).strftime("%Y-%m-%d %H:%M")
 
 
+def describe_saturn_span(
+    span: dict[str, Any], lang: str = "en", tz: str = "Asia/Kolkata",
+) -> tuple[str, str, str]:
+    """(phase line, start date, end date) of a saturn_periods span, for reports.
+
+    The phase line lists the signs Saturn moves through in order, with the house
+    from the natal Moon, e.g. "Aquarius (12) → Pisces (1) → Aries (2)"; retrograde
+    re-entries into a sign already listed are folded into one step.
+    """
+    names = SIGNS_BN if lang == "bn" else (SIGNS_HI if lang == "hi" else SIGNS_EN)
+    steps: list[str] = []
+    seen: set[str] = set()
+    for ph in span.get("phases") or []:
+        sign = str(ph.get("sign", ""))
+        if sign in seen:
+            continue
+        seen.add(sign)
+        label = names[SIGNS_EN.index(sign)] if sign in SIGNS_EN else sign
+        steps.append(f"{label} ({ph.get('house_from_moon', '-')})")
+
+    def _day(local_key: str, iso_key: str) -> str:
+        if span.get(local_key):
+            return str(span[local_key])[:10]
+        iso = span.get(iso_key)
+        return local_date(str(iso), tz)[:10] if iso else "-"
+
+    return " → ".join(steps) or "-", _day("start_local", "start"), _day("end_local", "end")
+
+
+def dasha_at(dashas_grid: list[dict[str, Any]] | None, when: datetime) -> tuple[str, str] | None:
+    """(Mahadasha lord, Antardasha lord) running on `when`, from the kundli dasha grid.
+
+    Antardasha rows carry only an end date (DD-MM-YYYY, or "-" before birth), so
+    the running one is the first whose end date is on or after `when`.
+    """
+    day = when.date()
+    for card in dashas_grid or []:
+        for ad in card.get("antardashas") or []:
+            end = str(ad.get("end_date") or "")
+            if not end or end == "-":
+                continue
+            try:
+                if datetime.strptime(end, "%d-%m-%Y").date() >= day:
+                    return str(card.get("lord", "")), str(ad.get("lord", ""))
+            except ValueError:
+                continue
+    return None
+
+
+def transit_timeline(
+    start: datetime,
+    *,
+    natal_asc_sign: int,
+    natal_moon_sign: int,
+    bhinnashtakavarga: dict[str, list[int]] | None = None,
+    dashas_grid: list[dict[str, Any]] | None = None,
+    days: int = 365,
+    ayanamsa: str = "lahiri",
+    display_tz: str = "Asia/Kolkata",
+) -> list[dict[str, Any]]:
+    """Every sign change of the slow and fast grahas (Moon excepted) over `days`.
+
+    Each row adds to the ingress: the local date, the planet's own Ashtakavarga
+    bindus in the sign it enters (None for Rahu/Ketu, which have no BAV) and the
+    Vimshottari Mahadasha/Antardasha running on that date.
+    """
+    rows = ingresses(
+        start, start + timedelta(days=days),
+        natal_asc_sign=natal_asc_sign, natal_moon_sign=natal_moon_sign, ayanamsa=ayanamsa,
+    )
+    bav = bhinnashtakavarga or {}
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        bindus = bav[r["planet"]][r["to_sign"] - 1] if r["planet"] in bav else None
+        running = dasha_at(dashas_grid, datetime.fromisoformat(r["at"]))
+        out.append({
+            **r,
+            "local_date": local_date(r["at"], display_tz),
+            "bav_bindus": bindus,
+            "strength": _strength(bindus) if bindus is not None else None,
+            "mahadasha": running[0] if running else None,
+            "antardasha": running[1] if running else None,
+        })
+    return out
+
+
 PLANET_SHORT_CODES = {
     "Sun": ("Su", "☉"),
     "Moon": ("Mo", "☽"),

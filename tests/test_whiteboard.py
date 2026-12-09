@@ -71,6 +71,22 @@ def test_calculate_charts_and_transits():
     assert 1 <= sat_tr["house_num"] <= 12
 
 
+
+def test_whiteboard_transit_matches_gochar_engine_now():
+    """Live whiteboard transits must equal the ephemeris at the real current instant."""
+    from datetime import UTC, datetime
+
+    from app.services.astrology.gochar import positions_at
+
+    _, _, transits = calculate_charts_and_transits("1992-05-15", "14:30", 22.5726, 88.3639, 5.5)
+    now = positions_at(datetime.now(UTC))
+    for name in ("Moon", "Sun", "Saturn"):
+        tr = next(p for p in transits if p["name"] == name)
+        assert tr["sign_num"] == now[name]["sign_num"], name
+    # `degree` is the whole degree; a 5.5-hour error moved the Moon about 3.
+    moon_deg = next(p for p in transits if p["name"] == "Moon")["degree"]
+    assert abs(moon_deg - int(now["Moon"]["degree_in_sign"])) <= 1
+
 @pytest.mark.asyncio
 async def test_whiteboard_sync_and_strokes():
     """Verifies whiteboard state creation, stroke appending, and aspect synchronization."""
