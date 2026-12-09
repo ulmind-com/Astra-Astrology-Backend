@@ -1015,7 +1015,10 @@ def generate_comprehensive_kundli_pdf(
 
         gochar_res = calculate_gochar_report(GocharCalculateRequest(**payload.model_dump()))
         gochar_d = gochar_res.model_dump() if hasattr(gochar_res, "model_dump") else gochar_res
-    except Exception:
+    except Exception as exc:
+        from loguru import logger
+
+        logger.warning("Gochar calculation skipped in PDF generation: {}", exc)
         gochar_d = None
 
     # 2. Execute KP Engine
@@ -2366,25 +2369,29 @@ def generate_comprehensive_kundli_pdf(
         overlays = gochar_d.get("lagna_overlays", [])
         triggers = gochar_d.get("event_triggers", [])
         if overlays or triggers:
-            ot_rows = [[Paragraph("Type", table_header), Paragraph("Planetary Alignment", table_header), Paragraph("Astrological Impact", table_header)]]
-            for ov in overlays:
-                ot_rows.append([
-                    Paragraph("<b>BNN Transit</b>", table_cell_bold),
-                    Paragraph(
-                        f"{_xml_escape(str(ov.get('transit_planet', '')))} -> {_xml_escape(str(ov.get('natal_planet', '')))} "
-                        f"({_xml_escape(str(ov.get('relation_label') or ov.get('relation', '')))}"
-                        f"{(', ' + _xml_escape(str(ov['strength_label']))) if ov.get('strength_label') else ''})",
-                        table_cell,
-                    ),
-                    Paragraph(_xml_escape(str(ov.get("effect", ""))), table_cell_left),
-                ])
+            story.append(Spacer(1, 4))
+            story.append(Paragraph("BHRIGU NANDI NADI (BNN) 6-PLANET TRANSIT OVERLAYS &amp; EVENT TRIGGERS", ParagraphStyle("BnnSubH", parent=body_text, fontName="Helvetica-Bold", fontSize=9.5, textColor=NAVY_PRIMARY, spaceAfter=4)))
+            ot_rows = [[Paragraph("Type / Strength", table_header), Paragraph("Planetary Alignment &amp; Relation", table_header), Paragraph("Astrological Impact", table_header)]]
             for tr in triggers:
                 ot_rows.append([
                     Paragraph("<b>Event Trigger</b>", table_cell_bold),
                     Paragraph(f"{_xml_escape(str(tr.get('event', '')))} ({_xml_escape(str(tr.get('trigger', '')))})", table_cell),
                     Paragraph(_xml_escape(str(tr.get("description", ""))), table_cell_left),
                 ])
-            t_ot = Table(ot_rows, colWidths=[95, 165, 260])
+            for ov in overlays:
+                rel_txt = str(ov.get("relation_label") or ov.get("relation", ""))
+                str_lbl = str(ov.get("strength_label") or ov.get("strength") or "Transit")
+                is_strong = str(ov.get("strength", "")).lower() == "strong"
+                ot_rows.append([
+                    Paragraph(f"<b>BNN ({_xml_escape(str_lbl)})</b>" if is_strong else f"BNN ({_xml_escape(str_lbl)})", table_cell_bold if is_strong else table_cell),
+                    Paragraph(
+                        f"<b>{_xml_escape(str(ov.get('transit_planet', '')))} -> {_xml_escape(str(ov.get('natal_planet', '')))}</b><br/>"
+                        f"{_xml_escape(rel_txt)}",
+                        table_cell,
+                    ),
+                    Paragraph(_xml_escape(str(ov.get("effect", ""))), table_cell_left),
+                ])
+            t_ot = Table(ot_rows, colWidths=[95, 165, 260], repeatRows=1)
             t_ot.setStyle(TableStyle([
                 ("BACKGROUND", (0, 0), (-1, 0), GOLD_PRIMARY),
                 ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
@@ -2396,7 +2403,7 @@ def generate_comprehensive_kundli_pdf(
             story.append(t_ot)
             story.append(Spacer(1, 8))
 
-        ingresses = gochar_d.get("ingresses", [])[:12]
+        ingresses = gochar_d.get("ingresses", [])
         if ingresses:
             ing_rows = [[
                 Paragraph("Planet", table_header), Paragraph("Date", table_header),
@@ -2411,7 +2418,7 @@ def generate_comprehensive_kundli_pdf(
                     Paragraph(f"H{ing.get('house_from_lagna', '')} / H{ing.get('house_from_moon', '')}", table_cell),
                     Paragraph("Favourable" if ing.get("favourable") else "Challenging", table_cell_bold if ing.get("favourable") else table_cell),
                 ])
-            t_ing = Table(ing_rows, colWidths=[85, 95, 130, 100, 110])
+            t_ing = Table(ing_rows, colWidths=[85, 95, 130, 100, 110], repeatRows=1)
             t_ing.setStyle(TableStyle([
                 ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
                 ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
@@ -3016,47 +3023,49 @@ def generate_comprehensive_kundli_pdf(
     story.append(lk_rules_tbl)
     story.append(PageBreak())  # End of Page 106
 
-    # Siddh Jyotish Sutras, Medical Care Yogas, Astro-Vastu & Classical Remedies
-    from app.services.astrology.siddh_sutras import evaluate_kundli_siddh_sutras
+    # Siddh Jyotish Sutras, Medical Care Yogas, Astro-Vastu & Classical Remedies (uncapped, 100% web parity)
+    siddh_pdf = kd.get("siddh_sutras")
+    if not siddh_pdf:
+        from app.services.astrology.siddh_sutras import evaluate_kundli_siddh_sutras
 
-    siddh_pdf = evaluate_kundli_siddh_sutras(
-        d1_asc_sign=kd_res.d1_asc_sign,
-        d1_planets=kd_res.d1_planets,
-        gender=payload.gender,
-        language="en",
-    )
+        siddh_pdf = evaluate_kundli_siddh_sutras(
+            d1_asc_sign=kd_res.d1_asc_sign,
+            d1_planets=kd_res.d1_planets,
+            gender=payload.gender,
+            language="en",
+        )
     story.append(_chapter_header("siddh", "SIDDH JYOTISH SUTRAS, MEDICAL YOGAS &amp; TARGETED REMEDIES"))
-    story.append(Paragraph("Chart-verified classical house sutras, preventive health yogas, Astro-Vastu &amp; Lal Kitab Upay.", page_subhead))
+    story.append(Paragraph("Complete chart-verified classical house sutras, preventive health yogas, Astro-Vastu &amp; Lal Kitab Upay.", page_subhead))
     siddh_rows = [[
         Paragraph("Category", table_header),
         Paragraph("Sutra / Insight", table_header),
         Paragraph("Guidance &amp; Remedy", table_header),
     ]]
-    for item in siddh_pdf["sutras"][:6]:
+    for item in siddh_pdf.get("sutras", []):
         siddh_rows.append([
             Paragraph("<b>House Sutra</b>", table_cell_bold),
-            Paragraph(_xml_escape(item["title"]), table_cell_left),
-            Paragraph(_xml_escape(item["description"]), table_cell_left),
+            Paragraph(_xml_escape(str(item.get("title", ""))), table_cell_left),
+            Paragraph(_xml_escape(str(item.get("description", ""))), table_cell_left),
         ])
-    for item in siddh_pdf["medical_yogas"][:5]:
+    for item in siddh_pdf.get("medical_yogas", []):
         siddh_rows.append([
             Paragraph("<b>Health Care</b>", table_cell_bold),
-            Paragraph(_xml_escape(item["title"]), table_cell_left),
-            Paragraph(_xml_escape(item["description"]), table_cell_left),
+            Paragraph(_xml_escape(str(item.get("title", ""))), table_cell_left),
+            Paragraph(_xml_escape(str(item.get("description", ""))), table_cell_left),
         ])
-    for item in siddh_pdf["remedies"][:5]:
+    for item in siddh_pdf.get("remedies", []):
         siddh_rows.append([
-            Paragraph(f"<b>{_xml_escape(item['planet'])} Upay</b>", table_cell_bold),
-            Paragraph(_xml_escape(item["title"]), table_cell_left),
-            Paragraph(_xml_escape(item["description"]), table_cell_left),
+            Paragraph(f"<b>{_xml_escape(str(item.get('planet', '')))} Upay</b>", table_cell_bold),
+            Paragraph(_xml_escape(str(item.get("title", ""))), table_cell_left),
+            Paragraph(_xml_escape(str(item.get("description", ""))), table_cell_left),
         ])
-    for item in siddh_pdf["astro_vastu"][:2]:
+    for item in siddh_pdf.get("astro_vastu", []):
         siddh_rows.append([
             Paragraph("<b>Astro-Vastu</b>", table_cell_bold),
-            Paragraph(_xml_escape(item["title"]), table_cell_left),
-            Paragraph(_xml_escape(item["description"]), table_cell_left),
+            Paragraph(_xml_escape(str(item.get("title", ""))), table_cell_left),
+            Paragraph(_xml_escape(str(item.get("description", ""))), table_cell_left),
         ])
-    siddh_tbl = Table(siddh_rows, colWidths=[85, 165, 270])
+    siddh_tbl = Table(siddh_rows, colWidths=[85, 165, 270], repeatRows=1)
     siddh_tbl.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
         ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),

@@ -1477,31 +1477,44 @@ def build_multilingual_kundli_pdf(
             """)
 
         ot_rows = []
-        for ov in gochar.get("lagna_overlays", []):
-            ot_rows.append(
-                f"<tr><td><b>{'লগ্ন গোচর' if is_bn else 'लग्न युति'}</b></td>"
-                f"<td>{_esc(ov.get('transit_planet', ''))} -> {_esc(ov.get('natal_planet', ''))}"
-                f"<br/><small>{_esc(ov.get('relation_label') or ov.get('relation', ''))}"
-                f"{(' · ' + _esc(ov['strength_label'])) if ov.get('strength_label') else ''}</small></td>"
-                f"<td class='left'>{_esc(ov.get('effect', ''))}</td></tr>"
-            )
         for tr in gochar.get("event_triggers", []):
             ot_rows.append(
-                f"<tr><td><b>{'ট্রিগার' if is_bn else 'ट्रिगर'}</b></td>"
-                f"<td>{_esc(tr.get('event', ''))}</td>"
+                f"<tr><td><b>{'ইভেন্ট ট্রিগার' if is_bn else 'इवेंट ट्रिगर'}</b></td>"
+                f"<td><b>{_esc(tr.get('event', ''))}</b><br/><small>{_esc(tr.get('trigger', ''))}</small></td>"
                 f"<td class='left'>{_esc(tr.get('description', ''))}</td></tr>"
             )
+        for ov in gochar.get("lagna_overlays", []):
+            tp_raw = str(ov.get("transit_planet", ""))
+            np_raw = str(ov.get("natal_planet", ""))
+            tp_loc = ("লগ্ন" if is_bn else "लग्न") if tp_raw.lower() == "asc" else _tr_planet(tp_raw, lang)
+            np_loc = ("লগ্ন" if is_bn else "लग्न") if np_raw.lower() == "asc" else _tr_planet(np_raw, lang)
+            rel_txt = str(ov.get("relation_label") or ov.get("relation", ""))
+            str_lbl = str(ov.get("strength_label") or ov.get("strength") or "")
+            is_strong = str(ov.get("strength", "")).lower() == "strong"
+            badge_lbl = f"<b>BNN ({_esc(str_lbl)})</b>" if (is_strong and str_lbl) else (f"BNN ({_esc(str_lbl)})" if str_lbl else "BNN")
+            ot_rows.append(
+                f"<tr><td>{badge_lbl}</td>"
+                f"<td><b>{_esc(tp_loc)} → {_esc(np_loc)}</b><br/><small>{_esc(rel_txt)}</small></td>"
+                f"<td class='left'>{_esc(ov.get('effect', ''))}</td></tr>"
+            )
         if ot_rows:
-            _queue_html(f"""
-            <h2 class="ph">{'লগ্ন গোচর ও ইভেন্ট ট্রিগার' if is_bn else 'लग्न गोचर एवं इवेंट ट्रिगर'}</h2>
-            <table>
-              <tr><th class="gold">{'ধরন' if is_bn else 'प्रकार'}</th><th class="gold">{'যোগসূত্র' if is_bn else 'संयोग'}</th><th class="gold">{'প্রভাব' if is_bn else 'प्रभाव'}</th></tr>
-              {''.join(ot_rows)}
-            </table>
-            """)
+            for ch_i in range(0, len(ot_rows), 10):
+                ot_chunk = ot_rows[ch_i : ch_i + 10]
+                ot_hdr = (
+                    ("ভৃগু নন্দী নাড়ী (BNN) ৬-গ্রহ গোচর ও ইভেন্ট ট্রিগার" if is_bn else "भृगु नंदी नाड़ी (BNN) ६-ग्रह गोचर एवं इवेंट ट्रिगर")
+                    if ch_i == 0
+                    else ("BNN ৬-গ্রহ গোচর সংযোগ (চলমান)" if is_bn else "BNN ६-ग्रह गोचर संयोग (क्रमशः)")
+                )
+                _queue_html(f"""
+                <h2 class="ph">{ot_hdr}</h2>
+                <table>
+                  <tr><th class="gold">{'ধরন / বল' if is_bn else 'प्रकार / बल'}</th><th class="gold">{'যোগসূত্র' if is_bn else 'संयोग'}</th><th class="gold">{'প্রভাব' if is_bn else 'प्रभाव'}</th></tr>
+                  {''.join(ot_chunk)}
+                </table>
+                """)
 
         ing_rows = []
-        for ing in gochar.get("ingresses", [])[:12]:
+        for ing in gochar.get("ingresses", []):
             p_nm = ing.get("planet_bn" if is_bn else "planet_hi") or _tr_planet(ing.get("planet", ""), lang)
             s_nm = ing.get("to_sign_bn" if is_bn else "to_sign_hi") or _tr_rashi_name(ing.get("to_sign_name", ""), lang)
             fav_lbl = ("শুভ" if is_bn else "शुभ") if ing.get("favourable") else ("সতর্কতা" if is_bn else "सावधानी")
@@ -1511,15 +1524,22 @@ def build_multilingual_kundli_pdf(
                 f"<td><b>{fav_lbl}</b></td></tr>"
             )
         if ing_rows:
-            _queue_html(f"""
-            <h2 class="ph">{'আগামী ৬ মাসের গ্রহ রাশি পরিবর্তন (রাশি প্রবেশ)' if is_bn else 'आगामी ६ माह के प्रमुख ग्रह राशि परिवर्तन'}</h2>
-            <table>
-              <tr><th>{'গ্রহ' if is_bn else 'ग्रह'}</th><th>{'তারিখ' if is_bn else 'तिथि'}</th>
-                  <th>{'প্রবেশ রাশি' if is_bn else 'प्रवेश राशि'}</th><th>{'লগ্ন/চন্দ্র' if is_bn else 'लग्न/चंद्र'}</th>
-                  <th>{'ফলাফল' if is_bn else 'परिणाम'}</th></tr>
-              {''.join(ing_rows)}
-            </table>
-            """)
+            for ch_i in range(0, len(ing_rows), 14):
+                ing_chunk = ing_rows[ch_i : ch_i + 14]
+                ing_hdr = (
+                    ("আগামী ৬ মাসের গ্রহ রাশি পরিবর্তন (রাশি প্রবেশ)" if is_bn else "आगामी ६ माह के प्रमुख ग्रह राशि परिवर्तन")
+                    if ch_i == 0
+                    else ("রাশি পরিবর্তন তালিকা (চলমান)" if is_bn else "राशि परिवर्तन तालिका (क्रमशः)")
+                )
+                _queue_html(f"""
+                <h2 class="ph">{ing_hdr}</h2>
+                <table>
+                  <tr><th>{'গ্রহ' if is_bn else 'ग्रह'}</th><th>{'তারিখ' if is_bn else 'तिथि'}</th>
+                      <th>{'প্রবেশ রাশি' if is_bn else 'प्रवेश राशि'}</th><th>{'লগ্ন/চন্দ্র' if is_bn else 'लग्न/चंद्र'}</th>
+                      <th>{'ফলাফল' if is_bn else 'परिणाम'}</th></tr>
+                  {''.join(ing_chunk)}
+                </table>
+                """)
 
     # =========================================================================
     # PAGE 33: PANCHADHA MAITRI CHAKRA
@@ -2160,44 +2180,53 @@ def build_multilingual_kundli_pdf(
     for blk in lk_h_blocks:
         _queue_html(blk)
 
-    # Siddh Jyotish Sutras, Medical Yogas, Astro-Vastu & Remedies
-    from app.services.astrology.siddh_sutras import evaluate_kundli_siddh_sutras
-    from types import SimpleNamespace as _NS
+    # Siddh Jyotish Sutras, Medical Yogas, Astro-Vastu & Remedies (uncapped, 100% web parity)
+    siddh_loc = kd.get("siddh_sutras") if kd.get("selected_language") == lang else None
+    if not siddh_loc:
+        from app.services.astrology.siddh_sutras import evaluate_kundli_siddh_sutras
+        from types import SimpleNamespace as _NS
 
-    _siddh_planets = [
-        _NS(
-            name=p.get("name", ""),
-            sign_num=int(p.get("sign_num", 1) or 1),
-            house_num=int(p.get("house_num", 1) or 1),
-            is_retrograde=bool(p.get("is_retrograde", False)),
+        _siddh_planets = [
+            _NS(
+                name=p.get("name", ""),
+                sign_num=int(p.get("sign_num", 1) or 1),
+                house_num=int(p.get("house_num", 1) or 1),
+                is_retrograde=bool(p.get("is_retrograde", False)),
+            )
+            for p in kd.get("d1_planets", [])
+            if isinstance(p, dict)
+        ]
+        siddh_loc = evaluate_kundli_siddh_sutras(
+            d1_asc_sign=d1_asc_sign,
+            d1_planets=_siddh_planets,
+            gender=payload.gender,
+            language=lang,
         )
-        for p in kd.get("d1_planets", [])
-        if isinstance(p, dict)
-    ]
-    siddh_loc = evaluate_kundli_siddh_sutras(
-        d1_asc_sign=d1_asc_sign,
-        d1_planets=_siddh_planets,
-        gender=payload.gender,
-        language=lang,
-    )
     siddh_rows_html = []
-    for item in siddh_loc["sutras"][:6]:
-        siddh_rows_html.append(f"<tr><td><b>{'গৃহ সূত্র' if is_bn else 'गृह सूत्र'}</b></td><td class='left'>{_esc(item['title'])}</td><td class='left'>{_esc(item['description'])}</td></tr>")
-    for item in siddh_loc["medical_yogas"][:5]:
-        siddh_rows_html.append(f"<tr><td><b>{'স্বাস্থ্য যোগ' if is_bn else 'स्वास्थ्य योग'}</b></td><td class='left'>{_esc(item['title'])}</td><td class='left'>{_esc(item['description'])}</td></tr>")
-    for item in siddh_loc["remedies"][:5]:
-        siddh_rows_html.append(f"<tr><td><b>{_esc(item['planet'])}</b></td><td class='left'>{_esc(item['title'])}</td><td class='left'>{_esc(item['description'])}</td></tr>")
-    for item in siddh_loc["astro_vastu"][:2]:
-        siddh_rows_html.append(f"<tr><td><b>{'বাস্তু' if is_bn else 'वास्तु'}</b></td><td class='left'>{_esc(item['title'])}</td><td class='left'>{_esc(item['description'])}</td></tr>")
+    for item in siddh_loc.get("sutras", []):
+        siddh_rows_html.append(f"<tr><td><b>{'গৃহ সূত্র' if is_bn else 'गृह सूत्र'}</b></td><td class='left'>{_esc(item.get('title', ''))}</td><td class='left'>{_esc(item.get('description', ''))}</td></tr>")
+    for item in siddh_loc.get("medical_yogas", []):
+        siddh_rows_html.append(f"<tr><td><b>{'স্বাস্থ্য যোগ' if is_bn else 'स्वास्थ्य योग'}</b></td><td class='left'>{_esc(item.get('title', ''))}</td><td class='left'>{_esc(item.get('description', ''))}</td></tr>")
+    for item in siddh_loc.get("remedies", []):
+        siddh_rows_html.append(f"<tr><td><b>{_esc(item.get('planet', ''))}</b></td><td class='left'>{_esc(item.get('title', ''))}</td><td class='left'>{_esc(item.get('description', ''))}</td></tr>")
+    for item in siddh_loc.get("astro_vastu", []):
+        siddh_rows_html.append(f"<tr><td><b>{'বাস্তু' if is_bn else 'वास्तु'}</b></td><td class='left'>{_esc(item.get('title', ''))}</td><td class='left'>{_esc(item.get('description', ''))}</td></tr>")
     if siddh_rows_html:
-        _queue_html(f"""
-        <h2 class="ph">{'সিদ্ধ জ্যোতিষ সূত্র, স্বাস্থ্য যোগ ও পরীক্ষিত উপায়' if is_bn else 'सिद्ध ज्योतिष सूत्र, स्वास्थ्य योग एवं प्रमाणित उपाय'}</h2>
-        <p class="psub">{'জন্মকুণ্ডলি যাচাইকৃত সূত্র, প্রতিরোধমূলক স্বাস্থ্য সতর্কতা, অ্যাস্ট্রো-বাস্তু ও প্রতিকার।' if is_bn else 'कुंडली आधारित प्रमाणित सूत्र, स्वास्थ्य सावधानी, एस्ट्रो-वास्तु एवं उपाय।'}</p>
-        <table>
-          <tr><th>{'শ্রেণী' if is_bn else 'श्रेणी'}</th><th>{'সূত্র / যোগ' if is_bn else 'सूत्र / योग'}</th><th>{'বিস্তারিত ও প্রতিকার' if is_bn else 'विवरण एवं उपाय'}</th></tr>
-          {''.join(siddh_rows_html)}
-        </table>
-        """)
+        for ch_i in range(0, len(siddh_rows_html), 10):
+            s_chunk = siddh_rows_html[ch_i : ch_i + 10]
+            s_hdr = (
+                ('সিদ্ধ জ্যোতিষ সূত্র, স্বাস্থ্য যোগ ও পরীক্ষিত উপায়' if is_bn else 'सिद्ध ज्योतिष सूत्र, स्वास्थ्य योग एवं प्रमाणित उपाय')
+                if ch_i == 0
+                else ('সিদ্ধ জ্যোতিষ সূত্র ও প্রতিকার (চলমান)' if is_bn else 'सिद्ध ज्योतिष सूत्र एवं उपाय (क्रमशः)')
+            )
+            _queue_html(f"""
+            <h2 class="ph">{s_hdr}</h2>
+            <p class="psub">{'জন্মকুণ্ডলি যাচাইকৃত সূত্র, প্রতিরোধমূলক স্বাস্থ্য সতর্কতা, অ্যাস্ট্রো-বাস্তু ও প্রতিকার।' if is_bn else 'कुंडली आधारित प्रमाणित सूत्र, स्वास्थ्य सावधानी, एस्ट्रो-वास्तु एवं उपाय।'}</p>
+            <table>
+              <tr><th>{'শ্রেণী' if is_bn else 'श्रेणी'}</th><th>{'সূত্র / যোগ' if is_bn else 'सूत्र / योग'}</th><th>{'বিস্তারিত ও প্রতিকার' if is_bn else 'विवरण एवं उपाय'}</th></tr>
+              {''.join(s_chunk)}
+            </table>
+            """)
 
     _queue_html(f"""
     <h2 class="ph">{'লাল কিতাবের সর্বজনীন নিয়মাবলি ও সতর্কতা' if is_bn else 'लाल किताब के सार्वभौमिक नियम एवं सावधानियां'}</h2>
