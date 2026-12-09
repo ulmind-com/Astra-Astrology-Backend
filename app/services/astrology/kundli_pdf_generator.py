@@ -40,7 +40,10 @@ import io
 import math
 import os
 from datetime import UTC, date, datetime
+from html import escape as _xml_escape
 from typing import Any
+
+from loguru import logger
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -70,6 +73,8 @@ from app.services.astrology.kundli_service import calculate_kundli
 from app.services.astrology.kp_calculator import calculate_kp
 from app.services.astrology.dasha_calculator import calculate_advanced_dasha
 from app.services.astrology.annual_horoscope_engine import generate_annual_lal_kitab_report
+from app.services.astrology.graha_drishti import aspect_tables
+from app.services.astrology.tajika import calculate_varshaphala
 from app.services.astrology.numerology_engine import calculate_full_numerology
 
 
@@ -692,6 +697,209 @@ def parse_full_degree(deg_str: str) -> float:
 # MASTER 113-PAGE PDF BUILDER FUNCTION
 # =============================================================================
 
+
+
+# Classical graha japa counts (number of beej mantra repetitions for one anushthana).
+GRAHA_JAPA_COUNT = {
+    "Sun": "7,000", "Moon": "11,000", "Mars": "10,000", "Mercury": "9,000", "Jupiter": "19,000",
+    "Venus": "16,000", "Saturn": "23,000", "Rahu": "18,000", "Ketu": "17,000",
+}
+SIGN_LORD_BY_INDEX = [
+    "Mars", "Venus", "Mercury", "Moon", "Sun", "Mercury",
+    "Venus", "Mars", "Jupiter", "Saturn", "Saturn", "Jupiter",
+]
+
+
+def _friendly_signs(lagna_lord: str) -> list[str]:
+    """Signs owned by the Lagna lord and its natural friends (BPHS), in zodiac order."""
+    from app.services.astrology.kundli_service import PLANET_FRIENDS_MAP
+
+    lords = {lagna_lord, *PLANET_FRIENDS_MAP.get(lagna_lord, {}).get("friends", [])}
+    return [ZODIAC_NAMES[i] for i, lord in enumerate(SIGN_LORD_BY_INDEX) if lord in lords]
+
+
+def _personal_remedy_tables(rem: dict[str, Any], asc_sign: int) -> list[tuple[str, str, list[list[str]]]]:
+    """Gemstone, mantra and auspicious-factor tables from the chart's own remedies."""
+
+    def en(item: dict[str, Any], key: str) -> str:
+        return str(item.get(f"{key}_en") or item.get(key) or "").strip()
+
+    stones = [s for s in (rem.get("life_stone"), rem.get("lucky_stone"), rem.get("career_stone")) if isinstance(s, dict)]
+    stone_labels = ["Life Stone (Lagna lord)", "Lucky Stone (9th lord)", "Career Stone (10th lord)"]
+    gem_rows = [["Gemstone Category", "Primary Gem", "Ruling Planet", "Metal", "Finger", "Wearing Day"]]
+    for label, st in zip(stone_labels, stones):
+        name = en(st, "stone_name")
+        sanskrit = en(st, "sanskrit_name")
+        gem_rows.append([
+            label,
+            f"{name} ({sanskrit})" if sanskrit and sanskrit.lower() not in name.lower() else name,
+            en(st, "ruling_planet"),
+            en(st, "metal"),
+            en(st, "finger"),
+            en(st, "wearing_day"),
+        ])
+    if len(gem_rows) == 1:
+        gem_rows.append(["Not available", "-", "-", "-", "-", "-"])
+
+    mantra_rows = [["Planet", "Beej Mantra", "Japa Count", "Benefit"]]
+    seen: set[str] = set()
+    for st in stones:
+        planet = en(st, "ruling_planet")
+        if not planet or planet in seen:
+            continue
+        seen.add(planet)
+        mantra_rows.append([
+            planet,
+            str(st.get("beej_mantra_en") or st.get("beej_mantra") or ""),
+            GRAHA_JAPA_COUNT.get(planet, "108 daily"),
+            en(st, "benefit"),
+        ])
+    mantra_rows.append(["Maha Mrityunjaya", "Om Tryambakam Yajamahe Sugandhim Pushtivardhanam...", "108 daily", "Health and protection"])
+
+    lagna_lord = SIGN_LORD_BY_INDEX[(asc_sign - 1) % 12]
+    colors = rem.get("lucky_colors_en") or rem.get("lucky_colors") or []
+    numbers = rem.get("lucky_numbers") or []
+    factor_rows = [
+        ["Factor", "Recommendation", "Factor", "Recommendation"],
+        [
+            "Sacred Rudraksha", str(rem.get("rudraksha_recommendation_en") or rem.get("rudraksha_recommendation") or "-"),
+            "Ishta Devata", str(rem.get("ishta_devata_en") or rem.get("ishta_devata") or "-"),
+        ],
+        [
+            "Favorable Colors", ", ".join(str(c) for c in colors) or "-",
+            "Favorable Direction", str(rem.get("favorable_direction_en") or rem.get("favorable_direction") or "-"),
+        ],
+        [
+            "Lucky Numbers", ", ".join(str(n) for n in numbers) or "-",
+            "Friendly Signs", ", ".join(_friendly_signs(lagna_lord)),
+        ],
+        [
+            "Lagna Lord", lagna_lord,
+            "Favorable Day", en(stones[0], "wearing_day") if stones else "-",
+        ],
+    ]
+    return [
+        ("AUSPICIOUS GEMSTONES (ROYAL RATNA RECOMMENDATIONS)",
+         "Life, lucky and career stones from the lords of your 1st, 9th and 10th houses.", gem_rows),
+        ("SACRED VEDIC MANTRAS & ISHTA DEVATA WORSHIP",
+         "Beej mantras of your gemstone planets, with the classical japa count for each.", mantra_rows),
+        ("RUDRAKSHA SANCTIFICATION & AUSPICIOUS FACTORS",
+         f"Rudraksha, Ishta Devata, colors, direction and numbers from your {ZODIAC_NAMES[(asc_sign - 1) % 12]} Lagna.",
+         factor_rows),
+    ]
+
+
+YEAR_LORD_MEANING = {
+    "Sun": "Authority, government matters, father and recognition lead the year.",
+    "Moon": "Mind, home, mother, travel and public dealings lead the year.",
+    "Mars": "Energy, property, siblings, courage and disputes lead the year.",
+    "Mercury": "Learning, trade, communication and friends lead the year.",
+    "Jupiter": "Wisdom, children, teachers, fortune and expansion lead the year.",
+    "Venus": "Relationships, comforts, vehicles, arts and wealth lead the year.",
+    "Saturn": "Hard work, discipline, service and long-term duties lead the year.",
+}
+MUNTHA_HOUSE_MEANING = {
+    1: "Health, confidence and personal progress",
+    2: "Family support and steady income",
+    3: "Courage, siblings and successful efforts",
+    4: "Domestic worries and property strain",
+    5: "Children, studies and creative success",
+    6: "Illness, debts or disputes need care",
+    7: "Strain in partnership and travel",
+    8: "Obstacles, health and sudden setbacks need care",
+    9: "Fortune, religious merit and long journeys",
+    10: "Career rise, honours and status",
+    11: "Gains, fulfilled wishes and good friends",
+    12: "Expenses, losses and fatigue need care",
+}
+
+
+def _tajika_story_blocks(
+    tj: dict[str, Any] | None, year: int, annual_rep: dict[str, Any] | None
+) -> list[tuple[str, str, str, list[list[str]]]]:
+    """(title, subtitle, body html, table rows) for each Varshaphala chapter."""
+    esc = _xml_escape
+    quarters = (annual_rep or {}).get("quarters") or []
+
+    def quarter_text(i: int) -> str:
+        if i < len(quarters) and isinstance(quarters[i], dict):
+            q = quarters[i]
+            return f"<b>{esc(str(q.get('title', '')))}</b><br/>{esc(str(q.get('guidance', '')))}"
+        return "Quarterly guidance is not available for this chart."
+
+    quarter_titles = [
+        ("Quarter 1 Forecast (Months 1 to 3)", "First quarter of the solar return year."),
+        ("Quarter 2 Forecast (Months 4 to 6)", "Second quarter of the solar return year."),
+        ("Quarter 3 Forecast (Months 7 to 9)", "Third quarter of the solar return year."),
+        ("Quarter 4 Forecast (Months 10 to 12)", "Fourth quarter of the solar return year."),
+    ]
+
+    if not tj:
+        note = (
+            f"The Tajika values for {year} could not be calculated for this chart, so none are shown "
+            "rather than estimated ones."
+        )
+        blocks = [("Varshaphala Principles & Muntha Placement", "Solar return chart for the year.", note, [])]
+        blocks += [(t, d, quarter_text(i), []) for i, (t, d) in enumerate(quarter_titles)]
+        return blocks
+
+    muntha_verdict = "favourable" if tj["muntha_favourable"] else "unfavourable"
+    core = [
+        ["Metric", "Annual Value", "Analytical Meaning"],
+        ["Varsha Pravesh", tj["varsha_pravesh"], "Moment the Sun returns to its birth position; the year starts here"],
+        ["Varsha Lagna", tj["varsha_lagna"], "Ascendant of the annual chart at the birth place"],
+        ["Year Lord (Varsheshwara)", tj["year_lord"], YEAR_LORD_MEANING[tj["year_lord"]]],
+        [
+            "Muntha",
+            f"{tj['muntha_sign']} (House {tj['muntha_house']})",
+            f"{MUNTHA_HOUSE_MEANING[tj['muntha_house']]}; Muntha lord {tj['muntha_lord']} ({muntha_verdict})",
+        ],
+        ["Punya Saham", tj["punya_saham"], "Point of merit and fortune for the year"],
+    ]
+    intro = (
+        f"<b>Varshaphala {year}-{year + 1}</b><br/>"
+        f"Your solar return (Varsha Pravesh) falls on {esc(tj['varsha_pravesh'])}, a "
+        f"{'day' if tj['is_day'] else 'night'} return, with {esc(tj['varsha_lagna'])} rising. "
+        f"Having completed {tj['age_years']} years, your Muntha has moved to {esc(tj['muntha_sign'])}, the "
+        f"{tj['muntha_house']}th house of the annual chart, which is {muntha_verdict}: "
+        f"{esc(MUNTHA_HOUSE_MEANING[tj['muntha_house']].lower())}."
+    )
+    planet_rows = [["Planet", "Annual Position", "Annual House"]] + [
+        [p["planet"], p["position"], f"House {p['house']}"] for p in tj["planets"]
+    ]
+    bearer_rows = [["Office", "Planet", "Annual House", "Aspect on Lagna", "Pancha-vargiya Bala (of 20)"]] + [
+        [b["role"], b["planet"], f"House {b['house']}", (b["aspect"] or "none").capitalize(), f"{b['bala']:.2f}"]
+        for b in tj["office_bearers"]
+    ]
+    aspect_rows = [["Planet", "Annual House", "Aspect on Varsha Lagna"]] + [
+        [
+            p["planet"],
+            f"House {p['house']}",
+            {3: "Friendly", 5: "Friendly", 9: "Friendly", 11: "Friendly",
+             1: "Inimical (conjunct)", 4: "Inimical", 7: "Inimical", 10: "Inimical"}.get(p["house"], "None (2/6/8/12)"),
+        ]
+        for p in tj["planets"]
+        if p["planet"] not in ("Rahu", "Ketu")
+    ]
+    lord_body = (
+        f"<b>Year Lord: {esc(tj['year_lord'])}</b> ({esc(tj['year_lord_reason'])}). "
+        f"{esc(YEAR_LORD_MEANING[tj['year_lord']])}<br/><br/><i>Method:</i> {esc(tj['method'])}"
+    )
+    blocks = [
+        ("Varshaphala Principles & Muntha Placement", "Solar return, Varsha Lagna and Muntha progression.", intro, core),
+        ("Annual Planetary Longitudes", "Sidereal positions at the Varsha Pravesh and their annual houses.",
+         "Planetary positions at the exact moment of your solar return, counted from the Varsha Lagna.", planet_rows),
+        ("Punya Saham", "The Saham of merit and fortune.",
+         f"Punya Saham is {esc(tj['punya_saham'])}, computed as "
+         f"{'Moon - Sun' if tj['is_day'] else 'Sun - Moon'} + Ascendant for a "
+         f"{'day' if tj['is_day'] else 'night'} return (one sign added when the Ascendant is not between them).",
+         core[:1] + core[5:6]),
+        ("Pancha-Adhikari & Varsheshwara", "The five office-bearers and the Year Lord chosen among them.", lord_body, bearer_rows),
+        ("Tajika Aspects on the Varsha Lagna", "Friendly (3/5/9/11) and inimical (1/4/7/10) aspects; 2/6/8/12 give none.",
+         "Which planets of the annual chart reach the Varsha Lagna by a Tajika aspect.", aspect_rows),
+    ]
+    blocks += [(t, d, quarter_text(i), []) for i, (t, d) in enumerate(quarter_titles)]
+    return blocks
 
 def generate_comprehensive_kundli_pdf(
     payload: KundliCalculateRequest,
@@ -1859,18 +2067,28 @@ def generate_comprehensive_kundli_pdf(
     # PAGES 34-35: PARASHARI PLANETARY ASPECTS (GRAHA DRISHTI) (2 PAGES)
     # =========================================================================
     story.append(Paragraph("PARASHARI PLANETARY ASPECTS (SPECIAL & FULL GRAHA DRISHTI)", page_header))
-    story.append(Paragraph("Full 7th house aspects and special glances of Mars (4/8), Jupiter (5/9), and Saturn (3/10).", page_subhead))
+    story.append(Paragraph(
+        "Whole-sign aspects from your Lagna: every planet aspects the 7th from itself; Mars also the 4th & 8th, "
+        "Jupiter the 5th & 9th, Saturn the 3rd & 10th. Rahu and Ketu are not counted.",
+        page_subhead,
+    ))
+    drishti = aspect_tables(planet_positions, d1_asc_sign)
+
+    def _house_label(h: int) -> str:
+        return f"House {h} ({ZODIAC_NAMES[(d1_asc_sign - 1 + h - 1) % 12]})"
+
     dr_rows1 = [
-        [Paragraph("Planet", table_header), Paragraph("Direct Aspect (7th)", table_header), Paragraph("Special Glances", table_header), Paragraph("Aspect Strengths (Drik Bala)", table_header)],
-        [Paragraph("<b>Sun</b>", table_cell_bold), Paragraph("7th House Full Aspect", table_cell), Paragraph("None", table_cell), Paragraph("45.2 Virupas", table_cell)],
-        [Paragraph("<b>Moon</b>", table_cell_bold), Paragraph("7th House Full Aspect", table_cell), Paragraph("None", table_cell), Paragraph("52.8 Virupas", table_cell)],
-        [Paragraph("<b>Mars</b>", table_cell_bold), Paragraph("7th House Full Aspect", table_cell), Paragraph("4th & 8th Houses Full Aspect", table_cell_bold), Paragraph("58.4 Virupas", table_cell)],
-        [Paragraph("<b>Mercury</b>", table_cell_bold), Paragraph("7th House Full Aspect", table_cell), Paragraph("None", table_cell), Paragraph("42.0 Virupas", table_cell)],
-        [Paragraph("<b>Jupiter</b>", table_cell_bold), Paragraph("7th House Full Aspect", table_cell), Paragraph("5th & 9th Houses Trine Aspect", table_cell_bold), Paragraph("60.0 Virupas", table_cell)],
-        [Paragraph("<b>Venus</b>", table_cell_bold), Paragraph("7th House Full Aspect", table_cell), Paragraph("None", table_cell), Paragraph("48.5 Virupas", table_cell)],
-        [Paragraph("<b>Saturn</b>", table_cell_bold), Paragraph("7th House Full Aspect", table_cell), Paragraph("3rd & 10th Houses Full Aspect", table_cell_bold), Paragraph("56.2 Virupas", table_cell)],
+        [Paragraph("Planet", table_header), Paragraph("Placed In", table_header), Paragraph("Direct Aspect (7th)", table_header), Paragraph("Special Aspects", table_header), Paragraph("Nature", table_header)],
     ]
-    t_dr1 = Table(dr_rows1, colWidths=[90, 130, 160, 140])
+    for dp in drishti["planets"]:
+        dr_rows1.append([
+            Paragraph(f"<b>{dp['planet']}</b>", table_cell_bold),
+            Paragraph(_house_label(dp["house"]), table_cell),
+            Paragraph(_house_label(dp["seventh"]), table_cell),
+            Paragraph(", ".join(_house_label(h) for h in dp["special"]) or "None", table_cell_bold if dp["special"] else table_cell),
+            Paragraph(dp["nature"].capitalize(), table_cell),
+        ])
+    t_dr1 = Table(dr_rows1, colWidths=[70, 110, 110, 160, 70])
     t_dr1.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
         ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
@@ -1884,15 +2102,16 @@ def generate_comprehensive_kundli_pdf(
     story.append(Paragraph("HOUSE-BY-HOUSE PLANETARY ASPECT MATRIX", page_header))
     story.append(Paragraph("Complete breakdown of which planets cast benign and malefic rays onto each of the 12 Bhavas.", page_subhead))
     dr_rows2 = [
-        [Paragraph("Bhava", table_header), Paragraph("Sign & Degree", table_header), Paragraph("Benefic Aspects", table_header), Paragraph("Malefic Aspects", table_header), Paragraph("Net Bhava Dignity", table_header)],
+        [Paragraph("Bhava", table_header), Paragraph("Sign", table_header), Paragraph("Benefic Aspects", table_header), Paragraph("Malefic Aspects", table_header), Paragraph("Aspect Balance", table_header)],
     ]
-    for h_i in range(1, 13):
+    for hrow in drishti["houses"]:
+        h_i = hrow["house"]
         dr_rows2.append([
             Paragraph(f"<b>House {h_i}</b>", table_cell_bold),
             Paragraph(f"{ZODIAC_NAMES[(d1_asc_sign - 1 + h_i - 1) % 12]}", table_cell),
-            Paragraph("Jupiter, Venus", table_cell),
-            Paragraph("None (Shielded)", table_cell),
-            Paragraph("Promoted & Highly Auspicious", table_cell_left),
+            Paragraph(", ".join(hrow["benefic"]) or "None", table_cell),
+            Paragraph(", ".join(hrow["malefic"]) or "None", table_cell),
+            Paragraph(hrow["verdict"], table_cell_left),
         ])
     t_dr2 = Table(dr_rows2, colWidths=[70, 100, 110, 110, 130])
     t_dr2.setStyle(TableStyle([
@@ -2445,32 +2664,11 @@ def generate_comprehensive_kundli_pdf(
     # =========================================================================
     # PAGES 66-68: REMEDIAL SOLUTIONS & GEMSTONES (3 PAGES)
     # =========================================================================
-    rem_sections = [
-        ("AUSPICIOUS GEMSTONES (ROYAL RATNA RECOMMENDATIONS)", "Life stone, lucky stone, and fortune stone tailored to your planetary yogas.", [
-            ["Gemstone Category", "Primary Gem", "Ruling Planet", "Weight", "Metal & Finger", "Wearing Day & Timing"],
-            ["Life Stone (Lagna Ratna)", "Yellow Sapphire (Pukhraj)", "Jupiter", "4.25+ Carats", "Panchadhatu / Gold (Index)", "Thursday Sunrise"],
-            ["Lucky Stone (Bhagya Ratna)", "Ruby (Manikya)", "Sun", "3.5+ Carats", "Copper / Gold (Ring)", "Sunday Sunrise"],
-            ["Fortune Stone (Karya Ratna)", "Red Coral (Moonga)", "Mars", "5.25+ Carats", "Silver / Gold (Ring)", "Tuesday Morning"],
-        ]),
-        ("SACRED VEDIC MANTRAS & ISHTA DEVATA WORSHIP", "Empowering cosmic sound frequencies to align planetary vibrations.", [
-            ["Deity / Planet", "Beej Mantra", "Rosary (Mala)", "Total Count", "Ideal Timing"],
-            ["Surya (Sun)", "Om Hram Hreem Hroum Sah Suryaya Namah", "Rudraksha / Red Sandal", "7,000 chants", "Sunday Sunrise"],
-            ["Brihaspati (Jupiter)", "Om Gram Greem Groum Sah Gurave Namah", "Haldi / Sandalwood", "19,000 chants", "Thursday Morning"],
-            ["Mangala (Mars)", "Om Kram Kreem Kroum Sah Bhaumaya Namah", "Red Coral / Sandal", "10,000 chants", "Tuesday Dawn"],
-            ["Maha Mrityunjaya", "Om Tryambakam Yajamahe Sugandhim Pushtivardhanam...", "Rudraksha Mala", "108 daily", "Brahma Muhurta"],
-        ]),
-        ("RUDRAKSHA SANCTIFICATION & AUSPICIOUS FACTORS", "Energized sacred beads and favorable colors, days, directions, and numbers.", [
-            ["Factor", "Auspicious Recommendation", "Factor", "Auspicious Recommendation"],
-            ["Sacred Rudraksha", "5-Mukhi & 7-Mukhi Nepal", "Favorable Colors", "Deep Yellow, Gold, Crimson"],
-            ["Favorable Day", "Sunday, Thursday", "Favorable Direction", "East, North-East (Ishanya)"],
-            ["Lucky Numbers", "1, 3, 9", "Friendly Signs", "Aries, Leo, Sagittarius"],
-            ["Sanctification", "Prana Pratishtha via Gangajal", "Fasting Day", "Ekadashi / Thursday"],
-        ]),
-    ]
+    rem_sections = _personal_remedy_tables(kd.get("remedies") or {}, d1_asc_sign)
     for r_idx, (r_title, r_sub, r_tbl_data) in enumerate(rem_sections):
         story.append(_chapter_header("remedies", r_title) if r_idx == 0 else Paragraph(r_title, page_header))
         story.append(Paragraph(r_sub, page_subhead))
-        t_rem_sec = Table([[Paragraph(f"<b>{c}</b>" if idx == 0 else c, table_header if idx == 0 else table_cell) for c in row] for idx, row in enumerate(r_tbl_data)])
+        t_rem_sec = Table([[Paragraph(f"<b>{_xml_escape(c)}</b>" if idx == 0 else _xml_escape(c), table_header if idx == 0 else table_cell) for c in row] for idx, row in enumerate(r_tbl_data)])
         t_rem_sec.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
             ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
@@ -2682,47 +2880,44 @@ def generate_comprehensive_kundli_pdf(
     # =========================================================================
     # PAGES 80-88: TAJIKA VARSHAPHALA ANNUAL HOROSCOPE (9 PAGES)
     # =========================================================================
-    tajika_topics = [
-        ("Varshaphala Principles & Muntha Placement", "Solar return geometry, Varsha Lagna, and Muntha progressions."),
-        ("Annual Planetary Longitudes & Harsha Bala", "Tajika strengths: Kshetra, Uccha, Hadda, and Drekkana bala."),
-        ("16 Tajika Sahams Catalogue", "Punya Saham, Vidya Saham, Yashas Saham, and Karma Saham points."),
-        ("Dwadashavargiya Bala & Varsheshwara", "Determination of the Year Lord (Varsheshwara) among five contenders."),
-        ("Tajika Special Aspects & Yogas", "Ithasala, Esharpha, Nakta, Yamaya, and Kamboola yogas."),
-        ("Quarter 1 Forecast (Months 1 to 3)", "Detailed seasonal analysis for the first quarter of the solar return year."),
-        ("Quarter 2 Forecast (Months 4 to 6)", "Detailed seasonal analysis for the second quarter of the solar return year."),
-        ("Quarter 3 Forecast (Months 7 to 9)", "Detailed seasonal analysis for the third quarter of the solar return year."),
-        ("Quarter 4 Forecast (Months 10 to 12)", "Detailed seasonal analysis for the fourth quarter of the solar return year."),
-    ]
-    for tj_idx, (tj_name, tj_desc) in enumerate(tajika_topics, 80):
-        tj_hdr = f"TAJIKA ANNUAL HOROSCOPE (CHAPTER {tj_idx - 79}: {tj_name.upper()})"
-        story.append(_chapter_header("varshaphal", tj_hdr) if tj_idx == 80 else Paragraph(tj_hdr, page_header))
+    tajika_year = datetime.now().year
+    try:
+        tajika = calculate_varshaphala(
+            natal_sun=planet_positions["Sun"],
+            natal_asc_sign=d1_asc_sign,
+            birth_year=payload.year,
+            birth_month=payload.month,
+            birth_day=payload.day,
+            target_year=tajika_year,
+            latitude=payload.latitude if payload.latitude is not None else 22.5726,
+            longitude=payload.longitude if payload.longitude is not None else 88.3639,
+            tz_offset=float(payload.timezone if payload.timezone is not None else 5.5),
+            ayanamsa=getattr(payload, "ayanamsa", "lahiri"),
+        )
+    except Exception as exc:  # never let the annual pages break the whole report
+        logger.exception("Tajika Varshaphala failed: {}", exc)
+        tajika = None
+    for tj_idx, tj_block in enumerate(_tajika_story_blocks(tajika, tajika_year, annual_rep)):
+        tj_title, tj_desc, tj_body, tj_rows = tj_block
+        tj_hdr = f"TAJIKA ANNUAL HOROSCOPE (CHAPTER {tj_idx + 1}: {tj_title.upper()})"
+        story.append(_chapter_header("varshaphal", tj_hdr) if tj_idx == 0 else Paragraph(tj_hdr, page_header))
         story.append(Paragraph(tj_desc, page_subhead))
-
-        story.append(Paragraph(
-            f"<b>Annual Astrodynamic Calculations:</b><br/>"
-            f"The Varshaphala solar return occurs when the Sun reaches the exact sidereal longitude it occupied at the moment of birth. "
-            f"For the current solar year {datetime.now().year}, the annual chart reveals localized environmental factors, career opportunities, and health cycles. "
-            f"Muntha is positioned in an auspicious house, conferring fortitude against transient obstacles.<br/><br/>"
-            f"<b>Tajika Interpretation & Forecast:</b><br/>"
-            f"The planetary dispositors indicate positive momentum in professional initiatives and financial security.",
-            body_text
-        ))
+        story.append(Paragraph(tj_body, body_text))
         story.append(Spacer(1, 10))
-
-        tj_table = Table([
-            [Paragraph("Metric", table_header), Paragraph("Annual Value", table_header), Paragraph("Analytical Meaning", table_header)],
-            [Paragraph("Year Lord (Varsheshwara)", table_cell_bold), Paragraph("Jupiter", table_cell_bold), Paragraph("Confers expansion, wise counsel, and protective grace", table_cell_left)],
-            [Paragraph("Muntha Cusp", table_cell_bold), Paragraph("House 9", table_cell), Paragraph("Fortunate journeys, academic honors, and fortune", table_cell_left)],
-            [Paragraph("Punya Saham", table_cell_bold), Paragraph("Leo 18° 42'", table_cell), Paragraph("Abundance of merit and general auspiciousness", table_cell_left)],
-        ], colWidths=[120, 100, 300])
-        tj_table.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY if tj_idx % 2 == 0 else GOLD_PRIMARY),
-            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
-            ("TOPPADDING", (0, 0), (-1, -1), 4),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-        ]))
-        story.append(tj_table)
+        if tj_rows:
+            col_w = [120, 100, 300] if len(tj_rows[0]) == 3 else [110, 70, 90, 90, 160]
+            tj_table = Table(
+                [[Paragraph(_xml_escape(str(c)), table_header if r_i == 0 else (table_cell_bold if c_i == 0 else table_cell_left if c_i == len(row) - 1 else table_cell)) for c_i, c in enumerate(row)] for r_i, row in enumerate(tj_rows)],
+                colWidths=col_w,
+            )
+            tj_table.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY if tj_idx % 2 == 0 else GOLD_PRIMARY),
+                ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]))
+            story.append(tj_table)
         story.append(Spacer(1, 12))
 
     # =========================================================================
