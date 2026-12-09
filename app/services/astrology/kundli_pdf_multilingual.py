@@ -18,6 +18,7 @@ from typing import Any
 import pymupdf
 
 from app.services.astrology.gochar import describe_saturn_span, transit_timeline
+from app.services.astrology.jaimini import YOGINI_BN, YOGINI_HI
 
 ASSET_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../assets/kundli_template")
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../assets/fonts")
@@ -575,6 +576,7 @@ def build_multilingual_kundli_pdf(
     birth_tm_str: str,
     compute_shodashvarga_fn: Any,
     gochar: dict[str, Any] | None = None,
+    jaimini: dict[str, Any] | None = None,
 ) -> bytes:
     """Builds the DivinLink Kundli Master Dossier purely in Bengali (`bn`) or Hindi (`hi`)."""
     doc = pymupdf.open()
@@ -1155,7 +1157,7 @@ def build_multilingual_kundli_pdf(
         is_cur = d_item.get("is_current", False)
         l_tr = _tr_planet(d_item.get("lord", ""), lang)
         md_rows.append(
-            f"<tr><td><b>{l_tr}</b></td><td>{d_item.get('duration_years', 10)} {yr_lbl}</td>"
+            f"<tr><td><b>{l_tr}</b></td><td>{d_item.get('years', '-')} {yr_lbl}</td>"
             f"<td>{_esc(d_item.get('start_date', ''))}</td><td>{_esc(d_item.get('end_date', ''))}</td>"
             f"<td><b>{act_lbl if is_cur else fut_lbl}</b></td></tr>"
         )
@@ -1186,7 +1188,7 @@ def build_multilingual_kundli_pdf(
             for ad in antardashas:
                 ad_loc = _tr_planet(ad.get("lord", ""), lang)
                 ad_cur = ad.get("is_current", False)
-                st_lbl = ("<b>" + ("সক্রিয়" if is_bn else "सक्रिय") + "</b>") if ad_cur else ("আগত / পূর্ণ" if is_bn else "पूर्ण / आगामी")
+                st_lbl = ("<b>" + ("সক্রিয়" if is_bn else "सक्रिय") + "</b>") if ad_cur else (("জন্মের পূর্বে" if is_bn else "जन्म से पूर्व") if ad.get("end_date") == "-" else ("আগত / পূর্ণ" if is_bn else "पूर्ण / आगामी"))
                 sub_rows.append(
                     f"<tr><td><b>{md_name_loc} - {ad_loc}</b></td><td>{_esc(ad.get('start_date', ''))}</td>"
                     f"<td>{_esc(ad.get('end_date', ''))}</td><td>{st_lbl}</td></tr>"
@@ -1212,73 +1214,111 @@ def build_multilingual_kundli_pdf(
         _queue_html(blk)
 
     # =========================================================================
-    # PAGES 22-23: YOGINI 36-YEAR DASHA SYSTEM
+    # YOGINI 36-YEAR DASHA (computed from the Moon's nakshatra)
     # =========================================================================
-    yog_1 = [
-        ("মঙ্গলা", "मंगला", "Moon", "১ বছর", "१ वर्ष", "2020 - 2021", "পারিবারিক শান্তি ও মানসিক প্রশান্তি", "पारिवारिक शांति एवं मानसिक प्रसन्नता"),
-        ("পিঙ্গলা", "पिंगला", "Sun", "২ বছর", "२ वर्ष", "2021 - 2023", "তেজস্বিতা, সম্মান ও কর্মোন্নতি", "तेजस्विता, सम्मान एवं कार्योन्नति"),
-        ("ধান্যা", "धान्या", "Jupiter", "৩ বছর", "३ वर्ष", "2023 - 2026", "ধনবৃদ্ধি ও বিদ্যার্জনে সাফল্য", "धनवृद्धि एवं विद्या में सफलता"),
-        ("ভ্রামরী", "भ्रामरी", "Mars", "৪ বছর", "४ वर्ष", "2026 - 2030", "ভ্রমণ, পরাক্রম ও সাহসিক উদ্যোগ", "यात्रा, पराक्रम एवं साहसी कार्य"),
-    ]
-    yog_2 = [
-        ("ভদ্রিকা", "भद्रिका", "Mercury", "৫ বছর", "५ वर्ष", "2030 - 2035", "বুদ্ধিমত্তা ও ব্যবসায়িক সমৃদ্ধি", "बौद्धिक सफलता एवं व्यापारिक लाभ"),
-        ("উল্কা", "उल्का", "Saturn", "৬ বছর", "६ वर्ष", "2035 - 2041", "ধৈর্য পরীক্ষা ও শৃঙ্খলাবদ্ধ সংগ্রাম", "धैर्य परीक्षा एवं अनुशासित परिश्रम"),
-        ("সিদ্ধা", "सिद्धा", "Venus", "৭ বছর", "७ वर्ष", "2041 - 2048", "শিল্পসিদ্ধি, বৈভব ও শুভ মিত্রতা", "कला सिद्धि, समृद्धि एवं शुभ सहयोग"),
-        ("সঙ্কটা", "संकटा", "Rahu", "৮ বছর", "८ वर्ष", "2048 - 2056", "আধ্যাত্মিক জাগরণ ও কর্মমুক্তি", "आध्यात्मिक जागृति एवं कर्म-निवारण"),
-    ]
-    for _pg_idx, (part_lbl, y_list) in enumerate([
-        (("যোগিনী ৩৬-বর্ষীয় দশা (প্রথম ভাগ: মঙ্গলা থেকে ভ্রামরী)", "योगिनी ३६-वर्षीय दशा (भाग १: मंगला से भ्रामरी)"), yog_1),
-        (("যোগিনী ৩৬-বর্ষীয় দশা (দ্বিতীয় ভাগ: ভদ্রিকা থেকে সঙ্কটা)", "योगिनी ३६-वर्षीय दशा (भाग २: भद्रिका से संकटा)"), yog_2),
-    ], start=22):
-        y_rows = [
-            f"<tr><td><b>{ybn if is_bn else yhi}</b></td><td>{_tr_planet(pl, lang)}</td>"
-            f"<td>{dbn if is_bn else dhi}</td><td>{span}</td><td class='left'>{ebn if is_bn else ehi}</td></tr>"
-            for ybn, yhi, pl, dbn, dhi, span, ebn, ehi in y_list
-        ]
+    def _dt(v: Any) -> str:
+        return v.strftime("%d-%m-%Y") if hasattr(v, "strftime") else str(v)
+
+    now_lbl = "বর্তমান সক্রিয়" if is_bn else "वर्तमान सक्रिय"
+    yogini_eff = {
+        "Mangala": ("পারিবারিক শান্তি ও মানসিক প্রশান্তি", "पारिवारिक शांति एवं मानसिक प्रसन्नता"),
+        "Pingala": ("তেজ, কর্তৃত্ব, তবে উত্তাপ ও চাপ", "तेज, अधिकार, किंतु ताप एवं तनाव"),
+        "Dhanya": ("ধনবৃদ্ধি, বিদ্যা ও আশীর্বাদ", "धनवृद्धि, विद्या एवं आशीर्वाद"),
+        "Bhramari": ("ভ্রমণ, অস্থিরতা ও সাহসী উদ্যোগ", "यात्रा, अस्थिरता एवं साहसी कार्य"),
+        "Bhadrika": ("বুদ্ধি, ব্যবসা ও বন্ধুত্ব", "बुद्धि, व्यापार एवं मित्रता"),
+        "Ulka": ("কঠোর পরিশ্রম, বিলম্ব ও শৃঙ্খলা", "कठोर परिश्रम, विलंब एवं अनुशासन"),
+        "Siddha": ("সুখ-সুবিধা, শিল্প ও লক্ষ্যসিদ্ধি", "सुख-सुविधा, कला एवं लक्ष्य सिद्धि"),
+        "Sankata": ("উত্থান-পতন, আকস্মিক পরিবর্তন ও কর্মফল", "उथल-पुथल, आकस्मिक परिवर्तन एवं कर्मफल"),
+    }
+    yog_list = (jaimini or {}).get("yogini_dasha", [])
+    y_rows = []
+    for yg in yog_list:
+        bal = (" (ভোগ্য)" if is_bn else " (भोग्य)") if yg.get("is_balance") else ""
+        y_rows.append(
+            f"<tr><td><b>{yg['name_bn'] if is_bn else yg['name_hi']}</b></td><td>{_tr_planet(yg['lord'], lang)}</td>"
+            f"<td>{yg['years']} {yr_lbl}{bal}</td><td>{_dt(yg['start'])}</td><td>{_dt(yg['end'])}</td>"
+            f"<td class='left'>{yogini_eff.get(yg['name'], ('', ''))[0 if is_bn else 1]}</td>"
+            f"<td><b>{now_lbl if yg.get('is_current') else ''}</b></td></tr>"
+        )
+    y_hdr = (
+        f"<tr><th>{'যোগিনী' if is_bn else 'योगिनी'}</th><th>{'অধিপতি' if is_bn else 'स्वामी'}</th>"
+        f"<th>{'সময়কাল' if is_bn else 'अवधि'}</th><th>{'শুরু' if is_bn else 'प्रारंभ'}</th><th>{'শেষ' if is_bn else 'समाप्ति'}</th>"
+        f"<th>{'প্রকৃতি' if is_bn else 'स्वभाव'}</th><th>{'স্থিতি' if is_bn else 'स्थिति'}</th></tr>"
+    )
+    y_sub = (
+        "আট যোগিনীর ৩৬ বছরের চক্র। প্রথম যোগিনী জন্মনক্ষত্র থেকে ((নক্ষত্র সংখ্যা + ৩) ÷ ৮-এর ভাগশেষ) এবং ভোগ্যকাল চন্দ্রের নক্ষত্রের অবশিষ্ট অংশ থেকে গণিত।"
+        if is_bn else
+        "आठ योगिनियों का ३६ वर्ष का चक्र। प्रथम योगिनी जन्म नक्षत्र से ((नक्षत्र संख्या + ३) ÷ ८ का शेषफल) तथा भोग्य काल चंद्र के नक्षत्र के शेष भाग से गणित।"
+    )
+    for ci in range(0, max(len(y_rows), 1), 18):
         _queue_html(f"""
-        <h2 class="ph">{part_lbl[0 if is_bn else 1]}</h2>
+        <h2 class="ph">{'যোগিনী ৩৬-বর্ষীয় দশা' if is_bn else 'योगिनी ३६-वर्षीय दशा'}</h2>
+        {f'<p class="psub">{y_sub}</p>' if ci == 0 else ''}
+        <table>{y_hdr}{''.join(y_rows[ci:ci + 18])}</table>
+        """)
+    cur_yog = next((yg for yg in yog_list if yg.get("is_current")), None)
+    if cur_yog:
+        ya_rows = "".join(
+            f"<tr><td><b>{(cur_yog['name_bn'] if is_bn else cur_yog['name_hi'])} - "
+            f"{(YOGINI_BN if is_bn else YOGINI_HI)[ya['name']]}</b></td><td>{_tr_planet(ya['lord'], lang)}</td>"
+            f"<td>{_dt(ya['start'])}</td><td>{_dt(ya['end'])}</td><td><b>{now_lbl if ya.get('is_current') else ''}</b></td></tr>"
+            for ya in cur_yog.get("antardashas", [])
+        )
+        _queue_html(f"""
+        <h2 class="ph">{'চলতি যোগিনী দশার অন্তর্দশা' if is_bn else 'चालू योगिनी दशा की अंतर्दशा'}</h2>
         <table>
-          <tr><th>{'যোগিনী' if is_bn else 'योगिनी'}</th><th>{'অধিপতি গ্রহ' if is_bn else 'स्वामी ग्रह'}</th>
-              <th>{'সময়কাল' if is_bn else 'अवधि'}</th><th>{'সময়সীমা' if is_bn else 'काल'}</th>
-              <th>{'শাস্ত্রীয় ফল' if is_bn else 'शास्त्रीय प्रभाव'}</th></tr>
-          {''.join(y_rows)}
+          <tr><th class="gold">{'অন্তর্দশা' if is_bn else 'अंतर्दशा'}</th><th class="gold">{'অধিপতি' if is_bn else 'स्वामी'}</th>
+              <th class="gold">{'শুরু' if is_bn else 'प्रारंभ'}</th><th class="gold">{'শেষ' if is_bn else 'समाप्ति'}</th>
+              <th class="gold">{'স্থিতি' if is_bn else 'स्थिति'}</th></tr>
+          {ya_rows}
         </table>
         """)
 
     # =========================================================================
-    # PAGES 24-26: JAIMINI CHARA DASHA (3 PAGES)
+    # JAIMINI CHARA DASHA (K.N. RAO METHOD)
     # =========================================================================
-    chara_titles = [
-        ("মূল নীতি ও পরিচিতি", "सिद्धांत एवं परिचय"),
-        ("প্রথম ৬ রাশির অন্তর্দশা", "प्रथम ६ राशियों की अंतर्दशा"),
-        ("শেষ ৬ রাশি ও আরূঢ় পদ", "अंतिम ६ राशियां एवं आरूढ़ पद"),
+    cd_info = (jaimini or {}).get("chara_dasha", {})
+    cd_list = cd_info.get("periods", [])
+    fwd = cd_info.get("direction") == "zodiacal"
+    c_rows = [
+        f"<tr><td><b>{_tr_rashi_idx(cp['sign'], lang)}</b></td><td>{_tr_planet(cp['lord'], lang)}</td>"
+        f"<td>{cp['years']} {yr_lbl}</td><td>{_dt(cp['start'])}</td><td>{_dt(cp['end'])}</td><td>{cp['cycle']}</td>"
+        f"<td><b>{now_lbl if cp.get('is_current') else ''}</b></td></tr>"
+        for cp in cd_list
     ]
-    chara_blocks: list[str] = []
-    for cp_idx, (cbn, chi) in enumerate(chara_titles, 1):
-        start_r = (cp_idx - 1) * 4
-        ch_rows = []
-        for r_i in range(start_r, min(start_r + 4, 12)):
-            r_name = _tr_rashi_idx(r_i + 1, lang)
-            r_lord = _tr_planet(
-                ["Mars", "Venus", "Mercury", "Moon", "Sun", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Saturn", "Jupiter"][r_i],
-                lang,
-            )
-            eff = "প্রধান ভাব সক্রিয় ও কর্মজীবনে উন্নতি" if is_bn else "मुख्य भाव सक्रिय एवं कार्यक्षेत्र में प्रगति"
-            ch_rows.append(
-                f"<tr><td><b>{r_name}</b></td><td>{r_lord}</td><td>{(r_i % 7) + 5} {yr_lbl}</td>"
-                f"<td>{2020 + r_i * 4} - {2024 + r_i * 4}</td><td class='left'>{eff}</td></tr>"
-            )
-        chara_blocks.append(f"""
-        <h2 class="ph">{'জৈমিনি চর দশা' if is_bn else 'जैमिनी चर दशा'} ({cbn if is_bn else chi})</h2>
+    c_hdr = (
+        f"<tr><th>{'রাশি দশা' if is_bn else 'राशि दशा'}</th><th>{'গৃহীত অধিপতি' if is_bn else 'गृहीत स्वामी'}</th>"
+        f"<th>{'সময়কাল' if is_bn else 'अवधि'}</th><th>{'শুরু' if is_bn else 'प्रारंभ'}</th><th>{'শেষ' if is_bn else 'समाप्ति'}</th>"
+        f"<th>{'চক্র' if is_bn else 'चक्र'}</th><th>{'স্থিতি' if is_bn else 'स्थिति'}</th></tr>"
+    )
+    c_sub = (
+        f"লগ্ন রাশি থেকে শুরু, {'রাশিচক্রের ক্রমে' if fwd else 'বিপরীত ক্রমে'} (লগ্নের নবম রাশি বিষম-পদ না সম-পদ তা দেখে)। "
+        "বর্ষ = রাশি থেকে তার অধিপতি পর্যন্ত গণনা বিয়োগ এক (অধিপতি স্বরাশিতে থাকলে ১২; উচ্চে +১, নীচে -১)। দ্বিতীয় চক্রে প্রতিটি রাশি পায় ১২ বিয়োগ প্রথম চক্রের বর্ষ।"
+        if is_bn else
+        f"लग्न राशि से आरंभ, {'राशिचक्र के क्रम में' if fwd else 'विपरीत क्रम में'} (लग्न से नवम राशि विषम-पद या सम-पद देखकर)। "
+        "वर्ष = राशि से उसके स्वामी तक गणना घटा एक (स्वामी स्वराशि में हो तो १२; उच्च +१, नीच -१)। द्वितीय चक्र में प्रत्येक राशि को १२ घटा प्रथम चक्र के वर्ष।"
+    )
+    for ci in range(0, max(len(c_rows), 1), 18):
+        _queue_html(f"""
+        <h2 class="ph">{'জৈমিনি চর দশা (কে.এন. রাও পদ্ধতি)' if is_bn else 'जैमिनी चर दशा (के.एन. राव पद्धति)'}</h2>
+        {f'<p class="psub">{c_sub}</p>' if ci == 0 else ''}
+        <table>{c_hdr}{''.join(c_rows[ci:ci + 18])}</table>
+        """)
+    cur_cd = next((cp for cp in cd_list if cp.get("is_current")), None)
+    if cur_cd:
+        ca_rows = "".join(
+            f"<tr><td><b>{_tr_rashi_idx(cur_cd['sign'], lang)} - {_tr_rashi_idx(ca['sign'], lang)}</b></td>"
+            f"<td>{_dt(ca['start'])}</td><td>{_dt(ca['end'])}</td><td><b>{now_lbl if ca.get('is_current') else ''}</b></td></tr>"
+            for ca in cur_cd.get("antardashas", [])
+        )
+        _queue_html(f"""
+        <h2 class="ph">{'চলতি চর দশার ১২ অন্তর্দশা' if is_bn else 'चालू चर दशा की १२ अंतर्दशाएं'}</h2>
         <table>
-          <tr><th>{'রাশি দশা' if is_bn else 'राशि दशा'}</th><th>{'রাশ্যাধিপতি' if is_bn else 'राशि स्वामी'}</th>
-              <th>{'সময়কাল' if is_bn else 'अवधि'}</th><th>{'বর্ষসীমা' if is_bn else 'काल'}</th>
-              <th>{'ফল বিবরণ' if is_bn else 'फल विवरण'}</th></tr>
-          {''.join(ch_rows)}
+          <tr><th class="gold">{'অন্তর্দশা' if is_bn else 'अंतर्दशा'}</th><th class="gold">{'শুরু' if is_bn else 'प्रारंभ'}</th>
+              <th class="gold">{'শেষ' if is_bn else 'समाप्ति'}</th><th class="gold">{'স্থিতি' if is_bn else 'स्थिति'}</th></tr>
+          {ca_rows}
         </table>
         """)
-    for blk in chara_blocks:
-        _queue_html(blk)
 
     # 12-month transit timeline: real ingress dates, BAV bindus and running dasha.
     tl_data: list[dict[str, Any]] = []
@@ -1614,14 +1654,28 @@ def build_multilingual_kundli_pdf(
     # =========================================================================
     # PAGE 37: JAIMINI KARAKAMSHA & SPECIAL LAGNAS
     # =========================================================================
-    kl_sign = _tr_rashi_name(chara_karakas.get("AK", {}).get("sign", "Leo"), lang)
+    sl_d = (jaimini or {}).get("special_lagnas", {})
+    sign_only = "কেবল রাশি" if is_bn else "केवल राशि"
+
+    def _sl(key: str) -> tuple[str, str]:
+        v = sl_d.get(key)
+        if not v:
+            return "-", "-"
+        sign_txt = v["sign_bn"] if is_bn else v["sign_hi"]
+        if v.get("degree"):
+            return sign_txt, v["degree"]
+        if key == "KL":
+            return sign_txt, ("আত্মকারক " if is_bn else "आत्मकारक ") + _tr_planet(str(v.get("atmakaraka", "")), lang)
+        return sign_txt, sign_only
+
     spec_lagnas = [
-        ("কারকাংশ লগ্ন (KL)", "कारकांश लग्न (KL)", kl_sign, "আত্মকারকের নবাংশ রাশি" if is_bn else "आत्मकारक नवांश राशि", "আত্মিক উদ্দেশ্য ও উচ্চতর আধ্যাত্মিক পথ", "आध्यात्मिक उद्देश्य एवं जीवन लक्ष्य"),
-        ("আরূঢ় লগ্ন (AL)", "आरूढ़ लग्न (AL)", _tr_rashi_idx(1, lang), "১৪° ২২'" if is_bn else "१४° २२'", "সামাজিক প্রতিপত্তি, খ্যাতি ও বাহ্যিক পরিচিতি", "सामाजिक प्रतिष्ठा, यश एवं बाह्य छवि"),
-        ("উপপদ লগ্ন (UL)", "उपपद लग्न (UL)", _tr_rashi_idx(7, lang), "২৮° ১০'" if is_bn else "२८° १०'", "জীবনসঙ্গী, দাম্পত্য সুখ ও পারিবারিক বন্ধন", "जीवनसाथी, दांपत्य सुख एवं पारिवारिक सामंजस्य"),
-        ("ঘটিকা লগ্ন (GL)", "घटिका लग्न (GL)", _tr_rashi_idx(3, lang), "০৫° ৪৫'" if is_bn else "०५° ४५'", "ক্ষমতা, প্রশাসনিক পদমর্যাদা ও নেতৃত্ব", "सत्ता, प्रशासनिक पद एवं प्रभाव"),
-        ("হোরা লগ্ন (HL)", "होरा लग्न (HL)", _tr_rashi_idx(2, lang), "১৯° ৩০'" if is_bn else "१९° ३०'", "আর্থিক সঞ্চয়, স্থাবর সম্পদ ও আয় স্থায়িত্ব", "धन संचय, संपत्ति एवं आर्थिक स्थायित्व"),
-        ("শ্রী লগ্ন (SL)", "श्री लग्न (SL)", _tr_rashi_idx(4, lang), "০৮° ১২'" if is_bn else "०८° १२'", "মা লক্ষ্মীর কৃপা, সৌভাগ্য ও সার্বিক সমৃদ্ধি", "महालक्ष्मी कृपा, सौभाग्य एवं समृद्धि"),
+        ("কারকাংশ লগ্ন (KL)", "कारकांश लग्न (KL)", *_sl("KL"), "আত্মিক উদ্দেশ্য ও উচ্চতর আধ্যাত্মিক পথ", "आध्यात्मिक उद्देश्य एवं जीवन लक्ष्य"),
+        ("আরূঢ় লগ্ন (AL)", "आरूढ़ लग्न (AL)", *_sl("AL"), "সামাজিক প্রতিপত্তি, খ্যাতি ও বাহ্যিক পরিচিতি", "सामाजिक प्रतिष्ठा, यश एवं बाह्य छवि"),
+        ("উপপদ লগ্ন (UL)", "उपपद लग्न (UL)", *_sl("UL"), "জীবনসঙ্গী, দাম্পত্য সুখ ও পারিবারিক বন্ধন", "जीवनसाथी, दांपत्य सुख एवं पारिवारिक सामंजस्य"),
+        ("ঘটিকা লগ্ন (GL)", "घटिका लग्न (GL)", *_sl("GL"), "ক্ষমতা, প্রশাসনিক পদমর্যাদা ও নেতৃত্ব", "सत्ता, प्रशासनिक पद एवं प्रभाव"),
+        ("হোরা লগ্ন (HL)", "होरा लग्न (HL)", *_sl("HL"), "আর্থিক সঞ্চয়, স্থাবর সম্পদ ও আয় স্থায়িত্ব", "धन संचय, संपत्ति एवं आर्थिक स्थायित्व"),
+        ("ভাব লগ্ন (BL)", "भाव लग्न (BL)", *_sl("BL"), "সামগ্রিক প্রাণশক্তি ও ভাবের মাধ্যমে আত্মপ্রকাশ", "समग्र प्राणशक्ति एवं भावों के माध्यम से आत्म-अभिव्यक्ति"),
+        ("শ্রী লগ্ন (SL)", "श्री लग्न (SL)", *_sl("SL"), "মা লক্ষ্মীর কৃপা, সৌভাগ্য ও সার্বিক সমৃদ্ধি", "महालक्ष्मी कृपा, सौभाग्य एवं समृद्धि"),
     ]
     sl_rows = [
         f"<tr><td><b>{bn_n if is_bn else hi_n}</b></td><td>{sgn}</td><td>{deg}</td><td class='left'>{dbn if is_bn else dhi}</td></tr>"

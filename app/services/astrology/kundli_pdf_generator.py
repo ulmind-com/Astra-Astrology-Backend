@@ -925,6 +925,13 @@ def generate_comprehensive_kundli_pdf(
 
     # Mathematical Vedic Derivations
     chara_karakas = compute_jaimini_chara_karakas(planet_positions)
+    jaimini_d: dict[str, Any] | None = None
+    try:
+        from app.services.astrology.jaimini import jaimini_report
+
+        jaimini_d = jaimini_report(payload, planet_positions, asc_lon)
+    except Exception:
+        jaimini_d = None
     ashtakavarga = compute_parashara_ashtakavarga(planet_positions, asc_lon)
     maitri = compute_panchadha_maitri(planet_positions)
     shadbala = compute_shadbala(planet_positions, asc_lon)
@@ -1016,6 +1023,7 @@ def generate_comprehensive_kundli_pdf(
             birth_tm_str=birth_tm_str,
             compute_shodashvarga_fn=compute_shodashvarga,
             gochar=gochar_d,
+            jaimini=jaimini_d,
         )
 
     story = []
@@ -1575,7 +1583,7 @@ def generate_comprehensive_kundli_pdf(
         is_cur = d_item.get("is_current", False)
         m_rows.append([
             Paragraph(f"<b>{d_item.get('lord', '')}</b>", table_cell_bold),
-            Paragraph(f"{d_item.get('duration_years', 10)} Years", table_cell),
+            Paragraph(f"{d_item.get('years', '-')} Years", table_cell),
             Paragraph(str(d_item.get("start_date", "")), table_cell),
             Paragraph(str(d_item.get("end_date", "")), table_cell),
             Paragraph("<b>ACTIVE NOW</b>" if is_cur else "Completed / Future", table_cell_bold if is_cur else table_cell),
@@ -1620,7 +1628,7 @@ def generate_comprehensive_kundli_pdf(
                     Paragraph(f"<b>{_xml_escape(lord_name)} - {_xml_escape(str(ad_lord))}</b>", table_cell_bold),
                     Paragraph(_xml_escape(str(ad.get("start_date", ""))), table_cell),
                     Paragraph(_xml_escape(str(ad.get("end_date", ""))), table_cell),
-                    Paragraph("<b>ACTIVE NOW</b>" if ad_cur else "Scheduled", table_cell_bold if ad_cur else table_cell),
+                    Paragraph("<b>ACTIVE NOW</b>" if ad_cur else ("Before birth" if ad.get("end_date") == "-" else "Scheduled"), table_cell_bold if ad_cur else table_cell),
                 ])
         else:
             for sub_p in PLANET_NAMES:
@@ -1642,77 +1650,122 @@ def generate_comprehensive_kundli_pdf(
         story.append(Spacer(1, 10))
 
     # =========================================================================
-    # PAGES 22-23: YOGINI 36-YEAR DASHA SYSTEM (2 PAGES)
+    # YOGINI 36-YEAR DASHA (computed from the Moon's nakshatra)
     # =========================================================================
-    story.append(Paragraph("YOGINI 36-YEAR DASHA SYSTEM (PART 1: MANGALA TO BHRAMARI)", page_header))
-    story.append(Paragraph("Tantric 36-year cycle measuring spiritual evolution and karmic triggers.", page_subhead))
-    yog_rows1 = [
-        [Paragraph("Yogini", table_header), Paragraph("Lord", table_header), Paragraph("Duration", table_header), Paragraph("Timeline", table_header), Paragraph("Effects", table_header)],
-        [Paragraph("<b>Mangala</b>", table_cell_bold), Paragraph("Moon", table_cell), Paragraph("1 Year", table_cell), Paragraph("2020 - 2021", table_cell), Paragraph("Domestic peace, emotional fulfillment", table_cell_left)],
-        [Paragraph("<b>Pingala</b>", table_cell_bold), Paragraph("Sun", table_cell), Paragraph("2 Years", table_cell), Paragraph("2021 - 2023", table_cell), Paragraph("Vitality, authority, career expansion", table_cell_left)],
-        [Paragraph("<b>Dhanya</b>", table_cell_bold), Paragraph("Jupiter", table_cell), Paragraph("3 Years", table_cell), Paragraph("2023 - 2026", table_cell), Paragraph("Wealth, academic accomplishments", table_cell_left)],
-        [Paragraph("<b>Bhramari</b>", table_cell_bold), Paragraph("Mars", table_cell), Paragraph("4 Years", table_cell), Paragraph("2026 - 2030", table_cell), Paragraph("Travel, valor, dynamic undertakings", table_cell_left)],
-    ]
-    t_yog1 = Table(yog_rows1, colWidths=[80, 70, 70, 90, 210])
-    t_yog1.setStyle(TableStyle([
+    def _d(dt_val: Any) -> str:
+        return dt_val.strftime("%d-%m-%Y") if hasattr(dt_val, "strftime") else str(dt_val)
+
+    yogini_effects = {
+        "Mangala": "Domestic peace, emotional fulfilment", "Pingala": "Vitality, authority, heat and strain",
+        "Dhanya": "Wealth, learning, blessings", "Bhramari": "Travel, restlessness, bold ventures",
+        "Bhadrika": "Intellect, trade, friendships", "Ulka": "Hard work, delays, discipline",
+        "Siddha": "Comforts, arts, success in aims", "Sankata": "Upheavals, sudden change, karmic tests",
+    }
+    story.append(Paragraph("YOGINI 36-YEAR DASHA SYSTEM", page_header))
+    story.append(Paragraph(
+        "Eight Yoginis in a 36-year cycle. The first Yogini is fixed by the Moon's nakshatra "
+        "((nakshatra number + 3) mod 8) and the balance by how much of the nakshatra the Moon had left at birth.",
+        page_subhead,
+    ))
+    yog_list = (jaimini_d or {}).get("yogini_dasha", [])
+    yog_rows = [[Paragraph(h, table_header) for h in ("Yogini", "Lord", "Years", "Starts", "Ends", "Nature", "Status")]]
+    for yg in yog_list:
+        yog_rows.append([
+            Paragraph(f"<b>{yg['name']}</b>", table_cell_bold), Paragraph(yg["lord"], table_cell),
+            Paragraph(f"{yg['years']}" + (" (bal.)" if yg.get("is_balance") else ""), table_cell),
+            Paragraph(_d(yg["start"]), table_cell), Paragraph(_d(yg["end"]), table_cell),
+            Paragraph(yogini_effects.get(yg["name"], ""), table_cell_left),
+            Paragraph("<b>ACTIVE NOW</b>" if yg.get("is_current") else "", table_cell_bold),
+        ])
+    if len(yog_rows) == 1:
+        yog_rows.append([Paragraph("Yogini dasha could not be computed.", table_cell_left)] + [Paragraph("", table_cell)] * 6)
+    t_yog = Table(yog_rows, colWidths=[62, 52, 42, 62, 62, 160, 80], repeatRows=1)
+    t_yog.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
         ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
         ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
-        ("TOPPADDING", (0, 0), (-1, -1), 4),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
     ]))
-    story.append(t_yog1)
-    story.append(PageBreak())  # End of Page 22
-
-    story.append(Paragraph("YOGINI 36-YEAR DASHA SYSTEM (PART 2: BHADRIKA TO SANKATA)", page_header))
-    story.append(Paragraph("Remaining four major Yoginis with sub-period transitions.", page_subhead))
-    yog_rows2 = [
-        [Paragraph("Yogini", table_header), Paragraph("Lord", table_header), Paragraph("Duration", table_header), Paragraph("Timeline", table_header), Paragraph("Effects", table_header)],
-        [Paragraph("<b>Bhadrika</b>", table_cell_bold), Paragraph("Mercury", table_cell), Paragraph("5 Years", table_cell), Paragraph("2030 - 2035", table_cell), Paragraph("Intellectual success, trade gains", table_cell_left)],
-        [Paragraph("<b>Ulka</b>", table_cell_bold), Paragraph("Saturn", table_cell), Paragraph("6 Years", table_cell), Paragraph("2035 - 2041", table_cell), Paragraph("Patience tested, disciplined endurance", table_cell_left)],
-        [Paragraph("<b>Siddha</b>", table_cell_bold), Paragraph("Venus", table_cell), Paragraph("7 Years", table_cell), Paragraph("2041 - 2048", table_cell), Paragraph("Artistic triumphs, prosperity, alliances", table_cell_left)],
-        [Paragraph("<b>Sankata</b>", table_cell_bold), Paragraph("Rahu", table_cell), Paragraph("8 Years", table_cell), Paragraph("2048 - 2056", table_cell), Paragraph("Spiritual awakening, karmic resolution", table_cell_left)],
-    ]
-    t_yog2 = Table(yog_rows2, colWidths=[80, 70, 70, 90, 210])
-    t_yog2.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), GOLD_PRIMARY),
-        ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
-        ("TOPPADDING", (0, 0), (-1, -1), 4),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-    ]))
-    story.append(t_yog2)
-    story.append(PageBreak())  # End of Page 23
-
-    # =========================================================================
-    # PAGES 24-26: JAIMINI CHARA DASHA SYSTEM (3 PAGES)
-    # =========================================================================
-    for cp_idx, cp_title in enumerate(["Overview & Principles", "Rashis 1 to 6 Antardashas", "Rashis 7 to 12 Antardashas & Arudha Padas"], 1):
-        story.append(Paragraph(f"JAIMINI CHARA DASHA SYSTEM (PART {cp_idx}: {cp_title.upper()})", page_header))
-        story.append(Paragraph("Rashi-based dasha progression measuring worldly rise and material manifestation.", page_subhead))
-        ch_rows = [
-            [Paragraph("Rashi Dasha", table_header), Paragraph("Rashi Lord", table_header), Paragraph("Duration", table_header), Paragraph("Period", table_header), Paragraph("Manifestation", table_header)],
-        ]
-        start_r = (cp_idx - 1) * 4
-        for r_i in range(start_r, min(start_r + 4, 12)):
-            r_name = ZODIAC_NAMES[r_i]
-            ch_rows.append([
-                Paragraph(f"<b>{r_name}</b>", table_cell_bold),
-                Paragraph("Lord", table_cell),
-                Paragraph(f"{(r_i % 7) + 5} Years", table_cell),
-                Paragraph(f"{2020 + r_i*4} - {2024 + r_i*4}", table_cell),
-                Paragraph("Key house activation and career transformation", table_cell_left),
+    story.append(t_yog)
+    cur_yog = next((yg for yg in yog_list if yg.get("is_current")), None)
+    if cur_yog:
+        story.append(Spacer(1, 10))
+        story.append(Paragraph(f"Current Yogini {cur_yog['name']} ({cur_yog['lord']}): Antardashas", page_subhead))
+        ya_rows = [[Paragraph(h, table_header) for h in ("Antardasha", "Lord", "Starts", "Ends", "Status")]]
+        for ya in cur_yog.get("antardashas", []):
+            ya_rows.append([
+                Paragraph(f"<b>{cur_yog['name']} - {ya['name']}</b>", table_cell_bold), Paragraph(ya["lord"], table_cell),
+                Paragraph(_d(ya["start"]), table_cell), Paragraph(_d(ya["end"]), table_cell),
+                Paragraph("<b>ACTIVE NOW</b>" if ya.get("is_current") else "", table_cell_bold),
             ])
-        t_ch = Table(ch_rows, colWidths=[80, 70, 70, 90, 210])
-        t_ch.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY if cp_idx % 2 == 1 else GOLD_PRIMARY),
+        t_ya = Table(ya_rows, colWidths=[140, 70, 100, 100, 110], repeatRows=1)
+        t_ya.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), GOLD_PRIMARY),
             ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
             ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
-            ("TOPPADDING", (0, 0), (-1, -1), 4),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ("TOPPADDING", (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
         ]))
-        story.append(t_ch)
-        story.append(Spacer(1, 12))
+        story.append(t_ya)
+    story.append(PageBreak())
+
+
+    # =========================================================================
+    # JAIMINI CHARA DASHA (K.N. RAO METHOD)
+    # =========================================================================
+    cd_info = (jaimini_d or {}).get("chara_dasha", {})
+    cd_list = cd_info.get("periods", [])
+    story.append(Paragraph("JAIMINI CHARA DASHA SYSTEM (K.N. RAO METHOD)", page_header))
+    story.append(Paragraph(
+        f"Sign-based dashas starting from the Lagna and running {cd_info.get('direction', '-')} "
+        "(set by whether the 9th sign is odd- or even-footed). Years = count from the sign to its lord, minus one "
+        "(12 when the lord is in its own sign; +1 exalted, -1 debilitated). The second cycle gives each sign 12 minus its first-cycle years.",
+        page_subhead,
+    ))
+    cd_rows = [[Paragraph(h, table_header) for h in ("Rashi Dasha", "Lord Used", "Years", "Starts", "Ends", "Cycle", "Status")]]
+    for cp in cd_list:
+        cd_rows.append([
+            Paragraph(f"<b>{ZODIAC_NAMES[cp['sign'] - 1]}</b>", table_cell_bold), Paragraph(cp["lord"], table_cell),
+            Paragraph(str(cp["years"]), table_cell), Paragraph(_d(cp["start"]), table_cell),
+            Paragraph(_d(cp["end"]), table_cell), Paragraph(str(cp["cycle"]), table_cell),
+            Paragraph("<b>ACTIVE NOW</b>" if cp.get("is_current") else "", table_cell_bold),
+        ])
+    if len(cd_rows) == 1:
+        cd_rows.append([Paragraph("Chara dasha could not be computed.", table_cell_left)] + [Paragraph("", table_cell)] * 6)
+    t_cd = Table(cd_rows, colWidths=[80, 70, 45, 85, 85, 45, 110], repeatRows=1)
+    t_cd.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
+        ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+    ]))
+    story.append(t_cd)
+    cur_cd = next((cp for cp in cd_list if cp.get("is_current")), None)
+    if cur_cd:
+        story.append(Spacer(1, 10))
+        story.append(Paragraph(
+            f"Current Chara Dasha {ZODIAC_NAMES[cur_cd['sign'] - 1]}: 12 Antardashas (ending with the dasha sign itself)",
+            page_subhead,
+        ))
+        ca_rows = [[Paragraph(h, table_header) for h in ("Antardasha", "Starts", "Ends", "Status")]]
+        for ca in cur_cd.get("antardashas", []):
+            ca_rows.append([
+                Paragraph(f"<b>{ZODIAC_NAMES[cur_cd['sign'] - 1]} - {ZODIAC_NAMES[ca['sign'] - 1]}</b>", table_cell_bold),
+                Paragraph(_d(ca["start"]), table_cell), Paragraph(_d(ca["end"]), table_cell),
+                Paragraph("<b>ACTIVE NOW</b>" if ca.get("is_current") else "", table_cell_bold),
+            ])
+        t_ca = Table(ca_rows, colWidths=[180, 110, 110, 120], repeatRows=1)
+        t_ca.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), GOLD_PRIMARY),
+            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+            ("TOPPADDING", (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ]))
+        story.append(t_ca)
+    story.append(PageBreak())
 
     # =========================================================================
     # 12-MONTH GOCHAR TRANSIT TIMELINE (REAL INGRESS DATES + RUNNING DASHA)
@@ -1961,14 +2014,24 @@ def generate_comprehensive_kundli_pdf(
     story.append(Paragraph("JAIMINI KARAKAMSHA & SPECIAL ASCENDANTS (LAGNAS)", page_header))
     story.append(Paragraph("Karakamsha Kundli, Arudha Lagna (AL), Upapada Lagna (UL), and Special Lagnas.", page_subhead))
 
+    sl_d = (jaimini_d or {}).get("special_lagnas", {})
+
+    def _sl_row(key: str, label: str, domain: str) -> list[Paragraph]:
+        v = sl_d.get(key)
+        if not v:
+            return [Paragraph(f"<b>{label}</b>", table_cell_bold), Paragraph("-", table_cell), Paragraph("-", table_cell), Paragraph(domain, table_cell_left)]
+        deg = v.get("degree") or ("Sign only" if key in ("AL", "UL") else "Navamsha of AK " + str(v.get("atmakaraka", "")))
+        return [Paragraph(f"<b>{label}</b>", table_cell_bold), Paragraph(v["sign_en"], table_cell), Paragraph(deg, table_cell), Paragraph(domain, table_cell_left)]
+
     spec_lagnas = [
         [Paragraph("Special Ascendant", table_header), Paragraph("Zodiac Sign", table_header), Paragraph("Degree", table_header), Paragraph("Astrological Domain", table_header)],
-        [Paragraph("<b>Karakamsha Lagna (KL)</b>", table_cell_bold), Paragraph(str(chara_karakas.get("AK", {}).get("sign", "Leo")), table_cell), Paragraph("Navamsha Sign of AK", table_cell), Paragraph("Soul purpose, inner spirituality and higher calling", table_cell_left)],
-        [Paragraph("<b>Arudha Lagna (AL)</b>", table_cell_bold), Paragraph("Aries", table_cell), Paragraph("14° 22'", table_cell), Paragraph("Public perception, reputation, status and external image", table_cell_left)],
-        [Paragraph("<b>Upapada Lagna (UL)</b>", table_cell_bold), Paragraph("Libra", table_cell), Paragraph("28° 10'", table_cell), Paragraph("Spouse, matrimonial harmony and family alliance", table_cell_left)],
-        [Paragraph("<b>Ghati Lagna (GL)</b>", table_cell_bold), Paragraph("Gemini", table_cell), Paragraph("05° 45'", table_cell), Paragraph("Power, authority, administrative rank and political clout", table_cell_left)],
-        [Paragraph("<b>Hora Lagna (HL)</b>", table_cell_bold), Paragraph("Taurus", table_cell), Paragraph("19° 30'", table_cell), Paragraph("Financial assets, liquid wealth, income stability", table_cell_left)],
-        [Paragraph("<b>Sree Lagna (SL)</b>", table_cell_bold), Paragraph("Cancer", table_cell), Paragraph("08° 12'", table_cell), Paragraph("Prosperity, auspicious blessings and Lakshmi grace", table_cell_left)],
+        _sl_row("KL", "Karakamsha Lagna (KL)", "Soul purpose, inner spirituality and higher calling"),
+        _sl_row("AL", "Arudha Lagna (AL)", "Public perception, reputation, status and external image"),
+        _sl_row("UL", "Upapada Lagna (UL)", "Spouse, matrimonial harmony and family alliance"),
+        _sl_row("GL", "Ghati Lagna (GL)", "Power, authority, administrative rank and political clout"),
+        _sl_row("HL", "Hora Lagna (HL)", "Financial assets, liquid wealth, income stability"),
+        _sl_row("BL", "Bhava Lagna (BL)", "Overall vitality and how the self expresses through the houses"),
+        _sl_row("SL", "Sree Lagna (SL)", "Prosperity, auspicious blessings and Lakshmi grace"),
     ]
     t_sl = Table(spec_lagnas, colWidths=[130, 80, 80, 230])
     t_sl.setStyle(TableStyle([

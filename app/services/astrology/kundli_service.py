@@ -1592,7 +1592,7 @@ def _calculate_current_dasha(
                         antardasha_lord=ad_lord,
                         antardasha_lord_bn=ad_bn,
                         antardasha_lord_hi=ad_hi,
-                        start_date=now.strftime("%d-%m-%Y"),
+                        start_date=ant.start_date or now.strftime("%d-%m-%Y"),
                         end_date=ant.end_date,
                         verdict=verdict_bn if lang == "bn" else (verdict_hi if lang == "hi" else verdict_en),
                         verdict_en=verdict_en,
@@ -2095,59 +2095,62 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
         )
 
     # 9. Vimshottari Dasha 3x3 Grid (Screenshot 4)
+    # The birth Mahadasha began before birth: the Moon had already covered
+    # `1 - rem_fraction` of its nakshatra. Antardashas run in full proportion
+    # from that real start; those that ended before birth are shown as "-".
     dashas_grid: list[KundliDashaCard] = []
+    today = datetime.now(UTC).replace(tzinfo=None)
 
-    # Card 1: Balance Dasha
-    # Start lord is moon_star_lord
+    def _fmt(d: datetime) -> str:
+        return d.strftime("%d-%m-%Y")
+
+    def _y_m_d(days: float) -> str:
+        tot_m = days / 30.4375
+        days_part = int(round((tot_m - int(tot_m)) * 30.0))
+        return f"{int(tot_m // 12)} Y, {int(tot_m % 12)} M, {days_part} D"
+
     start_lord_idx = DASHA_LORDS_ORDER.index(moon_star_lord)
     birth_md_lord = moon_star_lord
     birth_md_years = DASHA_YEARS[birth_md_lord]
+    birth_md_days = birth_md_years * 365.25
+    md_true_start = birth_dt - timedelta(days=(1.0 - rem_fraction) * birth_md_days)
+    md_end = birth_dt + timedelta(days=rem_fraction * birth_md_days)
 
-    # Calculate remaining balance duration and end date of birth dasha
-    md_start = birth_dt
-    bal_days = bal_y * 365.25 + bal_m * 30.4375 + bal_d
-    md_end = md_start + timedelta(days=bal_days)
-
-    # 9 Antardashas for Card 1
-    card1_antars: list[KundliDashaAntar] = []
-    ad_start_idx = DASHA_LORDS_ORDER.index(birth_md_lord)
-    ad_curr = md_start
-    fraction_rem = bal_days / (birth_md_years * 365.25)
-
-    for j in range(9):
-        ad_lord = DASHA_LORDS_ORDER[(ad_start_idx + j) % 9]
-        ad_years = DASHA_YEARS[ad_lord]
-        ad_days = (birth_md_years * ad_years * 365.25 / TOTAL_DASHA_YEARS) * fraction_rem
-        ad_end = ad_curr + timedelta(days=ad_days)
-
-        tot_m = (ad_days / 30.4375)
-        ad_y = int(tot_m // 12)
-        ad_m = int(tot_m % 12)
-        ad_d = int(round((tot_m - int(tot_m)) * 30.0))
-
-        # Matches screenshot: earlier antardashas show '-' if already passed before birth
-        if j < 6 and bal_y < (birth_md_years // 2):
-            dur_str = "-"
-            end_str = "-"
-        else:
-            dur_str = f"{ad_y} Y, {ad_m} M, {ad_d} D"
-            end_str = ad_end.strftime("%d-%m-%Y")
-
-        card1_antars.append(
-            KundliDashaAntar(
-                lord=ad_lord,
-                duration=dur_str,
-                end_date=end_str,
-            )
-        )
-        ad_curr = ad_end
+    def _antars(md_lord: str, md_start: datetime, md_finish: datetime) -> list[KundliDashaAntar]:
+        md_years = DASHA_YEARS[md_lord]
+        out: list[KundliDashaAntar] = []
+        cur = md_start
+        ad_idx = DASHA_LORDS_ORDER.index(md_lord)
+        for j in range(9):
+            ad_lord = DASHA_LORDS_ORDER[(ad_idx + j) % 9]
+            ad_days = md_years * DASHA_YEARS[ad_lord] * 365.25 / TOTAL_DASHA_YEARS
+            ad_end = md_finish if j == 8 else cur + timedelta(days=ad_days)
+            if ad_end <= birth_dt:
+                out.append(
+                    KundliDashaAntar(lord=ad_lord, duration="-", start_date="-", end_date="-")
+                )
+            else:
+                out.append(
+                    KundliDashaAntar(
+                        lord=ad_lord,
+                        duration=_y_m_d(ad_days),
+                        start_date=_fmt(cur),
+                        end_date=_fmt(ad_end),
+                        is_current=cur <= today < ad_end,
+                    )
+                )
+            cur = ad_end
+        return out
 
     dashas_grid.append(
         KundliDashaCard(
             title=f"Balance Mahadasha: {birth_md_lord} {bal_y} Y {bal_m} M {bal_d} D",
             lord=birth_md_lord,
             years=birth_md_years,
-            antardashas=card1_antars,
+            start_date=_fmt(birth_dt),
+            end_date=_fmt(md_end),
+            is_current=birth_dt <= today < md_end,
+            antardashas=_antars(birth_md_lord, md_true_start, md_end),
         )
     )
 
@@ -2158,39 +2161,15 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
         curr_md_years = DASHA_YEARS[curr_md_lord]
         curr_md_start = prev_md_end
         curr_md_end = _add_calendar_years(curr_md_start, curr_md_years)
-
-        # 9 Antardashas for this Mahadasha
-        antars: list[KundliDashaAntar] = []
-        ad_idx = DASHA_LORDS_ORDER.index(curr_md_lord)
-        curr_ad_start = curr_md_start
-
-        for j in range(9):
-            ad_l = DASHA_LORDS_ORDER[(ad_idx + j) % 9]
-            ad_y_val = DASHA_YEARS[ad_l]
-            # Precise Antardasha duration in months and days
-            tot_ad_m = (curr_md_years * ad_y_val * 12.0) / TOTAL_DASHA_YEARS
-            a_y = int(tot_ad_m // 12)
-            a_m = int(tot_ad_m % 12)
-            a_d = int(round((tot_ad_m - int(tot_ad_m)) * 30.0))
-
-            ad_dur_days = (curr_md_years * ad_y_val * 365.25) / TOTAL_DASHA_YEARS
-            curr_ad_end = curr_ad_start + timedelta(days=ad_dur_days)
-
-            antars.append(
-                KundliDashaAntar(
-                    lord=ad_l,
-                    duration=f"{a_y} Y, {a_m} M, {a_d} D",
-                    end_date=curr_ad_end.strftime("%d-%m-%Y"),
-                )
-            )
-            curr_ad_start = curr_ad_end
-
         dashas_grid.append(
             KundliDashaCard(
                 title=f"Mahadasha: {curr_md_lord} - {curr_md_years} Years",
                 lord=curr_md_lord,
                 years=curr_md_years,
-                antardashas=antars,
+                start_date=_fmt(curr_md_start),
+                end_date=_fmt(curr_md_end),
+                is_current=curr_md_start <= today < curr_md_end,
+                antardashas=_antars(curr_md_lord, curr_md_start, curr_md_end),
             )
         )
         prev_md_end = curr_md_end
