@@ -1,6 +1,7 @@
 """Schemas for Rashi (Moon Sign), Nakshatra & Astrology calculation."""
 
 import math
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -2406,3 +2407,25 @@ class LiveGocharResponse(BaseModel):
     saturn_status: GocharSaturnStatus | None = None
     ingresses: list[LiveGocharIngressItem] = Field(default_factory=list)
 
+
+
+class KundliPdfJobStatus(BaseModel):
+    """Where a background Kundli PDF report stands."""
+
+    job_id: str
+    status: Literal["queued", "running", "done", "failed"]
+    queue_position: int = 0  # reports ahead of this one; 0 while it is being built
+    language: str = "en"
+    filename: str
+    coins_required: int = 0  # charged only when the report is ready
+    coins_charged: int = 0
+    balance_after: int | None = None
+    error: str | None = None
+    error_code: str | None = None
+    size_bytes: int = 0
+    reused: bool = False  # true when an identical earlier request is being returned
+    poll_after_ms: int = 3000
+    download_path: str | None = None
+    created_at: datetime
+    finished_at: datetime | None = None
+    expires_at: datetime

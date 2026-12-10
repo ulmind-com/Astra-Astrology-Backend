@@ -1,14 +1,18 @@
 """Test for Comprehensive Kundli PDF Generation and Endpoint."""
 
 import io
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pypdf
 import pytest
+from beanie import PydanticObjectId
 from fastapi.testclient import TestClient
 
+from app.api.dependencies import get_optional_user
 from app.main import create_app
 from app.schemas.astrology import KundliCalculateRequest
+from app.services import kundli_pdf_jobs
 from app.services.astrology.kundli_pdf_generator import generate_comprehensive_kundli_pdf
 
 
@@ -64,11 +68,23 @@ def test_download_kundli_pdf_endpoint(client: TestClient):
         "language": "en",
     }
     # A paid report: a guest is refused, so stand in for a signed-in purchase.
-    with patch("app.api.v1.astrology._charge_feature", AsyncMock(return_value=(50, 450))):
-        response = client.post("/api/v1/astrology/kundli/pdf", json=payload)
+    # Coins are taken only after the real PDF has been built.
+    user = SimpleNamespace(id=PydanticObjectId(), full_name="Arjun Roy")
+    client.app.dependency_overrides[get_optional_user] = lambda: user
+    previous = kundli_pdf_jobs.set_store(kundli_pdf_jobs.MemoryJobStore())
+    try:
+        with (
+            patch("app.services.feature_billing.check_feature_access", AsyncMock(return_value=50)),
+            patch("app.services.feature_billing.debit_feature", AsyncMock(return_value=450)) as debit,
+        ):
+            response = client.post("/api/v1/astrology/kundli/pdf", json=payload)
+    finally:
+        kundli_pdf_jobs.set_store(previous)
+        client.app.dependency_overrides.clear()
     assert response.status_code == 200
     assert response.headers["x-coins-spent"] == "50"
     assert response.headers["x-wallet-balance"] == "450"
+    assert debit.await_count == 1 and debit.call_args.kwargs["cost"] == 50
     assert response.headers["content-type"] == "application/pdf"
     assert "attachment; filename=" in response.headers["content-disposition"]
     assert len(response.content) > 20000

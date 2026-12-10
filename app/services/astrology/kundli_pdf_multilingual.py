@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import gc
 import html
+import io
 import math
 import os
 from datetime import UTC, datetime
@@ -243,6 +244,53 @@ def _esc(val: Any) -> str:
     return html.escape(str(val or ""), quote=True)
 
 
+class _HtmlLabelLayer:
+    """Collects small HTML labels and stamps them onto a page in one pass.
+
+    Placing each label with `page.insert_htmlbox` builds a one-page PDF per
+    label, embeds the font again and rescans the target page's resources: a
+    chart costs ~24 of those. This lays every label out exactly the way
+    insert_htmlbox does (same 1px body margin, same shrink-to-fit, same
+    position) but draws them all on a single layer that is copied onto the
+    page once, so the fonts are embedded once per chart.
+    """
+
+    def __init__(self, page: pymupdf.Page, css: str, archive: pymupdf.Archive) -> None:
+        self._page = page
+        self._css = "body {margin:1px;}" + css  # what insert_htmlbox prepends
+        self._archive = archive
+        self._items: list[tuple[pymupdf.Rect, str]] = []
+
+    def add(self, rect: pymupdf.Rect, html_text: str) -> None:
+        self._items.append((pymupdf.Rect(rect), html_text))
+
+    def flush(self) -> None:
+        if not self._items:
+            return
+        buf = io.BytesIO()
+        writer = pymupdf.DocumentWriter(buf)
+        device = writer.begin_page(self._page.rect)
+        for rect, html_text in self._items:
+            story = pymupdf.Story(html=html_text, user_css=self._css, archive=self._archive)
+            fit = story.fit_scale(
+                pymupdf.Rect(0, 0, rect.width, rect.height),
+                scale_min=1,
+                scale_max=None,
+                flags=pymupdf.mupdf.FZ_PLACE_STORY_FLAG_NO_OVERFLOW,
+            )
+            if not fit.big_enough:  # insert_htmlbox draws nothing in this case either
+                continue
+            scale = 1.0 / fit.parameter
+            story.reset()
+            story.place(fit.rect)
+            story.draw(device, pymupdf.Matrix(scale, 0, 0, scale, rect.x0, rect.y0))
+        writer.end_page()
+        writer.close()
+        self._items.clear()
+        with pymupdf.open("pdf", buf.getvalue()) as layer:
+            self._page.show_pdf_page(self._page.rect, layer, 0)
+
+
 def _tr_planet(name: str, lang: str, short: bool = False) -> str:
     raw = str(name or "").strip()
     is_retro = "(R)" in raw or "®" in raw
@@ -308,11 +356,10 @@ def _draw_north_indian_chart_on_page(
 ) -> None:
     """Draws vector North Indian Diamond Chart + HarfBuzz-shaped HTML house labels."""
     title_h = 18.0
-    page.insert_htmlbox(
+    labels = _HtmlLabelLayer(page, css, archive)
+    labels.add(
         pymupdf.Rect(x, y, x + width, y + title_h),
         f"<div style='text-align:center;font-weight:700;font-size:8.5pt;color:#78350F;'>{_esc(title)}</div>",
-        css=css,
-        archive=archive,
     )
 
     top = y + title_h + 2.0
@@ -376,11 +423,9 @@ def _draw_north_indian_chart_on_page(
     for h_idx in range(1, 13):
         sign_num = ((asc_sign - 1 + (h_idx - 1)) % 12) + 1
         rx, ry = rashi_coords[h_idx]
-        page.insert_htmlbox(
+        labels.add(
             pymupdf.Rect(rx - 10, ry - 7, rx + 10, ry + 7),
             f"<div style='text-align:center;font-size:7pt;font-weight:700;color:#B45309;line-height:1;'>{sign_num}</div>",
-            css=css,
-            archive=archive,
         )
         raw_plist = house_planets.get(h_idx, [])
         if raw_labels:
@@ -395,12 +440,11 @@ def _draw_north_indian_chart_on_page(
                 clr = "#B91C1C" if is_retro else "#0F172A"
                 spans.append(f"<span style='color:{clr};'>{_esc(item)}</span>")
             joined = " ".join(spans)
-            page.insert_htmlbox(
+            labels.add(
                 pymupdf.Rect(bx, by, bx + bw, by + bh),
                 f"<div style='text-align:center;font-size:6.8pt;font-weight:700;line-height:1.15;'>{joined}</div>",
-                css=css,
-                archive=archive,
             )
+    labels.flush()
 
 
 def _draw_sudarshan_on_page(
@@ -439,6 +483,7 @@ def _draw_sudarshan_on_page(
         x2, y2 = cx + r_outer * math.cos(ang), cy - r_outer * math.sin(ang)
         page.draw_line(pymupdf.Point(x1, y1), pymupdf.Point(x2, y2), color=gold_line, width=0.7)
 
+    labels = _HtmlLabelLayer(page, css, archive)
     ring_specs = [
         (r_inner, r_center, d1_asc, d1_planets),
         (r_mid, r_inner, moon_sign, moon_planets),
@@ -454,7 +499,7 @@ def _draw_sudarshan_on_page(
             plist = [_tr_planet(p, lang, short=True) for p in p_map.get(h_idx, [])]
             p_str = " ".join(plist[:3])
             lbl = f"<div style='text-align:center;line-height:1.08;font-size:6.2pt;font-weight:700;'><span style='color:#B45309;'>{s_num}</span><br/><span style='color:#0F172A;'>{_esc(p_str)}</span></div>"
-            page.insert_htmlbox(pymupdf.Rect(tx - 24, ty - 14, tx + 24, ty + 14), lbl, css=css, archive=archive)
+            labels.add(pymupdf.Rect(tx - 24, ty - 14, tx + 24, ty + 14), lbl)
 
     lbl_c = "সুদর্শন চক্র" if lang == "bn" else "सुदर्शन चक्र"
     lbl_l = f"লগ্ন: রাশি {d1_asc}" if lang == "bn" else f"लग्न: राशि {d1_asc}"
@@ -465,7 +510,8 @@ def _draw_sudarshan_on_page(
         f"<div style='font-size:5.8pt;color:#475569;'>{_esc(dob_tob_str)}</div>"
         f"<div style='font-size:6.3pt;font-weight:700;color:#B45309;'>{lbl_l}</div></div>"
     )
-    page.insert_htmlbox(pymupdf.Rect(cx - r_center + 6, cy - 26, cx + r_center - 6, cy + 28), hub, css=css, archive=archive)
+    labels.add(pymupdf.Rect(cx - r_center + 6, cy - 26, cx + r_center - 6, cy + 28), hub)
+    labels.flush()
 
 
 def _page_css(lang: str) -> str:

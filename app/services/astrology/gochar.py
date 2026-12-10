@@ -356,8 +356,12 @@ def _sign_on(jd: float, planet: str) -> int:
 
 
 def _refine(jd_a: float, jd_b: float, planet: str, sign_a: int) -> float:
-    """Bisect to within about a minute the moment the sign changes."""
-    while jd_b - jd_a > 1.0 / 1440.0:
+    """Bisect to within one second the moment the sign changes.
+
+    A one-minute tolerance let the printed minute drift by one depending on
+    where the scan started (i.e. on the time the report was generated).
+    """
+    while jd_b - jd_a > 1.0 / 86400.0:
         mid = (jd_a + jd_b) / 2.0
         if _sign_on(mid, planet) == sign_a:
             jd_a = mid

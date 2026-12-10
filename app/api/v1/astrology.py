@@ -1,7 +1,6 @@
 """Astrology public endpoints: Rashi (Moon Sign) calculator and geocoding helper."""
 
 import asyncio
-import uuid
 from datetime import datetime, timezone
 
 import httpx
@@ -9,6 +8,7 @@ from fastapi import APIRouter, Body, HTTPException, Query, Request, Response, st
 from loguru import logger
 
 from app.api.dependencies import OptionalUser
+from app.core.exceptions import AppError, BadRequestError, ConflictError, ServiceUnavailableError
 from app.models.annual_report import AnnualReportRecord
 from app.models.enums import TransactionReason
 from app.models.user import User
@@ -27,6 +27,7 @@ from app.schemas.astrology import (
     KPCalculateRequest,
     KPCalculateResponse,
     KundliCalculateRequest,
+    KundliPdfJobStatus,
     KundliCalculateResponse,
     KundliMatchingRequest,
     KundliMatchingResponse,
@@ -39,6 +40,7 @@ from app.schemas.astrology import (
 )
 from app.schemas.common import ApiResponse
 from app.schemas.wallet import FeaturePricingItem
+from app.services import kundli_pdf_jobs
 from app.services.astrology import client_rules
 from app.services.astrology.annual_horoscope_engine import generate_annual_lal_kitab_report
 from app.services.astrology.calculator import (
@@ -58,7 +60,6 @@ from app.services.astrology.gochar import calculate_gochar_report, calculate_liv
 from app.services.astrology.kp_calculator import calculate_kp
 from app.services.astrology.kundli_matching_service import calculate_kundli_matching
 from app.services.astrology.kundli_service import calculate_kundli
-from app.services.astrology.kundli_pdf_generator import generate_comprehensive_kundli_pdf
 from app.services.astrology.nakshatra_rules import NAKSHATRAS_MASTER
 from app.services.astrology.rashi_rules import RASHIS_DATA
 from app.services.astrology.timezone_resolver import (
@@ -110,56 +111,21 @@ async def charge_feature(
     Returns:
         (coins_charged, remaining_balance)
     """
-    import os
     import time
 
-    from app.core.exceptions import BadRequestError, ServiceUnavailableError, UnauthorizedError
-    from app.models.enums import TransactionReason
-    from app.services import feature_pricing
-    from app.services import settings as settings_service
-    from app.services import wallet as wallet_service
+    from app.services.feature_billing import check_feature_access, debit_feature
 
-    paid_report = feature_pricing.is_paid_report(feature_id)
-
-    # In automated pytest runs where no user was supplied, let calculation tests pass.
-    # Paid reports are never exempt, so their tests exercise the real gate.
-    if os.environ.get("PYTEST_CURRENT_TEST") and user is None and not paid_report:
-        return 0, None
-
-    platform = await settings_service.get_settings()
-    if not feature_pricing.feature_enabled(platform, feature_id):
-        raise ServiceUnavailableError(
-            f"{feature_name} is currently unavailable.",
-            error_code="feature_disabled",
-        )
-
-    # A paid report never costs 0 here, so a guest always reaches the sign-in error.
-    cost = feature_pricing.feature_coins(platform, feature_id)
+    cost = await check_feature_access(feature_id, feature_name, user)
     if cost <= 0:
         return 0, None
-
-    if user is None:
-        raise UnauthorizedError(
-            f"{feature_name} requires {cost} coins. Please sign in to calculate.",
-            error_code="authentication_required",
-        )
-
-    wallet = await wallet_service.get_or_create_wallet(user.id)
-    if wallet.balance_coins < cost:
-        raise BadRequestError(
-            f"{feature_name} requires {cost} coins, but your wallet balance is {wallet.balance_coins} coins.",
-            error_code="insufficient_coins",
-        )
-
-    idempotency_key = f"feature:{feature_id}:{user.id}:{int(time.time() * 1000)}"
-    txn, _ = await wallet_service.debit(
+    assert user is not None  # check_feature_access refuses guests for priced features
+    balance = await debit_feature(
+        feature_name=feature_name,
         user_id=user.id,
-        amount_coins=cost,
-        reason=TransactionReason.FEATURE_USAGE,
-        idempotency_key=idempotency_key,
-        note=f"{feature_name} calculation",
+        cost=cost,
+        idempotency_key=f"feature:{feature_id}:{user.id}:{int(time.time() * 1000)}",
     )
-    return cost, txn.balance_after_coins
+    return cost, balance
 
 
 _charge_feature = charge_feature
@@ -204,66 +170,148 @@ async def get_kundli(
     return ApiResponse(message=msg, data=result)
 
 
+# ------------------------------------------------------------------ Kundli PDF
+# A PDF can take minutes on a small server, so it is built in the background
+# (one at a time) and charged only once it exists. See services/kundli_pdf_jobs.
+
+PDF_SYNC_WAIT_SECONDS = 540.0
+
+
+def _pdf_job_status(
+    job: kundli_pdf_jobs.Job, *, position: int = 0, reused: bool = False
+) -> KundliPdfJobStatus:
+    done = job.status == "done"
+    return KundliPdfJobStatus(
+        job_id=job.job_id,
+        status=job.status,  # type: ignore[arg-type]
+        queue_position=position,
+        language=job.language,
+        filename=job.filename,
+        coins_required=job.coins_required,
+        coins_charged=job.coins_charged,
+        balance_after=job.balance_after,
+        error=job.error,
+        error_code=job.error_code,
+        size_bytes=job.size_bytes,
+        reused=reused,
+        poll_after_ms=2000 if job.status == "running" else 3000,
+        download_path=f"/astrology/kundli/pdf/jobs/{job.job_id}/download" if done else None,
+        created_at=job.created_at,
+        finished_at=job.finished_at,
+        expires_at=job.expires_at,
+    )
+
+
+def _pdf_job_error(job: kundli_pdf_jobs.Job) -> AppError:
+    code = job.error_code or "generation_failed"
+    message = job.error or "Failed to generate comprehensive Kundli PDF. Please try again."
+    if code == "insufficient_coins":
+        return BadRequestError(message, error_code=code)
+    if code == "billing_failed":
+        return ServiceUnavailableError(message, error_code=code)
+    return AppError(message, error_code=code, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+def _pdf_response(job: kundli_pdf_jobs.Job, pdf_bytes: bytes, coins_spent: int) -> Response:
+    headers = {
+        "Content-Disposition": f'attachment; filename="{job.filename}"',
+        "Content-Type": "application/pdf",
+        "X-Coins-Spent": str(coins_spent),
+        "X-Kundli-Pdf-Job": job.job_id,
+        "Cache-Control": "private, no-store",
+    }
+    if job.balance_after is not None:
+        headers["X-Wallet-Balance"] = str(job.balance_after)
+    return Response(content=pdf_bytes, media_type="application/pdf", headers=headers)
+
+
+@router.post(
+    "/kundli/pdf/jobs",
+    response_model=ApiResponse[KundliPdfJobStatus],
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Start (or reuse) a background Kundli PDF; coins are taken only when it is ready",
+)
+async def create_kundli_pdf_job(
+    payload: KundliCalculateRequest,
+    user: OptionalUser = None,
+) -> ApiResponse[KundliPdfJobStatus]:
+    job, reused = await kundli_pdf_jobs.submit(payload, user)
+    position = await kundli_pdf_jobs.queue_position(job)
+    message = "Your Kundli PDF is ready." if job.finished else "Your Kundli PDF is being prepared."
+    return ApiResponse(
+        message=message,
+        data=_pdf_job_status(job, position=position, reused=reused),
+    )
+
+
+@router.get(
+    "/kundli/pdf/jobs/{job_id}",
+    response_model=ApiResponse[KundliPdfJobStatus],
+    summary="Status of a background Kundli PDF report",
+)
+async def get_kundli_pdf_job(
+    job_id: str, user: OptionalUser = None
+) -> ApiResponse[KundliPdfJobStatus]:
+    job = await kundli_pdf_jobs.get_job(job_id, user)
+    position = await kundli_pdf_jobs.queue_position(job)
+    data = _pdf_job_status(job, position=position)
+    return ApiResponse(message=f"Kundli PDF {job.status}", data=data)
+
+
+@router.get(
+    "/kundli/pdf/jobs/{job_id}/download",
+    response_class=Response,
+    summary="Download a finished Kundli PDF report (free to download again until it expires)",
+)
+async def download_kundli_pdf_job(job_id: str, user: OptionalUser = None) -> Response:
+    job = await kundli_pdf_jobs.get_job(job_id, user)
+    if job.status == "failed":
+        raise _pdf_job_error(job)
+    if job.status != "done":
+        raise ConflictError("The report is not ready yet.", error_code="pdf_not_ready")
+    return _pdf_response(job, await kundli_pdf_jobs.read_pdf(job), coins_spent=0)
+
+
 @router.post(
     "/kundli/pdf",
     summary="Download 113-topic Comprehensive Kundli PDF Report (DivinLink Horosoft Model 7 Edition)",
     response_class=Response,
 )
 async def download_kundli_pdf(
+    request: Request,
     payload: KundliCalculateRequest,
     user: OptionalUser = None,
 ) -> Response:
-    """Generates and streams the publication-grade 113-topic DivinLink Kundli PDF Dossier.
-    Charges user wallet based on Admin settings for 'kundli_pdf' feature (or free if 0 coins).
+    """Waits for the report and returns it (older clients). New clients use /kundli/pdf/jobs.
+
+    Same queue and billing as the job API: coins are taken only when the PDF is
+    ready, and asking again for the same report returns it without a new charge.
     """
-    charged, balance = await _charge_feature(
-        "kundli_pdf", "Kundli Full PDF Report (DivinLink Horosoft Edition)", user
-    )
+    job, reused = await kundli_pdf_jobs.submit(payload, user)
+    already_done = reused and job.status == "done"
 
-    try:
-        pdf_bytes = await asyncio.to_thread(generate_comprehensive_kundli_pdf, payload, user)
-    except Exception as exc:
-        logger.exception(f"Failed to generate comprehensive Kundli PDF: {exc!r}")
-        if charged > 0 and user is not None:
-            from app.services import wallet as wallet_service
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + PDF_SYNC_WAIT_SECONDS
+    current: kundli_pdf_jobs.Job | None = job
+    while current is not None and not current.finished:
+        remaining = deadline - loop.time()
+        if remaining <= 0 or await request.is_disconnected():
+            break  # the report keeps building; the next request gets it free
+        current = await kundli_pdf_jobs.wait(job.job_id, timeout=min(5.0, remaining))
 
-            try:
-                await wallet_service.credit(
-                    user_id=user.id,
-                    amount_coins=charged,
-                    reason=TransactionReason.REFUND,
-                    idempotency_key=f"refund:kundli_pdf:{user.id}:{uuid.uuid4().hex}",
-                    note="Automatic refund for failed Kundli PDF generation",
-                )
-            except Exception as refund_exc:  # noqa: BLE001
-                logger.exception(
-                    "Failed to refund {} coins to user {} after Kundli PDF error: {}",
-                    charged,
-                    user.id,
-                    refund_exc,
-                )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to generate comprehensive Kundli PDF. Please try again.",
-        ) from exc
-
-    raw_name = payload.name or "Seeker"
-    safe_name = "".join(c for c in raw_name if c.isalnum() or c in ("-", "_")).strip() or "Seeker"
-    filename = f"DivinLink_Kundli_{safe_name}.pdf"
-
-    headers = {
-        "Content-Disposition": f'attachment; filename="{filename}"',
-        "Content-Type": "application/pdf",
-        "X-Coins-Spent": str(charged),
-    }
-    if balance is not None:
-        headers["X-Wallet-Balance"] = str(balance)
-
-    return Response(
-        content=pdf_bytes,
-        media_type="application/pdf",
-        headers=headers,
-    )
+    if current is None:
+        raise ServiceUnavailableError("Please try again.", error_code="pdf_job_not_found")
+    if current.status == "failed":
+        raise _pdf_job_error(current)
+    if current.status != "done":
+        raise ServiceUnavailableError(
+            "Your Kundli PDF is still being prepared. Please try again in a minute; "
+            "you will not be charged twice.",
+            error_code="pdf_still_generating",
+        )
+    pdf_bytes = await kundli_pdf_jobs.read_pdf(current)
+    spent = 0 if already_done else current.coins_charged
+    return _pdf_response(current, pdf_bytes, coins_spent=spent)
 
 
 @router.post(
@@ -795,7 +843,6 @@ async def unlock_daily_sign(
     from datetime import date as _date
 
     from app.core.exceptions import BadRequestError, UnauthorizedError
-    from app.models.enums import TransactionReason
     from app.services import wallet as wallet_service
 
     cost = 10

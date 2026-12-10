@@ -299,8 +299,10 @@ def test_aud009_and_aud010_schemas_aligned():
 
 
 @pytest.mark.asyncio
-async def test_aud012_kundli_pdf_failure_refunds_coins():
-    """Verify AUD-012: Failed Kundli PDF generation refunds debited coins automatically."""
+async def test_aud012_failed_kundli_pdf_never_takes_coins():
+    """AUD-012, tightened: coins are taken only after the PDF exists, so a failure costs nothing."""
+    from app.services import kundli_pdf_jobs
+
     user = SimpleNamespace(id=PydanticObjectId())
     payload = KundliCalculateRequest(
         name="Seeker",
@@ -315,19 +317,28 @@ async def test_aud012_kundli_pdf_failure_refunds_coins():
         timezone=5.5,
         place="Kolkata",
     )
-    with (
-        patch("app.api.v1.astrology._charge_feature", AsyncMock(return_value=(49, 100))),
-        patch(
-            "app.api.v1.astrology.generate_comprehensive_kundli_pdf",
-            side_effect=RuntimeError("boom"),
-        ),
-        patch("app.services.wallet.credit", AsyncMock()) as mock_credit,
-    ):
-        with pytest.raises(Exception):
-            await download_kundli_pdf(payload=payload, user=user)
-        mock_credit.assert_awaited_once()
-        assert mock_credit.call_args.kwargs["amount_coins"] == 49
-        assert mock_credit.call_args.kwargs["reason"] == TransactionReason.REFUND
+
+    class _Connected:
+        async def is_disconnected(self) -> bool:
+            return False
+
+    previous = kundli_pdf_jobs.set_store(kundli_pdf_jobs.MemoryJobStore())
+    try:
+        with (
+            patch("app.services.feature_billing.check_feature_access", AsyncMock(return_value=49)),
+            patch(
+                "app.services.astrology.kundli_pdf_generator.generate_comprehensive_kundli_pdf",
+                side_effect=RuntimeError("boom"),
+            ),
+            patch("app.services.feature_billing.debit_feature", AsyncMock()) as mock_debit,
+            patch("app.services.wallet.credit", AsyncMock()) as mock_credit,
+        ):
+            with pytest.raises(Exception):
+                await download_kundli_pdf(request=_Connected(), payload=payload, user=user)
+            mock_debit.assert_not_awaited()
+            mock_credit.assert_not_awaited()  # nothing was taken, so nothing to refund
+    finally:
+        kundli_pdf_jobs.set_store(previous)
 
 
 @pytest.mark.asyncio

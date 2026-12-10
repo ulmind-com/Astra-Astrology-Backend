@@ -181,10 +181,24 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     except Exception as e:
         logger.warning("Could not start live Purohit worker: {}", e)
 
+    # Resume Kundli PDF jobs left queued or interrupted by a restart or deploy
+    try:
+        from app.services import kundli_pdf_jobs
+
+        await kundli_pdf_jobs.recover()
+    except Exception as e:
+        logger.warning("Could not resume Kundli PDF jobs: {}", e)
+
     logger.success("{} is ready on port {}.", settings.APP_NAME, settings.PORT)
     yield
 
     logger.info("Shutting down...")
+    try:
+        from app.services import kundli_pdf_jobs
+
+        await kundli_pdf_jobs.shutdown()
+    except Exception as e:
+        logger.warning("Could not hand back Kundli PDF jobs: {}", e)
     for bg_task in (reminder_task, cloudinary_cleaner_task, inventory_cleaner_task, purohit_worker_task):
         if bg_task and not bg_task.done():
             bg_task.cancel()
