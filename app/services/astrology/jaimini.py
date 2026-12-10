@@ -41,7 +41,7 @@ from typing import Any
 from app.services.astrology.gochar import SIGNS_BN, SIGNS_EN, SIGNS_HI, _set_ayanamsa
 
 try:
-    import swisseph as swe
+    from app.services.astrology.ephemeris import swe
 except ImportError:  # pragma: no cover
     swe = None  # type: ignore[assignment]
 

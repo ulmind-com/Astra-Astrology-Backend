@@ -39,7 +39,7 @@ from app.services.astrology.rashi_rules import (
 
 # Resilient Swiss Ephemeris import
 try:
-    import swisseph as swe
+    from app.services.astrology.ephemeris import swe
     HAS_SWISSEPH = True
 except (ImportError, Exception) as exc:
     swe = None  # type: ignore

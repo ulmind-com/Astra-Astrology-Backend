@@ -60,7 +60,7 @@ from app.services.astrology.timezone_resolver import resolve as resolve_timezone
 # worse, silently serving positions from a reduced engine. See
 # EphemerisUnavailable and _require_swisseph below.
 try:
-    import swisseph as swe
+    from app.services.astrology.ephemeris import swe
 
     HAS_SWISSEPH = True
     _SWISSEPH_IMPORT_ERROR: str | None = None

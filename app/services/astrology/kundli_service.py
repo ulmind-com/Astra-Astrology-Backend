@@ -10,7 +10,7 @@ import math
 from typing import Any
 
 try:
-    import swisseph as swe
+    from app.services.astrology.ephemeris import swe
     HAS_SWISSEPH = True
 except ImportError:
     swe = None

@@ -29,7 +29,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 try:
-    import swisseph as swe
+    from app.services.astrology.ephemeris import swe
 
     HAS_SWISSEPH = True
 except Exception:  # pragma: no cover - exercised only without the library

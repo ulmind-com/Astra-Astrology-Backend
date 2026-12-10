@@ -46,7 +46,7 @@ from app.services.astrology.kp_calculator import (
 
 # Swiss Ephemeris for real-time transit calculation
 try:
-    import swisseph as swe
+    from app.services.astrology.ephemeris import swe
     HAS_SWISSEPH = True
 except (ImportError, Exception) as exc:
     swe = None  # type: ignore

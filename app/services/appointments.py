@@ -276,7 +276,7 @@ def get_auspicious_transit_for_date(target_date: date_type) -> dict[str, Any]:
     - Masa Shivratri (মাসিক শিবরাত্রি - Krishna Chaturdashi)
     - Guru / Ravi Pushya Yoga (বৃহস্পতি/রবি পুষ্য নক্ষত্র মহাযোগ)
     """
-    import swisseph as swe
+    from app.services.astrology.ephemeris import swe
     from zoneinfo import ZoneInfo
 
     IST = ZoneInfo("Asia/Kolkata")

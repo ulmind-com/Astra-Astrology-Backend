@@ -13,7 +13,7 @@ from typing import Any
 from loguru import logger
 
 try:  # pragma: no cover
-    import swisseph as swe
+    from app.services.astrology.ephemeris import swe
 except ImportError:  # pragma: no cover
     swe = None
 

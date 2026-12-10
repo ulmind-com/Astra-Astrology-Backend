@@ -40,7 +40,7 @@ from app.services.astrology.house_utils import sidereal_houses
 from app.services.astrology.calculator import HAS_SWISSEPH
 
 try:  # pragma: no cover - exercised wherever pyswisseph is installed
-    import swisseph as swe
+    from app.services.astrology.ephemeris import swe
 except ImportError:  # pragma: no cover
     swe = None
 
