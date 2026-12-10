@@ -76,6 +76,15 @@ class AIChatSession(TimestampedDocument):
     class Settings:
         name = "ai_chat_sessions"
         indexes = [
+            # Cursor paging; `_id` breaks ties (app/core/pagination.py).
+            pymongo.IndexModel(
+                [
+                    ("user_id", pymongo.ASCENDING),
+                    ("updated_at", pymongo.DESCENDING),
+                    ("_id", pymongo.DESCENDING),
+                ],
+                name="ai_session_user_page",
+            ),
             pymongo.IndexModel([("session_id", pymongo.ASCENDING)], unique=True),
             pymongo.IndexModel([("user_id", pymongo.ASCENDING)]),
             pymongo.IndexModel(

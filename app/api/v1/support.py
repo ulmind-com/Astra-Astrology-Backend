@@ -4,10 +4,11 @@ from datetime import UTC, datetime
 import secrets
 from typing import Annotated
 from beanie import PydanticObjectId
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query, Response, status
 
 from app.api.dependencies import AdminUser, CurrentUser, OptionalUser
 from app.core.exceptions import NotFoundError
+from app.core.pagination import Keyset, PageQuery, keyset_page
 from app.core.security import safe_regex_pattern
 from app.models.support import SupportTicket
 from app.schemas.common import ApiResponse, MessageResponse, Paginated, build_page
@@ -88,14 +89,17 @@ async def submit_contact_support(
     summary="List my submitted support tickets",
 )
 async def get_my_tickets(
-    user: CurrentUser,
+    user: CurrentUser, response: Response, page: PageQuery
 ) -> ApiResponse[list[SupportTicketOut]]:
-    """Retrieves tickets created by the currently authenticated user."""
-    tickets = (
-        await SupportTicket.find(SupportTicket.user_id == user.id)
-        .sort(-SupportTicket.created_at)
-        .to_list()
+    """Tickets this person raised, newest first. Paged with `limit` / `cursor`."""
+    result = await keyset_page(
+        SupportTicket,
+        [SupportTicket.user_id == user.id],
+        Keyset(field="created_at", direction=-1, scope="support:mine"),
+        page,
     )
+    result.apply_headers(response)
+    tickets = result.items
     return ApiResponse(
         message=f"Retrieved {len(tickets)} support tickets.",
         data=[_to_out(t) for t in tickets],

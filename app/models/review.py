@@ -49,6 +49,15 @@ class Review(TimestampedDocument):
     class Settings:
         name = "reviews"
         indexes = [
+            # Cursor paging; `_id` breaks ties (app/core/pagination.py).
+            pymongo.IndexModel(
+                [
+                    ("user_id", pymongo.ASCENDING),
+                    ("created_at", pymongo.DESCENDING),
+                    ("_id", pymongo.DESCENDING),
+                ],
+                name="review_user_page",
+            ),
             pymongo.IndexModel(
                 [("kind", pymongo.ASCENDING), ("session_id", pymongo.ASCENDING)],
                 name="review_session_unique",

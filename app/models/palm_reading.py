@@ -303,6 +303,15 @@ class PalmReading(TimestampedDocument):
     class Settings:
         name = "palm_readings"
         indexes = [
+            # Cursor paging; `_id` breaks ties (app/core/pagination.py).
+            pymongo.IndexModel(
+                [
+                    ("user_id", pymongo.ASCENDING),
+                    ("created_at", pymongo.DESCENDING),
+                    ("_id", pymongo.DESCENDING),
+                ],
+                name="palm_reading_user_page",
+            ),
             pymongo.IndexModel(
                 [("user_id", pymongo.ASCENDING), ("created_at", pymongo.DESCENDING)],
                 name="palm_reading_user_recent",

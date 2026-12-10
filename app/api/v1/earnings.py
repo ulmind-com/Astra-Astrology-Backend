@@ -65,15 +65,27 @@ async def my_earnings(user: ProfessionalUser) -> ApiResponse[EarningsSummary]:
     profile, b_type = await _get_profile_for_user(user)
 
     if b_type == "purohit":
-        # For Purohit: aggregate completed pujas
-        bookings = await PujaBooking.find({
-            "purohit_user_id": user.id,
-            "payment_status": PujaPaymentStatus.PAID,
-            "status": {"$ne": PujaBookingStatus.CANCELLED},
-        }).to_list()
-        total_paise = sum(int(round(b.amount_inr * 100)) for b in bookings)
-        total_mins = sum(b.puja_duration_minutes for b in bookings)
-        count = len(bookings)
+        # For Purohit: total the paid pujas in the database, not by loading
+        # every booking the Purohit ever had.
+        rows = await PujaBooking.aggregate([
+            {"$match": {
+                "purohit_user_id": user.id,
+                "payment_status": PujaPaymentStatus.PAID,
+                "status": {"$ne": PujaBookingStatus.CANCELLED},
+            }},
+            {"$group": {
+                "_id": None,
+                "paise": {"$sum": {"$round": [
+                    {"$multiply": [{"$ifNull": ["$amount_inr", 0]}, 100]}, 0,
+                ]}},
+                "minutes": {"$sum": {"$ifNull": ["$puja_duration_minutes", 0]}},
+                "count": {"$sum": 1},
+            }},
+        ]).to_list()
+        totals_row = rows[0] if rows else {}
+        total_paise = int(totals_row.get("paise", 0))
+        total_mins = int(totals_row.get("minutes", 0))
+        count = int(totals_row.get("count", 0))
         bucket = EarningsBucket(earning_paise=total_paise, minutes=total_mins, sessions=count)
         return ApiResponse(
             message="Earnings fetched.",

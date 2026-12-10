@@ -26,6 +26,7 @@ from beanie.operators import And, In
 from loguru import logger
 from pymongo.errors import DuplicateKeyError
 
+from app.core.pagination import Keyset, Page, PageRequest, keyset_page
 from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 from app.models.appointment import Appointment
 from app.models.astrologer import Astrologer
@@ -200,8 +201,14 @@ async def breakdown(astrologer_id: PydanticObjectId) -> dict[int, int]:
     return counts
 
 
-async def mine(user_id: PydanticObjectId) -> list[Review]:
-    return await Review.find(Review.user_id == user_id).sort(-Review.created_at).to_list()
+async def mine(user_id: PydanticObjectId, page: PageRequest | None = None) -> Page[Review]:
+    """Reviews this person wrote, newest first."""
+    return await keyset_page(
+        Review,
+        [Review.user_id == user_id],
+        Keyset(field="created_at", direction=-1, scope="reviews:mine"),
+        page or PageRequest(),
+    )
 
 
 async def existing_for(

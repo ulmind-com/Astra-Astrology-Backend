@@ -3,11 +3,12 @@
 from typing import Annotated
 
 from beanie import PydanticObjectId
-from fastapi import APIRouter, Header, Query, status
+from fastapi import APIRouter, Header, Query, Response, status
 
 from app.api.dependencies import CurrentUser
 from app.core.config import settings
 from app.core.exceptions import ForbiddenError
+from app.core.pagination import PageQuery
 from app.models.astrologer import Astrologer
 from app.models.chat import ChatSession
 from app.models.enums import ChatStatus, UserRole
@@ -235,7 +236,7 @@ async def heartbeat(session_id: PydanticObjectId, user: CurrentUser) -> ApiRespo
     summary="The conversation so far",
 )
 async def get_messages(
-    session_id: PydanticObjectId, user: CurrentUser
+    session_id: PydanticObjectId, user: CurrentUser, response: Response, page: PageQuery
 ) -> ApiResponse[TranscriptOut]:
     """Loads a chat window from cold.
 
@@ -246,14 +247,17 @@ async def get_messages(
     from app.services import messages as message_service
 
     session = await chat_service.get_session(session_id)
-    history = await message_service.history(session=session, viewer=user)
+    history = await message_service.history(session=session, viewer=user, page=page)
+    history.apply_headers(response)
     markers = await message_service.markers(session)
 
     return ApiResponse(
         message="Messages fetched.",
         data=TranscriptOut(
-            messages=[MessageOut(**message_service.to_public(m)) for m in history],
+            messages=[MessageOut(**message_service.to_public(m)) for m in history.items],
             reads=[ReadMarkerOut(**message_service.marker_to_public(m)) for m in markers],
+            has_more=history.has_more,
+            next_cursor=history.next_cursor,
         ),
     )
 

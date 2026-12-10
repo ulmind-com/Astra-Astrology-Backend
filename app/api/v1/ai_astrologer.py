@@ -1,14 +1,17 @@
 """Astra AI Astrologer API: Chat endpoints, voice transcription, custom rules & feedback."""
 
 import uuid
+from datetime import datetime
 from typing import Annotated
 
 from loguru import logger
 from beanie import PydanticObjectId
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
 
 from app.api.dependencies import AdminUser, get_optional_user
 from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError
+from app.core.pagination import Keyset, PageQuery, keyset_page
 from app.models.ai_astrologer import (
     AIChatFeedback,
     AIChatSession,
@@ -333,31 +336,58 @@ async def get_ai_chat_session(
     )
 
 
+class _AISessionRow(BaseModel):
+    """One line of the sessions list, without the transcript."""
+
+    id: PydanticObjectId = Field(alias="_id")
+    session_id: str
+    title: str = ""
+    updated_at: datetime
+    message_count: int = 0
+
+    class Settings:
+        projection = {
+            "_id": 1,
+            "session_id": 1,
+            "title": 1,
+            "updated_at": 1,
+            "message_count": {"$size": {"$ifNull": ["$messages", []]}},
+        }
+
+
 @router.get("/ai-astrologer/sessions", response_model=ApiResponse[list[dict]])
 @router.get("/ai-chat/sessions", response_model=ApiResponse[list[dict]])
 async def list_user_ai_sessions(
+    response: Response,
+    page: PageQuery,
     user: Annotated[User | None, Depends(get_optional_user)] = None,
 ) -> ApiResponse[list[dict]]:
-    """Lists past AI sessions for the authenticated user."""
+    """Past AI sessions, most recently used first (latest 20 unpaged).
+
+    Messages are counted in the database: the list never loads a transcript.
+    """
     if not user:
         return ApiResponse(data=[])
 
-    sessions = (
-        await AIChatSession.find(AIChatSession.user_id == user.id)
-        .sort(-AIChatSession.updated_at)
-        .limit(20)
-        .to_list()
+    result = await keyset_page(
+        AIChatSession,
+        [AIChatSession.user_id == user.id],
+        Keyset(field="updated_at", direction=-1, scope="ai:sessions"),
+        page,
+        legacy_cap=20,
+        projection=_AISessionRow,
     )
+    result.apply_headers(response)
 
     return ApiResponse(
         data=[
             {
                 "session_id": s.session_id,
                 "title": s.title,
-                "message_count": len(s.messages),
+                "message_count": s.message_count,
                 "updated_at": s.updated_at,
             }
-            for s in sessions
+            for s in result.items
         ]
     )
 

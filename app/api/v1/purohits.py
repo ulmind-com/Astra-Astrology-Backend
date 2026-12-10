@@ -3,11 +3,12 @@
 import asyncio
 from typing import Annotated
 
-from fastapi import APIRouter, File, Header, Query, UploadFile, status
+from fastapi import APIRouter, File, Header, Query, Response, UploadFile, status
 
 from app.api.dependencies import CurrentUser
 from app.core.config import settings
 from app.core.exceptions import UnauthorizedError
+from app.core.pagination import PageQuery
 from app.core.security import create_application_upload_token, verify_application_upload_token
 from app.models.enums import PujaBookingStatus, PujaPaymentStatus
 from app.models.purohit import PujaBooking
@@ -360,9 +361,12 @@ async def delete_puja_from_my_catalog(puja_id: str, user: CurrentUser) -> Messag
     response_model=ApiResponse[list[PujaBookingOut]],
     summary="Fetch all puja bookings for the logged-in Purohit",
 )
-async def get_my_purohit_bookings(user: CurrentUser) -> ApiResponse[list[PujaBookingOut]]:
-    bookings = await purohit_service.list_purohit_bookings(user.id)
-    return ApiResponse(data=[_booking_to_out(b) for b in bookings])
+async def get_my_purohit_bookings(
+    user: CurrentUser, response: Response, page: PageQuery
+) -> ApiResponse[list[PujaBookingOut]]:
+    result = await purohit_service.list_purohit_bookings(user.id, page)
+    result.apply_headers(response)
+    return ApiResponse(data=[_booking_to_out(b) for b in result.items])
 
 
 @router.post(
@@ -554,9 +558,12 @@ async def verify_puja_booking_payment(
     response_model=ApiResponse[list[PujaBookingOut]],
     summary="List all pujas booked by the devotee",
 )
-async def get_my_devotee_bookings(user: CurrentUser) -> ApiResponse[list[PujaBookingOut]]:
-    bookings = await purohit_service.list_user_bookings(user.id)
-    return ApiResponse(data=[_booking_to_out(b) for b in bookings])
+async def get_my_devotee_bookings(
+    user: CurrentUser, response: Response, page: PageQuery
+) -> ApiResponse[list[PujaBookingOut]]:
+    result = await purohit_service.list_user_bookings(user.id, page)
+    result.apply_headers(response)
+    return ApiResponse(data=[_booking_to_out(b) for b in result.items])
 
 
 @router.get(

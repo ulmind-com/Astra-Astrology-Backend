@@ -135,6 +135,24 @@ class PujaBooking(TimestampedDocument):
     class Settings:
         name = "puja_bookings"
         indexes: ClassVar[list] = [
+            # Cursor paging; `_id` breaks ties (app/core/pagination.py).
+            pymongo.IndexModel(
+                [
+                    ("purohit_user_id", pymongo.ASCENDING),
+                    ("created_at", pymongo.DESCENDING),
+                    ("_id", pymongo.DESCENDING),
+                ],
+                name="puja_purohit_page",
+            ),
+            # Cursor paging; `_id` breaks ties (app/core/pagination.py).
+            pymongo.IndexModel(
+                [
+                    ("user_id", pymongo.ASCENDING),
+                    ("created_at", pymongo.DESCENDING),
+                    ("_id", pymongo.DESCENDING),
+                ],
+                name="puja_user_page",
+            ),
             pymongo.IndexModel([("booking_number", pymongo.ASCENDING)], unique=True, name="puja_booking_num_uniq"),
             pymongo.IndexModel([("user_id", pymongo.ASCENDING)], name="puja_user_idx"),
             pymongo.IndexModel([("purohit_id", pymongo.ASCENDING)], name="puja_purohit_idx"),

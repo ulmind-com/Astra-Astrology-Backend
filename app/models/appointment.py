@@ -222,6 +222,33 @@ class Appointment(TimestampedDocument):
     class Settings:
         name = "appointments"
         indexes = [
+            # Cursor paging; `_id` breaks ties (app/core/pagination.py).
+            pymongo.IndexModel(
+                [
+                    ("astrologer_id", pymongo.ASCENDING),
+                    ("starts_at", pymongo.DESCENDING),
+                    ("_id", pymongo.DESCENDING),
+                ],
+                name="appointment_astro_page",
+            ),
+            # Cursor paging; `_id` breaks ties (app/core/pagination.py).
+            pymongo.IndexModel(
+                [
+                    ("astrologer_user_id", pymongo.ASCENDING),
+                    ("starts_at", pymongo.DESCENDING),
+                    ("_id", pymongo.DESCENDING),
+                ],
+                name="appointment_astro_user_page",
+            ),
+            # Cursor paging; `_id` breaks ties (app/core/pagination.py).
+            pymongo.IndexModel(
+                [
+                    ("user_id", pymongo.ASCENDING),
+                    ("starts_at", pymongo.DESCENDING),
+                    ("_id", pymongo.DESCENDING),
+                ],
+                name="appointment_user_page",
+            ),
             pymongo.IndexModel(
                 [("astrologer_id", pymongo.ASCENDING), ("starts_at", pymongo.ASCENDING)],
                 name="appointment_astrologer_start",
@@ -282,6 +309,15 @@ class PrivateInviteLink(TimestampedDocument):
     class Settings:
         name = "private_invite_links"
         indexes = [
+            # Cursor paging; `_id` breaks ties (app/core/pagination.py).
+            pymongo.IndexModel(
+                [
+                    ("astrologer_id", pymongo.ASCENDING),
+                    ("created_at", pymongo.DESCENDING),
+                    ("_id", pymongo.DESCENDING),
+                ],
+                name="invite_link_astro_page",
+            ),
             pymongo.IndexModel([("astrologer_id", pymongo.ASCENDING)]),
             pymongo.IndexModel([("invite_code", pymongo.ASCENDING)], unique=True),
             pymongo.IndexModel([("is_active", pymongo.ASCENDING)]),

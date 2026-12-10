@@ -68,6 +68,9 @@ class TranscriptOut(BaseModel):
 
     messages: list[MessageOut]
     reads: list[ReadMarkerOut]
+    #: True when older messages exist; fetch them with ``cursor=next_cursor``.
+    has_more: bool = False
+    next_cursor: str | None = None
 
 
 class MarkProgressRequest(BaseModel):

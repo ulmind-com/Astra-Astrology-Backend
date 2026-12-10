@@ -6,13 +6,14 @@ from zoneinfo import ZoneInfo
 
 from beanie import PydanticObjectId
 from beanie.operators import In
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query, Response, status
 from fastapi.responses import HTMLResponse
 from loguru import logger
 from pydantic import BaseModel
 
 from app.api.dependencies import AstrologerUser, CurrentAstrologer, CurrentUser
 from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
+from app.core.pagination import PageQuery
 from app.models.appointment import (
     SLOT_MINUTES,
     Appointment,
@@ -461,9 +462,17 @@ async def remove_window(
 )
 async def my_schedule(
     user: AstrologerUser,
+    response: Response,
+    page: PageQuery,
     upcoming_only: bool = True,
 ) -> ApiResponse[list[AppointmentOut]]:
-    bookings = await service.for_astrologer(user.id, upcoming_only=upcoming_only)
+    """Upcoming soonest first; with `upcoming_only=false`, history newest first.
+
+    Paged: pass `limit`, then the `X-Next-Cursor` header as `cursor`.
+    """
+    result = await service.for_astrologer(user.id, upcoming_only=upcoming_only, page=page)
+    result.apply_headers(response)
+    bookings = result.items
     peers = await _peers_for(bookings, user)
     return ApiResponse(
         message="Schedule fetched.",
@@ -851,9 +860,12 @@ async def update_private_notes_endpoint(
     summary="My appointments",
 )
 async def mine(
-    user: CurrentUser, upcoming_only: bool = False
+    user: CurrentUser, response: Response, page: PageQuery, upcoming_only: bool = False
 ) -> ApiResponse[list[AppointmentOut]]:
-    bookings = await service.for_user(user.id, upcoming_only=upcoming_only)
+    """Without `limit`/`cursor`: soonest first, as before. Paged: history newest first."""
+    result = await service.for_user(user.id, upcoming_only=upcoming_only, page=page)
+    result.apply_headers(response)
+    bookings = result.items
     peers = await _peers_for(bookings, user)
     return ApiResponse(
         message="Appointments fetched.",
@@ -1328,12 +1340,13 @@ async def red_flag_appointment(
     summary="List clients blacklisted by this astrologer",
 )
 async def get_my_blacklist(
-    current_user: AstrologerUser,
+    current_user: AstrologerUser, response: Response, page: PageQuery
 ) -> ApiResponse[list[BlacklistedClientOut]]:
-    records = await service.get_astrologer_blacklist(current_user)
+    result = await service.get_astrologer_blacklist(current_user, page)
+    result.apply_headers(response)
     return ApiResponse(
         message="Blacklist fetched.",
-        data=[BlacklistedClientOut(**r) for r in records],
+        data=[BlacklistedClientOut(**r) for r in result.items],
     )
 
 
@@ -1550,9 +1563,11 @@ async def create_private_link(
     summary="List all my private invite-only booking links",
 )
 async def get_my_private_links(
-    profile: CurrentAstrologer,
+    profile: CurrentAstrologer, response: Response, page: PageQuery
 ) -> ApiResponse[list[PrivateInviteLinkOut]]:
-    links = await service.list_private_invite_links(profile.id)
+    result = await service.list_private_invite_links(profile.id, page)
+    result.apply_headers(response)
+    links = result.items
     return ApiResponse(
         message="Private links fetched.",
         data=[

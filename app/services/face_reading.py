@@ -20,6 +20,7 @@ from typing import Any
 from beanie import PydanticObjectId
 from loguru import logger
 
+from app.core.pagination import Keyset, Page, PageRequest, keyset_page
 from app.core.exceptions import BadRequestError, ServiceUnavailableError
 from app.models.face_reading import FaceFeature, FaceReading, FaceRule, ReadingSection
 from app.models.user import User
@@ -275,12 +276,14 @@ async def create(
     return reading
 
 
-async def for_user(user_id: PydanticObjectId, limit: int = 20) -> list[FaceReading]:
-    return (
-        await FaceReading.find(FaceReading.user_id == user_id)
-        .sort(-FaceReading.created_at)
-        .limit(limit)
-        .to_list()
+async def for_user(user_id: PydanticObjectId, page: PageRequest | None = None) -> Page[FaceReading]:
+    """Newest first. Without paging, the latest 20, as before."""
+    return await keyset_page(
+        FaceReading,
+        [FaceReading.user_id == user_id],
+        Keyset(field="created_at", direction=-1, scope="face:mine"),
+        page or PageRequest(),
+        legacy_cap=20,
     )
 
 

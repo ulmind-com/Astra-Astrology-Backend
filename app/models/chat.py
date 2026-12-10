@@ -126,6 +126,15 @@ class ChatMessage(TimestampedDocument):
     class Settings:
         name = "chat_messages"
         indexes = [
+            # Cursor paging; `_id` breaks ties (app/core/pagination.py).
+            pymongo.IndexModel(
+                [
+                    ("session_id", pymongo.ASCENDING),
+                    ("sent_at", pymongo.DESCENDING),
+                    ("_id", pymongo.DESCENDING),
+                ],
+                name="chat_message_page",
+            ),
             # The one query this collection exists for: a session's messages,
             # oldest first.
             pymongo.IndexModel(

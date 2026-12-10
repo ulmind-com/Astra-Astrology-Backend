@@ -27,6 +27,7 @@ from pymongo.errors import DuplicateKeyError
 
 from app.core.config import settings
 from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
+from app.core.pagination import Keyset, Page, PageRequest, keyset_page, offset_page
 from app.models.appointment import (
     SLOT_MINUTES,
     Appointment,
@@ -1769,17 +1770,47 @@ def may_see(appointment: Appointment, user: User) -> bool:
     return user.id in (appointment.user_id, appointment.astrologer_user_id)
 
 
-async def for_user(user_id: PydanticObjectId, *, upcoming_only: bool = False):
+def _appointment_keyset(scope: str, *, upcoming_only: bool) -> Keyset:
+    """Upcoming lists read soonest first; history reads newest first."""
+    return Keyset(
+        field="starts_at",
+        direction=1 if upcoming_only else -1,
+        scope=f"{scope}:{'upcoming' if upcoming_only else 'all'}",
+    )
+
+
+async def for_user(
+    user_id: PydanticObjectId,
+    *,
+    upcoming_only: bool = False,
+    page: PageRequest | None = None,
+) -> Page[Appointment]:
+    """A client's bookings.
+
+    Without paging (old app builds) the order is what it always was, soonest
+    first, holding the most recent ``DEFAULT_LEGACY_CAP``. With paging, history
+    comes newest first.
+    """
     query = [Appointment.user_id == user_id]
     if upcoming_only:
         query.append(GTE(Appointment.ends_at, utcnow()))
         query.append(In(Appointment.status, [AppointmentStatus.BOOKED]))
-    return await Appointment.find(And(*query)).sort(+Appointment.starts_at).to_list()
+    return await keyset_page(
+        Appointment,
+        [And(*query)],
+        _appointment_keyset("appointments:user", upcoming_only=upcoming_only),
+        page or PageRequest(),
+        legacy_reverse=not upcoming_only,
+    )
 
 
 async def for_astrologer(
-    astrologer_user_id: PydanticObjectId, *, upcoming_only: bool = False
-):
+    astrologer_user_id: PydanticObjectId,
+    *,
+    upcoming_only: bool = False,
+    page: PageRequest | None = None,
+) -> Page[Appointment]:
+    """An astrologer's bookings: upcoming soonest first, history newest first."""
     profile = await Astrologer.find_one(Astrologer.user_id == astrologer_user_id)
     if profile and profile.id:
         astro_match = Or(
@@ -1793,8 +1824,12 @@ async def for_astrologer(
     if upcoming_only:
         query.append(GTE(Appointment.ends_at, utcnow()))
         query.append(In(Appointment.status, [AppointmentStatus.BOOKED]))
-        return await Appointment.find(And(*query)).sort(+Appointment.starts_at).to_list()
-    return await Appointment.find(And(*query)).sort(-Appointment.starts_at).to_list()
+    return await keyset_page(
+        Appointment,
+        [And(*query)],
+        _appointment_keyset("appointments:astrologer", upcoming_only=upcoming_only),
+        page or PageRequest(),
+    )
 
 
 async def _notify(appointment: Appointment) -> None:
@@ -2517,39 +2552,49 @@ async def red_flag_appointment(
 
 
 async def get_astrologer_blacklist(
-    astrologer_user: User,
-) -> list[dict[str, Any]]:
-    """Fetches the list of clients blacklisted by this astrologer with incident summary."""
+    astrologer_user: User, page: PageRequest | None = None
+) -> Page[dict[str, Any]]:
+    """Clients this astrologer blacklisted, with a summary of what happened.
+
+    The list lives on the astrologer's profile, so it is paged by position.
+    Only the page's clients are looked up, and their reports are counted in the
+    database rather than all loaded here.
+    """
     from app.models.abuse_report import AbuseReport
 
     prof = await Astrologer.find_one(Astrologer.user_id == astrologer_user.id)
     if prof is None:
         raise NotFoundError("Astrologer profile not found.", error_code="astrologer_not_found")
 
-    blacklisted_ids = getattr(prof, "blacklisted_user_ids", None) or []
-    if not blacklisted_ids:
-        return []
+    blacklisted_ids = list(getattr(prof, "blacklisted_user_ids", None) or [])
+    window = offset_page(blacklisted_ids, page or PageRequest(), scope="blacklist")
+    page_ids = window.items
+    if not page_ids:
+        return Page(items=[], next_cursor=window.next_cursor, has_more=window.has_more)
 
-    users = await User.find(In(User.id, blacklisted_ids)).to_list()
+    users = await User.find(In(User.id, page_ids)).to_list()
     user_map = {u.id: u for u in users}
 
-    # Fetch latest abuse reports for these users by this astrologer
-    reports = await AbuseReport.find(
-        And(
-            AbuseReport.astrologer_id == prof.id,
-            In(AbuseReport.client_user_id, blacklisted_ids),
-        )
-    ).sort(-AbuseReport.created_at).to_list()
-
-    report_map: dict[PydanticObjectId, AbuseReport] = {}
-    report_counts: dict[PydanticObjectId, int] = {}
-    for r in reports:
-        report_counts[r.client_user_id] = report_counts.get(r.client_user_id, 0) + 1
-        if r.client_user_id not in report_map:
-            report_map[r.client_user_id] = r
+    # Latest report and how many there are, per client, in one round trip.
+    grouped = await AbuseReport.aggregate(
+        [
+            {"$match": {"astrologer_id": prof.id, "client_user_id": {"$in": page_ids}}},
+            {"$sort": {"created_at": -1}},
+            {
+                "$group": {
+                    "_id": "$client_user_id",
+                    "count": {"$sum": 1},
+                    "created_at": {"$first": "$created_at"},
+                    "reason": {"$first": "$reason"},
+                    "notes": {"$first": "$notes"},
+                }
+            },
+        ]
+    ).to_list()
+    report_map = {row["_id"]: row for row in grouped}
 
     results = []
-    for uid in blacklisted_ids:
+    for uid in page_ids:
         u = user_map.get(uid)
         r = report_map.get(uid)
         name = u.full_name if u else "Unknown Client"
@@ -2562,13 +2607,13 @@ async def get_astrologer_blacklist(
             "email_masked": email_masked,
             "phone_masked": phone_masked,
             "avatar_url": None,
-            "blacklisted_at": r.created_at if r else None,
-            "last_reason": r.reason if r else "Policy violation / Astrologer screening",
-            "notes": r.notes if r else None,
-            "total_reports": report_counts.get(uid, 1),
+            "blacklisted_at": r["created_at"] if r else None,
+            "last_reason": r.get("reason") if r else "Policy violation / Astrologer screening",
+            "notes": r.get("notes") if r else None,
+            "total_reports": r["count"] if r else 1,
         })
 
-    return results
+    return Page(items=results, next_cursor=window.next_cursor, has_more=window.has_more)
 
 
 async def unblock_astrologer_client(
@@ -3249,12 +3294,14 @@ async def create_private_invite_link(
 
 
 async def list_private_invite_links(
-    astrologer_id: PydanticObjectId,
-) -> list[PrivateInviteLink]:
-    return (
-        await PrivateInviteLink.find({"astrologer_id": astrologer_id})
-        .sort(-PrivateInviteLink.created_at)
-        .to_list()
+    astrologer_id: PydanticObjectId, page: PageRequest | None = None
+) -> Page[PrivateInviteLink]:
+    """Newest first."""
+    return await keyset_page(
+        PrivateInviteLink,
+        [PrivateInviteLink.astrologer_id == astrologer_id],
+        Keyset(field="created_at", direction=-1, scope="private_links"),
+        page or PageRequest(),
     )
 
 

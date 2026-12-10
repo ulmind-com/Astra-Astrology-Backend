@@ -161,6 +161,15 @@ class FaceReading(TimestampedDocument):
     class Settings:
         name = "face_readings"
         indexes = [
+            # Cursor paging; `_id` breaks ties (app/core/pagination.py).
+            pymongo.IndexModel(
+                [
+                    ("user_id", pymongo.ASCENDING),
+                    ("created_at", pymongo.DESCENDING),
+                    ("_id", pymongo.DESCENDING),
+                ],
+                name="face_reading_user_page",
+            ),
             pymongo.IndexModel(
                 [("user_id", pymongo.ASCENDING), ("created_at", pymongo.DESCENDING)],
                 name="face_reading_user_recent",

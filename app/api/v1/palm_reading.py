@@ -13,12 +13,13 @@ import base64
 from typing import Any
 
 from beanie import PydanticObjectId
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query, Request, Response
 from loguru import logger
 from typing import Annotated
 
 from app.api.dependencies import AdminUser, CurrentUser, OptionalUser
 from app.core.exceptions import BadRequestError, NotFoundError, ServiceUnavailableError
+from app.core.pagination import Keyset, PageQuery, keyset_page
 from app.models.palm_reading import (
     Condition,
     FEATURE_LABELS,
@@ -511,13 +512,19 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[PalmScanRespo
     response_model=ApiResponse[list[PalmReadingOut]],
     summary="Your past palm readings",
 )
-async def mine(user: CurrentUser) -> ApiResponse[list[PalmReadingOut]]:
-    readings = (
-        await PalmReading.find(PalmReading.user_id == user.id)
-        .sort(-PalmReading.created_at)
-        .limit(50)
-        .to_list()
+async def mine(
+    user: CurrentUser, response: Response, page: PageQuery
+) -> ApiResponse[list[PalmReadingOut]]:
+    """Newest first. Without paging, the latest 50 (each reading is large)."""
+    result = await keyset_page(
+        PalmReading,
+        [PalmReading.user_id == user.id],
+        Keyset(field="created_at", direction=-1, scope="palm:mine"),
+        page,
+        legacy_cap=50,
     )
+    result.apply_headers(response)
+    readings = result.items
     return ApiResponse(
         message=f"{len(readings)} reading(s)",
         data=[_reading_out(r) for r in readings],

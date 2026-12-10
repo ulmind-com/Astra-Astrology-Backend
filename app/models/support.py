@@ -51,6 +51,15 @@ class SupportTicket(TimestampedDocument):
         name = "support_tickets"
         use_state_management = True
         indexes = [
+            # Cursor paging; `_id` breaks ties (app/core/pagination.py).
+            pymongo.IndexModel(
+                [
+                    ("user_id", pymongo.ASCENDING),
+                    ("created_at", pymongo.DESCENDING),
+                    ("_id", pymongo.DESCENDING),
+                ],
+                name="support_user_page",
+            ),
             pymongo.IndexModel([("ticket_number", pymongo.ASCENDING)], unique=True),
             pymongo.IndexModel([("user_id", pymongo.ASCENDING)]),
             pymongo.IndexModel([("status", pymongo.ASCENDING)]),

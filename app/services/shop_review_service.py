@@ -11,6 +11,8 @@ Enforces:
 
 from __future__ import annotations
 
+import asyncio
+
 import logging
 from datetime import datetime, timezone
 from typing import Any
@@ -156,16 +158,12 @@ async def recalculate_product_ratings(product_id: PydanticObjectId) -> None:
     if not product:
         return
 
-    active_reviews = await ProductReview.find(
-        ProductReview.product_id == product_id,
-        ProductReview.is_hidden == False,
-    ).to_list()
-
-    total = len(active_reviews)
-    if total > 0:
-        avg = round(sum(r.rating for r in active_reviews) / total, 1)
-    else:
-        avg = 5.0
+    rows = await ProductReview.aggregate([
+        {"$match": {"product_id": product_id, "is_hidden": False}},
+        {"$group": {"_id": None, "n": {"$sum": 1}, "sum": {"$sum": "$rating"}}},
+    ]).to_list()
+    total = int(rows[0]["n"]) if rows else 0
+    avg = round(rows[0]["sum"] / total, 1) if total > 0 else 5.0
 
     product.average_rating = avg
     product.review_count = total
@@ -278,18 +276,20 @@ async def get_product_reviews(
     if not product:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
 
-    # 1. Compute rating breakdown across all non-hidden reviews
-    all_reviews = await ProductReview.find(
-        ProductReview.product_id == product.id,
-        ProductReview.is_hidden == False,
-    ).to_list()
+    # 1. Rating breakdown across all non-hidden reviews, counted in the
+    # database: a product's reviews are never all loaded to draw five bars.
+    grouped = await ProductReview.aggregate([
+        {"$match": {"product_id": product.id, "is_hidden": False}},
+        {"$group": {"_id": "$rating", "n": {"$sum": 1}}},
+    ]).to_list()
+    by_rating = {row["_id"]: int(row["n"]) for row in grouped}
 
-    total = len(all_reviews)
-    stars_5 = sum(1 for r in all_reviews if r.rating == 5)
-    stars_4 = sum(1 for r in all_reviews if r.rating == 4)
-    stars_3 = sum(1 for r in all_reviews if r.rating == 3)
-    stars_2 = sum(1 for r in all_reviews if r.rating == 2)
-    stars_1 = sum(1 for r in all_reviews if r.rating == 1)
+    total = sum(by_rating.values())
+    stars_5 = by_rating.get(5, 0)
+    stars_4 = by_rating.get(4, 0)
+    stars_3 = by_rating.get(3, 0)
+    stars_2 = by_rating.get(2, 0)
+    stars_1 = by_rating.get(1, 0)
 
     pct_5 = round((stars_5 / total) * 100) if total > 0 else 0
     pct_4 = round((stars_4 / total) * 100) if total > 0 else 0
@@ -297,7 +297,8 @@ async def get_product_reviews(
     pct_2 = round((stars_2 / total) * 100) if total > 0 else 0
     pct_1 = round((stars_1 / total) * 100) if total > 0 else 0
 
-    avg_rating = round(sum(r.rating for r in all_reviews) / total, 1) if total > 0 else 5.0
+    rating_sum = sum((r or 0) * n for r, n in by_rating.items())
+    avg_rating = round(rating_sum / total, 1) if total > 0 else 5.0
 
     breakdown = ProductRatingBreakdown(
         stars_5=stars_5,
@@ -331,9 +332,10 @@ async def get_product_reviews(
     else:  # recent
         query = query.sort("-created_at")
 
-    filtered_total = await query.count()
     skip = (page - 1) * limit
-    reviews = await query.skip(skip).limit(limit).to_list()
+    filtered_total, reviews = await asyncio.gather(
+        ProductReview.find(query_filters).count(), query.skip(skip).limit(limit).to_list()
+    )
 
     pages = max(1, (filtered_total + limit - 1) // limit) if filtered_total > 0 else 1
 

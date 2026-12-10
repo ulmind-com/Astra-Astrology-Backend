@@ -4,11 +4,12 @@ import json
 from typing import Annotated, Any
 
 from beanie import PydanticObjectId
-from fastapi import APIRouter, Query, Request, status
+from fastapi import APIRouter, Query, Request, Response, status
 from loguru import logger
 
 from app.api.dependencies import AdminUser, CurrentUser
 from app.core.exceptions import BadRequestError, NotFoundError, ServiceUnavailableError
+from app.core.pagination import PageQuery
 from app.models.enums import TransactionReason
 from app.models.face_reading import Condition, FaceReading, FaceRule
 from app.schemas.common import ApiResponse
@@ -573,9 +574,12 @@ async def couple_match(
     response_model=ApiResponse[list[FaceReadingOut]],
     summary="My readings",
 )
-async def mine(user: CurrentUser) -> ApiResponse[list[FaceReadingOut]]:
-    readings = await service.for_user(user.id)
-    return ApiResponse(message="Readings fetched.", data=[_out(r) for r in readings])
+async def mine(
+    user: CurrentUser, response: Response, page: PageQuery
+) -> ApiResponse[list[FaceReadingOut]]:
+    result = await service.for_user(user.id, page)
+    result.apply_headers(response)
+    return ApiResponse(message="Readings fetched.", data=[_out(r) for r in result.items])
 
 
 @router.get(

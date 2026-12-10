@@ -12,6 +12,7 @@ from pymongo.errors import PyMongoError
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from app.core.config import settings
+from app.core.pagination import PAGINATION_HEADERS
 
 
 class RequestContextMiddleware(BaseHTTPMiddleware):
@@ -124,5 +125,10 @@ def register_middleware(app: FastAPI) -> None:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
-        expose_headers=["X-Request-ID", "X-Response-Time-ms", "X-RateLimit-Remaining"],
+        expose_headers=[
+            "X-Request-ID",
+            "X-Response-Time-ms",
+            "X-RateLimit-Remaining",
+            *PAGINATION_HEADERS,
+        ],
     )

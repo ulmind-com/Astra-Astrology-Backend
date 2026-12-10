@@ -3,10 +3,11 @@
 from typing import Annotated
 
 from beanie import PydanticObjectId
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query, Response, status
 
 from app.api.dependencies import AdminUser, CurrentAstrologer, CurrentUser
 from app.core.exceptions import BadRequestError, NotFoundError
+from app.core.pagination import PageQuery
 from app.models.astrologer import Astrologer
 from app.models.review import Review
 from app.models.user import User
@@ -121,10 +122,12 @@ async def pending(user: CurrentUser) -> ApiResponse[list[PendingReview]]:
     response_model=ApiResponse[list[ReviewOut]],
     summary="Reviews I have written",
 )
-async def my_reviews(user: CurrentUser) -> ApiResponse[list[ReviewOut]]:
-    return ApiResponse(
-        message="Reviews fetched.", data=[_out(r) for r in await service.mine(user.id)]
-    )
+async def my_reviews(
+    user: CurrentUser, response: Response, page: PageQuery
+) -> ApiResponse[list[ReviewOut]]:
+    result = await service.mine(user.id, page)
+    result.apply_headers(response)
+    return ApiResponse(message="Reviews fetched.", data=[_out(r) for r in result.items])
 
 
 @router.get(

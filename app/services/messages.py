@@ -27,6 +27,7 @@ from beanie.operators import In
 from loguru import logger
 
 from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
+from app.core.pagination import Keyset, Page, PageRequest, keyset_page
 from app.models.base import utcnow
 from app.models.chat import ChatMessage, ChatRead, ChatSession
 from app.models.enums import ChatStatus
@@ -110,16 +111,24 @@ def to_public(message: ChatMessage) -> dict:
 
 # ------------------------------------------------------------------ reading
 async def history(
-    *, session: ChatSession, viewer: User, limit: int = MAX_MESSAGES_RETURNED
-) -> list[ChatMessage]:
-    """The conversation so far, oldest first."""
+    *, session: ChatSession, viewer: User, page: PageRequest | None = None
+) -> Page[ChatMessage]:
+    """The latest messages, oldest at the top, and a cursor to older ones.
+
+    Read newest first so the cap drops the oldest messages, never the newest:
+    a chat window opens at the bottom. Each page comes back in reading order.
+    Without paging, the latest ``MAX_MESSAGES_RETURNED`` are sent.
+    """
     require_participant(session, viewer)
     assert session.id is not None
-    return (
-        await ChatMessage.find(ChatMessage.session_id == session.id)
-        .sort(+ChatMessage.sent_at)
-        .limit(min(limit, MAX_MESSAGES_RETURNED))
-        .to_list()
+    return await keyset_page(
+        ChatMessage,
+        [ChatMessage.session_id == session.id],
+        Keyset(field="sent_at", direction=-1, scope=f"chat:{session.id}"),
+        page or PageRequest(),
+        legacy_cap=MAX_MESSAGES_RETURNED,
+        legacy_reverse=True,
+        page_reverse=True,
     )
 
 

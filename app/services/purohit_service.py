@@ -13,6 +13,7 @@ from loguru import logger
 from pymongo import ReturnDocument
 from slugify import slugify
 
+from app.core.pagination import Page, PageRequest
 from app.core.config import settings
 from app.core.exceptions import (
     BadRequestError,
@@ -1688,33 +1689,35 @@ async def get_active_purohit_booking(purohit_user_id: PydanticObjectId) -> PujaB
 
 
 async def list_purohit_bookings(
-    purohit_user_id: PydanticObjectId, limit: int = 100, offset: int = 0
-) -> list[PujaBooking]:
-    """Lists request/active/historical bookings for the logged-in Purohit's dashboard."""
-    cap = min(max(1, limit), 100)
-    return (
-        await PujaBooking.find(
+    purohit_user_id: PydanticObjectId, page: PageRequest | None = None
+) -> Page[PujaBooking]:
+    """A Purohit's requests, live and past pujas, newest first (latest 100 unpaged)."""
+    from app.core.pagination import Keyset, keyset_page
+
+    return await keyset_page(
+        PujaBooking,
+        [
             PujaBooking.purohit_user_id == purohit_user_id,
             PujaBooking.status != PujaBookingStatus.PENDING,
-        )
-        .sort("-created_at")
-        .skip(max(0, offset))
-        .limit(cap)
-        .to_list()
+        ],
+        Keyset(field="created_at", direction=-1, scope="puja:purohit"),
+        page or PageRequest(),
+        legacy_cap=100,
     )
 
 
 async def list_user_bookings(
-    user_id: PydanticObjectId, limit: int = 100, offset: int = 0
-) -> list[PujaBooking]:
-    """Lists bookings for the devotee."""
-    cap = min(max(1, limit), 100)
-    return (
-        await PujaBooking.find(PujaBooking.user_id == user_id)
-        .sort("-created_at")
-        .skip(max(0, offset))
-        .limit(cap)
-        .to_list()
+    user_id: PydanticObjectId, page: PageRequest | None = None
+) -> Page[PujaBooking]:
+    """A devotee's bookings, newest first (latest 100 unpaged)."""
+    from app.core.pagination import Keyset, keyset_page
+
+    return await keyset_page(
+        PujaBooking,
+        [PujaBooking.user_id == user_id],
+        Keyset(field="created_at", direction=-1, scope="puja:mine"),
+        page or PageRequest(),
+        legacy_cap=100,
     )
 
 
