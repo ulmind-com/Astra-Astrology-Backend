@@ -215,8 +215,46 @@ _CHART_WORDS = frozenset(
     {
         "kundli", "kundali", "chart", "horoscope", "dasha", "lagna", "rashi",
         "nakshatra", "graha", "planet", "yoga", "dosha", "janam",
+        "lal", "kitab", "varshphal", "varshaphal", "teva", "masnui", "pakka", "rin",
         "কুন্ডলী", "কুণ্ডলী", "জন্মছক", "দশা", "লগ্ন", "রাশি", "নক্ষত্র",
-        "গ্রহ", "যোগ", "দোষ", "কোষ্ঠী",
+        "গ্রহ", "যোগ", "দোষ", "কোষ্ঠী", "লাল", "কিতাব", "বর্ষফল",
         "कुंडली", "दशा", "लग्न", "राशि", "नक्षत्र", "ग्रह", "योग", "दोष",
+        "लाल", "किताब", "वर्षफल", "टेवा",
     }
 )
+
+_LAL_KITAB_PHRASES = (
+    "lal kitab",
+    "masik phal",
+    "pakka ghar",
+    "masnui grah",
+    "লাল কিতাব",
+    "মাসিক ফল",
+    "পাকা ঘর",
+    "মসনুঈ গ্রহ",
+    "लाल किताब",
+    "मासिक फल",
+    "पक्का घर",
+    "मसनूई ग्रह",
+)
+
+_LAL_KITAB_TERMS = frozenset(
+    {
+        "lal", "kitab", "varshphal", "varshaphal", "teva", "masnui", "pakka",
+        "takkar", "rin", "pitri", "matri", "andhi", "dharmi", "nabalik",
+        "লাল", "কিতাব", "বর্ষফল", "মসনুঈ", "পাকা", "টক্কর", "ঋণ", "পিতৃঋণ", "মাতৃঋণ",
+        "ধর্মী", "নাবালক", "সুপ্ত",
+        "लाल", "किताब", "वर्षफल", "टेवा", "मसनूई", "पक्का", "टक्कर", "ऋण",
+        "धर्मी", "नाबालिग", "सुप्त",
+    }
+)
+
+
+def needs_lal_kitab(question: str) -> bool:
+    """Whether the question asks about the user's Lal Kitab chart/Varshphal."""
+    if is_conversational(question) or is_about_the_app(question):
+        return False
+    q_lower = question.lower()
+    if any(p in q_lower for p in _LAL_KITAB_PHRASES):
+        return True
+    return bool(_terms(question) & _LAL_KITAB_TERMS)

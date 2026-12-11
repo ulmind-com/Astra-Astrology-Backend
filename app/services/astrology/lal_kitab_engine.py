@@ -1091,10 +1091,7 @@ def build_report(payload: Any) -> dict[str, Any]:
 
     now_local = _today_local(pos["offset_hours"])
     current_yr = running_year(birth, now_local)
-    if payload.varshphal_year is not None:
-        year_no = int(payload.varshphal_year)
-    else:
-        year_no = current_yr
+    year_no = int(payload.varshphal_year) if payload.varshphal_year is not None else current_yr
 
     extra = {
         p: {
@@ -1191,3 +1188,71 @@ def build_report(payload: Any) -> dict[str, Any]:
         "conventions": CONVENTIONS[lang],
         "source": "Lal Kitab (1952), English translation by Pt. Beni Madhav Goswami and Pt. Laxmi Kant Vashisth; remedies from the Astra Lal Kitab canon.",
     }
+
+
+def _short(text: str, limit: int = 110) -> str:
+    clean = " ".join((text or "").split())
+    return clean if len(clean) <= limit else clean[: limit - 1].rstrip() + "…"
+
+
+def summarize_for_ai(report: dict[str, Any], *, max_chars: int = 1600) -> str:
+    """Compact <=600-token Lal Kitab summary for the AI system context."""
+    natal = report["natal"]
+    planets = natal["planets"]
+    p_house = " ".join(
+        f"{r['name']}:H{r['house']}" + (f"[{r['dignity']}]" if r.get("dignity") else "")
+        for r in planets
+    )
+    sleeping = ", ".join(r["name"] for r in planets if r.get("dormant")) or "None"
+    debts_txt = (
+        "; ".join(f"{d['name']}({d['root_planet_name']}): {_short(d['remedy'], 75)}" for d in natal.get("debts") or [])
+        or "None"
+    )
+    kinds_txt = ", ".join(k["name"] for k in natal.get("chart_kinds") or []) or "Standard"
+    top_txt = "; ".join(
+        f"#{t['rank']} {t['name']}(s={t['score']}): {_short(t['remedy'], 95)}"
+        for t in (natal.get("top_remedies") or [])
+    )
+
+    stab = report.get("lagna_stability") or {}
+    stab_line = ""
+    if stab.get("warning") and stab.get("alternate"):
+        alt = stab["alternate"]
+        stab_line = f"\nLagna Warning: shifts {alt['minutes']}m {alt['side']} -> {alt['ascendant_sign']}"
+
+    varsh = report.get("varshphal")
+    year_line = "Varshphal: Unavailable"
+    month_line = ""
+    if varsh:
+        deceit = ", ".join(varsh.get("deceit_planets") or []) or "None"
+        doubtful = ", ".join(varsh.get("doubtful_planets") or []) or "None"
+        luck = ", ".join(varsh.get("luck_planets") or []) or "None"
+        if varsh.get("luck_dormant") and luck != "None":
+            luck += " (dormant)"
+        year_line = (
+            f"Year {varsh['year']} ({varsh['starts']}..{varsh['ends']}): "
+            f"Deceit(H10+natal10)={deceit}; Doubtful(H10)={doubtful}; Luck(H2)={luck}"
+        )
+        cm = varsh.get("current_month")
+        if cm:
+            cm_planets = cm["analysis"]["planets"]
+            cm_h10 = ", ".join(r["name"] for r in cm_planets if r["house"] == 10) or "None"
+            cm_h2 = ", ".join(r["name"] for r in cm_planets if r["house"] == 2) or "None"
+            month_line = (
+                f"\nMonth {cm['month']} ({cm['starts']}..{cm['ends']}): "
+                f"H10(deceit zone)={cm_h10}; H2(luck zone)={cm_h2}"
+            )
+
+    summary = (
+        f"Ascendant: {report['ascendant_sign']} {report['ascendant_degree']}° ({report['ayanamsa']})"
+        f"{stab_line}\n"
+        f"Houses: {p_house}\n"
+        f"Sleeping planets: {sleeping}\n"
+        f"Debts (Rin): {debts_txt}\n"
+        f"Chart kinds: {kinds_txt}\n"
+        f"Top remedies: {top_txt}\n"
+        f"{year_line}{month_line}"
+    )
+    if len(summary) > max_chars:
+        summary = summary[: max_chars - 1].rstrip() + "…"
+    return summary

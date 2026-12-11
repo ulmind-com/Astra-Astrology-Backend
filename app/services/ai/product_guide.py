@@ -70,6 +70,26 @@ FEATURES: tuple[Feature, ...] = (
                  "कुंडली", "जन्मकुंडली", "जन्मपत्री"),
     ),
     Feature(
+        key="lal_kitab",
+        name="Lal Kitab Kundli & Varshphal",
+        route="/lal-kitab",
+        does="1952 Lal Kitab birth chart (Teva), karmic debts (Rin), priority remedies, 12 monthly charts and annual Varshphal.",
+        steps=(
+            "Open Lal Kitab from the menu, or go to /lal-kitab.",
+            "Enter date, time and place of birth and press Generate.",
+            "Use the year arrows for Varshphal and click Download PDF for the full report.",
+        ),
+        coins_field="lal_kitab_coins",
+        enabled_field="lal_kitab_enabled",
+        needs=("date of birth", "time of birth", "place of birth"),
+        notes=(
+            "One payment covers a birth chart: switching years, languages or downloading the PDF does not charge again.",
+        ),
+        aliases=("lal kitab", "varshphal", "varshaphal", "teva", "masnui", "pakka ghar",
+                 "লাল কিতাব", "বর্ষফল",
+                 "लाल किताब", "वर्षफल"),
+    ),
+    Feature(
         key="kundli_matching",
         name="Kundli Matching",
         route="/kundli-matching",

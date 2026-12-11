@@ -1656,7 +1656,39 @@ async def _prepare(
     # Inject birth details into system context if available
     birth_context = ""
     chart_block = ""
-    if user_birth_details and router.needs_chart(latest_user_text):
+    lal_kitab_block = ""
+    wants_lal_kitab = router.needs_lal_kitab(latest_user_text)
+    if user_birth_details and wants_lal_kitab:
+        try:
+            from app.schemas.astrology import LalKitabRequest
+            from app.services.astrology.lal_kitab_engine import (
+                build_report as build_lal_kitab_report,
+                summarize_for_ai as summarize_lal_kitab_for_ai,
+            )
+
+            lk_req = LalKitabRequest(
+                name=str(user_birth_details.get("name") or "User"),
+                day=int(user_birth_details["day"]),
+                month=int(user_birth_details["month"]),
+                year=int(user_birth_details["year"]),
+                hour=int(user_birth_details.get("hour", 12)),
+                minute=int(user_birth_details.get("minute", 0)),
+                second=int(user_birth_details.get("second", 0)),
+                period=user_birth_details.get("period", "24H"),
+                place=str(user_birth_details.get("place") or ""),
+                latitude=float(user_birth_details.get("lat", 22.5726)),
+                longitude=float(user_birth_details.get("lon", 88.3639)),
+                timezone=float(user_birth_details.get("timezone", 5.5)),
+                timezone_name=user_birth_details.get("timezone_name"),
+                ayanamsa=user_birth_details.get("ayanamsa", "lahiri"),
+                language="en",
+            )
+            lk_report = await asyncio.to_thread(build_lal_kitab_report, lk_req)
+            lal_kitab_block = f"\n[THIS USER'S LAL KITAB SUMMARY]:\n{summarize_lal_kitab_for_ai(lk_report)}\n"
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Could not precompute the Lal Kitab summary: {}", exc)
+
+    if user_birth_details and not lal_kitab_block and router.needs_chart(latest_user_text):
         # The chart is computed here rather than left for the model to ask for.
         #
         # Every tool round re-sends the system prompt, the tool definitions and
@@ -1679,6 +1711,18 @@ async def _prepare(
         except Exception as exc:  # noqa: BLE001 - the model can still ask for it
             logger.warning("Could not precompute the chart: {}", exc)
 
+    if user_birth_details and (chart_block or lal_kitab_block or router.needs_chart(latest_user_text)):
+        extra_instruction = (
+            "Answer ONLY from the attached Lal Kitab summary above. Never invent Lal Kitab rules, weights, "
+            "or remedies; if a detail asked by the user is not present in the summary, state clearly that it is not in it.\n"
+            if lal_kitab_block
+            else (
+                "The chart above is already computed. Answer from it directly. Do not "
+                "look anything up unless the question needs a specific classical rule "
+                "that the chart does not contain — every lookup costs the reader a "
+                "wait and the service a large share of its minute.\n"
+            )
+        )
         birth_context = (
             f"\n[USER STORED BIRTH DETAILS]:\n"
             f"Name: {user_birth_details.get('name', 'User')}\n"
@@ -1687,10 +1731,8 @@ async def _prepare(
             f"Place: {user_birth_details.get('place', 'Kolkata')} "
             f"({user_birth_details.get('lat', 22.5726)}, {user_birth_details.get('lon', 88.3639)})\n"
             + chart_block
-            + "The chart above is already computed. Answer from it directly. Do not "
-            "look anything up unless the question needs a specific classical rule "
-            "that the chart does not contain — every lookup costs the reader a "
-            "wait and the service a large share of its minute.\n"
+            + lal_kitab_block
+            + extra_instruction
         )
 
     language_name = _LANGUAGE_NAMES.get(preferred_language, "English")
@@ -1730,13 +1772,13 @@ async def _prepare(
     # conversation, roughly doubling a reading from ~2,600 tokens to ~6,000.
     # Against 8,000 a minute that is the difference between three readings a
     # minute and one.
-    if chart_block:
+    if chart_block or lal_kitab_block:
         chosen_tools = [
             t
             for t in chosen_tools
             if t.get("function", {}).get("name") != "calculate_kundli_tool"
         ]
-    base_prompt = ASTROLOGER_SYSTEM_PROMPT if (chosen_tools or chart_block) else CONVERSATIONAL_PROMPT
+    base_prompt = ASTROLOGER_SYSTEM_PROMPT if (chosen_tools or chart_block or lal_kitab_block) else CONVERSATIONAL_PROMPT
 
     # If the astrologer system prompt is active (an astrological inquiry, not casual greetings),
     # ensure chosen_tools is never empty. If tools were empty, the model reading
@@ -1744,7 +1786,7 @@ async def _prepare(
     # causing Groq to reject with 'Tool choice is none, but model called a tool' (400).
     if base_prompt == ASTROLOGER_SYSTEM_PROMPT and not chosen_tools:
         available = ASTRO_TOOLS
-        if chart_block:
+        if chart_block or lal_kitab_block:
             available = [t for t in available if t.get("function", {}).get("name") != "calculate_kundli_tool"]
         chosen_tools = available
 
