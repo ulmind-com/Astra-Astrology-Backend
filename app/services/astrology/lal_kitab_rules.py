@@ -532,3 +532,137 @@ VARSHPHAL_MATRIX: dict[int, tuple[int, ...]] = {
     99: (9, 4, 1, 2, 6, 8, 12, 11, 5, 3, 10, 7),
     100: (3, 10, 8, 1, 5, 7, 6, 12, 2, 9, 11, 4),
 }
+
+
+# ------------------------------------------------------------------ Artificial planets (Masnui grah)
+# 1952 Lal Kitab (Goswami translation): p.68 table "Planets, Colours, Artificial Combination";
+# p.158 remedy component rule; p.178 effects table.
+ARTIFICIAL_PLANETS: tuple[dict[str, Any], ...] = (
+    {
+        "acts_as": "jupiter",
+        "pair": ("sun", "venus"),
+        "variant": None,
+        "detectable": True,
+        "note": {
+            "en": "In hollow condition (p.68)",
+            "bn": "ফাঁপা বা শূন্য অবস্থায় (পৃ. ৬৮)",
+            "hi": "खोखली अवस्था में (पृ. 68)",
+        },
+        "source": "p.68, p.178",
+    },
+    {
+        "acts_as": "sun",
+        "pair": ("mercury", "venus"),
+        "variant": None,
+        "detectable": True,
+        "note": None,
+        "source": "p.68, p.178",
+    },
+    {
+        "acts_as": "moon",
+        "pair": ("sun", "jupiter"),
+        "variant": None,
+        "detectable": True,
+        "note": None,
+        "source": "p.68, p.178",
+    },
+    {
+        "acts_as": "venus",
+        "pair": ("rahu", "ketu"),
+        "variant": None,
+        "detectable": False,  # Rahu & Ketu are always 7 houses apart in natal/annual charts
+        "note": {
+            "en": "Reference entry only: Rahu and Ketu are always 7 houses apart so they never share a house.",
+            "bn": "কেবল রেফারেন্স: রাহু ও কেতু সর্বদা ৭ ঘর দূরে থাকে, তাই এক ঘরে বসে না।",
+            "hi": "केवल संदर्भ हेतु: राहु और केतु सदा 7 घर दूर रहते हैं, अतः एक घर में नहीं बैठते।",
+        },
+        "source": "p.68",
+    },
+    {
+        "acts_as": "mars",
+        "pair": ("sun", "mercury"),
+        "variant": "positive",
+        "detectable": True,
+        "note": None,
+        "source": "p.68, p.178",
+    },
+    {
+        "acts_as": "mars",
+        "pair": ("sun", "saturn"),
+        "variant": "negative",
+        "detectable": True,
+        "note": None,
+        "source": "p.68, p.178",
+    },
+    {
+        "acts_as": "mercury",
+        "pair": ("jupiter", "rahu"),
+        "variant": None,
+        "detectable": True,
+        "note": None,
+        "source": "p.68, p.178",
+    },
+    {
+        "acts_as": "saturn",
+        "pair": ("venus", "jupiter"),
+        "variant": "ketu_like",
+        "detectable": True,
+        "note": None,
+        "source": "p.68, p.178",
+    },
+    {
+        "acts_as": "saturn",
+        "pair": ("mercury", "mars"),
+        "variant": "rahu_like",
+        "detectable": True,
+        "note": None,
+        "source": "p.68, p.178",
+    },
+    {
+        "acts_as": "rahu",
+        "pair": ("mars", "saturn"),
+        "variant": "exalted",
+        "detectable": True,
+        "note": None,
+        "source": "p.68, p.178",
+    },
+    {
+        "acts_as": "rahu",
+        "pair": ("sun", "saturn"),
+        "variant": "debilitated",
+        "detectable": True,
+        "note": None,
+        "source": "p.68, p.178",
+    },
+    {
+        "acts_as": "ketu",
+        "pair": ("venus", "saturn"),
+        "variant": "exalted",
+        "detectable": True,
+        "note": None,
+        "source": "p.68, p.178",
+    },
+    {
+        "acts_as": "ketu",
+        "pair": ("moon", "saturn"),
+        "variant": "debilitated",
+        "detectable": True,
+        "note": None,
+        "source": "p.68, p.178",
+    },
+)
+
+ARTIFICIAL_VARIANT_LABELS: dict[str, dict[str, str]] = {
+    "positive": {"en": "Positive", "bn": "শুভ (নেক)", "hi": "शुभ (नेक)"},
+    "negative": {"en": "Negative", "bn": "অশুভ (বদ)", "hi": "अशुभ (बद)"},
+    "ketu_like": {"en": "Ketu-like", "bn": "কেতু-সদৃশ", "hi": "केतु-समान"},
+    "rahu_like": {"en": "Rahu-like", "bn": "রাহু-সদৃশ", "hi": "राहु-समान"},
+    "exalted": {"en": "Exalted", "bn": "উচ্চ", "hi": "उच्च"},
+    "debilitated": {"en": "Debilitated", "bn": "নীচ", "hi": "नीच"},
+}
+
+ARTIFICIAL_REMEDY_NOTE: dict[str, str] = {
+    "en": "If an artificial planet acts malefically, direct the remedy toward whichever component planet causes the trouble (p.158).",
+    "bn": "কৃত্রিম গ্রহ অশুভ ফল দিলে দুই উপাদান গ্রহের মধ্যে যেটি সমস্যার কারণ, প্রতিকার সেটির দিকেই নির্দেশিত হয় (পৃ. ১৫৮)।",
+    "hi": "यदि कृत्रिम ग्रह अशुभ फल दे, तो दोनों घटकों में से जो ग्रह कष्ट दे रहा हो, उपाय उसी का किया जाता है (पृ. 158)।",
+}

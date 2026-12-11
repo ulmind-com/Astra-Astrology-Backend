@@ -477,6 +477,39 @@ def planet_table(
     return rows
 
 
+def artificial_planets(houses: dict[str, int], lang: str) -> list[dict[str, Any]]:
+    """Detect artificial (Masnui) planet combinations sharing a house (p.68, p.158, p.178)."""
+    pair_index: dict[frozenset[str], list[dict[str, Any]]] = {}
+    for entry in R.ARTIFICIAL_PLANETS:
+        if entry["detectable"]:
+            pair_index.setdefault(frozenset(entry["pair"]), []).append(entry)
+
+    occ = _occupants(houses)
+    hits: list[dict[str, Any]] = []
+    for h in range(1, 13):
+        if len(occ[h]) < 2:
+            continue
+        for a, b in combinations(occ[h], 2):
+            for entry in pair_index.get(frozenset((a, b)), ()):
+                variant = entry["variant"]
+                note_obj = entry["note"]
+                hits.append(
+                    {
+                        "house": h,
+                        "acts_as": entry["acts_as"],
+                        "acts_as_name": _name(entry["acts_as"], lang),
+                        "variant": variant,
+                        "variant_name": R.ARTIFICIAL_VARIANT_LABELS[variant][lang] if variant else None,
+                        "pair": list(entry["pair"]),
+                        "names": [_name(p, lang) for p in entry["pair"]],
+                        "note": note_obj[lang] if note_obj else None,
+                        "remedy_note": R.ARTIFICIAL_REMEDY_NOTE[lang],
+                        "source": entry["source"],
+                    }
+                )
+    return hits
+
+
 def analyse(
     houses: dict[str, int], lang: str, *, natal: bool, extra: dict[str, dict] | None = None
 ) -> dict[str, Any]:
@@ -487,6 +520,7 @@ def analyse(
         "relations": house_relations(houses, lang),
         "conjunctions": conjunctions(houses, lang),
         "chart_kinds": chart_kinds(houses, lang),
+        "artificial_planets": artificial_planets(houses, lang),
     }
     if natal:
         result["debts"] = debts(houses, lang)
