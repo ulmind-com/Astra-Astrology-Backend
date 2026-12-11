@@ -666,3 +666,99 @@ ARTIFICIAL_REMEDY_NOTE: dict[str, str] = {
     "bn": "কৃত্রিম গ্রহ অশুভ ফল দিলে দুই উপাদান গ্রহের মধ্যে যেটি সমস্যার কারণ, প্রতিকার সেটির দিকেই নির্দেশিত হয় (পৃ. ১৫৮)।",
     "hi": "यदि कृत्रिम ग्रह अशुभ फल दे, तो दोनों घटकों में से जो ग्रह कष्ट दे रहा हो, उपाय उसी का किया जाता है (पृ. 158)।",
 }
+
+
+# ------------------------------------------------------------------ Planet attributes
+# 1952 Lal Kitab (Goswami translation): colours p.68; gender/kind & time of effect p.174;
+# neuter planets domain of action p.178; p.174 rule 7 (colour correspondence).
+PLANET_ATTRIBUTES_NOTE: dict[str, str] = {
+    "en": "Each planet acts through its colour on things of that colour (p.174 rule 7).",
+    "bn": "প্রতিটি গ্রহ তার নিজের রঙের মাধ্যমে সেই রঙের বস্তুর ওপর কাজ করে (পৃ. ১৭৪ সূত্র ৭)।",
+    "hi": "प्रत्येक ग्रह अपने रंग के माध्यम से उसी रंग की वस्तुओं पर कार्य करता है (पृ. 174 नियम 7)।",
+}
+
+PLANET_ATTRIBUTES: dict[str, dict[str, Any]] = {
+    "jupiter": {
+        "colour": {"en": "Yellow", "bn": "হলুদ", "hi": "पीला"},
+        "kind": {"en": "Male", "bn": "পুরুষ", "hi": "पुरुष"},
+        "time_of_effect": {"en": "Day", "bn": "দিন", "hi": "दिन"},
+        "acts_on": None,
+        "source": "p.68, p.174",
+    },
+    "sun": {
+        "colour": {"en": "Bright, copper-like", "bn": "উজ্জ্বল তাম্রবর্ণ", "hi": "चमकीला ताम्रवर्ण"},
+        "kind": {"en": "Male", "bn": "পুরুষ", "hi": "पुरुष"},
+        "time_of_effect": {"en": "Day", "bn": "দিন", "hi": "दिन"},
+        "acts_on": None,
+        "source": "p.68, p.174",
+    },
+    "mars": {
+        "colour": {
+            "en": "Blood red (positive), rusty red (negative)",
+            "bn": "রক্তলাল (শুভ), মরচে-লাল (অশুভ)",
+            "hi": "रक्त लाल (शुभ), ज़ंग-सा लाल (अशुभ)",
+        },
+        "kind": {"en": "Male", "bn": "পুরুষ", "hi": "पुरुष"},
+        "time_of_effect": {"en": "Day", "bn": "দিন", "hi": "दिन"},
+        "acts_on": None,
+        "source": "p.68, p.174",
+    },
+    "moon": {
+        "colour": {"en": "Milky white", "bn": "দুধ-সাদা", "hi": "दूधिया सफ़ेद"},
+        "kind": {"en": "Female", "bn": "স্ত্রী", "hi": "स्त्री"},
+        "time_of_effect": {"en": "Night", "bn": "রাত", "hi": "रात"},
+        "acts_on": None,
+        "source": "p.68, p.174",
+    },
+    "venus": {
+        "colour": {"en": "Curd white", "bn": "দই-সাদা", "hi": "दही-सा सफ़ेद"},
+        "kind": {"en": "Female", "bn": "স্ত্রী", "hi": "स्त्री"},
+        "time_of_effect": {"en": "Night", "bn": "রাত", "hi": "रात"},
+        "acts_on": None,
+        "source": "p.68, p.174",
+    },
+    "mercury": {
+        "colour": {"en": "Green", "bn": "সবুজ", "hi": "हरा"},
+        "kind": {"en": "Neuter", "bn": "নপুংসক (উভয়)", "hi": "नपुंसक"},
+        "time_of_effect": {
+            "en": "Twilight (morning/evening)",
+            "bn": "সন্ধ্যা ও ভোর (সন্ধিক্ষণ)",
+            "hi": "संध्याकाल (सुबह/शाम)",
+        },
+        "acts_on": {"en": "Plants", "bn": "উদ্ভিদ ও গাছপালা", "hi": "वनस्पति और पौधे"},
+        "source": "p.68, p.174, p.178",
+    },
+    "saturn": {
+        "colour": {"en": "Black", "bn": "কালো", "hi": "काला"},
+        "kind": {"en": "Neuter", "bn": "নপুংসক (উভয়)", "hi": "नपुंसक"},
+        "time_of_effect": {"en": "Twilight", "bn": "সন্ধিক্ষণ", "hi": "संध्याकाल"},
+        "acts_on": {"en": "Minerals", "bn": "খনিজ পদার্থ", "hi": "खनिज पदार्थ"},
+        "source": "p.68, p.174, p.178",
+    },
+    "rahu": {
+        "colour": {"en": "Blue", "bn": "নীল", "hi": "नीला"},
+        "kind": {"en": "Neuter", "bn": "নপুংসক (উভয়)", "hi": "नपुंसक"},
+        "time_of_effect": {"en": "Twilight", "bn": "সন্ধিক্ষণ", "hi": "संध्याकाल"},
+        "acts_on": {
+            "en": "The movement of the mind",
+            "bn": "মনের গতি ও প্রবাহ",
+            "hi": "मन की गति",
+        },
+        "source": "p.68, p.174, p.178",
+    },
+    "ketu": {
+        "colour": {
+            "en": "Black and white mixed (like cat's eye)",
+            "bn": "সাদা-কালো মিশ্রিত (বিড়ালচোখির মতো)",
+            "hi": "काला-सफ़ेद मिश्रित (लहसुनिया जैसा)",
+        },
+        "kind": {"en": "Neuter", "bn": "নপুংসক (উভয়)", "hi": "नपुंसक"},
+        "time_of_effect": {"en": "Twilight", "bn": "সন্ধিক্ষণ", "hi": "संध्याकाल"},
+        "acts_on": {
+            "en": "The movement of the feet",
+            "bn": "পায়ের চলাচল",
+            "hi": "पैरों की गति",
+        },
+        "source": "p.68, p.174, p.178",
+    },
+}

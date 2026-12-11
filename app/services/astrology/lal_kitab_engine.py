@@ -470,11 +470,32 @@ def planet_table(
             "title": canon["title"],
             "precautions": canon["precautions"],
             "remedies": canon["remedies"],
+            "attributes": _planet_attributes(p, lang),
         }
         if extra and p in extra:
             row.update(extra[p])
         rows.append(row)
     return rows
+
+
+def _planet_attributes(planet: str, lang: str) -> dict[str, Any]:
+    raw = R.PLANET_ATTRIBUTES[planet]
+    acts_on = raw["acts_on"]
+    return {
+        "colour": raw["colour"][lang],
+        "kind": raw["kind"][lang],
+        "time_of_effect": raw["time_of_effect"][lang],
+        "acts_on": acts_on[lang] if acts_on else None,
+        "source": raw["source"],
+    }
+
+
+def planet_attributes_table(lang: str) -> list[dict[str, Any]]:
+    """Localized reference table of all nine planets' colour, kind, time and action domain (p.68, p.174, p.178)."""
+    return [
+        {"planet": p, "name": _name(p, lang), **_planet_attributes(p, lang)}
+        for p in R.PLANETS
+    ]
 
 
 def artificial_planets(houses: dict[str, int], lang: str) -> list[dict[str, Any]]:
@@ -896,6 +917,8 @@ def build_report(payload: Any) -> dict[str, Any]:
         "current_year_of_life": current_yr,
         "max_table_year": MAX_TABLE_AGE,
         "debt_remedy_rules": R.DEBT_REMEDY_RULES[lang],
+        "planet_attributes": planet_attributes_table(lang),
+        "planet_attributes_note": R.PLANET_ATTRIBUTES_NOTE[lang],
         "conventions": CONVENTIONS[lang],
         "source": "Lal Kitab (1952), English translation by Pt. Beni Madhav Goswami and Pt. Laxmi Kant Vashisth; remedies from the Astra Lal Kitab canon.",
     }
