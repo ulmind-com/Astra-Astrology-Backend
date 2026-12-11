@@ -11,6 +11,7 @@ reads the birth chart and the annual chart, and tests can feed it any chart.
 
 from __future__ import annotations
 
+import calendar
 import copy
 from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
@@ -156,17 +157,30 @@ CONVENTIONS: dict[str, str] = {
         "Houses are counted from the Ascendant sign as house 1 (whole-sign), and signs play no further "
         "part, as Lal Kitab requires. The annual chart uses the age table of the 1952 Lal Kitab "
         "(Goswami translation, p.755-758): year 1 runs from birth to the first birthday, year N from "
-        "birthday N-1 to birthday N."
+        "birthday N-1 to birthday N. Monthly chart (p.174 rule 5, p.215): month m starts on the same "
+        "calendar date m-1 months after the running year's start (clamped to the month's last day if "
+        "needed; 29 Feb uses 28 Feb in common years) and ends the day before the next month starts. "
+        "Daily chart (p.215-216): every planet shifts by (day - 1) houses from the monthly chart so Mars "
+        "moves day houses; the printed example's 'Saturn No.5' contradicts its own +4 shift (Venus 1->5, "
+        "Saturn 3->7) and is treated as a misprint of Venus."
     ),
     "bn": (
         "লগ্নের রাশিকে ১ নম্বর ঘর ধরে ঘর গোনা হয়েছে, এরপর রাশির আর কোনো ভূমিকা নেই, লাল কিতাবের নিয়ম অনুযায়ী। "
         "বর্ষফল ১৯৫২ সালের লাল কিতাবের বয়স-সারণি থেকে (গোস্বামী অনুবাদ, পৃ. ৭৫৫-৭৫৮): ১ম বর্ষ জন্ম থেকে প্রথম "
-        "জন্মদিন, N-তম বর্ষ (N-1)-তম জন্মদিন থেকে N-তম জন্মদিন পর্যন্ত।"
+        "জন্মদিন, N-তম বর্ষ (N-1)-তম জন্মদিন থেকে N-তম জন্মদিন পর্যন্ত। মাসিক কুণ্ডলী (পৃ. ১৭৪ সূত্র ৫, পৃ. ২১৫): "
+        "m-তম মাস বর্ষ শুরুর দিন থেকে m-1 মাস পর একই তারিখে শুরু হয় (তারিখ না থাকলে মাসের শেষ দিনে; সাধারণ বছরে "
+        "২৯ ফেব্রুয়ারি ২৮ ফেব্রুয়ারি হিসেবে) এবং পরের মাস শুরুর আগের দিন শেষ হয়। দৈনিক কুণ্ডলী (পৃ. ২১৫-২১৬): "
+        "মাসিক ঘর থেকে প্রতিটি গ্রহ (দিন-১) ঘর এগোয়; মুদ্রিত উদাহরণের 'শনি নং ৫' মূল +৪ নিয়মের বিরোধী (শুক্র ১→৫, "
+        "শনি ৩→৭), তাই সেটিকে শুক্রের মুদ্রণ-ভুল হিসেবে ধরা হয়েছে।"
     ),
     "hi": (
         "लग्न राशि को घर 1 मानकर घर गिने गए हैं, इसके बाद राशि की कोई भूमिका नहीं, जैसा लाल किताब कहती है। "
         "वर्षफल 1952 की लाल किताब की आयु-सारणी से है (गोस्वामी अनुवाद, पृ. 755-758): पहला वर्ष जन्म से पहले "
-        "जन्मदिन तक, N-वाँ वर्ष (N-1)-वें जन्मदिन से N-वें जन्मदिन तक।"
+        "जन्मदिन तक, N-वाँ वर्ष (N-1)-वें जन्मदिन से N-वें जन्मदिन तक। मासिक कुंडली (पृ. 174 नियम 5, पृ. 215): "
+        "m-वाँ माह वर्ष की आरंभ तिथि के m-1 माह बाद उसी तारीख से शुरू होता है (तिथि न होने पर माह के अंतिम दिन; "
+        "साधारण वर्ष में 29 फ़रवरी को 28 फ़रवरी) और अगले माह से एक दिन पहले समाप्त होता है। दैनिक कुंडली (पृ. 215-216): "
+        "मासिक कुंडली से हर ग्रह (दिन-1) घर आगे बढ़ता है; मुद्रित उदाहरण में 'शनि नं. 5' स्वयं के +4 नियम के विपरीत है "
+        "(शुक्र 1→5, शनि 3→7), अतः इसे शुक्र की मुद्रण-त्रुटि माना गया है।"
     ),
 }
 
@@ -528,7 +542,57 @@ def cycle_35(age_years: float) -> dict[str, Any]:
     raise AssertionError("cycle spans must add up to 35")  # pragma: no cover
 
 
-def varshphal(natal: dict[str, int], birth: date, year_no: int, lang: str) -> dict[str, Any]:
+def _rotate_houses(houses: dict[str, int], shift: int) -> dict[str, int]:
+    """Shift all planets forward by `shift` houses modulo 12 (co-tenants stay together)."""
+    return {p: ((houses[p] - 1 + shift) % 12) + 1 for p in R.PLANETS}
+
+
+def monthly_houses(annual: dict[str, int], month: int) -> dict[str, int]:
+    """Rotate the annual chart so the Sun lands in house `month` (p.174 rule 5, p.215)."""
+    if not 1 <= month <= 12:
+        raise ValueError("Month must be between 1 and 12.")
+    shift = (month - annual["sun"]) % 12
+    return _rotate_houses(annual, shift)
+
+
+def daily_houses(month_houses: dict[str, int], day: int) -> dict[str, int]:
+    """Rotate the monthly chart so Mars lands `day` houses from its own house inclusive (p.215-216)."""
+    if day < 1:
+        raise ValueError("Day of month must be >= 1.")
+    target_mars = ((month_houses["mars"] + day - 2) % 12) + 1
+    shift = (target_mars - month_houses["mars"]) % 12
+    return _rotate_houses(month_houses, shift)
+
+
+def _month_start(year_start: date, offset_months: int) -> date:
+    total = year_start.year * 12 + (year_start.month - 1) + offset_months
+    y, zero_m = divmod(total, 12)
+    cal_m = zero_m + 1
+    last_day = calendar.monthrange(y, cal_m)[1]
+    return date(y, cal_m, min(year_start.day, last_day))
+
+
+def year_months(birth: date, year_no: int) -> list[dict[str, Any]]:
+    """Return the 12 calendar spans for running year `year_no`."""
+    year_start, year_end = year_span(birth, year_no)
+    starts = [_month_start(year_start, idx) for idx in range(12)]
+    spans: list[dict[str, Any]] = []
+    for idx in range(12):
+        m_start = starts[idx]
+        m_end = (starts[idx + 1] - timedelta(days=1)) if idx < 11 else year_end
+        spans.append({"month": idx + 1, "starts": m_start.isoformat(), "ends": m_end.isoformat()})
+    return spans
+
+
+def varshphal(
+    natal: dict[str, int],
+    birth: date,
+    year_no: int,
+    lang: str,
+    *,
+    today: date | None = None,
+    is_running: bool = False,
+) -> dict[str, Any]:
     if not 1 <= year_no <= MAX_TABLE_AGE:
         raise ValueError(f"The Lal Kitab age table covers years 1 to {MAX_TABLE_AGE} only.")
     houses = annual_houses(natal, year_no)
@@ -562,6 +626,43 @@ def varshphal(natal: dict[str, int], birth: date, year_no: int, lang: str) -> di
     ]
 
     start, end = year_span(birth, year_no)
+    month_spans = year_months(birth, year_no)
+    months: list[dict[str, Any]] = []
+    current_month: dict[str, Any] | None = None
+    today_chart: dict[str, Any] | None = None
+
+    for span in month_spans:
+        m_num = span["month"]
+        m_houses = monthly_houses(houses, m_num)
+        months.append(
+            {
+                "month": m_num,
+                "starts": span["starts"],
+                "ends": span["ends"],
+                "sun_house": m_houses["sun"],
+                "houses": m_houses,
+            }
+        )
+        if is_running and today is not None and current_month is None:
+            m_start = date.fromisoformat(span["starts"])
+            m_end = date.fromisoformat(span["ends"])
+            if m_start <= today <= m_end:
+                current_month = {
+                    "month": m_num,
+                    "starts": span["starts"],
+                    "ends": span["ends"],
+                    "houses": m_houses,
+                    "analysis": analyse(m_houses, lang, natal=False),
+                }
+                day_num = (today - m_start).days + 1
+                d_houses = daily_houses(m_houses, day_num)
+                today_chart = {
+                    "date": today.isoformat(),
+                    "day_of_month": day_num,
+                    "houses": d_houses,
+                    "analysis": analyse(d_houses, lang, natal=False),
+                }
+
     analysis = analyse(houses, lang, natal=False, extra=notes)
     analysis.update(
         {
@@ -575,6 +676,9 @@ def varshphal(natal: dict[str, int], birth: date, year_no: int, lang: str) -> di
             "luck_dormant": bool(occ[2]) and not occ[7],
             "natal_blank_filled": filled,
             "cycle_35": cycle_35(float(year_no - 1)),
+            "months": months,
+            "current_month": current_month,
+            "today": today_chart,
         }
     )
     return analysis
@@ -698,10 +802,12 @@ def build_report(payload: Any) -> dict[str, Any]:
     natal = pos["houses"]
     birth = date(payload.year, payload.month, payload.day)
 
+    now_local = _today_local(pos["offset_hours"])
+    current_yr = running_year(birth, now_local)
     if payload.varshphal_year is not None:
         year_no = int(payload.varshphal_year)
     else:
-        year_no = running_year(birth, _today_local(pos["offset_hours"]))
+        year_no = current_yr
 
     extra = {
         p: {
@@ -716,7 +822,14 @@ def build_report(payload: Any) -> dict[str, Any]:
     annual: dict[str, Any] | None
     annual_note: str | None = None
     if 1 <= year_no <= MAX_TABLE_AGE:
-        annual = varshphal(natal, birth, year_no, lang)
+        annual = varshphal(
+            natal,
+            birth,
+            year_no,
+            lang,
+            today=now_local,
+            is_running=(year_no == current_yr),
+        )
     else:
         annual = None
         annual_note = {
@@ -726,7 +839,7 @@ def build_report(payload: Any) -> dict[str, Any]:
         }[lang]
 
     bp = pos["birthday_planet"]
-    age_now = (_today_local(pos["offset_hours"]) - birth).days / 365.2425
+    age_now = (now_local - birth).days / 365.2425
     return {
         "name": payload.name,
         "language": lang,
@@ -746,7 +859,7 @@ def build_report(payload: Any) -> dict[str, Any]:
         "cycle_35_now": cycle_35(max(age_now, 0.0)),
         "varshphal": annual,
         "varshphal_note": annual_note,
-        "current_year_of_life": running_year(birth, _today_local(pos["offset_hours"])),
+        "current_year_of_life": current_yr,
         "max_table_year": MAX_TABLE_AGE,
         "debt_remedy_rules": R.DEBT_REMEDY_RULES[lang],
         "conventions": CONVENTIONS[lang],
