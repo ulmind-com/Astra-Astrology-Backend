@@ -238,10 +238,10 @@ def _story_css(lang: str) -> str:
             "body { font-family: 'NotoInd', sans-serif; font-size: 8.6pt; line-height: 1.4; color: #1e293b; margin: 0; }\n"
         )
     else:
-        font_rule = (
-            "body { font-family: Helvetica, sans-serif; font-size: 8.8pt; line-height: 1.42; color: #1e293b; margin: 0; }\n"
-        )
-    return font_rule + """
+        font_rule = "body { font-family: Helvetica, sans-serif; font-size: 8.8pt; line-height: 1.42; color: #1e293b; margin: 0; }\n"
+    return (
+        font_rule
+        + """
 h2 { font-size: 11.5pt; font-weight: 700; color: #7c2d12; margin: 12pt 0 5pt 0; border-bottom: 1.2pt solid #d97706; padding-bottom: 2.5pt; }
 h3 { font-size: 9.8pt; font-weight: 700; color: #0f172a; margin: 8pt 0 4pt 0; }
 p { margin: 0 0 5pt 0; }
@@ -255,6 +255,7 @@ tr:nth-child(even) td { background-color: #fafaf9; }
 ul { margin: 2pt 0 2pt 12pt; padding: 0; }
 li { margin-bottom: 1.5pt; }
 """
+    )
 
 
 def _label_css(lang: str, font_pt: float) -> str:
@@ -622,7 +623,9 @@ def generate_lal_kitab_pdf(payload: LalKitabRequest) -> bytes:
                 col, row = idx % 3, idx // 3
                 rx0 = 36 + col * (col_w + 12)
                 ry0 = 64 + row * (row_h + 6)
-                lbl = t["month_lbl"].format(m=m["month"], starts=m["starts"], ends=m["ends"], sun=m["sun_house"])
+                lbl = t["month_lbl"].format(
+                    m=m["month"], starts=m["starts"], ends=m["ends"], sun=m["sun_house"]
+                )
                 _draw_diamond_chart(
                     m_page,
                     pymupdf.Rect(rx0, ry0, rx0 + col_w, ry0 + row_h),
