@@ -162,7 +162,9 @@ CONVENTIONS: dict[str, str] = {
         "needed; 29 Feb uses 28 Feb in common years) and ends the day before the next month starts. "
         "Daily chart (p.215-216): every planet shifts by (day - 1) houses from the monthly chart so Mars "
         "moves day houses; the printed example's 'Saturn No.5' contradicts its own +4 shift (Venus 1->5, "
-        "Saturn 3->7) and is treated as a misprint of Venus."
+        "Saturn 3->7) and is treated as a misprint of Venus. Top remedies ranking: the affliction weights "
+        "used to sort Top 3 remedies (+3 debilitated/debt root, +2 dormant/enemy 100% aspect/takkar/"
+        "eclipse/blind, -2 exalted, -1 pakka ghar) are an editorial prioritization rubric, not scripture."
     ),
     "bn": (
         "লগ্নের রাশিকে ১ নম্বর ঘর ধরে ঘর গোনা হয়েছে, এরপর রাশির আর কোনো ভূমিকা নেই, লাল কিতাবের নিয়ম অনুযায়ী। "
@@ -171,7 +173,8 @@ CONVENTIONS: dict[str, str] = {
         "m-তম মাস বর্ষ শুরুর দিন থেকে m-1 মাস পর একই তারিখে শুরু হয় (তারিখ না থাকলে মাসের শেষ দিনে; সাধারণ বছরে "
         "২৯ ফেব্রুয়ারি ২৮ ফেব্রুয়ারি হিসেবে) এবং পরের মাস শুরুর আগের দিন শেষ হয়। দৈনিক কুণ্ডলী (পৃ. ২১৫-২১৬): "
         "মাসিক ঘর থেকে প্রতিটি গ্রহ (দিন-১) ঘর এগোয়; মুদ্রিত উদাহরণের 'শনি নং ৫' মূল +৪ নিয়মের বিরোধী (শুক্র ১→৫, "
-        "শনি ৩→৭), তাই সেটিকে শুক্রের মুদ্রণ-ভুল হিসেবে ধরা হয়েছে।"
+        "শনি ৩→৭), তাই সেটিকে শুক্রের মুদ্রণ-ভুল হিসেবে ধরা হয়েছে। শীর্ষ ৩ প্রতিকার বাছাইয়ের ওজন (+৩ নীচ/ঋণের মূল, "
+        "+২ সুপ্ত/শত্রু ১০০% দৃষ্টি/টক্কর/গ্রহণ/অন্ধ, -২ উচ্চ, -১ পাকা ঘর) আমাদের নিজস্ব অগ্রাধিকার ক্রম, শাস্ত্রীয় নিয়ম নয়।"
     ),
     "hi": (
         "लग्न राशि को घर 1 मानकर घर गिने गए हैं, इसके बाद राशि की कोई भूमिका नहीं, जैसा लाल किताब कहती है। "
@@ -180,7 +183,8 @@ CONVENTIONS: dict[str, str] = {
         "m-वाँ माह वर्ष की आरंभ तिथि के m-1 माह बाद उसी तारीख से शुरू होता है (तिथि न होने पर माह के अंतिम दिन; "
         "साधारण वर्ष में 29 फ़रवरी को 28 फ़रवरी) और अगले माह से एक दिन पहले समाप्त होता है। दैनिक कुंडली (पृ. 215-216): "
         "मासिक कुंडली से हर ग्रह (दिन-1) घर आगे बढ़ता है; मुद्रित उदाहरण में 'शनि नं. 5' स्वयं के +4 नियम के विपरीत है "
-        "(शुक्र 1→5, शनि 3→7), अतः इसे शुक्र की मुद्रण-त्रुटि माना गया है।"
+        "(शुक्र 1→5, शनि 3→7), अतः इसे शुक्र की मुद्रण-त्रुटि माना गया है। शीर्ष 3 उपाय चुनने के अंक (+3 नीच/ऋण मूल, "
+        "+2 सुप्त/शत्रु 100% दृष्टि/टक्कर/ग्रहण/अंध, -2 उच्च, -1 पक्का घर) हमारा प्राथमिकता क्रम हैं, शास्त्र-वचन नहीं।"
     ),
 }
 
@@ -533,20 +537,195 @@ def artificial_planets(houses: dict[str, int], lang: str) -> list[dict[str, Any]
     return hits
 
 
+_REMEDY_DURATION: dict[str, dict[str, str]] = {
+    "planet": {
+        "en": "Perform one remedy at a time for 40 or 43 days continuously, take a short break, then begin the next (p.145).",
+        "bn": "একবারে একটি করে প্রতিকার একটানা ৪০ বা ৪৩ দিন করুন, কিছুদিন বিরতি নিয়ে পরেরটি শুরু করুন (পৃ. ১৪৫)।",
+        "hi": "एक समय में एक ही उपाय लगातार 40 या 43 दिन तक करें, थोड़ा विश्राम लें, फिर अगला शुरू करें (पृ. 145)।",
+    },
+    "debt": {
+        "en": "Perform one remedy at a time for 40 or 43 days, break briefly, then start the next; every blood relative takes part in a debt remedy (p.133, p.145).",
+        "bn": "একবারে একটি করে প্রতিকার ৪০ বা ৪৩ দিন করুন, তারপর বিরতি নিয়ে পরেরটি শুরু করুন; ঋণ প্রতিকার রক্তের সম্পর্কের সকল সদস্য মিলে করবেন (পৃ. ১৩৩, পৃ. ১৪৫)।",
+        "hi": "एक समय में एक उपाय 40 या 43 दिन करें, थोड़ा अंतराल देकर अगला लें; ऋण के उपाय में खून के सभी रिश्तेदार भाग लेते हैं (पृ. 133, पृ. 145)।",
+    },
+}
+
+
+def top_remedies(
+    houses: dict[str, int],
+    lang: str,
+    *,
+    planets_rows: list[dict[str, Any]],
+    aspects_rows: list[dict[str, Any]],
+    rels: dict[str, list[dict[str, Any]]],
+    conj_rows: list[dict[str, Any]],
+    debt_rows: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Deterministically rank the top 3 afflicted planets and select their primary remedy."""
+    by_planet = {row["planet"]: row for row in planets_rows}
+    debt_by_root = {d["root_planet"]: d for d in debt_rows}
+
+    # Enemies hitting target planet via 100% aspect (p.118-121) or 1-8 takkar (p.126)
+    attackers: dict[str, set[str]] = {p: set() for p in R.PLANETS}
+    for asp in aspects_rows:
+        if asp["strength"] != 100:
+            continue
+        for pair in asp["pairs"]:
+            if pair["relation"] == "enemy":
+                attackers[pair["to"]].add(pair["from"])
+    for link in rels.get("confrontation", ()):
+        for frm in link["from_planets"]:
+            for to in link["to_planets"]:
+                if relation(frm, to) == "enemy":
+                    attackers[to].add(frm)
+
+    eclipse_or_blind: set[str] = set()
+    for c in conj_rows:
+        if c.get("eclipse") or c.get("blind_combination"):
+            eclipse_or_blind.update(c["planets"])
+
+    scored: list[tuple[int, int, str, list[str], str, str]] = []
+    for idx, p in enumerate(R.PLANETS):
+        row = by_planet[p]
+        score = 0
+        reasons: list[str] = []
+
+        if row["dignity"] == "debilitated":
+            score += 3
+            reasons.append(
+                {
+                    "en": "Debilitated sign (+3, p.66-67)",
+                    "bn": "নীচস্থ (+৩, পৃ. ৬৬-৬৭)",
+                    "hi": "नीच राशि (+3, पृ. 66-67)",
+                }[lang]
+            )
+        if row["dormant"]:
+            score += 2
+            reasons.append(
+                {
+                    "en": "Sleeping / dormant house (+2, p.93-95)",
+                    "bn": "সুপ্ত গ্রহ (+২, পৃ. ৯৩-৯৫)",
+                    "hi": "सुप्त ग्रह (+2, पृ. 93-95)",
+                }[lang]
+            )
+        for enemy in sorted(attackers[p], key=R.PLANETS.index):
+            score += 2
+            en_name = _name(enemy, lang)
+            reasons.append(
+                {
+                    "en": f"Hit by enemy {en_name} via 100% aspect or 1-8 takkar (+2, p.118-126)",
+                    "bn": f"শত্রু {en_name}-এর ১০০% দৃষ্টি বা ১-৮ টক্কর (+২, পৃ. ১১৮-১২৬)",
+                    "hi": f"शत्रु {en_name} की 100% दृष्टि या 1-8 टक्कर (+2, पृ. 118-126)",
+                }[lang]
+            )
+        if p in debt_by_root:
+            score += 3
+            d = debt_by_root[p]
+            reasons.append(
+                {
+                    "en": f"Root of triggered {d['name']} (+3, {d['source']})",
+                    "bn": f"{d['name']}-এর মূল গ্রহ (+৩, {d['source']})",
+                    "hi": f"{d['name']} का मूल ग्रह (+3, {d['source']})",
+                }[lang]
+            )
+        if p in eclipse_or_blind:
+            score += 2
+            reasons.append(
+                {
+                    "en": "In an eclipse or blind combination (+2, p.116-117, p.148-152)",
+                    "bn": "গ্রহণ বা অন্ধ যোগে (+২, পৃ. ১১৬-১১৭, পৃ. ১৪৮-১৫২)",
+                    "hi": "ग्रहण या अंध योग में (+2, पृ. 116-117, पृ. 148-152)",
+                }[lang]
+            )
+        if row["dignity"] == "exalted":
+            score -= 2
+            reasons.append(
+                {
+                    "en": "Exalted protection (-2, p.66-67)",
+                    "bn": "উচ্চস্থ সুরক্ষা (-২, পৃ. ৬৬-৬৭)",
+                    "hi": "उच्च सुरक्षा (-2, पृ. 66-67)",
+                }[lang]
+            )
+        if houses[p] in R.FIXED_HOUSES[p]:
+            score -= 1
+            reasons.append(
+                {
+                    "en": "In its Pakka Ghar (-1, p.64-65)",
+                    "bn": "পাকা ঘরে অবস্থান (-১, পৃ. ৬৪-৬৫)",
+                    "hi": "अपने पक्का घर में (-1, पृ. 64-65)",
+                }[lang]
+            )
+
+        if p in debt_by_root:
+            remedy = debt_by_root[p]["remedy"]
+            dur = _REMEDY_DURATION["debt"][lang]
+        else:
+            remedy = "; ".join(row["remedies"]) if row["remedies"] else ""
+            dur = _REMEDY_DURATION["planet"][lang]
+
+        if not reasons:
+            reasons.append(
+                {
+                    "en": f"Baseline placement in House {houses[p]} (p.64)",
+                    "bn": f"{houses[p]} নং ঘরে সাধারণ অবস্থান (পৃ. ৬৪)",
+                    "hi": f"भाव {houses[p]} में सामान्य स्थिति (पृ. 64)",
+                }[lang]
+            )
+        scored.append((-score, idx, p, reasons, remedy, dur))
+
+    scored.sort(key=lambda item: (item[0], item[1]))
+    out: list[dict[str, Any]] = []
+    for rank, (neg_score, _idx, p, reasons, remedy, dur) in enumerate(scored[:3], start=1):
+        out.append(
+            {
+                "rank": rank,
+                "planet": p,
+                "name": _name(p, lang),
+                "house": houses[p],
+                "score": -neg_score,
+                "reasons": reasons,
+                "remedy": remedy,
+                "duration_note": dur,
+            }
+        )
+    return out
+
+
 def analyse(
-    houses: dict[str, int], lang: str, *, natal: bool, extra: dict[str, dict] | None = None
+    houses: dict[str, int],
+    lang: str,
+    *,
+    natal: bool,
+    extra: dict[str, dict] | None = None,
+    with_top_remedies: bool = False,
 ) -> dict[str, Any]:
-    result = {
+    planets_rows = planet_table(houses, lang, extra)
+    aspects_rows = aspect_table(houses, lang)
+    rels = house_relations(houses, lang)
+    conj_rows = conjunctions(houses, lang)
+    result: dict[str, Any] = {
         "houses": house_table(houses, lang),
-        "planets": planet_table(houses, lang, extra),
-        "aspects": aspect_table(houses, lang),
-        "relations": house_relations(houses, lang),
-        "conjunctions": conjunctions(houses, lang),
+        "planets": planets_rows,
+        "aspects": aspects_rows,
+        "relations": rels,
+        "conjunctions": conj_rows,
         "chart_kinds": chart_kinds(houses, lang),
         "artificial_planets": artificial_planets(houses, lang),
     }
+    debt_rows: list[dict[str, Any]] = []
     if natal:
-        result["debts"] = debts(houses, lang)
+        debt_rows = debts(houses, lang)
+        result["debts"] = debt_rows
+    if natal or with_top_remedies:
+        result["top_remedies"] = top_remedies(
+            houses,
+            lang,
+            planets_rows=planets_rows,
+            aspects_rows=aspects_rows,
+            rels=rels,
+            conj_rows=conj_rows,
+            debt_rows=debt_rows,
+        )
     return result
 
 
@@ -720,7 +899,7 @@ def varshphal(
                     "analysis": analyse(d_houses, lang, natal=False),
                 }
 
-    analysis = analyse(houses, lang, natal=False, extra=notes)
+    analysis = analyse(houses, lang, natal=False, extra=notes, with_top_remedies=True)
     analysis.update(
         {
             "year": year_no,
