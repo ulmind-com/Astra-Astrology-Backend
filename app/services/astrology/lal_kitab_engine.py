@@ -185,6 +185,8 @@ CONVENTIONS: dict[str, str] = {
 }
 
 MAX_TABLE_AGE = max(R.VARSHPHAL_MATRIX)
+LAGNA_WARNING_MINUTES = 15.0
+_LAGNA_SEARCH_PROBES_MIN = (10.0, 25.0, 45.0, 75.0, 110.0, 150.0, 195.0, 240.0)
 
 
 def _t(key: str, lang: str, **kw: Any) -> str:
@@ -778,6 +780,51 @@ def _positions(key: tuple) -> dict[str, Any]:
         swe.set_sid_mode(swe.SIDM_LAHIRI)
 
 
+def _asc_sign_at(jd: float, lat: float, lon: float) -> int:
+    """Sidereal Ascendant sign index (0-11), retrying with whole-sign if Placidus fails."""
+    hsys = b"W" if abs(lat) >= 66.0 else b"P"
+    try:
+        _, ascmc = sidereal_houses(jd, lat, lon, hsys)
+    except Exception:
+        _, ascmc = sidereal_houses(jd, lat, lon, b"W")
+    return int((ascmc[0] % 360.0) // 30)
+
+
+def _bisect_asc_boundary(
+    jd_ut: float,
+    asc_sign: int,
+    lat: float,
+    lon: float,
+    direction: int,
+) -> tuple[float | None, int | None]:
+    """Find nearest Ascendant sign transition within ±4h at <=30s precision (<=20 evals/side)."""
+    lo_min = 0.0
+    hi_min: float | None = None
+    found_sign: int | None = None
+
+    for probe_min in _LAGNA_SEARCH_PROBES_MIN:
+        s = _asc_sign_at(jd_ut + direction * (probe_min / 1440.0), lat, lon)
+        if s != asc_sign:
+            hi_min = probe_min
+            found_sign = s
+            break
+        lo_min = probe_min
+
+    if hi_min is None:
+        return None, None
+
+    while (hi_min - lo_min) > 0.4:  # 0.4 min = 24 seconds <= 30s precision
+        mid_min = (lo_min + hi_min) * 0.5
+        s = _asc_sign_at(jd_ut + direction * (mid_min / 1440.0), lat, lon)
+        if s != asc_sign:
+            hi_min = mid_min
+            found_sign = s
+        else:
+            lo_min = mid_min
+
+    return round((lo_min + hi_min) * 0.5, 2), found_sign
+
+
 def _compute_positions(key: tuple) -> dict[str, Any]:
     (year, month, day, hour, minute, second, period, lat, lon, tz, zone, ayanamsa) = key
 
@@ -816,6 +863,8 @@ def _compute_positions(key: tuple) -> dict[str, Any]:
     retro["rahu"] = retro["ketu"] = True
 
     houses = {pl: (int(lo // 30) - asc_sign) % 12 + 1 for pl, lo in lons.items()}
+    prev_min, prev_sign = _bisect_asc_boundary(jd_ut, asc_sign, lat_used, lon_used, -1)
+    next_min, next_sign = _bisect_asc_boundary(jd_ut, asc_sign, lat_used, lon_used, +1)
     local_date = date(year, month, day)
     return {
         "houses": houses,
@@ -823,6 +872,10 @@ def _compute_positions(key: tuple) -> dict[str, Any]:
         "retrograde": retro,
         "asc_lon": asc_lon,
         "asc_sign": asc_sign,
+        "lagna_prev_minutes": prev_min,
+        "lagna_prev_sign": prev_sign,
+        "lagna_next_minutes": next_min,
+        "lagna_next_sign": next_sign,
         "ayanamsa": ayan_label,
         "ayanamsa_value": swe.get_ayanamsa_ut(jd_ut),
         "timezone": tz_info.model_dump() if hasattr(tz_info, "model_dump") else dict(tz_info),
@@ -895,11 +948,48 @@ def build_report(payload: Any) -> dict[str, Any]:
 
     bp = pos["birthday_planet"]
     age_now = (now_local - birth).days / 365.2425
+
+    prev_mins = pos["lagna_prev_minutes"]
+    next_mins = pos["lagna_next_minutes"]
+    prev_sign_idx = pos["lagna_prev_sign"]
+    next_sign_idx = pos["lagna_next_sign"]
+    warn_prev = prev_mins is not None and prev_mins < LAGNA_WARNING_MINUTES
+    warn_next = next_mins is not None and next_mins < LAGNA_WARNING_MINUTES
+    warning = warn_prev or warn_next
+    alternate = None
+    if warning:
+        if warn_prev and (not warn_next or (next_mins is None or prev_mins <= next_mins)):
+            alt_side, alt_mins, alt_sign_idx = "previous", prev_mins, prev_sign_idx
+        else:
+            alt_side, alt_mins, alt_sign_idx = "next", next_mins, next_sign_idx
+        alt_houses = {
+            pl: (int(lo // 30) - alt_sign_idx) % 12 + 1 for pl, lo in pos["longitudes"].items()
+        }
+        alt_analysis = analyse(alt_houses, lang, natal=True, extra=extra)
+        alternate = {
+            "side": alt_side,
+            "minutes": alt_mins,
+            "ascendant_sign": SIGN_NAMES[alt_sign_idx][lang],
+            "natal_houses": alt_houses,
+            **alt_analysis,
+        }
+
+    lagna_stability = {
+        "minutes_to_previous_sign": prev_mins,
+        "minutes_to_next_sign": next_mins,
+        "previous_sign": SIGN_NAMES[prev_sign_idx][lang] if prev_sign_idx is not None else None,
+        "next_sign": SIGN_NAMES[next_sign_idx][lang] if next_sign_idx is not None else None,
+        "threshold_minutes": int(LAGNA_WARNING_MINUTES),
+        "warning": warning,
+        "alternate": alternate,
+    }
+
     return {
         "name": payload.name,
         "language": lang,
         "ascendant_sign": SIGN_NAMES[pos["asc_sign"]][lang],
         "ascendant_degree": round(pos["asc_lon"] % 30.0, 2),
+        "lagna_stability": lagna_stability,
         "ayanamsa": pos["ayanamsa"],
         "ayanamsa_value": round(pos["ayanamsa_value"], 6),
         "timezone": pos["timezone"],
