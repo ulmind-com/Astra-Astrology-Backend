@@ -81,6 +81,9 @@ class PlatformSettings(TimestampedDocument):
     annual_horoscope_coins: int = Field(default=50, ge=0, le=1_000_000)
     annual_horoscope_enabled: bool = True
 
+    lal_kitab_coins: int = Field(default=20, ge=0, le=1_000_000)
+    lal_kitab_enabled: bool = True
+
     kundli_coins: int = Field(default=20, ge=0, le=1_000_000)
     kundli_enabled: bool = True
 

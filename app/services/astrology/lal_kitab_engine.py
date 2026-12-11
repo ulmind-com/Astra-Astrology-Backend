@@ -1,0 +1,754 @@
+"""Lal Kitab birth chart (Teva) and annual chart (Varshphal).
+
+The positions come from Swiss Ephemeris exactly as the Kundli computes them
+(same ayanamsa, same true node), so the Lal Kitab chart always agrees with the
+D1 chart the user already sees. Everything after that is a lookup in the
+cited tables of lal_kitab_rules.py; no rule is written into the code itself.
+
+The analysis functions take a plain {planet: house} mapping, so the same code
+reads the birth chart and the annual chart, and tests can feed it any chart.
+"""
+
+from __future__ import annotations
+
+import copy
+from datetime import UTC, date, datetime, timedelta
+from functools import lru_cache
+from itertools import combinations
+from typing import Any
+
+from app.services.astrology import lal_kitab_rules as R
+from app.services.astrology.calculator import _require_swisseph, _resolve_birth_instant, swe
+from app.services.astrology.house_utils import sidereal_houses
+from app.services.astrology.lal_kitab_data import get_combination
+
+LANGS = ("en", "bn", "hi")
+
+SIGN_NAMES: tuple[dict[str, str], ...] = (
+    {"en": "Aries", "bn": "মেষ", "hi": "मेष"},
+    {"en": "Taurus", "bn": "বৃষ", "hi": "वृषभ"},
+    {"en": "Gemini", "bn": "মিথুন", "hi": "मिथुन"},
+    {"en": "Cancer", "bn": "কর্কট", "hi": "कर्क"},
+    {"en": "Leo", "bn": "সিংহ", "hi": "सिंह"},
+    {"en": "Virgo", "bn": "কন্যা", "hi": "कन्या"},
+    {"en": "Libra", "bn": "তুলা", "hi": "तुला"},
+    {"en": "Scorpio", "bn": "বৃশ্চিক", "hi": "वृश्चिक"},
+    {"en": "Sagittarius", "bn": "ধনু", "hi": "धनु"},
+    {"en": "Capricorn", "bn": "মকর", "hi": "मकर"},
+    {"en": "Aquarius", "bn": "কুম্ভ", "hi": "कुम्भ"},
+    {"en": "Pisces", "bn": "মীন", "hi": "मीन"},
+)
+
+AYANAMSA_MODES: dict[str, tuple[str, str]] = {
+    "lahiri": ("SIDM_LAHIRI", "Lahiri"),
+    "krishnamurti": ("SIDM_KRISHNAMURTI", "Krishnamurti"),
+    "bv_raman": ("SIDM_RAMAN", "B.V. Raman"),
+    "yukteshwar": ("SIDM_YUKTESHWAR", "Yukteshwar"),
+    "suryasiddhanta": ("SIDM_SURYASIDDHANTA", "Surya Siddhanta"),
+    "true_pushya": ("SIDM_TRUE_PUSHYA", "True Pushya"),
+}
+
+# Words shown to the user, kept apart from the rules.
+TEXT: dict[str, dict[str, str]] = {
+    "own_house": {
+        "en": "In its own (pakka) house, so always awake (p.116).",
+        "bn": "নিজের পাকা ঘরে আছে, তাই সবসময় জাগ্রত (পৃ. ১১৬)।",
+        "hi": "अपने पक्के घर में है, इसलिए सदा जागृत (पृ. 116)।",
+    },
+    "aspects_blank": {
+        "en": "The house it aspects ({houses}) is empty, so it sleeps (p.116).",
+        "bn": "এর দৃষ্টি যে ঘরে পড়ে ({houses}) সেটি খালি, তাই গ্রহটি সুপ্ত (পৃ. ১১৬)।",
+        "hi": "जिस घर पर इसकी दृष्टि है ({houses}) वह खाली है, इसलिए यह सोया है (पृ. 116)।",
+    },
+    "prior_side_blank": {
+        "en": "Houses 1-6 are all empty, so the planets of 7-12 sleep (p.116).",
+        "bn": "১-৬ নম্বর ঘর সব খালি, তাই ৭-১২ ঘরের গ্রহ সুপ্ত (পৃ. ১১৬)।",
+        "hi": "घर 1-6 सब खाली हैं, इसलिए 7-12 के ग्रह सोए हैं (पृ. 116)।",
+    },
+    "latter_side_blank": {
+        "en": "Houses 7-12 are all empty, so the planets of 1-6 sleep (p.116).",
+        "bn": "৭-১২ নম্বর ঘর সব খালি, তাই ১-৬ ঘরের গ্রহ সুপ্ত (পৃ. ১১৬)।",
+        "hi": "घर 7-12 सब खाली हैं, इसलिए 1-6 के ग्रह सोए हैं (पृ. 116)।",
+    },
+    "blank_house": {
+        "en": "House {blank} is empty, which puts the planets of house {house} to sleep ({page}).",
+        "bn": "{blank} নম্বর ঘর খালি, তাই {house} নম্বর ঘরের গ্রহ সুপ্ত ({page})।",
+        "hi": "घर {blank} खाली है, इसलिए घर {house} के ग्रह सोए हैं ({page})।",
+    },
+    "exalted": {"en": "Exalted", "bn": "উচ্চ", "hi": "उच्च"},
+    "debilitated": {"en": "Debilitated", "bn": "নীচ", "hi": "नीच"},
+    "friend": {"en": "friend", "bn": "মিত্র", "hi": "मित्र"},
+    "enemy": {"en": "enemy", "bn": "শত্রু", "hi": "शत्रु"},
+    "even": {"en": "even", "bn": "সম", "hi": "सम"},
+    "blind": {"en": "Blind chart (Andha Teva)", "bn": "অন্ধ টেবা", "hi": "अंधा टेवा"},
+    "half_blind": {
+        "en": "Half-blind chart (Ratandha Teva)",
+        "bn": "অর্ধ-অন্ধ (রাতকানা) টেবা",
+        "hi": "रतौंधा (अर्ध-अंधा) टेवा",
+    },
+    "adult": {"en": "Adult chart (Balig Teva)", "bn": "সাবালক টেবা", "hi": "बालिग टेवा"},
+    "adolescent": {"en": "Minor chart (Nabalig Teva)", "bn": "নাবালক টেবা", "hi": "नाबालिग टेवा"},
+    "religious": {"en": "Religious chart (Dharmi Teva)", "bn": "ধর্মী টেবা", "hi": "धर्मी टेवा"},
+    "blind_reason_enemies": {
+        "en": "{a} and {b} are enemies and sit together in house 10 (p.208).",
+        "bn": "{a} ও {b} পরস্পর শত্রু এবং একসঙ্গে ১০ নম্বর ঘরে (পৃ. ২০৮)।",
+        "hi": "{a} और {b} शत्रु हैं और साथ में घर 10 में हैं (पृ. 208)।",
+    },
+    "blind_reason_debilitated": {
+        "en": "{a} is debilitated in house 10, which spoils the 10th (p.80 §27).",
+        "bn": "{a} ১০ নম্বর ঘরে নীচ, তাই দশম ঘর দূষিত (পৃ. ৮০ §২৭)।",
+        "hi": "{a} घर 10 में नीच है, जिससे दशम घर दूषित है (पृ. 80 §27)।",
+    },
+    "half_blind_reason": {
+        "en": "Sun in house 4 and Saturn in house 7 (p.80 §28, p.208).",
+        "bn": "সূর্য ৪ নম্বরে আর শনি ৭ নম্বরে (পৃ. ৮০ §২৮, পৃ. ২০৮)।",
+        "hi": "सूर्य घर 4 में और शनि घर 7 में (पृ. 80 §28, पृ. 208)।",
+    },
+    "adult_reason": {
+        "en": "Mercury in house 6 with the Sun in house {h} (p.208).",
+        "bn": "বুধ ৬ নম্বরে, সূর্য {h} নম্বরে (পৃ. ২০৮)।",
+        "hi": "बुध घर 6 में, सूर्य घर {h} में (पृ. 208)।",
+    },
+    "adolescent_blank": {
+        "en": "Houses 1, 4, 7 and 10 are all empty (p.208).",
+        "bn": "১, ৪, ৭ ও ১০ নম্বর ঘর সব খালি (পৃ. ২০৮)।",
+        "hi": "घर 1, 4, 7 और 10 सब खाली हैं (पृ. 208)।",
+    },
+    "adolescent_planets": {
+        "en": "Houses 1, 4, 7 and 10 hold only Mercury, Rahu, Ketu or Saturn (p.208).",
+        "bn": "১, ৪, ৭ ও ১০ নম্বর ঘরে শুধু বুধ, রাহু, কেতু বা শনি (পৃ. ২০৮)।",
+        "hi": "घर 1, 4, 7 और 10 में केवल बुध, राहु, केतु या शनि (पृ. 208)।",
+    },
+    "religious_nodes": {
+        "en": "{a} in house 4 or with the Moon (p.80 §29, p.208).",
+        "bn": "{a} ৪ নম্বর ঘরে বা চন্দ্রের সঙ্গে (পৃ. ৮০ §২৯, পৃ. ২০৮)।",
+        "hi": "{a} घर 4 में या चन्द्र के साथ (पृ. 80 §29, पृ. 208)।",
+    },
+    "religious_saturn": {
+        "en": "Saturn in house 11 or with Jupiter (p.80 §29, p.208).",
+        "bn": "শনি ১১ নম্বর ঘরে বা বৃহস্পতির সঙ্গে (পৃ. ৮০ §২৯, পৃ. ২০৮)।",
+        "hi": "शनि घर 11 में या बृहस्पति के साथ (पृ. 80 §29, पृ. 208)।",
+    },
+    "deceit_natal_10": {
+        "en": "In house 10 at birth and back in house 10 this year, so it is the planet of deceit: its result comes two-fold, good or bad (p.154).",
+        "bn": "জন্মছকে ১০ নম্বরে ছিল, এ বছরও ১০ নম্বরে, তাই এটি ধোঁকার গ্রহ: ফল দ্বিগুণ হবে, ভালো বা মন্দ (পৃ. ১৫৪)।",
+        "hi": "जन्म में घर 10 में था और इस वर्ष फिर घर 10 में, इसलिए यह धोखे का ग्रह है: फल दोगुना, अच्छा या बुरा (पृ. 154)।",
+    },
+    "doubtful_10": {
+        "en": "In house 10 of the annual chart, so its result is doubtful this year and can go either way (p.107).",
+        "bn": "বর্ষফলের ১০ নম্বর ঘরে, তাই এ বছর এর ফল সন্দেহজনক, যে-কোনো দিকে যেতে পারে (পৃ. ১০৭)।",
+        "hi": "वर्षफल के घर 10 में, इसलिए इस वर्ष इसका फल संदिग्ध है, किसी भी ओर जा सकता है (पृ. 107)।",
+    },
+    "luck_2": {
+        "en": "In house 2 of the annual chart, so it is the planet of luck for the year (p.94).",
+        "bn": "বর্ষফলের ২ নম্বর ঘরে, তাই এটি এ বছরের ভাগ্যের গ্রহ (পৃ. ৯৪)।",
+        "hi": "वर्षफल के घर 2 में, इसलिए यह इस वर्ष का भाग्य ग्रह है (पृ. 94)।",
+    },
+    "luck_2_dormant": {
+        "en": "In house 2 of the annual chart, but house 7 is empty, so this planet of luck stays asleep (p.94).",
+        "bn": "বর্ষফলের ২ নম্বর ঘরে, কিন্তু ৭ নম্বর ঘর খালি, তাই এই ভাগ্যের গ্রহ সুপ্ত থাকবে (পৃ. ৯৪)।",
+        "hi": "वर्षफल के घर 2 में, पर घर 7 खाली है, इसलिए यह भाग्य ग्रह सोया रहेगा (पृ. 94)।",
+    },
+}
+
+CONVENTIONS: dict[str, str] = {
+    "en": (
+        "Houses are counted from the Ascendant sign as house 1 (whole-sign), and signs play no further "
+        "part, as Lal Kitab requires. The annual chart uses the age table of the 1952 Lal Kitab "
+        "(Goswami translation, p.755-758): year 1 runs from birth to the first birthday, year N from "
+        "birthday N-1 to birthday N."
+    ),
+    "bn": (
+        "লগ্নের রাশিকে ১ নম্বর ঘর ধরে ঘর গোনা হয়েছে, এরপর রাশির আর কোনো ভূমিকা নেই, লাল কিতাবের নিয়ম অনুযায়ী। "
+        "বর্ষফল ১৯৫২ সালের লাল কিতাবের বয়স-সারণি থেকে (গোস্বামী অনুবাদ, পৃ. ৭৫৫-৭৫৮): ১ম বর্ষ জন্ম থেকে প্রথম "
+        "জন্মদিন, N-তম বর্ষ (N-1)-তম জন্মদিন থেকে N-তম জন্মদিন পর্যন্ত।"
+    ),
+    "hi": (
+        "लग्न राशि को घर 1 मानकर घर गिने गए हैं, इसके बाद राशि की कोई भूमिका नहीं, जैसा लाल किताब कहती है। "
+        "वर्षफल 1952 की लाल किताब की आयु-सारणी से है (गोस्वामी अनुवाद, पृ. 755-758): पहला वर्ष जन्म से पहले "
+        "जन्मदिन तक, N-वाँ वर्ष (N-1)-वें जन्मदिन से N-वें जन्मदिन तक।"
+    ),
+}
+
+MAX_TABLE_AGE = max(R.VARSHPHAL_MATRIX)
+
+
+def _t(key: str, lang: str, **kw: Any) -> str:
+    return TEXT[key][lang].format(**kw)
+
+
+def _name(planet: str, lang: str) -> str:
+    return R.PLANET_NAMES[planet][lang]
+
+
+def _shift(house: int, nth: int) -> int:
+    """The house nth from `house`, counted inclusively (1st from 4 is 4)."""
+    return (house + nth - 2) % 12 + 1
+
+
+def relation(of: str, to: str) -> str:
+    """How `of` regards `to`, from `of`'s own row in the table (p.71)."""
+    row = R.RELATIONS[of]
+    if to in row["friends"]:
+        return "friend"
+    if to in row["enemies"]:
+        return "enemy"
+    return "even"
+
+
+def _occupants(houses: dict[str, int]) -> dict[int, list[str]]:
+    occ: dict[int, list[str]] = {h: [] for h in range(1, 13)}
+    for planet in R.PLANETS:
+        occ[houses[planet]].append(planet)
+    return occ
+
+
+def dignity(planet: str, house: int) -> str | None:
+    if house in R.EXALTED_IN[planet]:
+        return "exalted"
+    if house in R.DEBILITATED_IN[planet]:
+        return "debilitated"
+    return None
+
+
+def dormancy(planet: str, houses: dict[str, int]) -> dict[str, Any]:
+    """Whether a planet sleeps, and every rule that says so (p.94, p.101-102, p.115-117)."""
+    house = houses[planet]
+    occ = _occupants(houses)
+    if house in R.FIXED_HOUSES[planet]:
+        return {"dormant": False, "own_house": True, "reasons": [{"rule": "own_house"}]}
+
+    reasons: list[dict[str, Any]] = []
+    if house >= 7 and not any(occ[h] for h in range(1, 7)):
+        reasons.append({"rule": "prior_side_blank", "source": "p.116"})
+    if house <= 6 and not any(occ[h] for h in range(7, 13)):
+        reasons.append({"rule": "latter_side_blank", "source": "p.116"})
+    targets = [t for s, t, _ in R.ASPECTS if s == house]
+    if targets and not any(occ[t] for t in targets):
+        reasons.append({"rule": "aspects_blank", "houses": targets, "source": "p.116"})
+    for blank, dormant_house, page in R.BLANK_HOUSE_MAKES_DORMANT:
+        if dormant_house == house and not occ[blank]:
+            reasons.append({"rule": "blank_house", "blank": blank, "house": house, "source": page})
+    return {"dormant": bool(reasons), "own_house": False, "reasons": reasons}
+
+
+def _reason_text(reason: dict[str, Any], lang: str) -> str:
+    rule = reason["rule"]
+    if rule == "aspects_blank":
+        return _t(rule, lang, houses=", ".join(str(h) for h in reason["houses"]))
+    if rule == "blank_house":
+        return _t(rule, lang, blank=reason["blank"], house=reason["house"], page=reason["source"])
+    return _t(rule, lang)
+
+
+def _aspects_received(houses: dict[str, int]) -> set[int]:
+    occ = _occupants(houses)
+    return {t for s, t, _ in R.ASPECTS if occ[s]}
+
+
+def house_table(houses: dict[str, int], lang: str) -> list[dict[str, Any]]:
+    """Twelve houses: occupants, and whether a blank house sleeps (p.116)."""
+    occ = _occupants(houses)
+    aspected = _aspects_received(houses)
+    rows = []
+    for h in range(1, 13):
+        sleeping = not occ[h] and h not in aspected
+        awakener = R.HOUSE_AWAKENER[h]
+        rows.append(
+            {
+                "house": h,
+                "planets": occ[h],
+                "planet_names": [_name(p, lang) for p in occ[h]],
+                "blank": not occ[h],
+                "sleeping": sleeping,
+                "awakened_by": awakener,
+                "awakened_by_name": _name(awakener, lang),
+                "fixed_planets": [p for p in R.PLANETS if h in R.FIXED_HOUSES[p]],
+            }
+        )
+    return rows
+
+
+def aspect_table(houses: dict[str, int], lang: str) -> list[dict[str, Any]]:
+    """Every aspect whose source house has planets (p.118-121)."""
+    occ = _occupants(houses)
+    out = []
+    for src, dst, strength in R.ASPECTS:
+        if not occ[src]:
+            continue
+        pairs = [
+            {
+                "from": a,
+                "to": b,
+                "from_name": _name(a, lang),
+                "to_name": _name(b, lang),
+                "relation": relation(a, b),
+                "relation_name": TEXT[relation(a, b)][lang],
+            }
+            for a in occ[src]
+            for b in occ[dst]
+        ]
+        out.append(
+            {
+                "from_house": src,
+                "to_house": dst,
+                "strength": strength,
+                "inverse": src == 8,
+                "target_blank": not occ[dst],
+                "pairs": pairs,
+            }
+        )
+    return out
+
+
+def house_relations(houses: dict[str, int], lang: str) -> dict[str, list[dict[str, Any]]]:
+    """Mutual assistance, confrontation (takkar), foundation, deception (p.125-127)."""
+    occ = _occupants(houses)
+    out: dict[str, list[dict[str, Any]]] = {}
+    for kind, nth in R.HOUSE_RELATIONS.items():
+        items = []
+        for h in range(1, 13):
+            target = _shift(h, nth)
+            if occ[h] and occ[target]:
+                items.append(
+                    {
+                        "from_house": h,
+                        "to_house": target,
+                        "from_planets": occ[h],
+                        "to_planets": occ[target],
+                        "from_names": [_name(p, lang) for p in occ[h]],
+                        "to_names": [_name(p, lang) for p in occ[target]],
+                    }
+                )
+        out[kind] = items
+    return out
+
+
+def conjunctions(houses: dict[str, int], lang: str) -> list[dict[str, Any]]:
+    occ = _occupants(houses)
+    blind_pairs = {frozenset(p) for p in R.BLIND_COMBINATIONS}
+    out = []
+    for h in range(1, 13):
+        for a, b in combinations(occ[h], 2):
+            pair = frozenset({a, b})
+            out.append(
+                {
+                    "house": h,
+                    "planets": [a, b],
+                    "names": [_name(a, lang), _name(b, lang)],
+                    "relation_ab": relation(a, b),
+                    "relation_ba": relation(b, a),
+                    "blind_combination": pair in blind_pairs,
+                    "eclipse": R.ECLIPSES.get(pair),
+                }
+            )
+    return out
+
+
+def debts(houses: dict[str, int], lang: str) -> list[dict[str, Any]]:
+    """Rin from the birth chart (p.132-137)."""
+    out = []
+    for d in R.DEBTS:
+        triggers = [p for p in d["planets"] if houses[p] in d["houses"]]
+        if triggers:
+            out.append(
+                {
+                    "id": d["id"],
+                    "name": d["name"][lang],
+                    "root_planet": d["root"],
+                    "root_planet_name": _name(d["root"], lang),
+                    "houses": list(d["houses"]),
+                    "triggered_by": [
+                        {"planet": p, "name": _name(p, lang), "house": houses[p]} for p in triggers
+                    ],
+                    "remedy": d["remedy"][lang],
+                    "source": d["source"],
+                }
+            )
+    return out
+
+
+def chart_kinds(houses: dict[str, int], lang: str) -> list[dict[str, Any]]:
+    """Blind, half-blind, adult, minor and religious charts (p.80-81, p.208)."""
+    occ = _occupants(houses)
+    kinds: list[dict[str, Any]] = []
+
+    reasons = []
+    for a, b in combinations(occ[10], 2):
+        if relation(a, b) == "enemy" or relation(b, a) == "enemy":
+            reasons.append(_t("blind_reason_enemies", lang, a=_name(a, lang), b=_name(b, lang)))
+    for p in occ[10]:
+        if 10 in R.DEBILITATED_IN[p]:
+            reasons.append(_t("blind_reason_debilitated", lang, a=_name(p, lang)))
+    if reasons:
+        kinds.append({"id": "blind", "name": TEXT["blind"][lang], "reasons": reasons})
+
+    if houses["sun"] == 4 and houses["saturn"] == 7:
+        kinds.append(
+            {
+                "id": "half_blind",
+                "name": TEXT["half_blind"][lang],
+                "reasons": [_t("half_blind_reason", lang)],
+            }
+        )
+
+    if houses["mercury"] == 6 and houses["sun"] in (1, 5, 11):
+        kinds.append(
+            {
+                "id": "adult",
+                "name": TEXT["adult"][lang],
+                "reasons": [_t("adult_reason", lang, h=houses["sun"])],
+            }
+        )
+
+    kendra = [p for h in (1, 4, 7, 10) for p in occ[h]]
+    if not kendra:
+        kinds.append(
+            {
+                "id": "adolescent",
+                "name": TEXT["adolescent"][lang],
+                "reasons": [_t("adolescent_blank", lang)],
+            }
+        )
+    elif all(p in ("mercury", "rahu", "ketu", "saturn") for p in kendra):
+        kinds.append(
+            {
+                "id": "adolescent",
+                "name": TEXT["adolescent"][lang],
+                "reasons": [_t("adolescent_planets", lang)],
+            }
+        )
+
+    reasons = []
+    for node in ("rahu", "ketu"):
+        if houses[node] == 4 or houses[node] == houses["moon"]:
+            reasons.append(_t("religious_nodes", lang, a=_name(node, lang)))
+    if houses["saturn"] == 11 or houses["saturn"] == houses["jupiter"]:
+        reasons.append(_t("religious_saturn", lang))
+    if reasons:
+        kinds.append({"id": "religious", "name": TEXT["religious"][lang], "reasons": reasons})
+    return kinds
+
+
+def planet_table(
+    houses: dict[str, int], lang: str, extra: dict[str, dict] | None = None
+) -> list[dict[str, Any]]:
+    """One row per planet: house, dignity, pakka ghar, sleep, and the client's remedies."""
+    rows = []
+    for p in R.PLANETS:
+        h = houses[p]
+        sleep = dormancy(p, houses)
+        canon = get_combination(p, h, lang)
+        dig = dignity(p, h)
+        row = {
+            "planet": p,
+            "name": _name(p, lang),
+            "house": h,
+            "pakka_ghar": R.FIXED_HOUSES[p][0],
+            "in_own_house": h in R.FIXED_HOUSES[p],
+            "dignity": dig,
+            "dignity_name": TEXT[dig][lang] if dig else None,
+            "house_lord": R.HOUSE_SIGN_LORD[h],
+            "house_lord_name": _name(R.HOUSE_SIGN_LORD[h], lang),
+            "dormant": sleep["dormant"],
+            "dormant_reasons": [_reason_text(r, lang) for r in sleep["reasons"]],
+            "nature": canon["nature"],
+            "title": canon["title"],
+            "precautions": canon["precautions"],
+            "remedies": canon["remedies"],
+        }
+        if extra and p in extra:
+            row.update(extra[p])
+        rows.append(row)
+    return rows
+
+
+def analyse(
+    houses: dict[str, int], lang: str, *, natal: bool, extra: dict[str, dict] | None = None
+) -> dict[str, Any]:
+    result = {
+        "houses": house_table(houses, lang),
+        "planets": planet_table(houses, lang, extra),
+        "aspects": aspect_table(houses, lang),
+        "relations": house_relations(houses, lang),
+        "conjunctions": conjunctions(houses, lang),
+        "chart_kinds": chart_kinds(houses, lang),
+    }
+    if natal:
+        result["debts"] = debts(houses, lang)
+    return result
+
+
+# ------------------------------------------------------------------ Varshphal
+
+
+def annual_houses(natal: dict[str, int], year_no: int) -> dict[str, int]:
+    """Annual-chart houses for running year `year_no` (p.755-758)."""
+    row = R.VARSHPHAL_MATRIX[year_no]
+    return {p: row[h - 1] for p, h in natal.items()}
+
+
+def _birthday(birth: date, year: int) -> date:
+    try:
+        return birth.replace(year=year)
+    except ValueError:  # 29 February in a common year
+        return date(year, 2, 28)
+
+
+def running_year(birth: date, on: date) -> int:
+    """Year of life `on` falls in: 1 from birth to the first birthday."""
+    if on < birth:
+        raise ValueError("The date asked for is before the date of birth.")
+    completed = on.year - birth.year - (1 if on < _birthday(birth, on.year) else 0)
+    return completed + 1
+
+
+def year_span(birth: date, year_no: int) -> tuple[date, date]:
+    start = birth if year_no == 1 else _birthday(birth, birth.year + year_no - 1)
+    end = _birthday(birth, birth.year + year_no) - timedelta(days=1)
+    return start, end
+
+
+def cycle_35(age_years: float) -> dict[str, Any]:
+    """Planet ruling this point of the 35-year cycle (p.77 §20)."""
+    round_no = int(age_years // 35) + 1
+    pos = age_years % 35
+    start = 0
+    for planet, span in R.CYCLE_35:
+        if pos < start + span:
+            base = (round_no - 1) * 35
+            return {
+                "planet": planet,
+                "round": round_no,
+                "from_age": base + start,
+                "to_age": base + start + span,
+                "sequence": [{"planet": p, "years": y} for p, y in R.CYCLE_35],
+            }
+        start += span
+    raise AssertionError("cycle spans must add up to 35")  # pragma: no cover
+
+
+def varshphal(natal: dict[str, int], birth: date, year_no: int, lang: str) -> dict[str, Any]:
+    if not 1 <= year_no <= MAX_TABLE_AGE:
+        raise ValueError(f"The Lal Kitab age table covers years 1 to {MAX_TABLE_AGE} only.")
+    houses = annual_houses(natal, year_no)
+    occ = _occupants(houses)
+    natal_occ = _occupants(natal)
+
+    notes: dict[str, dict[str, Any]] = {
+        p: {"natal_house": natal[p], "flags": []} for p in R.PLANETS
+    }
+    for p in occ[10]:
+        key = "deceit_natal_10" if natal[p] == 10 else "doubtful_10"
+        notes[p]["flags"].append(
+            {"id": "deceit" if natal[p] == 10 else "doubtful", "text": _t(key, lang)}
+        )
+    for p in occ[2]:
+        key = "luck_2_dormant" if not occ[7] else "luck_2"
+        notes[p]["flags"].append({"id": "luck", "text": _t(key, lang)})
+
+    # Natal-blank houses filled this year show their result in the month that
+    # matches the annual Sun's house, counted from the birthday (p.213-214).
+    sun_house = houses["sun"]
+    filled = [
+        {
+            "house": h,
+            "planets": occ[h],
+            "names": [_name(p, lang) for p in occ[h]],
+            "month": sun_house,
+        }
+        for h in range(1, 13)
+        if not natal_occ[h] and occ[h]
+    ]
+
+    start, end = year_span(birth, year_no)
+    analysis = analyse(houses, lang, natal=False, extra=notes)
+    analysis.update(
+        {
+            "year": year_no,
+            "starts": start.isoformat(),
+            "ends": end.isoformat(),
+            "matrix_row": list(R.VARSHPHAL_MATRIX[year_no]),
+            "deceit_planets": [p for p in occ[10] if natal[p] == 10],
+            "doubtful_planets": occ[10],
+            "luck_planets": occ[2],
+            "luck_dormant": bool(occ[2]) and not occ[7],
+            "natal_blank_filled": filled,
+            "cycle_35": cycle_35(float(year_no - 1)),
+        }
+    )
+    return analysis
+
+
+# ------------------------------------------------------------------ Positions
+
+
+def _set_ayanamsa(code: str) -> str:
+    const_name, label = AYANAMSA_MODES.get(code, AYANAMSA_MODES["lahiri"])
+    swe.set_sid_mode(getattr(swe, const_name, swe.SIDM_LAHIRI))
+    return label
+
+
+def _birthday_planet(
+    jd_ut: float, lat: float, lon: float, local_date: date, offset_hours: float
+) -> dict[str, Any]:
+    """Weekday planet with the day starting at sunrise (p.78 §22)."""
+    jd_midnight = (
+        swe.julday(local_date.year, local_date.month, local_date.day, 0.0) - offset_hours / 24.0
+    )
+    weekday = local_date.weekday()
+    exact = True
+    try:
+        res, tret = swe.rise_trans(jd_midnight, swe.SUN, swe.CALC_RISE, (lon, lat, 0.0))
+        if res == 0 and jd_ut < tret[0]:
+            weekday = (weekday - 1) % 7
+        elif res != 0:
+            exact = False
+    except Exception:
+        exact = False
+    return {"planet": R.WEEKDAY_PLANET[weekday], "weekday_index": weekday, "sunrise_based": exact}
+
+
+@lru_cache(maxsize=256)
+def _positions(key: tuple) -> dict[str, Any]:
+    """Positions for one birth. The ayanamsa is per thread, so put Lahiri back
+    afterwards: another calculator on this thread must not inherit a KP choice."""
+    try:
+        return _compute_positions(key)
+    finally:
+        swe.set_sid_mode(swe.SIDM_LAHIRI)
+
+
+def _compute_positions(key: tuple) -> dict[str, Any]:
+    (year, month, day, hour, minute, second, period, lat, lon, tz, zone, ayanamsa) = key
+
+    class _P:  # the shape _resolve_birth_instant reads
+        pass
+
+    p = _P()
+    p.year, p.month, p.day = year, month, day
+    p.hour, p.minute, p.second, p.period = hour, minute, second, period
+    p.latitude, p.longitude, p.timezone, p.timezone_name = lat, lon, tz, zone
+
+    _require_swisseph()
+    ayan_label = _set_ayanamsa(ayanamsa)
+    jd_ut, lat_used, lon_used, tz_info, hour_24, offset = _resolve_birth_instant(p)
+    _, ascmc = sidereal_houses(jd_ut, lat_used, lon_used, b"P")
+    asc_lon = ascmc[0] % 360.0
+    asc_sign = int(asc_lon // 30)
+
+    bodies = {
+        "sun": swe.SUN,
+        "moon": swe.MOON,
+        "mars": swe.MARS,
+        "mercury": swe.MERCURY,
+        "jupiter": swe.JUPITER,
+        "venus": swe.VENUS,
+        "saturn": swe.SATURN,
+        "rahu": swe.TRUE_NODE,
+    }
+    lons: dict[str, float] = {}
+    retro: dict[str, bool] = {}
+    for planet, body in bodies.items():
+        res, _ = swe.calc_ut(jd_ut, body, swe.FLG_SIDEREAL | swe.FLG_SPEED)
+        lons[planet] = res[0] % 360.0
+        retro[planet] = res[3] < 0
+    lons["ketu"] = (lons["rahu"] + 180.0) % 360.0
+    retro["rahu"] = retro["ketu"] = True
+
+    houses = {pl: (int(lo // 30) - asc_sign) % 12 + 1 for pl, lo in lons.items()}
+    local_date = date(year, month, day)
+    return {
+        "houses": houses,
+        "longitudes": lons,
+        "retrograde": retro,
+        "asc_lon": asc_lon,
+        "asc_sign": asc_sign,
+        "ayanamsa": ayan_label,
+        "ayanamsa_value": swe.get_ayanamsa_ut(jd_ut),
+        "timezone": tz_info.model_dump() if hasattr(tz_info, "model_dump") else dict(tz_info),
+        "birthday_planet": _birthday_planet(jd_ut, lat_used, lon_used, local_date, offset),
+        "offset_hours": offset,
+        "hour_24": hour_24,
+    }
+
+
+def _today_local(offset_hours: float) -> date:
+    return (datetime.now(UTC) + timedelta(hours=offset_hours)).date()
+
+
+def build_report(payload: Any) -> dict[str, Any]:
+    """The whole Lal Kitab reading for one birth, plus one annual chart."""
+    lang = payload.language if payload.language in LANGS else "en"
+    key = (
+        payload.year,
+        payload.month,
+        payload.day,
+        payload.hour,
+        payload.minute or 0,
+        payload.second or 0,
+        payload.period or "24H",
+        round(float(payload.latitude), 4),
+        round(float(payload.longitude), 4),
+        float(payload.timezone),
+        payload.timezone_name,
+        payload.ayanamsa,
+    )
+    pos = copy.deepcopy(_positions(key))
+    natal = pos["houses"]
+    birth = date(payload.year, payload.month, payload.day)
+
+    if payload.varshphal_year is not None:
+        year_no = int(payload.varshphal_year)
+    else:
+        year_no = running_year(birth, _today_local(pos["offset_hours"]))
+
+    extra = {
+        p: {
+            "sign": SIGN_NAMES[int(pos["longitudes"][p] // 30)][lang],
+            "degree": round(pos["longitudes"][p] % 30.0, 2),
+            "retrograde": pos["retrograde"][p],
+        }
+        for p in R.PLANETS
+    }
+    natal_analysis = analyse(natal, lang, natal=True, extra=extra)
+
+    annual: dict[str, Any] | None
+    annual_note: str | None = None
+    if 1 <= year_no <= MAX_TABLE_AGE:
+        annual = varshphal(natal, birth, year_no, lang)
+    else:
+        annual = None
+        annual_note = {
+            "en": f"The Lal Kitab age table runs to year {MAX_TABLE_AGE}; year {year_no} is beyond it.",
+            "bn": f"লাল কিতাবের বয়স-সারণি {MAX_TABLE_AGE} বছর পর্যন্ত; {year_no} তম বর্ষ তার বাইরে।",
+            "hi": f"लाल किताब की आयु-सारणी {MAX_TABLE_AGE} वर्ष तक है; वर्ष {year_no} उससे बाहर है।",
+        }[lang]
+
+    bp = pos["birthday_planet"]
+    age_now = (_today_local(pos["offset_hours"]) - birth).days / 365.2425
+    return {
+        "name": payload.name,
+        "language": lang,
+        "ascendant_sign": SIGN_NAMES[pos["asc_sign"]][lang],
+        "ascendant_degree": round(pos["asc_lon"] % 30.0, 2),
+        "ayanamsa": pos["ayanamsa"],
+        "ayanamsa_value": round(pos["ayanamsa_value"], 6),
+        "timezone": pos["timezone"],
+        "natal_houses": natal,
+        "natal": natal_analysis,
+        "birthday_planet": {
+            "planet": bp["planet"],
+            "name": _name(bp["planet"], lang),
+            "sunrise_based": bp["sunrise_based"],
+            "source": "p.78 §22, p.79 §24",
+        },
+        "cycle_35_now": cycle_35(max(age_now, 0.0)),
+        "varshphal": annual,
+        "varshphal_note": annual_note,
+        "current_year_of_life": running_year(birth, _today_local(pos["offset_hours"])),
+        "max_table_year": MAX_TABLE_AGE,
+        "debt_remedy_rules": R.DEBT_REMEDY_RULES[lang],
+        "conventions": CONVENTIONS[lang],
+        "source": "Lal Kitab (1952), English translation by Pt. Beni Madhav Goswami and Pt. Laxmi Kant Vashisth; remedies from the Astra Lal Kitab canon.",
+    }

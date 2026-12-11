@@ -218,6 +218,9 @@ class PlatformSettingsOut(BaseModel):
     annual_horoscope_coins: int = 50
     annual_horoscope_enabled: bool = True
 
+    lal_kitab_coins: int = 20
+    lal_kitab_enabled: bool = True
+
     kundli_coins: int = 20
     kundli_enabled: bool = True
 
@@ -269,6 +272,9 @@ class FeaturePricingUpdate(BaseModel):
 
     annual_horoscope_coins: int | None = Field(default=None, ge=0, le=1_000_000)
     annual_horoscope_enabled: bool | None = None
+
+    lal_kitab_coins: int | None = Field(default=None, ge=0, le=1_000_000)
+    lal_kitab_enabled: bool | None = None
 
     kundli_coins: int | None = Field(default=None, ge=0, le=1_000_000)
     kundli_enabled: bool | None = None

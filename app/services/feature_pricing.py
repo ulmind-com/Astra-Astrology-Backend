@@ -22,6 +22,11 @@ FEATURE_CATALOG: tuple[tuple[str, str, str], ...] = (
         "1-Year Annual Horoscope & Lal Kitab Report",
         "1-Year Varshphal & Authentic Lal Kitab Remedies Dossier",
     ),
+    (
+        "lal_kitab",
+        "Lal Kitab Kundli & Varshphal",
+        "Lal Kitab Teva, Sleeping Planets, Rin, Takkar & Age-Table Varshphal with Remedies",
+    ),
     ("kundli", "Kundli (Birth Chart)", "Lagna D1, Navamsa D9, Vimshottari Dasha & Yogas"),
     (
         "kundli_pdf",

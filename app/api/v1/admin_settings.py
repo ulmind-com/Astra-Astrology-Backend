@@ -48,6 +48,8 @@ def _out(doc) -> PlatformSettingsOut:
         daily_horoscope_enabled=getattr(doc, "daily_horoscope_enabled", True),
         annual_horoscope_coins=getattr(doc, "annual_horoscope_coins", 50),
         annual_horoscope_enabled=getattr(doc, "annual_horoscope_enabled", True),
+        lal_kitab_coins=getattr(doc, "lal_kitab_coins", 20),
+        lal_kitab_enabled=getattr(doc, "lal_kitab_enabled", True),
         kundli_coins=getattr(doc, "kundli_coins", 20),
         kundli_enabled=getattr(doc, "kundli_enabled", True),
         kundli_pdf_coins=getattr(doc, "kundli_pdf_coins", 50),

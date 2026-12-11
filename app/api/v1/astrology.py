@@ -1,6 +1,7 @@
 """Astrology public endpoints: Rashi (Moon Sign) calculator and geocoding helper."""
 
 import asyncio
+from typing import Any
 from datetime import datetime, timezone
 
 import httpx
@@ -31,6 +32,7 @@ from app.schemas.astrology import (
     KundliCalculateResponse,
     KundliMatchingRequest,
     KundliMatchingResponse,
+    LalKitabRequest,
     MuhuratRequest,
     MuhuratResponse,
     NakshatraCalculateRequest,
@@ -60,6 +62,7 @@ from app.services.astrology.gochar import calculate_gochar_report, calculate_liv
 from app.services.astrology.kp_calculator import calculate_kp
 from app.services.astrology.kundli_matching_service import calculate_kundli_matching
 from app.services.astrology.kundli_service import calculate_kundli
+from app.services.astrology.lal_kitab_engine import build_report as build_lal_kitab_report
 from app.services.astrology.nakshatra_rules import NAKSHATRAS_MASTER
 from app.services.astrology.rashi_rules import RASHIS_DATA
 from app.services.astrology.timezone_resolver import (
@@ -941,6 +944,63 @@ async def get_annual_horoscope_report_post(
     if charged > 0:
         msg += f" · {charged} coins deducted (Balance: {balance})"
     return ApiResponse(message=msg, data=AnnualHoroscopeResponse(**result_dict))
+
+
+@router.post(
+    "/lal-kitab",
+    response_model=ApiResponse[dict[str, Any]],
+    summary="Lal Kitab birth chart (Teva) and age-table annual chart (Varshphal)",
+)
+async def get_lal_kitab(
+    payload: LalKitabRequest,
+    user: OptionalUser = None,
+) -> ApiResponse[dict[str, Any]]:
+    """Houses from the Ascendant, pakka ghar, exalted and debilitated planets,
+    sleeping planets and houses, aspects, takkar, debts (rin), kinds of chart,
+    and the annual chart from the 1952 age table, each rule with its page.
+
+    The price is checked first and taken only after the chart is built. One
+    payment covers a birth chart: asking again for the same birth, in another
+    language or for another year, does not charge again.
+    """
+    import hashlib
+
+    from app.services import feature_pricing
+    from app.services import settings as settings_service
+    from app.services import wallet as wallet_service
+    from app.services.feature_billing import check_feature_access, debit_feature
+
+    feature_name = "Lal Kitab Kundli & Varshphal"
+    key: str | None = None
+    if user is not None:
+        birth = (
+            f"{payload.year}-{payload.month}-{payload.day} {payload.hour}:{payload.minute}:"
+            f"{payload.second} {payload.period} {payload.latitude:.4f},{payload.longitude:.4f} "
+            f"{payload.timezone_name or payload.timezone} {payload.ayanamsa}"
+        )
+        key = f"feature:lal_kitab:{user.id}:{hashlib.sha256(birth.encode()).hexdigest()[:20]}"
+
+    paid_before = key is not None and await wallet_service._existing_transaction(key) is not None
+    if paid_before:
+        platform = await settings_service.get_settings()
+        if not feature_pricing.feature_enabled(platform, "lal_kitab"):
+            raise ServiceUnavailableError(
+                f"{feature_name} is currently unavailable.", error_code="feature_disabled"
+            )
+        cost = 0
+    else:
+        cost = await check_feature_access("lal_kitab", feature_name, user)
+
+    result = _guard(build_lal_kitab_report, payload, "lal_kitab")
+
+    balance: int | None = None
+    if cost > 0 and user is not None and key is not None:
+        balance = await debit_feature(
+            feature_name=feature_name, user_id=user.id, cost=cost, idempotency_key=key
+        )
+    result["coins_spent"] = cost
+    result["wallet_balance"] = balance
+    return ApiResponse(message="Lal Kitab chart calculated.", data=result)
 
 
 @router.get(

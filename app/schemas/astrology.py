@@ -1,10 +1,10 @@
 """Schemas for Rashi (Moon Sign), Nakshatra & Astrology calculation."""
 
 import math
-from datetime import datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class RashiCalculateRequest(BaseModel):
@@ -2429,3 +2429,47 @@ class KundliPdfJobStatus(BaseModel):
     created_at: datetime
     finished_at: datetime | None = None
     expires_at: datetime
+
+
+class LalKitabRequest(BaseModel):
+    """Birth details for the Lal Kitab chart and one annual chart.
+
+    The birth time is required: Lal Kitab houses are counted from the
+    Ascendant, which moves a sign about every two hours.
+    """
+
+    name: str = Field(default="Native", max_length=120)
+    day: int = Field(ge=1, le=31)
+    month: int = Field(ge=1, le=12)
+    year: int = Field(ge=1800, le=2100)
+    hour: int = Field(ge=0, le=23)
+    minute: int = Field(default=0, ge=0, le=59)
+    second: int = Field(default=0, ge=0, le=59)
+    period: Literal["AM", "PM", "24H"] = Field(default="24H")
+    place: str = Field(default="", max_length=200)
+    latitude: float = Field(ge=-90.0, le=90.0)
+    longitude: float = Field(ge=-180.0, le=180.0)
+    timezone: float = Field(default=5.5, ge=-12.0, le=14.0)
+    timezone_name: str | None = Field(default=None, max_length=64)
+    ayanamsa: Literal[
+        "lahiri", "krishnamurti", "bv_raman", "yukteshwar", "suryasiddhanta", "true_pushya"
+    ] = Field(default="lahiri")
+    language: Literal["en", "bn", "hi"] = Field(default="en")
+    varshphal_year: int | None = Field(
+        default=None,
+        ge=1,
+        le=100,
+        description="Year of life for the annual chart (1 = birth to first birthday). Defaults to the current one.",
+    )
+
+    @model_validator(mode="after")
+    def _check(self) -> "LalKitabRequest":
+        try:
+            born = date(self.year, self.month, self.day)
+        except ValueError as exc:
+            raise ValueError("The date of birth does not exist.") from exc
+        if born > datetime.now(UTC).date() + timedelta(days=1):
+            raise ValueError("The date of birth is in the future.")
+        if self.period in ("AM", "PM") and not 1 <= self.hour <= 12:
+            raise ValueError("With AM or PM the hour must be between 1 and 12.")
+        return self
