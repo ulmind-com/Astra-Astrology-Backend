@@ -2461,6 +2461,7 @@ class LalKitabRequest(BaseModel):
         le=100,
         description="Year of life for the annual chart (1 = birth to first birthday). Defaults to the current one.",
     )
+    sections: Literal["full", "varshphal"] = Field(default="full")
 
     @model_validator(mode="after")
     def _check(self) -> "LalKitabRequest":

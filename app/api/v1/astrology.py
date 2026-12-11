@@ -1,8 +1,9 @@
 """Astrology public endpoints: Rashi (Moon Sign) calculator and geocoding helper."""
 
 import asyncio
+from datetime import datetime, timedelta, timezone
 from typing import Any
-from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import APIRouter, Body, HTTPException, Query, Request, Response, status
@@ -10,6 +11,7 @@ from loguru import logger
 
 from app.api.dependencies import OptionalUser
 from app.core.exceptions import AppError, BadRequestError, ConflictError, ServiceUnavailableError
+from app.core.redis import cached_fetch
 from app.models.annual_report import AnnualReportRecord
 from app.models.enums import TransactionReason
 from app.models.user import User
@@ -77,6 +79,31 @@ router = APIRouter(prefix="/astrology", tags=["astrology"])
 # birth date as a 422 the user can correct, and an unexpected fault as a logged 500 -
 # never as a wrong chart and never as an unhandled exception that takes the worker down.
 _CALC_FAILED = "The chart could not be calculated. Please check the birth details and try again."
+
+
+async def _guard_async(fn, payload, what: str):
+    try:
+        return await asyncio.to_thread(fn, payload)
+    except EphemerisUnavailable as exc:
+        logger.error(f"{what}: ephemeris unavailable - {exc}")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "The astronomical engine is not available on this server, so an "
+                "accurate chart cannot be produced right now. Nothing approximate "
+                "has been returned. Please try again shortly."
+            ),
+        ) from exc
+    except (ValueError, OverflowError) as exc:
+        logger.warning(f"{what}: rejected input - {exc}")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+    except Exception as exc:
+        logger.exception(f"{what}: unexpected failure")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=_CALC_FAILED
+        ) from exc
 
 
 def _guard(fn, payload, what: str):
@@ -946,6 +973,61 @@ async def get_annual_horoscope_report_post(
     return ApiResponse(message=msg, data=AnnualHoroscopeResponse(**result_dict))
 
 
+_LAL_KITAB_VARSHPHAL_KEYS = (
+    "name",
+    "language",
+    "ascendant_sign",
+    "ascendant_degree",
+    "ayanamsa",
+    "ayanamsa_value",
+    "timezone",
+    "natal_houses",
+    "varshphal",
+    "varshphal_note",
+    "current_year_of_life",
+    "max_table_year",
+)
+
+
+def lal_kitab_billing_key(user_id: Any, payload: LalKitabRequest) -> str:
+    """Stable per-user, per-birth-chart billing idempotency key."""
+    import hashlib
+
+    birth = (
+        f"{payload.year}-{payload.month}-{payload.day} {payload.hour}:{payload.minute}:"
+        f"{payload.second} {payload.period} {payload.latitude:.4f},{payload.longitude:.4f} "
+        f"{payload.timezone_name or payload.timezone} {payload.ayanamsa}"
+    )
+    return f"feature:lal_kitab:{user_id}:{hashlib.sha256(birth.encode()).hexdigest()[:20]}"
+
+
+def _lal_kitab_local_date(payload: LalKitabRequest) -> str:
+    if payload.timezone_name:
+        try:
+            return datetime.now(ZoneInfo(payload.timezone_name)).date().isoformat()
+        except Exception:
+            pass
+    return (datetime.now(timezone.utc) + timedelta(hours=float(payload.timezone))).date().isoformat()
+
+
+def _lal_kitab_cache_key(payload: LalKitabRequest, *, today_str: str | None = None) -> str:
+    """Pure birth-chart cache key (no user ID or wallet fields ever included)."""
+    import hashlib
+
+    raw = (
+        f"{payload.year}-{payload.month}-{payload.day}|{payload.hour}:{payload.minute}:{payload.second}|"
+        f"{payload.period}|{float(payload.latitude):.4f},{float(payload.longitude):.4f}|"
+        f"{float(payload.timezone)}|{payload.timezone_name or ''}|{payload.ayanamsa}"
+    )
+    birth_hash = hashlib.sha256(raw.encode()).hexdigest()[:24]
+    year_part = (
+        str(payload.varshphal_year)
+        if payload.varshphal_year is not None
+        else f"now:{today_str or _lal_kitab_local_date(payload)}"
+    )
+    return f"lk:v2:{birth_hash}:{payload.language}:{year_part}:{payload.sections}"
+
+
 @router.post(
     "/lal-kitab",
     response_model=ApiResponse[dict[str, Any]],
@@ -963,22 +1045,13 @@ async def get_lal_kitab(
     payment covers a birth chart: asking again for the same birth, in another
     language or for another year, does not charge again.
     """
-    import hashlib
-
     from app.services import feature_pricing
     from app.services import settings as settings_service
     from app.services import wallet as wallet_service
     from app.services.feature_billing import check_feature_access, debit_feature
 
     feature_name = "Lal Kitab Kundli & Varshphal"
-    key: str | None = None
-    if user is not None:
-        birth = (
-            f"{payload.year}-{payload.month}-{payload.day} {payload.hour}:{payload.minute}:"
-            f"{payload.second} {payload.period} {payload.latitude:.4f},{payload.longitude:.4f} "
-            f"{payload.timezone_name or payload.timezone} {payload.ayanamsa}"
-        )
-        key = f"feature:lal_kitab:{user.id}:{hashlib.sha256(birth.encode()).hexdigest()[:20]}"
+    key: str | None = lal_kitab_billing_key(user.id, payload) if user is not None else None
 
     paid_before = key is not None and await wallet_service._existing_transaction(key) is not None
     if paid_before:
@@ -991,7 +1064,21 @@ async def get_lal_kitab(
     else:
         cost = await check_feature_access("lal_kitab", feature_name, user)
 
-    result = _guard(build_lal_kitab_report, payload, "lal_kitab")
+    cache_key = _lal_kitab_cache_key(payload)
+
+    async def _compute() -> dict[str, Any]:
+        report = await _guard_async(build_lal_kitab_report, payload, "lal_kitab")
+        if payload.sections == "varshphal":
+            return {k: report[k] for k in _LAL_KITAB_VARSHPHAL_KEYS if k in report}
+        return report
+
+    cached_result = await cached_fetch(
+        cache_key,
+        _compute,
+        ttl_seconds=86400,
+        l1_ttl_seconds=120,
+    )
+    result = dict(cached_result)
 
     balance: int | None = None
     if cost > 0 and user is not None and key is not None:
