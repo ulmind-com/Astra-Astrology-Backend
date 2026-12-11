@@ -18,6 +18,7 @@ from pydantic import Field
 class KundliPdfJob(Document):
     job_id: str
     job_key: str  # same user + same birth details + same options -> same key
+    kind: str = "kundli"  # kundli | lal_kitab
     user_id: str | None = None
     payload: dict[str, Any] = Field(default_factory=dict)
     language: str = "en"

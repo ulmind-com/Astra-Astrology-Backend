@@ -35,10 +35,12 @@ from app.core.exceptions import (
     ServiceUnavailableError,
     TooManyRequestsError,
 )
-from app.schemas.astrology import KundliCalculateRequest
+from app.schemas.astrology import KundliCalculateRequest, LalKitabRequest
 
 FEATURE_ID = "kundli_pdf"
 FEATURE_NAME = "Kundli Full PDF Report (DivinLink Horosoft Edition)"
+LK_FEATURE_ID = "lal_kitab"
+LK_FEATURE_NAME = "Lal Kitab Kundli & Varshphal"
 
 RETENTION = timedelta(hours=2)
 STALE_RUNNING = timedelta(minutes=15)  # a running job not finished by then died with its server
@@ -72,6 +74,7 @@ class Job:
     filename: str
     created_at: datetime
     expires_at: datetime
+    kind: str = "kundli"
     status: str = QUEUED
     active: bool = True
     coins_required: int = 0
@@ -344,6 +347,15 @@ def _build_pdf(payload: KundliCalculateRequest, user: Any | None) -> bytes:
         _release_memory()
 
 
+def _build_lal_kitab_pdf(payload: LalKitabRequest) -> bytes:
+    from app.services.astrology import lal_kitab_pdf
+
+    try:
+        return lal_kitab_pdf.generate_lal_kitab_pdf(payload)
+    finally:
+        _release_memory()
+
+
 async def _load_user(user_id: str | None) -> Any | None:
     if not user_id:
         return None
@@ -364,14 +376,25 @@ async def _charge(job: Job) -> tuple[int, int | None]:
 
     from app.services.feature_billing import debit_feature
 
+    uid = PydanticObjectId(job.user_id)
+    if job.kind == "lal_kitab":
+        from app.api.v1.astrology import lal_kitab_billing_key
+
+        lk_payload = LalKitabRequest.model_validate(job.payload)
+        fname = LK_FEATURE_NAME
+        ikey = lal_kitab_billing_key(uid, lk_payload)
+    else:
+        fname = FEATURE_NAME
+        ikey = f"kundli_pdf:job:{job.job_id}"
+
     delay = 1.0
     for attempt in range(1, 4):
         try:
             balance = await debit_feature(
-                feature_name=FEATURE_NAME,
-                user_id=PydanticObjectId(job.user_id),
+                feature_name=fname,
+                user_id=uid,
                 cost=job.coins_required,
-                idempotency_key=f"kundli_pdf:job:{job.job_id}",
+                idempotency_key=ikey,
             )
             return job.coins_required, balance
         except AppError:
@@ -414,13 +437,17 @@ async def _run(job_id: str) -> None:
 
 
 async def _execute(job: Job) -> None:
-    payload = KundliCalculateRequest.model_validate(job.payload)
-    user = await _load_user(job.user_id)
     started = _now()
     try:
-        pdf = await asyncio.to_thread(_build_pdf, payload, user)
+        if job.kind == "lal_kitab":
+            lk_payload = LalKitabRequest.model_validate(job.payload)
+            pdf = await asyncio.to_thread(_build_lal_kitab_pdf, lk_payload)
+        else:
+            payload = KundliCalculateRequest.model_validate(job.payload)
+            user = await _load_user(job.user_id)
+            pdf = await asyncio.to_thread(_build_pdf, payload, user)
     except Exception as exc:  # noqa: BLE001
-        logger.exception("Kundli PDF job {} failed to generate: {!r}", job.job_id, exc)
+        logger.exception("PDF job {} ({}) failed to generate: {!r}", job.job_id, job.kind, exc)
         await _finish(
             job.job_id,
             FAILED,
@@ -474,6 +501,19 @@ def pdf_filename(payload: KundliCalculateRequest) -> str:
     raw_name = payload.name or "Seeker"
     safe_name = "".join(c for c in raw_name if c.isalnum() or c in ("-", "_")).strip() or "Seeker"
     return f"DivinLink_Kundli_{safe_name}.pdf"
+
+
+def lal_kitab_job_key(payload: LalKitabRequest, user_id: str | None) -> str:
+    data = payload.model_dump(mode="json")
+    data.pop("sections", None)
+    body = json.dumps(data, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(f"lk|{user_id or 'guest'}|{body}".encode()).hexdigest()
+
+
+def lal_kitab_pdf_filename(payload: LalKitabRequest) -> str:
+    raw_name = payload.name or "Seeker"
+    safe_name = "".join(c for c in raw_name if c.isalnum() or c in ("-", "_")).strip() or "Seeker"
+    return f"DivinLink_LalKitab_{safe_name}.pdf"
 
 
 async def _heal(job: Job) -> Job:
@@ -570,10 +610,94 @@ async def submit(payload: KundliCalculateRequest, user: Any | None) -> tuple[Job
     return job, False
 
 
-async def get_job(job_id: str, user: Any | None) -> Job:
+async def submit_lal_kitab(payload: LalKitabRequest, user: Any | None) -> tuple[Job, bool]:
+    """Queue or reuse a background Lal Kitab PDF job. Free if user already paid for this chart."""
+    from app.api.v1.astrology import lal_kitab_billing_key
+    from app.services import feature_pricing
+    from app.services import settings as settings_service
+    from app.services import wallet as wallet_service
+    from app.services.feature_billing import check_feature_access
+
+    user_id = str(user.id) if user is not None else None
+    bkey = lal_kitab_billing_key(user.id, payload) if user is not None else None
+    paid_before = bkey is not None and await wallet_service._existing_transaction(bkey) is not None
+    if paid_before:
+        platform = await settings_service.get_settings()
+        if not feature_pricing.feature_enabled(platform, LK_FEATURE_ID):
+            raise ServiceUnavailableError(
+                f"{LK_FEATURE_NAME} is currently unavailable.", error_code="feature_disabled"
+            )
+        cost = 0
+    else:
+        cost = await check_feature_access(LK_FEATURE_ID, LK_FEATURE_NAME, user)
+
+    key = lal_kitab_job_key(payload, user_id)
+    now = _now()
+
+    existing = await _store.find_reusable(key, now)
+    if existing is not None:
+        return await _heal(existing), True
+
+    if user_id is not None:
+        active = await _store.count_active(user_id)
+        if active >= MAX_ACTIVE_PER_USER:
+            raise TooManyRequestsError(
+                "Your other PDF reports are still being prepared. Please wait for them to finish.",
+                error_code="pdf_jobs_in_progress",
+            )
+        if cost > 0 and active > 0:
+            wallet = await wallet_service.get_or_create_wallet(user.id)
+            if wallet.balance_coins < cost * (active + 1):
+                raise BadRequestError(
+                    f"{LK_FEATURE_NAME} requires {cost} coins; your balance of "
+                    f"{wallet.balance_coins} coins does not cover the reports already queued.",
+                    error_code="insufficient_coins",
+                )
+
+    if await _store.count_queued() >= MAX_QUEUED:
+        raise ServiceUnavailableError(
+            "Many reports are being prepared right now. Please try again in a few minutes.",
+            error_code="pdf_queue_full",
+        )
+
+    job = Job(
+        job_id=uuid.uuid4().hex,
+        job_key=key,
+        kind="lal_kitab",
+        user_id=user_id,
+        payload=payload.model_dump(mode="json"),
+        language=payload.language,
+        filename=lal_kitab_pdf_filename(payload),
+        coins_required=cost,
+        created_at=now,
+        expires_at=now + RETENTION,
+    )
+    try:
+        await _store.insert(job)
+    except DuplicateActiveJob:
+        existing = await _store.find_reusable(key, now)
+        if existing is None:
+            raise ServiceUnavailableError(
+                "Please try again.", error_code="pdf_queue_busy"
+            ) from None
+        return await _heal(existing), True
+    _schedule(job.job_id)
+    logger.info(
+        "Lal Kitab PDF job {} queued ({}, {} coins on success)", job.job_id, job.language, cost
+    )
+    return job, False
+
+
+async def get_job(
+    job_id: str, user: Any | None, *, expected_kind: str | None = None
+) -> Job:
     """The job if it exists and belongs to this user, otherwise 404."""
     job = await _store.get(job_id)
     if job is None or job.expires_at <= _now():
+        raise NotFoundError(
+            "This report has expired or does not exist.", error_code="pdf_job_not_found"
+        )
+    if expected_kind is not None and job.kind != expected_kind:
         raise NotFoundError(
             "This report has expired or does not exist.", error_code="pdf_job_not_found"
         )

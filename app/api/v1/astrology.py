@@ -211,6 +211,7 @@ def _pdf_job_status(
     job: kundli_pdf_jobs.Job, *, position: int = 0, reused: bool = False
 ) -> KundliPdfJobStatus:
     done = job.status == "done"
+    prefix = "lal-kitab" if job.kind == "lal_kitab" else "kundli"
     return KundliPdfJobStatus(
         job_id=job.job_id,
         status=job.status,  # type: ignore[arg-type]
@@ -225,7 +226,7 @@ def _pdf_job_status(
         size_bytes=job.size_bytes,
         reused=reused,
         poll_after_ms=2000 if job.status == "running" else 3000,
-        download_path=f"/astrology/kundli/pdf/jobs/{job.job_id}/download" if done else None,
+        download_path=f"/astrology/{prefix}/pdf/jobs/{job.job_id}/download" if done else None,
         created_at=job.created_at,
         finished_at=job.finished_at,
         expires_at=job.expires_at,
@@ -282,7 +283,7 @@ async def create_kundli_pdf_job(
 async def get_kundli_pdf_job(
     job_id: str, user: OptionalUser = None
 ) -> ApiResponse[KundliPdfJobStatus]:
-    job = await kundli_pdf_jobs.get_job(job_id, user)
+    job = await kundli_pdf_jobs.get_job(job_id, user, expected_kind="kundli")
     position = await kundli_pdf_jobs.queue_position(job)
     data = _pdf_job_status(job, position=position)
     return ApiResponse(message=f"Kundli PDF {job.status}", data=data)
@@ -294,7 +295,58 @@ async def get_kundli_pdf_job(
     summary="Download a finished Kundli PDF report (free to download again until it expires)",
 )
 async def download_kundli_pdf_job(job_id: str, user: OptionalUser = None) -> Response:
-    job = await kundli_pdf_jobs.get_job(job_id, user)
+    job = await kundli_pdf_jobs.get_job(job_id, user, expected_kind="kundli")
+    if job.status == "failed":
+        raise _pdf_job_error(job)
+    if job.status != "done":
+        raise ConflictError("The report is not ready yet.", error_code="pdf_not_ready")
+    return _pdf_response(job, await kundli_pdf_jobs.read_pdf(job), coins_spent=0)
+
+
+@router.post(
+    "/lal-kitab/pdf/jobs",
+    response_model=ApiResponse[KundliPdfJobStatus],
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Start (or reuse) a background Lal Kitab PDF; free if the chart was already paid for",
+)
+async def create_lal_kitab_pdf_job(
+    payload: LalKitabRequest,
+    user: OptionalUser = None,
+) -> ApiResponse[KundliPdfJobStatus]:
+    job, reused = await kundli_pdf_jobs.submit_lal_kitab(payload, user)
+    position = await kundli_pdf_jobs.queue_position(job)
+    message = (
+        "Your Lal Kitab PDF is ready."
+        if job.finished
+        else "Your Lal Kitab PDF is being prepared."
+    )
+    return ApiResponse(
+        message=message,
+        data=_pdf_job_status(job, position=position, reused=reused),
+    )
+
+
+@router.get(
+    "/lal-kitab/pdf/jobs/{job_id}",
+    response_model=ApiResponse[KundliPdfJobStatus],
+    summary="Status of a background Lal Kitab PDF report",
+)
+async def get_lal_kitab_pdf_job(
+    job_id: str, user: OptionalUser = None
+) -> ApiResponse[KundliPdfJobStatus]:
+    job = await kundli_pdf_jobs.get_job(job_id, user, expected_kind="lal_kitab")
+    position = await kundli_pdf_jobs.queue_position(job)
+    data = _pdf_job_status(job, position=position)
+    return ApiResponse(message=f"Lal Kitab PDF {job.status}", data=data)
+
+
+@router.get(
+    "/lal-kitab/pdf/jobs/{job_id}/download",
+    response_class=Response,
+    summary="Download a finished Lal Kitab PDF report",
+)
+async def download_lal_kitab_pdf_job(job_id: str, user: OptionalUser = None) -> Response:
+    job = await kundli_pdf_jobs.get_job(job_id, user, expected_kind="lal_kitab")
     if job.status == "failed":
         raise _pdf_job_error(job)
     if job.status != "done":
