@@ -149,45 +149,52 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     except Exception as e:
         logger.debug("Startup warm-up deferred: {}", e)
 
-    # Start 5-minute automated appointment reminder worker
+    # Background loops and PDF-job recovery. Only one server may run these when
+    # two backends share a database (e.g. Render and AWS during the move).
     reminder_task: asyncio.Task | None = None
-    try:
-        from app.services.reminders import appointment_reminder_worker_loop
-        reminder_task = asyncio.create_task(appointment_reminder_worker_loop())
-    except Exception as e:
-        logger.warning("Could not start appointment reminder worker: {}", e)
-
-    # Start 24-hour automated Cloudinary orphan image garbage collection worker
     cloudinary_cleaner_task: asyncio.Task | None = None
-    try:
-        from app.services.shop_cloudinary_cleaner import periodic_cloudinary_orphan_cleaner_loop
-        cloudinary_cleaner_task = asyncio.create_task(periodic_cloudinary_orphan_cleaner_loop())
-    except Exception as e:
-        logger.warning("Could not start Cloudinary orphan cleaner worker: {}", e)
-
-    # Start 5-minute automated shop inventory TTL & abandoned checkout stock reversion worker
     inventory_cleaner_task: asyncio.Task | None = None
-    try:
-        from app.services.shop_inventory_worker import periodic_shop_inventory_cleanup_loop
-        inventory_cleaner_task = asyncio.create_task(periodic_shop_inventory_cleanup_loop())
-    except Exception as e:
-        logger.warning("Could not start Shop inventory TTL cleaner worker: {}", e)
-
-    # Start 30-second live Purohit presence & timed puja expiry worker
     purohit_worker_task: asyncio.Task | None = None
-    try:
-        from app.services.purohit_service import live_puja_worker_loop
-        purohit_worker_task = asyncio.create_task(live_puja_worker_loop())
-    except Exception as e:
-        logger.warning("Could not start live Purohit worker: {}", e)
+    if settings.RUN_BACKGROUND_JOBS:
+        # Start 5-minute automated appointment reminder worker
+        try:
+            from app.services.reminders import appointment_reminder_worker_loop
+            reminder_task = asyncio.create_task(appointment_reminder_worker_loop())
+        except Exception as e:
+            logger.warning("Could not start appointment reminder worker: {}", e)
 
-    # Resume Kundli PDF jobs left queued or interrupted by a restart or deploy
-    try:
-        from app.services import kundli_pdf_jobs
+        # Start 24-hour automated Cloudinary orphan image garbage collection worker
+        try:
+            from app.services.shop_cloudinary_cleaner import periodic_cloudinary_orphan_cleaner_loop
+            cloudinary_cleaner_task = asyncio.create_task(periodic_cloudinary_orphan_cleaner_loop())
+        except Exception as e:
+            logger.warning("Could not start Cloudinary orphan cleaner worker: {}", e)
 
-        await kundli_pdf_jobs.recover()
-    except Exception as e:
-        logger.warning("Could not resume Kundli PDF jobs: {}", e)
+        # Start 5-minute automated shop inventory TTL & abandoned checkout stock reversion worker
+        try:
+            from app.services.shop_inventory_worker import periodic_shop_inventory_cleanup_loop
+            inventory_cleaner_task = asyncio.create_task(periodic_shop_inventory_cleanup_loop())
+        except Exception as e:
+            logger.warning("Could not start Shop inventory TTL cleaner worker: {}", e)
+
+        # Start 30-second live Purohit presence & timed puja expiry worker
+        try:
+            from app.services.purohit_service import live_puja_worker_loop
+            purohit_worker_task = asyncio.create_task(live_puja_worker_loop())
+        except Exception as e:
+            logger.warning("Could not start live Purohit worker: {}", e)
+
+        # Resume Kundli PDF jobs left queued or interrupted by a restart or deploy
+        try:
+            from app.services import kundli_pdf_jobs
+
+            await kundli_pdf_jobs.recover()
+        except Exception as e:
+            logger.warning("Could not resume Kundli PDF jobs: {}", e)
+    else:
+        logger.info(
+            "RUN_BACKGROUND_JOBS is off: reminder, cleanup, puja and PDF-recovery loops idle."
+        )
 
     logger.success("{} is ready on port {}.", settings.APP_NAME, settings.PORT)
     yield

@@ -9,6 +9,7 @@ from loguru import logger
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import JSONResponse, Response
 
+from app.core.client_ip import client_ip as read_client_ip
 from app.core.config import settings
 
 
@@ -120,14 +121,7 @@ class RateLimitingMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         # Never honor spoofable client-supplied rate-limit bypass headers.
-        client_ip = getattr(request.state, "client_ip", None)
-        if not client_ip:
-            client_ip = (
-                request.headers.get("cf-connecting-ip")
-                or request.headers.get("x-real-ip")
-                or (request.headers.get("x-forwarded-for", "").split(",")[0].strip())
-                or (request.client.host if request.client else "127.0.0.1")
-            )
+        client_ip = read_client_ip(request) or "127.0.0.1"
 
         allowed, retry_after, remaining = rate_limiter.check_rate_limit(client_ip, request.url.path)
         if not allowed:

@@ -2956,7 +2956,7 @@ class CourseService:
     ) -> dict[str, Any]:
         """Builds structured certificate metadata and cryptographically verifiable seal."""
         web_url = getattr(settings, "FRONTEND_URL", "https://astra-astrology-web.vercel.app")
-        api_url = getattr(settings, "API_BASE_URL", "https://astra-astrology-backend.onrender.com")
+        api_url = getattr(settings, "API_BASE_URL", "https://api.divinlink.com")
 
         cert_id = enrollment.certificate_id or CourseService.mint_certificate_id()
         issued_dt = enrollment.certificate_issued_at or datetime.now(timezone.utc).replace(microsecond=0)

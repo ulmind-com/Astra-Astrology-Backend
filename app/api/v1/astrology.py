@@ -10,6 +10,7 @@ from fastapi import APIRouter, Body, HTTPException, Query, Request, Response, st
 from loguru import logger
 
 from app.api.dependencies import OptionalUser
+from app.core.client_ip import client_ip as read_client_ip
 from app.core.exceptions import AppError, BadRequestError, ConflictError, ServiceUnavailableError
 from app.core.redis import cached_fetch
 from app.models.annual_report import AnnualReportRecord
@@ -654,12 +655,7 @@ async def reverse_geocode_city(
 )
 async def detect_ip_location(request: Request) -> ApiResponse[dict]:
     """Detects client IP and resolves approximate postal location (city, state, country, pincode)."""
-    client_ip = (
-        request.headers.get("cf-connecting-ip")
-        or request.headers.get("x-real-ip")
-        or (request.headers.get("x-forwarded-for", "").split(",")[0].strip())
-        or (request.client.host if request.client else "")
-    )
+    client_ip = read_client_ip(request) or ""
 
     is_private = (
         not client_ip

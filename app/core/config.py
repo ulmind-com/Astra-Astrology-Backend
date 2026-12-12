@@ -34,6 +34,15 @@ class Settings(BaseSettings):
     # --------------------------------------------------------- rate limiting
     RATE_LIMIT_ENABLED: bool = True
 
+    # The one request header trusted for the caller's IP: the header our edge
+    # proxy writes itself. Render (behind Cloudflare): cf-connecting-ip. Our own
+    # server behind Caddy: x-real-ip. Empty: use only the TCP peer address.
+    CLIENT_IP_HEADER: str = "cf-connecting-ip"
+
+    # Run the reminder, cleanup and live-puja loops in this process. Turn off on
+    # every server but one when two backends share a database.
+    RUN_BACKGROUND_JOBS: bool = True
+
     # ------------------------------------------------------------- mongodb
     MONGODB_URI: str = "mongodb://localhost:27017"
     MONGODB_DB_NAME: str = "astra_astrology"

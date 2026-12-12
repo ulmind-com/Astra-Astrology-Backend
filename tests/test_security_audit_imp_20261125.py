@@ -64,7 +64,7 @@ async def test_aud001_rate_limit_paths_and_no_bypass_header():
                 resp = await client.post(
                     "/api/v1/auth/password/forgot",
                     json={"email": "nonexistent@example.com"},
-                    headers={"x-forwarded-for": test_ip, "x-bypass-rate-limit": "true"},
+                    headers={"cf-connecting-ip": test_ip, "x-bypass-rate-limit": "true"},
                 )
                 statuses.append(resp.status_code)
     assert 429 in statuses, f"Spoofed bypass header must not disable rate limiting, got {statuses}"

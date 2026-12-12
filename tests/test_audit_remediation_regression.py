@@ -69,7 +69,7 @@ async def test_auth_rate_limiting_enforcement():
         AsyncMock(return_value=(fake_otp, "123456")),
     ):
         async with AsyncClient(transport=transport, base_url="http://test") as client:
-            headers = {"x-forwarded-for": test_ip}
+            headers = {"cf-connecting-ip": test_ip}
 
             # Route /api/v1/auth/password/forgot has rule: max 5 requests per 60s
             status_codes = []
@@ -99,7 +99,7 @@ async def test_auth_rate_limiting_enforcement():
             assert data["error_code"] == "rate_limit_exceeded"
 
             # Spoofed bypass header must NOT bypass rate limiting
-            bypass_headers = {"x-forwarded-for": test_ip, "x-bypass-rate-limit": "true"}
+            bypass_headers = {"cf-connecting-ip": test_ip, "x-bypass-rate-limit": "true"}
             bypass_resp = await client.post(
                 "/api/v1/auth/password/forgot",
                 json={"email": "admin@example.com"},

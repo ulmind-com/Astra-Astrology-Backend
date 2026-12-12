@@ -1,0 +1,56 @@
+# Backend + Caddy (HTTPS) on one EC2 server.
+#
+#   cd deploy/aws
+#   cp .env.example .env        # then fill it in
+#   docker compose up -d --build
+#
+# Only Caddy is reachable from outside (ports 80/443). The API listens on the
+# private Docker network.
+
+x-logging: &rotated-logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/aws/Dockerfile
+    image: divinlink-backend:latest
+    env_file: .env
+    environment:
+      # Caddy writes X-Real-IP from the TCP peer, so it is the one header to trust.
+      CLIENT_IP_HEADER: x-real-ip
+      RUN_BACKGROUND_JOBS: ${RUN_BACKGROUND_JOBS:-true}
+    expose:
+      - "8000"
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 40s
+    mem_limit: 1536m
+    logging: *rotated-logs
+
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      API_DOMAIN: ${API_DOMAIN:-api.divinlink.com}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 128m
+    logging: *rotated-logs
+
+volumes:
+  caddy_data:
+  caddy_config:

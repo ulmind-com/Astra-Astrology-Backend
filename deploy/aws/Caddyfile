@@ -1,0 +1,27 @@
+# HTTPS for the API. Caddy gets and renews the Let's Encrypt certificate itself.
+# The DNS record for API_DOMAIN must point at this server (Cloudflare: DNS only,
+# grey cloud) before the first start, or the certificate request fails.
+
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	request_body {
+		max_size 30MB
+	}
+
+	reverse_proxy api:8000 {
+		# Overwrite whatever the client sent; the backend trusts only this header.
+		header_up X-Real-IP {remote_host}
+		header_up -Cf-Connecting-Ip
+		header_up -True-Client-Ip
+
+		health_uri /health
+		health_interval 30s
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+}

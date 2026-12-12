@@ -11,6 +11,7 @@ from loguru import logger
 from pymongo.errors import PyMongoError
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
+from app.core.client_ip import client_ip as read_client_ip
 from app.core.config import settings
 from app.core.pagination import PAGINATION_HEADERS
 
@@ -22,13 +23,8 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
         request.state.request_id = request_id
 
-        # Extract real client IP (works behind Render, Cloudflare, AWS load balancers)
-        client_ip = (
-            request.headers.get("cf-connecting-ip")
-            or request.headers.get("x-real-ip")
-            or (request.headers.get("x-forwarded-for", "").split(",")[0].strip())
-            or (request.client.host if request.client else "unknown")
-        )
+        # Real client IP, from the one header our edge proxy sets (see client_ip.py)
+        client_ip = read_client_ip(request) or "unknown"
         request.state.client_ip = client_ip
 
         if settings.sentry_configured:

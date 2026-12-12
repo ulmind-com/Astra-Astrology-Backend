@@ -6,6 +6,7 @@ from beanie import PydanticObjectId
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.core.client_ip import client_ip
 from app.core.exceptions import ForbiddenError, NotFoundError, UnauthorizedError
 from app.core.security import decode_token
 from app.db.mongodb import with_mongo_retry
@@ -139,12 +140,7 @@ class ClientContext:
     """Client IP and user agent, recorded against OTPs and sign-ups."""
 
     def __init__(self, request: Request) -> None:
-        forwarded = request.headers.get("x-forwarded-for")
-        self.ip = (
-            forwarded.split(",")[0].strip()
-            if forwarded
-            else (request.client.host if request.client else None)
-        )
+        self.ip = client_ip(request)
         self.user_agent = request.headers.get("user-agent")
 
 
