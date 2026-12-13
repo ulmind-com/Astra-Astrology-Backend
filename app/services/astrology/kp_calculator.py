@@ -40,6 +40,7 @@ from app.services.astrology.rashi_rules import (
 # Resilient Swiss Ephemeris import
 try:
     from app.services.astrology.ephemeris import swe
+
     HAS_SWISSEPH = True
 except (ImportError, Exception) as exc:
     swe = None  # type: ignore
@@ -47,25 +48,76 @@ except (ImportError, Exception) as exc:
     logger.warning(f"Swiss Ephemeris not available in kp_calculator: {exc}")
 
 TITHIS_LIST = [
-    "Shukla Pratipada", "Shukla Dwitiya", "Shukla Tritiya", "Shukla Chaturthi",
-    "Shukla Panchami", "Shukla Shashthi", "Shukla Saptami", "Shukla Ashtami",
-    "Shukla Navami", "Shukla Dashami", "Shukla Ekadashi", "Shukla Dwadashi",
-    "Shukla Trayodashi", "Shukla Chaturdashi", "Purnima",
-    "Krishna Pratipada", "Krishna Dwitiya", "Krishna Tritiya", "Krishna Chaturthi",
-    "Krishna Panchami", "Krishna Shashthi", "Krishna Saptami", "Krishna Ashtami",
-    "Krishna Navami", "Krishna Dashami", "Krishna Ekadashi", "Krishna Dwadashi",
-    "Krishna Trayodashi", "Krishna Chaturdashi", "Amavasya",
+    "Shukla Pratipada",
+    "Shukla Dwitiya",
+    "Shukla Tritiya",
+    "Shukla Chaturthi",
+    "Shukla Panchami",
+    "Shukla Shashthi",
+    "Shukla Saptami",
+    "Shukla Ashtami",
+    "Shukla Navami",
+    "Shukla Dashami",
+    "Shukla Ekadashi",
+    "Shukla Dwadashi",
+    "Shukla Trayodashi",
+    "Shukla Chaturdashi",
+    "Purnima",
+    "Krishna Pratipada",
+    "Krishna Dwitiya",
+    "Krishna Tritiya",
+    "Krishna Chaturthi",
+    "Krishna Panchami",
+    "Krishna Shashthi",
+    "Krishna Saptami",
+    "Krishna Ashtami",
+    "Krishna Navami",
+    "Krishna Dashami",
+    "Krishna Ekadashi",
+    "Krishna Dwadashi",
+    "Krishna Trayodashi",
+    "Krishna Chaturdashi",
+    "Amavasya",
 ]
 
 YOGAS_LIST = [
-    "Vishkambha", "Priti", "Ayushman", "Saubhagya", "Shobhana", "Atiganda", "Sukarma",
-    "Dhriti", "Shula", "Ganda", "Vriddhi", "Dhruva", "Vyaghata", "Harshana", "Vajra",
-    "Siddhi", "Vyatipata", "Variyan", "Parigha", "Shiva", "Siddha", "Sadhya", "Shubha",
-    "Shukla", "Brahma", "Indra", "Vaidhriti",
+    "Vishkambha",
+    "Priti",
+    "Ayushman",
+    "Saubhagya",
+    "Shobhana",
+    "Atiganda",
+    "Sukarma",
+    "Dhriti",
+    "Shula",
+    "Ganda",
+    "Vriddhi",
+    "Dhruva",
+    "Vyaghata",
+    "Harshana",
+    "Vajra",
+    "Siddhi",
+    "Vyatipata",
+    "Variyan",
+    "Parigha",
+    "Shiva",
+    "Siddha",
+    "Sadhya",
+    "Shubha",
+    "Shukla",
+    "Brahma",
+    "Indra",
+    "Vaidhriti",
 ]
 
 KARANAS_REPEATING = [
-    "Bava", "Balava", "Kaulava", "Taitila", "Gara", "Vanija", "Vishti (Bhadra)",
+    "Bava",
+    "Balava",
+    "Kaulava",
+    "Taitila",
+    "Gara",
+    "Vanija",
+    "Vishti (Bhadra)",
 ]
 
 WEEKDAY_LORDS = [
@@ -381,9 +433,9 @@ def _get_star_sub_and_sub_sub_lord(lon_deg: float) -> tuple[str, str, str, str, 
         s_lord = DASHA_LORDS_ORDER[(start_idx + i) % 9]
         s_span = (DASHA_YEARS[s_lord] / TOTAL_DASHA_YEARS) * nak_span
         if i == 8:
-            cond = (accumulated - 1e-9 <= offset_in_nak <= accumulated + s_span + 1e-9)
+            cond = accumulated - 1e-9 <= offset_in_nak <= accumulated + s_span + 1e-9
         else:
-            cond = (accumulated - 1e-9 <= offset_in_nak < accumulated + s_span - 1e-11)
+            cond = accumulated - 1e-9 <= offset_in_nak < accumulated + s_span - 1e-11
         if cond:
             sub_lord = s_lord
             sub_span = s_span
@@ -401,9 +453,9 @@ def _get_star_sub_and_sub_sub_lord(lon_deg: float) -> tuple[str, str, str, str, 
             ss_lord = DASHA_LORDS_ORDER[(ss_start_idx + j) % 9]
             ss_span = (DASHA_YEARS[ss_lord] / TOTAL_DASHA_YEARS) * sub_span
             if j == 8:
-                ss_cond = (ss_accum - 1e-9 <= offset_in_sub <= ss_accum + ss_span + 1e-9)
+                ss_cond = ss_accum - 1e-9 <= offset_in_sub <= ss_accum + ss_span + 1e-9
             else:
-                ss_cond = (ss_accum - 1e-9 <= offset_in_sub < ss_accum + ss_span - 1e-11)
+                ss_cond = ss_accum - 1e-9 <= offset_in_sub < ss_accum + ss_span - 1e-11
             if ss_cond:
                 sub_sub_lord = ss_lord
                 break
@@ -453,52 +505,66 @@ def get_kp_249_table() -> list[dict[str, Any]]:
                 sign_info_1 = RASHIS_DATA[start_sign_idx]
                 mid_1 = float((sub_start + boundary) / 2)
                 _, _, _, ssl_1, _, _ = _get_star_sub_and_sub_sub_lord(mid_1)
-                table.append({
-                    "horary_number": len(table) + 1,
-                    "sub_start_deg": round(float(sub_start), 4),
-                    "sub_end_deg": round(float(boundary), 4),
-                    "sign": sign_info_1["name_en"],
-                    "sign_lord": sign_info_1["lord"],
-                    "star_lord": star_lord,
-                    "sub_lord": sub_lord,
-                    "sub_sub_lord": ssl_1,
-                    "nakshatra": nak_info["name"],
-                })
+                table.append(
+                    {
+                        "horary_number": len(table) + 1,
+                        "sub_start_deg": round(float(sub_start), 4),
+                        "sub_end_deg": round(float(boundary), 4),
+                        "sign": sign_info_1["name_en"],
+                        "sign_lord": sign_info_1["lord"],
+                        "star_lord": star_lord,
+                        "sub_lord": sub_lord,
+                        "sub_sub_lord": ssl_1,
+                        "nakshatra": nak_info["name"],
+                    }
+                )
 
                 sign_info_2 = RASHIS_DATA[end_sign_idx]
                 mid_2 = float((boundary + sub_end) / 2)
                 _, _, _, ssl_2, _, _ = _get_star_sub_and_sub_sub_lord(mid_2)
-                table.append({
-                    "horary_number": len(table) + 1,
-                    "sub_start_deg": round(float(boundary), 4),
-                    "sub_end_deg": round(float(sub_end), 4),
-                    "sign": sign_info_2["name_en"],
-                    "sign_lord": sign_info_2["lord"],
-                    "star_lord": star_lord,
-                    "sub_lord": sub_lord,
-                    "sub_sub_lord": ssl_2,
-                    "nakshatra": nak_info["name"],
-                })
+                table.append(
+                    {
+                        "horary_number": len(table) + 1,
+                        "sub_start_deg": round(float(boundary), 4),
+                        "sub_end_deg": round(float(sub_end), 4),
+                        "sign": sign_info_2["name_en"],
+                        "sign_lord": sign_info_2["lord"],
+                        "star_lord": star_lord,
+                        "sub_lord": sub_lord,
+                        "sub_sub_lord": ssl_2,
+                        "nakshatra": nak_info["name"],
+                    }
+                )
             else:
                 sign_info = RASHIS_DATA[start_sign_idx]
                 mid = float((sub_start + sub_end) / 2)
                 _, _, _, ssl, _, _ = _get_star_sub_and_sub_sub_lord(mid)
-                table.append({
-                    "horary_number": len(table) + 1,
-                    "sub_start_deg": round(float(sub_start), 4),
-                    "sub_end_deg": round(float(sub_end), 4),
-                    "sign": sign_info["name_en"],
-                    "sign_lord": sign_info["lord"],
-                    "star_lord": star_lord,
-                    "sub_lord": sub_lord,
-                    "sub_sub_lord": ssl,
-                    "nakshatra": nak_info["name"],
-                })
+                table.append(
+                    {
+                        "horary_number": len(table) + 1,
+                        "sub_start_deg": round(float(sub_start), 4),
+                        "sub_end_deg": round(float(sub_end), 4),
+                        "sign": sign_info["name_en"],
+                        "sign_lord": sign_info["lord"],
+                        "star_lord": star_lord,
+                        "sub_lord": sub_lord,
+                        "sub_sub_lord": ssl,
+                        "nakshatra": nak_info["name"],
+                    }
+                )
 
             accum = sub_end
 
     _KP_249_TABLE = table
     return _KP_249_TABLE
+
+
+def _armc_houses_safe(armc: float, lat: float, eps: float) -> tuple[Any, Any]:
+    """Computes Placidus cusps from ARMC, falling back to Equal houses inside polar circles."""
+    try:
+        return swe.houses_armc(armc % 360.0, lat, eps, b"P")
+    except Exception:
+        return swe.houses_armc(armc % 360.0, lat, eps, b"E")
 
 
 def _calculate_horary_cusps(
@@ -520,14 +586,18 @@ def _calculate_horary_cusps(
     if HAS_SWISSEPH and swe is not None:
         try:
             eps_res = swe.calc_ut(jd_dob, swe.ECL_NUT)
-            eps = eps_res[0][0] if eps_res and isinstance(eps_res[0], (tuple, list)) else (eps_res[0] if eps_res else 23.44)
+            eps = (
+                eps_res[0][0]
+                if eps_res and isinstance(eps_res[0], (tuple, list))
+                else (eps_res[0] if eps_res else 23.44)
+            )
         except Exception:
             eps = 23.44
 
         best_armc = 0.0
         min_diff = 999.0
         for deg in range(360):
-            _, ascmc = swe.houses_armc(float(deg), lat, eps, b"P")
+            _, ascmc = _armc_houses_safe(float(deg), lat, eps)
             asc = ascmc[0] % 360.0
             diff = abs((asc - target_asc_trop + 180.0) % 360.0 - 180.0)
             if diff < min_diff:
@@ -539,14 +609,14 @@ def _calculate_horary_cusps(
         mid = best_armc
         for _ in range(30):
             mid = (low + high) / 2.0
-            _, ascmc = swe.houses_armc(mid % 360.0, lat, eps, b"P")
+            _, ascmc = _armc_houses_safe(mid % 360.0, lat, eps)
             asc = ascmc[0] % 360.0
             diff = (asc - target_asc_trop + 180.0) % 360.0 - 180.0
             if diff > 0:
                 high = mid
             else:
                 low = mid
-        raw_cusps, _ = swe.houses_armc(mid % 360.0, lat, eps, b"P")
+        raw_cusps, _ = _armc_houses_safe(mid % 360.0, lat, eps)
         cusps_list = [((c - ayanamsa_deg) % 360.0) for c in raw_cusps]
         cusps_list[0] = target_asc_sid
     else:
@@ -595,21 +665,65 @@ def _calculate_untenanted_planets(planets: list[KPPlanetDetail]) -> list[str]:
     return untenanted
 
 
+_SPECIAL_VEDIC_ASPECTS: dict[str, tuple[int, ...]] = {
+    "Mars": (4, 7, 8),
+    "Jupiter": (5, 7, 9),
+    "Saturn": (3, 7, 10),
+}
+
+
+def _node_represented_planets(
+    node: KPPlanetDetail,
+    planets: list[KPPlanetDetail],
+) -> list[str]:
+    """Returns planets that Rahu/Ketu act as agents for under KP rules:
+    1) Planets conjoined in the same Rashi or within 8° orb
+    2) Planets casting a Parashari aspect onto the Node's house
+    3) Sign Lord (depositor) of the Node.
+    """
+    agents: list[str] = []
+
+    def _add(pname: str) -> None:
+        if pname and pname not in ("Rahu", "Ketu") and pname not in agents:
+            agents.append(pname)
+
+    for other in planets:
+        if other.name in ("Rahu", "Ketu"):
+            continue
+        ang_diff = abs(other.longitude - node.longitude) % 360.0
+        if ang_diff > 180.0:
+            ang_diff = 360.0 - ang_diff
+        if other.sign_index == node.sign_index or ang_diff <= 8.0:
+            _add(other.name)
+
+    for other in planets:
+        if other.name in ("Rahu", "Ketu"):
+            continue
+        house_dist = ((node.bhav_house - other.bhav_house) % 12) + 1
+        allowed_aspects = _SPECIAL_VEDIC_ASPECTS.get(other.name, (7,))
+        if house_dist in allowed_aspects:
+            _add(other.name)
+
+    _add(node.sign_lord)
+    return agents
+
+
 def _calculate_significators(
     planets: list[KPPlanetDetail],
     cusps: list[KPCuspDetail],
 ) -> tuple[list[KPPlanetSignificator], list[KPHouseSignificator]]:
-    """Calculates Prof. K.S. Krishnamurti's 4-Fold Significators (Grades A, B, C, D).
+    """Calculates Prof. K.S. Krishnamurti's 4-Fold Significators (Grades A, B, C, D),
+    including Rahu/Ketu nodal agent representation (Conjunction, Aspect, Sign Lord).
     For Planets:
       Level A: House(s) occupied by Star Lord (Strongest)
-      Level B: House occupied by planet itself
+      Level B: House occupied by planet itself (+ Node agent occupied houses)
       Level C: House(s) owned by Star Lord
-      Level D: House(s) owned by planet itself
+      Level D: House(s) owned by planet itself (+ Node agent owned houses)
     For Houses (1 to 12):
       Level A: Planets in star of planets occupying house
       Level B: Planets occupying house
       Level C: Planets in star of lord of house
-      Level D: Lord of house itself
+      Level D: Lord of house itself (+ Nodes representing the house lord)
     """
     # 1. Map planet ownership: which cusps does a planet own?
     planet_owns_houses: dict[str, list[int]] = {p.name: [] for p in planets}
@@ -625,6 +739,9 @@ def _calculate_significators(
         house_occupants[p.bhav_house].append(p.name)
 
     planets_by_name = {p.name: p for p in planets}
+    node_agents: dict[str, list[str]] = {
+        p.name: _node_represented_planets(p, planets) for p in planets if p.name in ("Rahu", "Ketu")
+    }
 
     # 3. Compute for each planet
     planet_sig_list: list[KPPlanetSignificator] = []
@@ -634,8 +751,18 @@ def _calculate_significators(
 
         level_a = [star_l_obj.bhav_house] if star_l_obj else []
         level_b = [p.bhav_house]
-        level_c = planet_owns_houses.get(star_l_name, [])
-        level_d = planet_owns_houses.get(p.name, [])
+        level_c = list(planet_owns_houses.get(star_l_name, []))
+        level_d = list(planet_owns_houses.get(p.name, []))
+
+        # Rahu / Ketu also deliver results for their represented agents (Conjoined, Aspecting, Sign Lord)
+        if p.name in node_agents:
+            for agent_name in node_agents[p.name]:
+                ag_obj = planets_by_name.get(agent_name)
+                if ag_obj and ag_obj.bhav_house not in level_b:
+                    level_b.append(ag_obj.bhav_house)
+                for h_num in planet_owns_houses.get(agent_name, []):
+                    if h_num not in level_d:
+                        level_d.append(h_num)
 
         all_h = sorted(list(set(level_a + level_b + level_c + level_d)))
         planet_sig_list.append(
@@ -656,9 +783,16 @@ def _calculate_significators(
         h_lord = house_lords.get(h, "")
 
         lvl_a_planets = [p.name for p in planets if p.star_lord in occupants]
-        lvl_b_planets = occupants
+        lvl_b_planets = list(occupants)
         lvl_c_planets = [p.name for p in planets if p.star_lord == h_lord]
         lvl_d_planets = [h_lord] if h_lord else []
+
+        # Include Nodes acting as agents for occupants (in Level B/D) or house lord (in Level D)
+        for node_name, agents in node_agents.items():
+            if any(occ in agents for occ in occupants) and node_name not in lvl_b_planets:
+                lvl_d_planets.append(node_name)
+            elif h_lord and h_lord in agents and node_name not in lvl_d_planets:
+                lvl_d_planets.append(node_name)
 
         house_sig_list.append(
             KPHouseSignificator(
@@ -666,7 +800,7 @@ def _calculate_significators(
                 level_a=sorted(list(set(lvl_a_planets))),
                 level_b=sorted(list(set(lvl_b_planets))),
                 level_c=sorted(list(set(lvl_c_planets))),
-                level_d=lvl_d_planets,
+                level_d=sorted(list(set(lvl_d_planets))),
             )
         )
 
@@ -687,8 +821,10 @@ def _calculate_badhaka_maraka(
     """
     if asc_sign_idx in (0, 3, 6, 9):
         asc_type = (
-            "চর (Movable)" if language == "bn"
-            else "चर (Movable)" if language == "hi"
+            "চর (Movable)"
+            if language == "bn"
+            else "चर (Movable)"
+            if language == "hi"
             else "Movable (Chara)"
         )
         badhaka_house = 11
@@ -701,8 +837,10 @@ def _calculate_badhaka_maraka(
         )
     elif asc_sign_idx in (1, 4, 7, 10):
         asc_type = (
-            "স্থির (Fixed)" if language == "bn"
-            else "स्थिर (Fixed)" if language == "hi"
+            "স্থির (Fixed)"
+            if language == "bn"
+            else "स्थिर (Fixed)"
+            if language == "hi"
             else "Fixed (Sthira)"
         )
         badhaka_house = 9
@@ -715,8 +853,10 @@ def _calculate_badhaka_maraka(
         )
     else:
         asc_type = (
-            "দ্বি-স্বভাব (Dual)" if language == "bn"
-            else "द्विस्वभाव (Dual)" if language == "hi"
+            "দ্বি-স্বভাব (Dual)"
+            if language == "bn"
+            else "द्विस्वभाव (Dual)"
+            if language == "hi"
             else "Dual (Dwiswabhava)"
         )
         badhaka_house = 7
@@ -735,8 +875,12 @@ def _calculate_badhaka_maraka(
     maraka_houses = [2, 7]
     maraka_lords = [cusps[1].sign_lord, cusps[6].sign_lord]
 
-    badhaka_planets = [p.name for p in planets if p.bhav_house == badhaka_house or p.star_lord == badhaka_lord]
-    maraka_planets = [p.name for p in planets if p.bhav_house in maraka_houses or p.star_lord in maraka_lords]
+    badhaka_planets = [
+        p.name for p in planets if p.bhav_house == badhaka_house or p.star_lord == badhaka_lord
+    ]
+    maraka_planets = [
+        p.name for p in planets if p.bhav_house in maraka_houses or p.star_lord in maraka_lords
+    ]
 
     return KPBadhakaMarakaInfo(
         ascendant_type=asc_type,
@@ -878,33 +1022,62 @@ def _calculate_kp_life_events(
 
         signified = get_signified(csl_name)
         star_signified = get_signified(csl_star) if csl_star else []
+        sub_signified = get_signified(csl_sub) if csl_sub else []
         all_combined = sorted(list(set(signified + star_signified)))
 
         fav_matches = [h for h in ev["favorable"] if h in all_combined]
         unfav_matches = [h for h in ev["unfavorable"] if h in all_combined]
+        sub_fav = [h for h in ev["favorable"] if h in sub_signified]
+        sub_unfav = [h for h in ev["unfavorable"] if h in sub_signified]
 
-        base_score = 50 + (len(fav_matches) * 15) - (len(unfav_matches) * 15)
-        promise_score = max(10, min(95, base_score))
+        # KP Rules 2, 4 & 5 (KP Astrology Basics and Rules.pdf):
+        # - 12th from a house negates it (unfavorable group).
+        # - Sub-lord of a planet qualifies its result; CSL determines promise.
+        is_hard_denied = (len(fav_matches) == 0 and len(unfav_matches) > 0) or (
+            len(sub_fav) == 0 and len(sub_unfav) > 0 and len(fav_matches) <= len(unfav_matches)
+        )
 
-        if promise_score >= 70:
-            v_en = "Highly Favorable & Promised"
-            v_bn = "অত্যন্ত শুভ ও শাস্ত্রসম্মত অনুকূল"
-            v_hi = "अत्यधिक शुभ एवं फलदायी"
-        elif promise_score >= 45:
-            v_en = "Moderately Favorable / Mixed"
-            v_bn = "মধ্যম অনুকূল / মিশ্র ফলপ্রসূ"
-            v_hi = "मध्यम अनुकूल / मिश्रित फल"
+        if is_hard_denied:
+            promise_score = max(15, 35 - len(unfav_matches) * 5)
+            v_en = "Denied / Negated by Cuspal Sub-Lord"
+            v_bn = "কুসপ্যাল সাব-লর্ড দ্বারা ফল অস্বীকৃত বা বাধাগ্রস্ত"
+            v_hi = "कस्पल उपस्वामी द्वारा अस्वीकृत / बाधित"
         else:
-            v_en = "Caution / Challenging Period"
-            v_bn = "সতর্কতা প্রয়োজন / প্রতিকূল"
-            v_hi = "सावधानी अपेक्षित / प्रतिकूल"
+            raw_score = (
+                50
+                + (len(fav_matches) * 14)
+                + (len(sub_fav) * 6)
+                - (len(unfav_matches) * 10)
+                - (len(sub_unfav) * 4)
+            )
+            promise_score = max(15, min(95, raw_score))
+            if promise_score >= 70:
+                v_en = "Promised & Highly Favorable"
+                v_bn = "শাস্ত্রসম্মত প্রতিশ্রুত ও অত্যন্ত শুভ"
+                v_hi = "कस्पल उपस्वामी द्वारा पूर्ण व शुभ फलदायी"
+            elif promise_score >= 45:
+                v_en = "Promised with Delay / Mixed"
+                v_bn = "মিশ্র ফলপ্রসূ / বিলম্বে প্রাপ্তি"
+                v_hi = "मिश्रित फल / विलंब से सिद्धि"
+            else:
+                v_en = "Weak / Challenging Promise"
+                v_bn = "দুর্বল যোগ / সতর্কতা প্রয়োজন"
+                v_hi = "दुर्बल योग / सावधानी अपेक्षित"
 
         title = ev.get(f"title_{language}", ev["title_en"])
         verdict = v_bn if language == "bn" else v_hi if language == "hi" else v_en
         desc = ev.get(f"rule_{language}", ev["rule_en"])
+        if language == "bn":
+            desc += f" (CSL {csl_name} → নক্ষত্র {csl_star or '—'} → সাব {csl_sub or '—'}: অনুকূল {fav_matches}, প্রতিবন্ধক {unfav_matches})।"
+        elif language == "hi":
+            desc += f" (CSL {csl_name} → नक्षत्र {csl_star or '—'} → उप {csl_sub or '—'}: अनुकूल {fav_matches}, बाधक {unfav_matches})।"
+        else:
+            desc += f" (CSL {csl_name} -> Star {csl_star or '-'} -> Sub {csl_sub or '-'}: supporting {fav_matches}, negating {unfav_matches})."
 
         if language == "bn":
-            timing_hint = f"{csl_name} বা {csl_star}-এর দশা/অন্তর্দশায় {fav_matches} ভাব সক্রিয় হলে ফল পাওয়া যাবে।"
+            timing_hint = (
+                f"{csl_name} বা {csl_star}-এর দশা/অন্তর্দশায় {fav_matches} ভাব সক্রিয় হলে ফল পাওয়া যাবে।"
+            )
         elif language == "hi":
             timing_hint = f"{csl_name} या {csl_star} की दशा/अंतर्दशा में भाव {fav_matches} के सक्रिय होने पर फल मिलेगा।"
         else:
@@ -931,17 +1104,64 @@ def _calculate_kp_life_events(
     return results
 
 
-def _calculate_kp_aspects(planets: list[KPPlanetDetail], language: str = "en") -> list[KPAspectItem]:
+def _calculate_kp_aspects(
+    planets: list[KPPlanetDetail], language: str = "en"
+) -> list[KPAspectItem]:
     """Calculates Western & KP Angular Aspects with precise orbs:
     Conjunction (0° ±8°), Sextile (60° ±6°), Square (90° ±6°), Trine (120° ±8°), Opposition (180° ±8°).
     """
     aspects = []
     aspect_defs = [
-        ("Conjunction", "☌", 0.0, 8.0, "Harmonious", "Intense merger and blending of planetary forces.", "গ্রহদ্বয়ের শক্তির নিবিড় মিলন ও সমন্বয়।", "ग्रह शक्तियों का गहन मिलन एवं समन्वय।"),
-        ("Sextile", "⚹", 60.0, 6.0, "Harmonious", "Favorable cooperative flow and friendly opportunities.", "পারস্পরিক সহায়তা ও শুভ সুযোগের সৃষ্টি।", "सकारात्मक सहयोग एवं अनुकूल अवसरों की प्राप्ति।"),
-        ("Square", "□", 90.0, 6.0, "Challenging", "Dynamic tension, testing hurdles, and growth through effort.", "কর্মপ্রচেষ্টার মাধ্যমে বাধা অতিক্রম ও মানসিক সংঘাত।", "कठिन प्रयास व संघर्ष के उपरांत सफलता।"),
-        ("Trine", "△", 120.0, 8.0, "Harmonious", "Effortless luck, fortune, and highest harmonious synergy.", "অক্লান্ত সৌভাগ্য, সর্বোচ্চ সম্প্রীতি ও দৈব অনুগ্রহ।", "सहज सौभाग्य, उच्च सामंजस्य व दैवीय कृपा।"),
-        ("Opposition", "☍", 180.0, 8.0, "Challenging", "Polarity, direct confrontation, or need for balance.", "সরাসরি সংঘাত ও ভারসাম্য রক্ষার প্রয়োজনীয়তা।", "प्रत्यक्ष टकराव एवं संतुलन बनाए रखने की आवश्यकता।"),
+        (
+            "Conjunction",
+            "☌",
+            0.0,
+            8.0,
+            "Harmonious",
+            "Intense merger and blending of planetary forces.",
+            "গ্রহদ্বয়ের শক্তির নিবিড় মিলন ও সমন্বয়।",
+            "ग्रह शक्तियों का गहन मिलन एवं समन्वय।",
+        ),
+        (
+            "Sextile",
+            "⚹",
+            60.0,
+            6.0,
+            "Harmonious",
+            "Favorable cooperative flow and friendly opportunities.",
+            "পারস্পরিক সহায়তা ও শুভ সুযোগের সৃষ্টি।",
+            "सकारात्मक सहयोग एवं अनुकूल अवसरों की प्राप्ति।",
+        ),
+        (
+            "Square",
+            "□",
+            90.0,
+            6.0,
+            "Challenging",
+            "Dynamic tension, testing hurdles, and growth through effort.",
+            "কর্মপ্রচেষ্টার মাধ্যমে বাধা অতিক্রম ও মানসিক সংঘাত।",
+            "कठिन प्रयास व संघर्ष के उपरांत सफलता।",
+        ),
+        (
+            "Trine",
+            "△",
+            120.0,
+            8.0,
+            "Harmonious",
+            "Effortless luck, fortune, and highest harmonious synergy.",
+            "অক্লান্ত সৌভাগ্য, সর্বোচ্চ সম্প্রীতি ও দৈব অনুগ্রহ।",
+            "सहज सौभाग्य, उच्च सामंजस्य व दैवीय कृपा।",
+        ),
+        (
+            "Opposition",
+            "☍",
+            180.0,
+            8.0,
+            "Challenging",
+            "Polarity, direct confrontation, or need for balance.",
+            "সরাসরি সংঘাত ও ভারসাম্য রক্ষার প্রয়োজনীয়তা।",
+            "प्रत्यक्ष टकराव एवं संतुलन बनाए रखने की आवश्यकता।",
+        ),
     ]
 
     n = len(planets)
@@ -960,7 +1180,9 @@ def _calculate_kp_aspects(planets: list[KPPlanetDetail], language: str = "en") -
                     if language == "bn":
                         sig = f"{p1.name} ও {p2.name} {asp_name} ({asp_sym}) দৃষ্টিতে আবদ্ধ। {sig_bn}"
                     elif language == "hi":
-                        sig = f"{p1.name} और {p2.name} {asp_name} ({asp_sym}) दृष्टि में स्थित हैं। {sig_hi}"
+                        sig = (
+                            f"{p1.name} और {p2.name} {asp_name} ({asp_sym}) दृष्टि में स्थित हैं। {sig_hi}"
+                        )
                     else:
                         sig = f"{p1.name} and {p2.name} in {asp_name} ({asp_sym}). {sig_en}"
 
@@ -1100,7 +1322,11 @@ def _calculate_kp_remedies(
     }
 
     remedy_items = []
-    afflicted_planets = [p for p in planets if p.bhav_house in (6, 8, 12) or p.name in ("Saturn", "Rahu", "Ketu", "Mars")]
+    afflicted_planets = [
+        p
+        for p in planets
+        if p.bhav_house in (6, 8, 12) or p.name in ("Saturn", "Rahu", "Ketu", "Mars")
+    ]
 
     for p in afflicted_planets[:4]:
         info = remedies_db.get(p.name)
@@ -1122,15 +1348,75 @@ def _calculate_kp_remedies(
     return remedy_items
 
 
+def _sunrise_weekday_index(jd_ut: float, lat: float, lon: float, tz_offset: float) -> int:
+    """Returns Vedic day weekday index matching WEEKDAY_LORDS (0=Monday .. 6=Sunday),
+    accounting for the Sunrise-to-Sunrise rule in the chart's local timezone.
+    """
+    local_jd = jd_ut + tz_offset / 24.0
+    z = int(local_jd + 0.5)
+    a = (
+        z
+        if z < 2299161
+        else z + 1 + int((z - 1867216.25) / 36524.25) - int(int((z - 1867216.25) / 36524.25) / 4)
+    )
+    b = a + 1524
+    c = int((b - 122.1) / 365.25)
+    d = int(365.25 * c)
+    e = int((b - d) / 30.6001)
+    day_val = b - d - int(30.6001 * e)
+    month_val = e - 1 if e < 14 else e - 13
+    year_val = c - 4716 if month_val > 2 else c - 4715
+    weekday_idx = datetime(year_val, month_val, day_val).weekday()  # 0=Mon .. 6=Sun
+
+    if HAS_SWISSEPH and swe is not None:
+        try:
+            jd_local_midnight = swe.julday(year_val, month_val, day_val, 0.0) - tz_offset / 24.0
+            res_flag, rise_tret = swe.rise_trans(
+                jd_local_midnight, swe.SUN, swe.CALC_RISE, (lon, lat, 0.0)
+            )
+            if res_flag == 0 and rise_tret and jd_ut < rise_tret[0]:
+                weekday_idx = (weekday_idx - 1) % 7
+        except Exception:
+            pass
+    return weekday_idx
+
+
+def _transit_retrograde_info(jd: float) -> tuple[set[str], dict[str, str]]:
+    """Computes retrograde planets and each planet's Star Lord at a specific JD."""
+    retro_set: set[str] = {"Rahu", "Ketu"}
+    star_map: dict[str, str] = {}
+    if not (HAS_SWISSEPH and swe is not None):
+        return retro_set, star_map
+
+    calc_flags = swe.FLG_SIDEREAL | swe.FLG_SPEED
+    rahu_lon: float | None = None
+    for pname, _, _, pid in PLANET_IDS:
+        pres, _ = swe.calc_ut(jd, pid, calc_flags)
+        plon = pres[0] % 360.0
+        _, pstar_l, _, _, _, _ = _get_star_sub_and_sub_sub_lord(plon)
+        star_map[pname] = pstar_l
+        if pname == "Rahu":
+            rahu_lon = plon
+        elif len(pres) > 3 and pres[3] < 0:
+            retro_set.add(pname)
+    if rahu_lon is not None:
+        klon = (rahu_lon + 180.0) % 360.0
+        _, kstar_l, _, _, _, _ = _get_star_sub_and_sub_sub_lord(klon)
+        star_map["Ketu"] = kstar_l
+    return retro_set, star_map
+
+
 def _calculate_ruling_planets_at_jd(
     jd: float,
     lat: float,
     lon: float,
+    tz_offset: float = 5.5,
     is_dob: bool = True,
     planets_table: list[KPPlanetDetail] | None = None,
+    vedic_weekday_idx: int | None = None,
 ) -> KPRulingPlanets:
     """Calculates KP Ruling Planets (Lagna Sign/Star/Sub + Moon Sign/Star/Sub + Day Lord).
-    Applies Rule 6 (Page 56): Discards Ruling Planets whose Star Lord is Retrograde in transit.
+    Applies Rule 6 (Page 56): Discards Ruling Planets whose Star Lord is Retrograde at the moment.
     """
     if HAS_SWISSEPH and swe is not None:
         swe.set_sid_mode(swe.SIDM_KRISHNAMURTI)
@@ -1157,15 +1443,21 @@ def _calculate_ruling_planets_at_jd(
     moon_rashi_lord = RASHIS_DATA[moon_sign_idx]["lord"]
     _, moon_star_lord, moon_sub_lord, _, _, _ = _get_star_sub_and_sub_sub_lord(moon_lon)
 
-    # Day Lord (from JD to UTC datetime)
-    day_num = int((jd + 1.5)) % 7  # 0 is Sunday, 1 is Monday ... 6 is Saturday
-    weekday_idx = (day_num - 1) % 7
+    # Vedic Day Lord (Sunrise-to-Sunrise in the local timezone)
+    weekday_idx = (
+        vedic_weekday_idx
+        if vedic_weekday_idx is not None
+        else _sunrise_weekday_index(jd, lat, lon, tz_offset)
+    )
     day_lord_str = WEEKDAY_LORDS[weekday_idx][1]
 
-    # Convert JD to date/time string
-    local_jd = jd + 5.5 / 24.0
+    # Convert JD to local date/time string using chart's actual timezone offset
+    local_jd = jd + tz_offset / 24.0
     z = int(local_jd + 0.5)
-    f = (local_jd + 0.5) - z
+    sec_total = int(round(((local_jd + 0.5) - z) * 86400))
+    if sec_total >= 86400:
+        sec_total -= 86400
+        z += 1
     if z < 2299161:
         a = z
     else:
@@ -1179,7 +1471,6 @@ def _calculate_ruling_planets_at_jd(
     month_val = e - 1 if e < 14 else e - 13
     year_val = c - 4716 if month_val > 2 else c - 4715
 
-    sec_total = int(f * 86400)
     hour_val = sec_total // 3600
     min_val = (sec_total % 3600) // 60
     sec_val = sec_total % 60
@@ -1187,20 +1478,30 @@ def _calculate_ruling_planets_at_jd(
     date_str = f"{day_val:02d}/{month_val:02d}/{year_val}"
     time_str = f"{hour_val:02d}h:{min_val:02d}m:{sec_val:02d}s"
 
-    # Retrograde star filtering
+    # Retrograde star filtering against the moment's own planetary state
     is_lagna_star_retro = False
     is_moon_star_retro = False
     discarded: list[str] = []
     fruitful: list[str] = []
 
-    if planets_table:
+    if is_dob and planets_table:
         retro_planets = {p.name for p in planets_table if p.is_retrograde}
         planet_star_map = {p.name: p.star_lord for p in planets_table}
+    else:
+        retro_planets, planet_star_map = _transit_retrograde_info(jd)
 
+    if planet_star_map:
         is_lagna_star_retro = asc_star_lord in retro_planets
         is_moon_star_retro = moon_star_lord in retro_planets
 
-        rp_candidates = [asc_rashi_lord, asc_star_lord, asc_sub_lord, moon_rashi_lord, moon_star_lord, moon_sub_lord]
+        rp_candidates = [
+            asc_rashi_lord,
+            asc_star_lord,
+            asc_sub_lord,
+            moon_rashi_lord,
+            moon_star_lord,
+            moon_sub_lord,
+        ]
         for rp in rp_candidates:
             star_of_rp = planet_star_map.get(rp, "")
             if star_of_rp in retro_planets:
@@ -1239,42 +1540,43 @@ def _generate_vimshottari_hierarchy(
     moon_lon: float,
     current_dt: datetime,
 ) -> tuple[str, list[KPDashaPeriod]]:
-    """Generates 3-tier Vimshottari Dasha periods (Mahadasha, Antardasha, Pratyantardasha)."""
+    """Generates authentic 3-tier Vimshottari Dasha periods (Mahadasha, Antardasha, Pratyantardasha)
+    using pre-natal inception so the balance Mahadasha starts mid-period at the true running
+    Antardasha and Pratyantardasha without proportional compression.
+    """
     nak_span = 360.0 / 27.0
     nak_idx = int(moon_lon / nak_span) % 27
     offset_in_nak = moon_lon % nak_span
 
     nak_lord = NAKSHATRAS_DATA[nak_idx]["lord"]
-    rem_fraction = 1.0 - (offset_in_nak / nak_span)
+    elapsed_fraction = offset_in_nak / nak_span
+    rem_fraction = 1.0 - elapsed_fraction
     nak_lord_total_years = DASHA_YEARS[nak_lord]
 
-    # Precise Vedic Year, Month, Day decomposition
+    # Exact balance string at birth
     b_y = int(rem_fraction * nak_lord_total_years)
     rem_m_float = (rem_fraction * nak_lord_total_years - b_y) * 12.0
     b_m = int(rem_m_float)
     b_d = int(round((rem_m_float - b_m) * 30.0))
-    balance_days = b_y * 365.25 + b_m * 30.4375 + b_d
     balance_str = f"{b_y} Y {b_m} M {b_d} D"
+
+    elapsed_days = (elapsed_fraction * nak_lord_total_years) * 365.25
+    md_start = birth_dt - timedelta(days=elapsed_days)
 
     start_idx = DASHA_LORDS_ORDER.index(nak_lord)
     dashas_result: list[KPDashaPeriod] = []
 
-    # First Mahadasha starts at birth and ends after balance
-    md_start = birth_dt
-    md_end = md_start + timedelta(days=balance_days)
-
     for i in range(9):
         current_md_lord = DASHA_LORDS_ORDER[(start_idx + i) % 9]
         md_years = DASHA_YEARS[current_md_lord]
+        md_end = md_start + timedelta(days=md_years * 365.25)
 
-        if i > 0:
-            md_start = md_end
-            md_end = _add_calendar_years(md_start, md_years)
+        is_first_md = i == 0
+        display_md_start = birth_dt if is_first_md else md_start
+        is_md_current = display_md_start <= current_dt <= md_end
+        md_duration_str = balance_str if is_first_md else f"{md_years} Years"
 
-        is_md_current = md_start <= current_dt <= md_end
-        md_duration_str = f"{b_y} Y {b_m} M {b_d} D" if i == 0 else f"{md_years} Years"
-
-        # Generate 9 Antardashas for this Mahadasha
+        # Generate 9 Antardashas with full uncompressed classical spans
         antardashas: list[KPDashaPeriod] = []
         ad_start_idx = DASHA_LORDS_ORDER.index(current_md_lord)
         ad_start = md_start
@@ -1282,16 +1584,15 @@ def _generate_vimshottari_hierarchy(
         for j in range(9):
             ad_lord = DASHA_LORDS_ORDER[(ad_start_idx + j) % 9]
             ad_years = DASHA_YEARS[ad_lord]
-            # Duration in days = (MD_years * AD_years * 365.25) / 120
-            # For the first birth Mahadasha, scale proportionally to remaining balance
-            if i == 0:
-                fraction_of_full_md = (balance_days / (md_years * 365.25))
-                ad_days = (md_years * ad_years * 365.25 / TOTAL_DASHA_YEARS) * fraction_of_full_md
-            else:
-                ad_days = (md_years * ad_years * 365.25) / TOTAL_DASHA_YEARS
-
+            ad_days = (md_years * ad_years * 365.25) / TOTAL_DASHA_YEARS
             ad_end = ad_start + timedelta(days=ad_days)
-            is_ad_current = ad_start <= current_dt <= ad_end
+
+            if is_first_md and ad_end <= birth_dt:
+                ad_start = ad_end
+                continue
+
+            display_ad_start = birth_dt if (is_first_md and ad_start < birth_dt) else ad_start
+            is_ad_current = display_ad_start <= current_dt <= ad_end
 
             ad_tot_months = (md_years * ad_years * 12.0) / TOTAL_DASHA_YEARS
             ad_dur_y = int(ad_tot_months // 12)
@@ -1302,7 +1603,7 @@ def _generate_vimshottari_hierarchy(
             else:
                 ad_duration_str = f"{ad_dur_m} M {ad_dur_d} D"
 
-            # Generate 9 Pratyantardashas for this Antardasha
+            # Generate 9 Pratyantardashas with full uncompressed spans
             pratyantardashas: list[KPDashaPeriod] = []
             pad_start_idx = DASHA_LORDS_ORDER.index(ad_lord)
             pad_start = ad_start
@@ -1312,7 +1613,15 @@ def _generate_vimshottari_hierarchy(
                 pad_years = DASHA_YEARS[pad_lord]
                 pad_days = (ad_days * pad_years) / TOTAL_DASHA_YEARS
                 pad_end = pad_start + timedelta(days=pad_days)
-                is_pad_current = pad_start <= current_dt <= pad_end
+
+                if is_first_md and pad_end <= birth_dt:
+                    pad_start = pad_end
+                    continue
+
+                display_pad_start = (
+                    birth_dt if (is_first_md and pad_start < birth_dt) else pad_start
+                )
+                is_pad_current = display_pad_start <= current_dt <= pad_end
 
                 pad_m = int(pad_days // 30.4375)
                 pad_d = int(round(pad_days % 30.4375))
@@ -1325,7 +1634,7 @@ def _generate_vimshottari_hierarchy(
                     KPDashaPeriod(
                         lord=pad_lord,
                         level=3,
-                        start_date=pad_start.strftime("%d-%m-%Y"),
+                        start_date=display_pad_start.strftime("%d-%m-%Y"),
                         end_date=pad_end.strftime("%d-%m-%Y"),
                         duration=pad_duration_str,
                         is_current=is_pad_current,
@@ -1338,7 +1647,7 @@ def _generate_vimshottari_hierarchy(
                 KPDashaPeriod(
                     lord=ad_lord,
                     level=2,
-                    start_date=ad_start.strftime("%d-%m-%Y"),
+                    start_date=display_ad_start.strftime("%d-%m-%Y"),
                     end_date=ad_end.strftime("%d-%m-%Y"),
                     duration=ad_duration_str,
                     is_current=is_ad_current,
@@ -1352,7 +1661,7 @@ def _generate_vimshottari_hierarchy(
             KPDashaPeriod(
                 lord=current_md_lord,
                 level=1,
-                start_date=md_start.strftime("%d-%m-%Y"),
+                start_date=display_md_start.strftime("%d-%m-%Y"),
                 end_date=md_end.strftime("%d-%m-%Y"),
                 duration=md_duration_str,
                 is_current=is_md_current,
@@ -1360,6 +1669,7 @@ def _generate_vimshottari_hierarchy(
                 sub_periods=antardashas,
             )
         )
+        md_start = md_end
 
     return balance_str, dashas_result
 
@@ -1407,7 +1717,7 @@ def calculate_kp(payload: KPCalculateRequest) -> KPCalculateResponse:
 
     base_dt = datetime(year, month, day, 0, 0, 0, tzinfo=UTC)
     moment = base_dt + timedelta(hours=utc_decimal_hour)
-    birth_dt = datetime(year, month, day, hour, minute, second)
+    birth_dt = datetime(year, month, day, hour_24, minute, second)
     utc_hours = (
         moment.hour
         + moment.minute / 60.0
@@ -1418,7 +1728,46 @@ def calculate_kp(payload: KPCalculateRequest) -> KPCalculateResponse:
     lat = payload.latitude if payload.latitude is not None else 22.5726
     lon = payload.longitude if payload.longitude is not None else 88.3639
 
-    # 2. Ephemeris & Julian Day
+    # 2. Ephemeris & Julian Day (always restore Lahiri on exit so caller thread stays clean)
+    try:
+        return _calculate_kp_inner(
+            payload=payload,
+            hour=hour,
+            hour_24=hour_24,
+            minute=minute,
+            second=second,
+            tz_offset=tz_offset,
+            day=day,
+            month=month,
+            year=year,
+            moment=moment,
+            birth_dt=birth_dt,
+            utc_hours=utc_hours,
+            lat=lat,
+            lon=lon,
+        )
+    finally:
+        if HAS_SWISSEPH and swe is not None:
+            swe.set_sid_mode(swe.SIDM_LAHIRI)
+
+
+def _calculate_kp_inner(
+    *,
+    payload: KPCalculateRequest,
+    hour: int,
+    hour_24: int,
+    minute: int,
+    second: int,
+    tz_offset: float,
+    day: int,
+    month: int,
+    year: int,
+    moment: datetime,
+    birth_dt: datetime,
+    utc_hours: float,
+    lat: float,
+    lon: float,
+) -> KPCalculateResponse:
     if HAS_SWISSEPH and swe is not None:
         jd_dob = swe.julday(moment.year, moment.month, moment.day, utc_hours)
         ayanamsa_code = getattr(payload, "ayanamsa", "krishnamurti") or "krishnamurti"
@@ -1486,14 +1835,23 @@ def calculate_kp(payload: KPCalculateRequest) -> KPCalculateResponse:
         # Casting Time JD (Current Time)
         now_utc = datetime.now(UTC)
         jd_casting = swe.julday(
-            now_utc.year, now_utc.month, now_utc.day,
-            now_utc.hour + now_utc.minute / 60.0 + now_utc.second / 3600.0
+            now_utc.year,
+            now_utc.month,
+            now_utc.day,
+            now_utc.hour + now_utc.minute / 60.0 + now_utc.second / 3600.0,
         )
     else:
         # Fallback pure-python calculations
         A = int(moment.year / 100)
         B = 2 - A + int(A / 4)
-        jd_dob = int(365.25 * (moment.year + 4716)) + int(30.6001 * (moment.month + 1)) + moment.day + B - 1524.5 + utc_hours / 24.0
+        jd_dob = (
+            int(365.25 * (moment.year + 4716))
+            + int(30.6001 * (moment.month + 1))
+            + moment.day
+            + B
+            - 1524.5
+            + utc_hours / 24.0
+        )
         T = (jd_dob - 2451545.0) / 36525.0
         ayanamsa_deg = 23.823 + 1.397 * T
 
@@ -1533,10 +1891,11 @@ def calculate_kp(payload: KPCalculateRequest) -> KPCalculateResponse:
     else:
         karana_name = KARANAS_REPEATING[(k_idx - 1) % 7]
 
-    # Weekday calculation
-    day_idx = birth_dt.weekday()  # 0 is Monday
+    # Vedic Sunrise-to-Sunrise weekday calculation
+    day_idx = birth_dt.weekday()  # 0 is Monday .. 6 is Sunday
     day_name = WEEKDAY_LORDS[day_idx][0]
-    vedic_day_name = day_name  # In general aligns with weekday if born post-sunrise
+    vedic_day_idx = _sunrise_weekday_index(jd_dob, lat, lon, tz_offset)
+    vedic_day_name = WEEKDAY_LORDS[vedic_day_idx][0]
 
     # Ascendant Details
     asc_sign_idx = int(asc_lon / 30.0) % 12
@@ -1702,21 +2061,38 @@ def calculate_kp(payload: KPCalculateRequest) -> KPCalculateResponse:
     # 5b. Untenanted Planets Calculation (Rahul Kaushik Ch. 1, Page 11)
     untenanted_planets = _calculate_untenanted_planets(planets_table)
 
-    # 6. Ruling Planets (DOB and Casting Time) with Retrograde Filtering
-    rp_dob = _calculate_ruling_planets_at_jd(jd_dob, lat, lon, is_dob=True, planets_table=planets_table)
-    rp_casting = _calculate_ruling_planets_at_jd(jd_casting, lat, lon, is_dob=False, planets_table=planets_table)
+    # 6. Ruling Planets (DOB and Casting Time) with Sunrise Day Lord, local TZ & own-moment retrogrades
+    rp_dob = _calculate_ruling_planets_at_jd(
+        jd_dob,
+        lat,
+        lon,
+        tz_offset=tz_offset,
+        is_dob=True,
+        planets_table=planets_table,
+        vedic_weekday_idx=vedic_day_idx,
+    )
+    rp_casting = _calculate_ruling_planets_at_jd(
+        jd_casting,
+        lat,
+        lon,
+        tz_offset=tz_offset,
+        is_dob=False,
+        planets_table=None,
+    )
 
-    # 7. Vimshottari Dasha Hierarchy
-    now_dt = datetime.now()
+    # 7. Vimshottari Dasha Hierarchy (local chart time compared with current local chart time)
+    now_local_dt = (datetime.now(UTC) + timedelta(hours=tz_offset)).replace(tzinfo=None)
     balance_dasha_str, dashas_list = _generate_vimshottari_hierarchy(
         birth_dt=birth_dt,
         moon_lon=moon_lon,
-        current_dt=now_dt,
+        current_dt=now_local_dt,
     )
 
     # 8. Advanced KP Modules (Significators, Life Events, Aspects, Badhaka/Maraka, Remedies)
     planet_sigs, house_sigs = _calculate_significators(planets_table, cusps_table)
-    badhaka_maraka = _calculate_badhaka_maraka(asc_sign_idx, cusps_table, planets_table, language=payload.language)
+    badhaka_maraka = _calculate_badhaka_maraka(
+        asc_sign_idx, cusps_table, planets_table, language=payload.language
+    )
     life_events = _calculate_kp_life_events(
         cusps=cusps_table,
         planet_sigs=planet_sigs,
@@ -1766,7 +2142,9 @@ def calculate_kp(payload: KPCalculateRequest) -> KPCalculateResponse:
         "bn": {
             "asc_sign": asc_sign_info["name_bn"],
             "moon_rashi": moon_sign_info["name_bn"],
-            "nakshatra": NAKSHATRAS_DATA[int(moon_lon / (360.0 / 27.0)) % 27].get("name_bn", moon_nak_name),
+            "nakshatra": NAKSHATRAS_DATA[int(moon_lon / (360.0 / 27.0)) % 27].get(
+                "name_bn", moon_nak_name
+            ),
         },
         "hi": {
             "asc_sign": asc_sign_info["name_hi"],

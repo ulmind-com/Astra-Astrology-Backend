@@ -47,6 +47,7 @@ from app.services.astrology.kp_calculator import (
 # Swiss Ephemeris for real-time transit calculation
 try:
     from app.services.astrology.ephemeris import swe
+
     HAS_SWISSEPH = True
 except (ImportError, Exception) as exc:
     swe = None  # type: ignore
@@ -55,8 +56,14 @@ except (ImportError, Exception) as exc:
 
 # Yogini Dasha definitions (36-year cycle)
 YOGINI_NAMES = [
-    "Mangala", "Pingala", "Dhanya", "Bhramari",
-    "Bhadrika", "Ulka", "Siddha", "Sankata",
+    "Mangala",
+    "Pingala",
+    "Dhanya",
+    "Bhramari",
+    "Bhadrika",
+    "Ulka",
+    "Siddha",
+    "Sankata",
 ]
 YOGINI_YEARS = {
     "Mangala": 1,
@@ -92,37 +99,37 @@ TOTAL_YOGINI_YEARS = 36
 
 # Classical Planetary Dignity Signs
 EXALTATION_SIGNS = {
-    "Sun": 0,       # Aries
-    "Moon": 1,      # Taurus
-    "Mars": 9,      # Capricorn
-    "Mercury": 5,   # Virgo
-    "Jupiter": 3,   # Cancer
-    "Venus": 11,    # Pisces
-    "Saturn": 6,    # Libra
-    "Rahu": 2,      # Gemini / Taurus
-    "Ketu": 8,      # Sagittarius / Scorpio
+    "Sun": 0,  # Aries
+    "Moon": 1,  # Taurus
+    "Mars": 9,  # Capricorn
+    "Mercury": 5,  # Virgo
+    "Jupiter": 3,  # Cancer
+    "Venus": 11,  # Pisces
+    "Saturn": 6,  # Libra
+    "Rahu": 2,  # Gemini / Taurus
+    "Ketu": 8,  # Sagittarius / Scorpio
 }
 DEBILITATION_SIGNS = {
-    "Sun": 6,       # Libra
-    "Moon": 7,      # Scorpio
-    "Mars": 3,      # Cancer
+    "Sun": 6,  # Libra
+    "Moon": 7,  # Scorpio
+    "Mars": 3,  # Cancer
     "Mercury": 11,  # Pisces
-    "Jupiter": 9,   # Capricorn
-    "Venus": 5,     # Virgo
-    "Saturn": 0,    # Aries
-    "Rahu": 8,      # Sagittarius
-    "Ketu": 2,      # Gemini
+    "Jupiter": 9,  # Capricorn
+    "Venus": 5,  # Virgo
+    "Saturn": 0,  # Aries
+    "Rahu": 8,  # Sagittarius
+    "Ketu": 2,  # Gemini
 }
 OWN_SIGNS = {
-    "Sun": [4],             # Leo
-    "Moon": [3],            # Cancer
-    "Mars": [0, 7],         # Aries, Scorpio
-    "Mercury": [2, 5],      # Gemini, Virgo
-    "Jupiter": [8, 11],     # Sagittarius, Pisces
-    "Venus": [1, 6],        # Taurus, Libra
-    "Saturn": [9, 10],      # Capricorn, Aquarius
-    "Rahu": [10],           # Co-rules Aquarius
-    "Ketu": [7],            # Co-rules Scorpio
+    "Sun": [4],  # Leo
+    "Moon": [3],  # Cancer
+    "Mars": [0, 7],  # Aries, Scorpio
+    "Mercury": [2, 5],  # Gemini, Virgo
+    "Jupiter": [8, 11],  # Sagittarius, Pisces
+    "Venus": [1, 6],  # Taurus, Libra
+    "Saturn": [9, 10],  # Capricorn, Aquarius
+    "Rahu": [10],  # Co-rules Aquarius
+    "Ketu": [7],  # Co-rules Scorpio
 }
 
 # Lagna Functional Nature Matrix based on Parashara Hora Shastra & Basics of Kundali Reading Explained
@@ -275,40 +282,121 @@ LAGNA_FUNCTIONAL_RULES: dict[int, dict[str, str]] = {
 
 # Chidra Dasha Specific Alerts (9th and final Antardasha of Mahadasha)
 CHIDRA_DASHA_ALERTS = {
-    ("Ketu", "Mercury"): "Final phase of Ketu Mahadasha. Transitioning to 20-year Venus period. Mental restlessness, skin sensitivity, and major spiritual closure.",
-    ("Venus", "Ketu"): "Final phase of Venus Mahadasha. Moving into Sun Mahadasha. Detachment from luxury, relationship reassessment, and sudden career shifts.",
-    ("Sun", "Venus"): "Final phase of Sun Mahadasha. Preparing for 10-year Moon Mahadasha. Ego softening, domestic focus, and health recovery.",
-    ("Moon", "Sun"): "Final phase of Moon Mahadasha. Transitioning to Mars Mahadasha. Emotional assertiveness, property matters, and vitality surges.",
-    ("Mars", "Rahu"): "Final phase of Mars Mahadasha. Moving into 18-year Rahu Mahadasha. Volatile energy, sudden travel, and career disruption. Extreme care advised.",
-    ("Rahu", "Mars"): "Final phase of Rahu Mahadasha. Moving into 16-year Jupiter Mahadasha. Major relief from Rahu turmoil, sudden settlement, and spiritual alignment.",
-    ("Jupiter", "Rahu"): "Final phase of Jupiter Mahadasha. Moving into 19-year Saturn Mahadasha. Shifting from expansion to disciplined responsibility. Financial caution required.",
-    ("Saturn", "Jupiter"): "Final phase of Saturn Mahadasha. Moving into 17-year Mercury Mahadasha. Resolution of long karma, relief from heavy burdens, and business opportunities.",
-    ("Mercury", "Saturn"): "Final phase of Mercury Mahadasha. Moving into Ketu Mahadasha. Career fatigue, nervous strain, and deep desire for solitude and higher knowledge.",
+    (
+        "Ketu",
+        "Mercury",
+    ): "Final phase of Ketu Mahadasha. Transitioning to 20-year Venus period. Mental restlessness, skin sensitivity, and major spiritual closure.",
+    (
+        "Venus",
+        "Ketu",
+    ): "Final phase of Venus Mahadasha. Moving into Sun Mahadasha. Detachment from luxury, relationship reassessment, and sudden career shifts.",
+    (
+        "Sun",
+        "Venus",
+    ): "Final phase of Sun Mahadasha. Preparing for 10-year Moon Mahadasha. Ego softening, domestic focus, and health recovery.",
+    (
+        "Moon",
+        "Sun",
+    ): "Final phase of Moon Mahadasha. Transitioning to Mars Mahadasha. Emotional assertiveness, property matters, and vitality surges.",
+    (
+        "Mars",
+        "Rahu",
+    ): "Final phase of Mars Mahadasha. Moving into 18-year Rahu Mahadasha. Volatile energy, sudden travel, and career disruption. Extreme care advised.",
+    (
+        "Rahu",
+        "Mars",
+    ): "Final phase of Rahu Mahadasha. Moving into 16-year Jupiter Mahadasha. Major relief from Rahu turmoil, sudden settlement, and spiritual alignment.",
+    (
+        "Jupiter",
+        "Rahu",
+    ): "Final phase of Jupiter Mahadasha. Moving into 19-year Saturn Mahadasha. Shifting from expansion to disciplined responsibility. Financial caution required.",
+    (
+        "Saturn",
+        "Jupiter",
+    ): "Final phase of Saturn Mahadasha. Moving into 17-year Mercury Mahadasha. Resolution of long karma, relief from heavy burdens, and business opportunities.",
+    (
+        "Mercury",
+        "Saturn",
+    ): "Final phase of Mercury Mahadasha. Moving into Ketu Mahadasha. Career fatigue, nervous strain, and deep desire for solitude and higher knowledge.",
 }
 
 CHIDRA_DASHA_ALERTS_LOCALIZED = {
     "en": CHIDRA_DASHA_ALERTS,
     "bn": {
-        ("Ketu", "Mercury"): "কেতু মহাদশার সমাপনী পর্যায়। ২০ বছরের শুক্র মহাদশার প্রস্তুতি শুরু হচ্ছে। মানসিক অস্থিরতা, ত্বক ও স্নায়ুর সংবেদনশীলতা এবং আত্মিক রূপান্তরের সময়।",
-        ("Venus", "Ketu"): "শুক্র মহাদশার সমাপনী পর্ব। এরপরে সূর্য মহাদশার সূচনা। বিলাসবহুল আসক্তি হ্রাস, সম্পর্কের পুনর্বিবেচনা ও আকস্মিক কর্মক্ষেত্রে পরিবর্তন।",
-        ("Sun", "Venus"): "সূর্য মহাদশার চূড়ান্ত পর্যায়। ১০ বছরের চন্দ্র মহাদশার প্রস্তুতি। অহংকার ত্যাগ, পারিবারিক জীবনের দিকে মনোযোগ ও স্বাস্থ্যের উন্নতি।",
-        ("Moon", "Sun"): "চন্দ্র মহাদশার শেষ অন্তর্দশা। এরপরে মঙ্গল মহাদশা শুরু হবে। মানসিক সিদ্ধান্ত গ্রহণে দৃঢ়তা, ভূমি-সম্পত্তি সংক্রান্ত বিষয় ও শারীরিক তেজ বৃদ্ধি।",
-        ("Mars", "Rahu"): "মঙ্গল মহাদশার সমাপনী ছিদ্র দশা। সামনে ১৮ বছরের রাহু মহাদশা। অস্থির মানসিক শক্তি, আকস্মিক স্থানান্তর ও সতর্কতার সাথে সিদ্ধান্ত নেওয়া প্রয়োজন।",
-        ("Rahu", "Mars"): "রাহু মহাদশার চরম সমাপনী মুহূর্ত। ১৬ বছরের শুভ বৃহস্পতি মহাদশার দ্বারপ্রান্তে। মানসিক বিভ্রান্তির অবসান, দীর্ঘদিনের ঝামেলার নিষ্পত্তি ও আত্মিক শান্তি লাভ।",
-        ("Jupiter", "Rahu"): "বৃহস্পতি মহাদশার অন্তিম পর্যায়। এরপর ১৯ বছরের শনি মহাদশার শুরু। আত্মতুষ্টি পরিহার করে শৃঙ্খলাপরায়ণ কর্ম ও সতর্ক অর্থ ব্যয়ের সময়।",
-        ("Saturn", "Jupiter"): "শনি মহাদশার চূড়ান্ত সমাপ্তি। ১৭ বছরের বুধ মহাদশার আগমন। দীর্ঘ কর্মফল পরিশোধের স্বস্তি, ভারমুক্ত মন ও নতুন ব্যবসার শুভ সুযোগ।",
-        ("Mercury", "Saturn"): "বুধ মহাদশার সমাপনী ছিদ্র দশা। ৭ বছরের কেতু মহাদশার প্রাক্কালে কর্মক্ষেত্রে মানসিক ক্লান্তি ও গভীর আধ্যাত্মিক অনুসন্ধানের তাগিদ।",
+        (
+            "Ketu",
+            "Mercury",
+        ): "কেতু মহাদশার সমাপনী পর্যায়। ২০ বছরের শুক্র মহাদশার প্রস্তুতি শুরু হচ্ছে। মানসিক অস্থিরতা, ত্বক ও স্নায়ুর সংবেদনশীলতা এবং আত্মিক রূপান্তরের সময়।",
+        (
+            "Venus",
+            "Ketu",
+        ): "শুক্র মহাদশার সমাপনী পর্ব। এরপরে সূর্য মহাদশার সূচনা। বিলাসবহুল আসক্তি হ্রাস, সম্পর্কের পুনর্বিবেচনা ও আকস্মিক কর্মক্ষেত্রে পরিবর্তন।",
+        (
+            "Sun",
+            "Venus",
+        ): "সূর্য মহাদশার চূড়ান্ত পর্যায়। ১০ বছরের চন্দ্র মহাদশার প্রস্তুতি। অহংকার ত্যাগ, পারিবারিক জীবনের দিকে মনোযোগ ও স্বাস্থ্যের উন্নতি।",
+        (
+            "Moon",
+            "Sun",
+        ): "চন্দ্র মহাদশার শেষ অন্তর্দশা। এরপরে মঙ্গল মহাদশা শুরু হবে। মানসিক সিদ্ধান্ত গ্রহণে দৃঢ়তা, ভূমি-সম্পত্তি সংক্রান্ত বিষয় ও শারীরিক তেজ বৃদ্ধি।",
+        (
+            "Mars",
+            "Rahu",
+        ): "মঙ্গল মহাদশার সমাপনী ছিদ্র দশা। সামনে ১৮ বছরের রাহু মহাদশা। অস্থির মানসিক শক্তি, আকস্মিক স্থানান্তর ও সতর্কতার সাথে সিদ্ধান্ত নেওয়া প্রয়োজন।",
+        (
+            "Rahu",
+            "Mars",
+        ): "রাহু মহাদশার চরম সমাপনী মুহূর্ত। ১৬ বছরের শুভ বৃহস্পতি মহাদশার দ্বারপ্রান্তে। মানসিক বিভ্রান্তির অবসান, দীর্ঘদিনের ঝামেলার নিষ্পত্তি ও আত্মিক শান্তি লাভ।",
+        (
+            "Jupiter",
+            "Rahu",
+        ): "বৃহস্পতি মহাদশার অন্তিম পর্যায়। এরপর ১৯ বছরের শনি মহাদশার শুরু। আত্মতুষ্টি পরিহার করে শৃঙ্খলাপরায়ণ কর্ম ও সতর্ক অর্থ ব্যয়ের সময়।",
+        (
+            "Saturn",
+            "Jupiter",
+        ): "শনি মহাদশার চূড়ান্ত সমাপ্তি। ১৭ বছরের বুধ মহাদশার আগমন। দীর্ঘ কর্মফল পরিশোধের স্বস্তি, ভারমুক্ত মন ও নতুন ব্যবসার শুভ সুযোগ।",
+        (
+            "Mercury",
+            "Saturn",
+        ): "বুধ মহাদশার সমাপনী ছিদ্র দশা। ৭ বছরের কেতু মহাদশার প্রাক্কালে কর্মক্ষেত্রে মানসিক ক্লান্তি ও গভীর আধ্যাত্মিক অনুসন্ধানের তাগিদ।",
     },
     "hi": {
-        ("Ketu", "Mercury"): "केतु महादशा का अंतिम चरण। 20 वर्षीय शुक्र महादशा की तैयारी। मानसिक चंचलता, त्वचा संवेदनशीलता और आध्यात्मिक परिवर्तन का समय।",
-        ("Venus", "Ketu"): "शुक्र महादशा का समापन। इसके बाद सूर्य महादशा प्रारंभ होगी। विलासिता से वैराग्य, संबंधों का पुनर्मूल्यांकन एवं करियर में अप्रत्याशित बदलाव।",
-        ("Sun", "Venus"): "सूर्य महादशा का अंतिम चरण। 10 वर्षीय चंद्र महादशा की ओर प्रस्थान। अहंकार का शमन, पारिवारिक संतुलन एवं स्वास्थ्य सुधार।",
-        ("Moon", "Sun"): "चंद्र महादशा की अंतिम अंतर्दशा। मंगल महादशा की तैयारी। मानसिक दृढ़ता, संपत्ति से जुड़े कार्य एवं ऊर्जा में वृद्धि।",
-        ("Mars", "Rahu"): "मंगल महादशा का समापन छिद्र दशा। आगामी 18 वर्षीय राहु महादशा। अस्थिर ऊर्जा एवं यात्राएं; अत्यंत सावधानी बरतने की सलाह।",
-        ("Rahu", "Mars"): "राहु महादशा का अंतिम समय। 16 वर्षीय देवगुरु बृहस्पति महादशा का आगमन। मानसिक भटकाव से मुक्ति एवं आध्यात्मिक शांति।",
-        ("Jupiter", "Rahu"): "बृहस्पति महादशा का समापन। इसके बाद 19 वर्षीय शनि महादशा की शुरुआत। अनुशासन, कर्तव्यनिष्ठा एवं वित्तीय सतर्कता आवश्यक।",
-        ("Saturn", "Jupiter"): "शनि महादशा का अंतिम चरण। 17 वर्षीय बुध महादशा का प्रारंभ। पुराने भार से मुक्ति, बौद्धिक प्रगति एवं व्यापारिक अवसर।",
-        ("Mercury", "Saturn"): "बुध महादशा का अंतिम दौर। आगामी केतु महादशा। कार्यक्षेत्र में थकान एवं गहन आध्यात्मिक ज्ञान की ओर आकर्षण।",
+        (
+            "Ketu",
+            "Mercury",
+        ): "केतु महादशा का अंतिम चरण। 20 वर्षीय शुक्र महादशा की तैयारी। मानसिक चंचलता, त्वचा संवेदनशीलता और आध्यात्मिक परिवर्तन का समय।",
+        (
+            "Venus",
+            "Ketu",
+        ): "शुक्र महादशा का समापन। इसके बाद सूर्य महादशा प्रारंभ होगी। विलासिता से वैराग्य, संबंधों का पुनर्मूल्यांकन एवं करियर में अप्रत्याशित बदलाव।",
+        (
+            "Sun",
+            "Venus",
+        ): "सूर्य महादशा का अंतिम चरण। 10 वर्षीय चंद्र महादशा की ओर प्रस्थान। अहंकार का शमन, पारिवारिक संतुलन एवं स्वास्थ्य सुधार।",
+        (
+            "Moon",
+            "Sun",
+        ): "चंद्र महादशा की अंतिम अंतर्दशा। मंगल महादशा की तैयारी। मानसिक दृढ़ता, संपत्ति से जुड़े कार्य एवं ऊर्जा में वृद्धि।",
+        (
+            "Mars",
+            "Rahu",
+        ): "मंगल महादशा का समापन छिद्र दशा। आगामी 18 वर्षीय राहु महादशा। अस्थिर ऊर्जा एवं यात्राएं; अत्यंत सावधानी बरतने की सलाह।",
+        (
+            "Rahu",
+            "Mars",
+        ): "राहु महादशा का अंतिम समय। 16 वर्षीय देवगुरु बृहस्पति महादशा का आगमन। मानसिक भटकाव से मुक्ति एवं आध्यात्मिक शांति।",
+        (
+            "Jupiter",
+            "Rahu",
+        ): "बृहस्पति महादशा का समापन। इसके बाद 19 वर्षीय शनि महादशा की शुरुआत। अनुशासन, कर्तव्यनिष्ठा एवं वित्तीय सतर्कता आवश्यक।",
+        (
+            "Saturn",
+            "Jupiter",
+        ): "शनि महादशा का अंतिम चरण। 17 वर्षीय बुध महादशा का प्रारंभ। पुराने भार से मुक्ति, बौद्धिक प्रगति एवं व्यापारिक अवसर।",
+        (
+            "Mercury",
+            "Saturn",
+        ): "बुध महादशा का अंतिम दौर। आगामी केतु महादशा। कार्यक्षेत्र में थकान एवं गहन आध्यात्मिक ज्ञान की ओर आकर्षण।",
     },
 }
 
@@ -327,7 +415,7 @@ def _calculate_uncompressed_vimshottari(
     current_dt: datetime,
 ) -> tuple[str, list[KPDashaPeriod], CurrentRunningDashaInfo]:
     """Calculates authentic, uncompressed Vimshottari Dasha with theoretical pre-natal inception.
-    
+
     Eliminates the proportional compression flaw and provides Sookshma (Level 4) and Pran (Level 5)
     micro-periods for the running time window.
     """
@@ -374,7 +462,7 @@ def _calculate_uncompressed_vimshottari(
         md_end = md_start + timedelta(days=md_full_days)
 
         # For the birth MD, the native only experiences from birth_dt to md_end
-        is_first_md = (i == 0)
+        is_first_md = i == 0
         display_md_start = birth_dt if is_first_md else md_start
         is_md_current = display_md_start <= current_dt <= md_end
 
@@ -424,7 +512,9 @@ def _calculate_uncompressed_vimshottari(
                     pad_start = pad_end
                     continue
 
-                display_pad_start = birth_dt if (is_first_md and pad_start < birth_dt) else pad_start
+                display_pad_start = (
+                    birth_dt if (is_first_md and pad_start < birth_dt) else pad_start
+                )
                 is_pad_current = display_pad_start <= current_dt <= pad_end
 
                 pad_m = int(pad_days // 30.4375)
@@ -463,7 +553,9 @@ def _calculate_uncompressed_vimshottari(
                             level=4,
                             start_date=_format_date(sookshma_start),
                             end_date=_format_date(sd_end),
-                            duration=f"{int(sd_days)} D {sd_hours % 24} H" if sd_days >= 1 else f"{sd_hours} Hours",
+                            duration=f"{int(sd_days)} D {sd_hours % 24} H"
+                            if sd_days >= 1
+                            else f"{sd_hours} Hours",
                             is_current=is_sd_current,
                             start_time=sookshma_start.strftime("%H:%M"),
                             end_time=sd_end.strftime("%H:%M"),
@@ -565,7 +657,9 @@ def _calculate_uncompressed_vimshottari(
     if active_ad_period:
         try:
             ad_end_dt = datetime.strptime(active_ad_period.end_date, "%d-%m-%Y").replace(tzinfo=UTC)
-            ad_start_dt = datetime.strptime(active_ad_period.start_date, "%d-%m-%Y").replace(tzinfo=UTC)
+            ad_start_dt = datetime.strptime(active_ad_period.start_date, "%d-%m-%Y").replace(
+                tzinfo=UTC
+            )
             tot_ad_span = max((ad_end_dt - ad_start_dt).total_seconds(), 1.0)
             elapsed_ad = max((current_dt - ad_start_dt).total_seconds(), 0.0)
             rem_days_ad = max(int((ad_end_dt - current_dt).days), 0)
@@ -576,7 +670,9 @@ def _calculate_uncompressed_vimshottari(
     if active_md_period:
         try:
             md_end_dt = datetime.strptime(active_md_period.end_date, "%d-%m-%Y").replace(tzinfo=UTC)
-            md_start_dt = datetime.strptime(active_md_period.start_date, "%d-%m-%Y").replace(tzinfo=UTC)
+            md_start_dt = datetime.strptime(active_md_period.start_date, "%d-%m-%Y").replace(
+                tzinfo=UTC
+            )
             tot_md_span = max((md_end_dt - md_start_dt).total_seconds(), 1.0)
             elapsed_md = max((current_dt - md_start_dt).total_seconds(), 0.0)
             rem_days_md = max(int((md_end_dt - current_dt).days), 0)
@@ -682,24 +778,41 @@ def _calculate_dasha_sandhi_and_chidra(
                 "bn": f"আপনি বর্তমানে ছিদ্র দশার ({current_md_lord}-{current_ad_lord}) মধ্য দিয়ে যাচ্ছেন, যা {current_md_lord} মহাদশার অন্তিম অধ্যায়। {next_md_lord}-এ রূপান্তরের প্রস্তুতি নিন।",
                 "hi": f"आप वर्तमान में छिद्र दशा ({current_md_lord}-{current_ad_lord}) से गुजर रहे हैं, जो {current_md_lord} महादशा का अंतिम चरण है। {next_md_lord} में संक्रमण की तैयारी करें।",
                 "en": f"You are undergoing Chidra Dasha ({current_md_lord}-{current_ad_lord}), the closing chapter of {current_md_lord} Mahadasha. Prepare for transition to {next_md_lord}.",
-            }.get(language, f"You are undergoing Chidra Dasha ({current_md_lord}-{current_ad_lord}), the closing chapter of {current_md_lord} Mahadasha. Prepare for transition to {next_md_lord}.")
+            }.get(
+                language,
+                f"You are undergoing Chidra Dasha ({current_md_lord}-{current_ad_lord}), the closing chapter of {current_md_lord} Mahadasha. Prepare for transition to {next_md_lord}.",
+            )
             chidra_msg = alerts_dict.get(chidra_key, default_fallback)
 
             if language == "bn":
                 precautions.append("অভিজ্ঞদের পরামর্শ ব্যতীত কোনো বড় ও স্থায়ী চুক্তিতে স্বাক্ষর করা পরিহার করুন।")
                 precautions.append("উচ্চ ঝুঁকিপূর্ণ ফটকা কারবার বা আবেগতাড়িত আর্থিক লেনদেন পিছিয়ে দিন।")
-                precautions.append("মহাজাগতিক শক্তি পরিবর্তনের এই সময়ে স্বাস্থ্য ও মানসিক শান্তির বিশেষ যত্ন নিন।")
-                remedies.append(f"{current_md_lord} ও {next_md_lord}-এর রূপান্তরকালীন শক্তি ভারসাম্যের জন্য প্রতিদিন গায়ত্রী মন্ত্র জপ করুন।")
+                precautions.append(
+                    "মহাজাগতিক শক্তি পরিবর্তনের এই সময়ে স্বাস্থ্য ও মানসিক শান্তির বিশেষ যত্ন নিন।"
+                )
+                remedies.append(
+                    f"{current_md_lord} ও {next_md_lord}-এর রূপান্তরকালীন শক্তি ভারসাম্যের জন্য প্রতিদিন গায়ত্রী মন্ত্র জপ করুন।"
+                )
             elif language == "hi":
                 precautions.append("उचित परामर्श के बिना किसी बड़े एवं स्थायी अनुबंध पर हस्ताक्षर करने से बचें।")
                 precautions.append("जोखिम भरे सट्टा निवेश अथवा जल्दबाजी में वित्तीय निर्णयों को टालें।")
                 precautions.append("ग्रहों के कंपन परिवर्तन के इस समय स्वास्थ्य एवं मानसिक शांति का ध्यान रखें।")
-                remedies.append(f"{current_md_lord} एवं {next_md_lord} के ऊर्जा संतुलन हेतु प्रतिदिन गायत्री मंत्र का जप करें।")
+                remedies.append(
+                    f"{current_md_lord} एवं {next_md_lord} के ऊर्जा संतुलन हेतु प्रतिदिन गायत्री मंत्र का जप करें।"
+                )
             else:
-                precautions.append("Avoid signing major irrevocable contracts without double-checking.")
-                precautions.append("Postpone high-risk speculations or emotional real estate transactions.")
-                precautions.append("Practice mindfulness and health checkups as planetary vibrations shift.")
-                remedies.append(f"Chant Gayatri Mantra daily to balance the planetary exchange between {current_md_lord} and {next_md_lord}.")
+                precautions.append(
+                    "Avoid signing major irrevocable contracts without double-checking."
+                )
+                precautions.append(
+                    "Postpone high-risk speculations or emotional real estate transactions."
+                )
+                precautions.append(
+                    "Practice mindfulness and health checkups as planetary vibrations shift."
+                )
+                remedies.append(
+                    f"Chant Gayatri Mantra daily to balance the planetary exchange between {current_md_lord} and {next_md_lord}."
+                )
 
         # Check Dasha Sandhi: within 180 days before or after MD transition
         try:
@@ -710,13 +823,19 @@ def _calculate_dasha_sandhi_and_chidra(
                 severity = "critical" if days_to_trans <= 60 else "warning"
                 if language == "bn":
                     sandhi_msg = f"সক্রিয় দশা সন্ধি: {next_md_lord} মহাদশা শুরু হতে আর মাত্র {days_to_trans} দিন বাকি। রূপান্তরের মিশ্র প্রভাব তীব্র।"
-                    precautions.append(f"{current_md_lord} থেকে {next_md_lord}-এ আসন্ন বড় পরিবর্তন। মানসিক ধৈর্য বজায় রাখুন।")
+                    precautions.append(
+                        f"{current_md_lord} থেকে {next_md_lord}-এ আসন্ন বড় পরিবর্তন। মানসিক ধৈর্য বজায় রাখুন।"
+                    )
                 elif language == "hi":
                     sandhi_msg = f"सक्रिय दशा संधि: {next_md_lord} महादशा प्रारंभ होने में केवल {days_to_trans} दिन शेष हैं। ऊर्जा का संक्रमण तीव्र है।"
-                    precautions.append(f"{current_md_lord} से {next_md_lord} में आगामी बड़ा परिवर्तन। मानसिक संतुलन बनाए रखें।")
+                    precautions.append(
+                        f"{current_md_lord} से {next_md_lord} में आगामी बड़ा परिवर्तन। मानसिक संतुलन बनाए रखें।"
+                    )
                 else:
                     sandhi_msg = f"Active Dasha Sandhi: Only {days_to_trans} days remain until entering {next_md_lord} Mahadasha. Overlapping energies are strong."
-                    precautions.append(f"Upcoming major shift from {current_md_lord} to {next_md_lord}. Maintain psychological composure.")
+                    precautions.append(
+                        f"Upcoming major shift from {current_md_lord} to {next_md_lord}. Maintain psychological composure."
+                    )
             elif -180 <= days_to_trans < 0:
                 is_sandhi = True
                 days_since = abs(days_to_trans)
@@ -820,55 +939,59 @@ def _calculate_personalized_dasha_phala(
         score = min(max(score, 10), 98)
 
         # Dynamic Life Domain Impacts
-        houses_owned = [h for h in range(1, 13) if RASHIS_DATA[(asc_sign_index + h - 1) % 12]["lord"] == lord]
+        houses_owned = [
+            h for h in range(1, 13) if RASHIS_DATA[(asc_sign_index + h - 1) % 12]["lord"] == lord
+        ]
 
         if language == "bn":
             career_text = (
                 f"ভাব {house_placed}-এ ({sign_name}) শুভ অবস্থান থাকায় কর্মজীবনে উল্লেখযোগ্য প্রসার, পদমর্যাদা বৃদ্ধি ও স্বীকৃতি অর্জিত হবে।"
-                if score >= 60 else
-                f"ভাব {house_placed}-এ অবস্থানের কারণে কর্মক্ষেত্রে শৃঙ্খলা ও ধৈর্য বজায় রাখা প্রয়োজন; বিরোধ এড়িয়ে চলুন।"
+                if score >= 60
+                else f"ভাব {house_placed}-এ অবস্থানের কারণে কর্মক্ষেত্রে শৃঙ্খলা ও ধৈর্য বজায় রাখা প্রয়োজন; বিরোধ এড়িয়ে চলুন।"
             )
             wealth_text = (
                 "সুশৃঙ্খল উপার্জন, সম্পদ বৃদ্ধি ও সময়োপযোগী লাভজনক বিনিয়োগের মাধ্যমে আর্থিক স্থিতি দৃঢ় থাকবে।"
-                if score >= 55 else
-                "অপ্রত্যাশিত খরচের চাপ থাকতে পারে; পর্যাপ্ত তরল তহবিল রাখুন এবং ঝুঁকিপূর্ণ ফটকা এড়িয়ে চলুন।"
+                if score >= 55
+                else "অপ্রত্যাশিত খরচের চাপ থাকতে পারে; পর্যাপ্ত তরল তহবিল রাখুন এবং ঝুঁকিপূর্ণ ফটকা এড়িয়ে চলুন।"
             )
             relationship_text = (
                 "পারিবারিক জীবনে সৌহার্দ্যপূর্ণ আনন্দ, অভিভাবকদের সমর্থন ও পারস্পরিক চমৎকার বোঝাপড়া বজায় থাকবে।"
-                if score >= 50 else
-                "কথাবার্তায় সংবেদনশীলতা দেখা দিতে পারে; পারস্পরিক যোগাযোগে ধৈর্য ও সহনশীলতা অবলম্বন করুন।"
+                if score >= 50
+                else "কথাবার্তায় সংবেদনশীলতা দেখা দিতে পারে; পারস্পরিক যোগাযোগে ধৈর্য ও সহনশীলতা অবলম্বন করুন।"
             )
             health_text = (
                 "উত্তম জীবনীশক্তি, মজবুত রোগপ্রতিরোধ ক্ষমতা ও দৈনন্দিন কাজে ইতিবাচক উদ্যম বজায় থাকবে।"
-                if score >= 55 else
-                "হজম বা স্নায়ুতন্ত্রের সংবেদনশীলতা দেখা দিতে পারে; পরিমিত আহার ও পর্যাপ্ত বিশ্রাম প্রয়োজন।"
+                if score >= 55
+                else "হজম বা স্নায়ুতন্ত্রের সংবেদনশীলতা দেখা দিতে পারে; পরিমিত আহার ও পর্যাপ্ত বিশ্রাম প্রয়োজন।"
             )
             if "Maraka" in func_nature or house_placed in [6, 8, 12] or dignity == "Debilitated":
                 gemstone_warn = f"সতর্কতা: বিশেষজ্ঞ জ্যোতিষীর পরামর্শ ব্যতীত {lord}-এর রত্ন ধারণ করবেন না, কারণ এটি {asc_name} লগ্নের সংবেদনশীল ভাবের কারক।"
             else:
-                gemstone_warn = f"এই গ্রহের অন্তর্দশায় {lord}-এর অনুকূল রত্ন বা ধাতু ধারণ শুভ শক্তি বৃদ্ধি করতে সহায়ক।"
+                gemstone_warn = (
+                    f"এই গ্রহের অন্তর্দশায় {lord}-এর অনুকূল রত্ন বা ধাতু ধারণ শুভ শক্তি বৃদ্ধি করতে সহায়ক।"
+                )
             remedy_text = f"নিয়মিত {lord}-এর বীজ মন্ত্র জপ করুন এবং এর নির্ধারিত দিনে দান-ধ্যান সম্পন্ন করুন।"
             overall_impact_text = f"{sign_name} রাশিতে {house_placed}ম ভাবের অধিপতিত্ব। {func_nature} রূপে নিজস্ব কর্মফল প্রদান করছে।"
         elif language == "hi":
             career_text = (
                 f"भाव {house_placed} ({sign_name}) में अनुकूल स्थिति से कार्यक्षेत्र में प्रतिष्ठा, पदोन्नति एवं प्रयासों की मान्यता प्राप्त होगी।"
-                if score >= 60 else
-                f"भाव {house_placed} में स्थिति के कारण कार्यक्षेत्र में संयम बरतें; वरिष्ठों के साथ वाद-विवाद से बचें।"
+                if score >= 60
+                else f"भाव {house_placed} में स्थिति के कारण कार्यक्षेत्र में संयम बरतें; वरिष्ठों के साथ वाद-विवाद से बचें।"
             )
             wealth_text = (
                 "संरचित आय, संपत्ति में वृद्धि एवं बुद्धिमत्तापूर्ण निवेश से वित्तीय स्थिति सुदृढ़ रहेगी।"
-                if score >= 55 else
-                "अनावश्यक व्यय का दबाव हो सकता है; पर्याप्त नकदी संचित रखें और जोखिम भरे निवेश से बचें।"
+                if score >= 55
+                else "अनावश्यक व्यय का दबाव हो सकता है; पर्याप्त नकदी संचित रखें और जोखिम भरे निवेश से बचें।"
             )
             relationship_text = (
                 "पारिवारिक सौहार्द, बुजुर्गों का आशीर्वाद एवं मधुर संबंधों का लाभ मिलेगा।"
-                if score >= 50 else
-                "संवाद में संवेदनशीलता रह सकती है; संयम एवं आपसी समझ बनाए रखें।"
+                if score >= 50
+                else "संवाद में संवेदनशीलता रह सकती है; संयम एवं आपसी समझ बनाए रखें।"
             )
             health_text = (
                 "उत्तम जीवन ऊर्जा, सुदृढ़ प्रतिरोधक क्षमता एवं दैनिक कार्यों में नई स्फूर्ति रहेगी।"
-                if score >= 55 else
-                "पाचन तंत्र अथवा मौसमी संवेदनशीलता का ध्यान रखें; संतुलित आहार एवं नियमित दिनचर्या आवश्यक है।"
+                if score >= 55
+                else "पाचन तंत्र अथवा मौसमी संवेदनशीलता का ध्यान रखें; संतुलित आहार एवं नियमित दिनचर्या आवश्यक है।"
             )
             if "Maraka" in func_nature or house_placed in [6, 8, 12] or dignity == "Debilitated":
                 gemstone_warn = f"सावधानी: ज्योतिषी के परामर्श के बिना {lord} का रत्न धारण न करें, क्योंकि यह {asc_name} लग्न हेतु संवेदनशील भाव का स्वामी है।"
@@ -879,23 +1002,23 @@ def _calculate_personalized_dasha_phala(
         else:
             career_text = (
                 f"As {func_nature} placed in House {house_placed} ({sign_name}), career brings notable expansion, authority, and recognized efforts."
-                if score >= 60 else
-                f"Placed in House {house_placed}, career demands disciplined patience, avoiding sudden job leaps or conflicts with superiors."
+                if score >= 60
+                else f"Placed in House {house_placed}, career demands disciplined patience, avoiding sudden job leaps or conflicts with superiors."
             )
             wealth_text = (
                 f"Financial stability is bolstered through structured earnings, assets, and timely investment growth."
-                if score >= 55 else
-                f"Expenditure pressures may arise; maintain strict liquid cash reserves and avoid speculative investments."
+                if score >= 55
+                else f"Expenditure pressures may arise; maintain strict liquid cash reserves and avoid speculative investments."
             )
             relationship_text = (
                 "Harmonious domestic bliss, support from mentors, and rewarding mutual understanding."
-                if score >= 50 else
-                "Sensitivities in communication may emerge; cultivate patience and clear boundaries."
+                if score >= 50
+                else "Sensitivities in communication may emerge; cultivate patience and clear boundaries."
             )
             health_text = (
                 "Robust vitality, strong immunity, and high energy for daily pursuits."
-                if score >= 55 else
-                "Energy fluctuations or vulnerability in digestion/nervous system; maintain adequate sleep and balanced diet."
+                if score >= 55
+                else "Energy fluctuations or vulnerability in digestion/nervous system; maintain adequate sleep and balanced diet."
             )
             if "Maraka" in func_nature or house_placed in [6, 8, 12] or dignity == "Debilitated":
                 gemstone_warn = f"CAUTION: Do NOT wear gemstones of {lord} without an astrologer's prescription, as it rules sensitive/maraka houses for {asc_name} Lagna."
@@ -980,7 +1103,7 @@ def _calculate_yogini_dasha(
             y_days = y_years * 365.25
             y_end = y_start + timedelta(days=y_days)
 
-            is_first_period = (cycle == 0 and idx == 0)
+            is_first_period = cycle == 0 and idx == 0
             display_start = birth_dt if is_first_period else y_start
 
             is_curr = display_start <= current_dt <= y_end
@@ -998,7 +1121,9 @@ def _calculate_yogini_dasha(
                 sub_days = (y_years * sub_years * 365.25) / TOTAL_YOGINI_YEARS
                 sub_end = sub_start + timedelta(days=sub_days)
 
-                display_sub_start = birth_dt if (is_first_period and sub_start < birth_dt) else sub_start
+                display_sub_start = (
+                    birth_dt if (is_first_period and sub_start < birth_dt) else sub_start
+                )
                 if is_first_period and sub_end <= birth_dt:
                     sub_start = sub_end
                     continue
@@ -1034,7 +1159,9 @@ def _calculate_yogini_dasha(
             elif language == "hi":
                 major_sig = f"{y_name} ({YOGINI_RULERS[y_name]}) - {YOGINI_NATURES[y_name]} प्रभाव।"
             else:
-                major_sig = f"{y_name} ({YOGINI_RULERS[y_name]}) - {YOGINI_NATURES[y_name]} vibration."
+                major_sig = (
+                    f"{y_name} ({YOGINI_RULERS[y_name]}) - {YOGINI_NATURES[y_name]} vibration."
+                )
 
             all_periods.append(
                 YoginiPeriodItem(
@@ -1094,7 +1221,7 @@ def _calculate_dasha_transit_synergy(
 
     # Default fallback positions
     md_transit_sign_idx = 10  # Aquarius
-    ad_transit_sign_idx = 1   # Taurus
+    ad_transit_sign_idx = 1  # Taurus
     saturn_transit_sign_idx = 10  # Saturn in Aquarius/Pisces transit
 
     if HAS_SWISSEPH and swe is not None:
@@ -1141,11 +1268,15 @@ def _calculate_dasha_transit_synergy(
     md_house_from_moon = ((md_transit_sign_idx - natal_moon_sign_idx) % 12) + 1
     ad_house_from_moon = ((ad_transit_sign_idx - natal_moon_sign_idx) % 12) + 1
 
-    md_nature = "Favorable Upachaya House" if md_house_from_moon in [3, 6, 10, 11] else (
-        "Challenging Dusthana" if md_house_from_moon in [8, 12] else "Neutral Transit"
+    md_nature = (
+        "Favorable Upachaya House"
+        if md_house_from_moon in [3, 6, 10, 11]
+        else ("Challenging Dusthana" if md_house_from_moon in [8, 12] else "Neutral Transit")
     )
-    ad_nature = "Favorable Upachaya House" if ad_house_from_moon in [3, 6, 10, 11] else (
-        "Challenging Dusthana" if ad_house_from_moon in [8, 12] else "Neutral Transit"
+    ad_nature = (
+        "Favorable Upachaya House"
+        if ad_house_from_moon in [3, 6, 10, 11]
+        else ("Challenging Dusthana" if ad_house_from_moon in [8, 12] else "Neutral Transit")
     )
 
     # Detect Sade Sati / Kantaka Shani
@@ -1185,7 +1316,9 @@ def _calculate_dasha_transit_synergy(
         if language == "bn":
             sade_sati_desc = "শনি জন্ম রাশি থেকে চতুর্থ ভাবে গোচর করছে (কণ্টক শনি)। গৃহস্থালী সুখ ও মাতার স্বাস্থ্যের বিশেষ যত্ন নিন।"
         elif language == "hi":
-            sade_sati_desc = "शनि चंद्र राशि से चतुर्थ भाव में है (कंटक शनि)। घरेलू सुख एवं माता के स्वास्थ्य का ध्यान रखें।"
+            sade_sati_desc = (
+                "शनि चंद्र राशि से चतुर्थ भाव में है (कंटक शनि)। घरेलू सुख एवं माता के स्वास्थ्य का ध्यान रखें।"
+            )
         else:
             sade_sati_desc = "Saturn transits the 4th house from natal Moon. Domestic adjustments and mother's well-being need care."
     elif saturn_diff == 7:
@@ -1193,7 +1326,9 @@ def _calculate_dasha_transit_synergy(
         if language == "bn":
             sade_sati_desc = "শনি জন্ম রাশি থেকে অষ্টম ভাবে গোচর করছে (অষ্টম শনি)। ঝুঁকিপূর্ণ কাজ এড়িয়ে চলুন এবং শৃঙ্খলাপরায়ণ থাকুন।"
         elif language == "hi":
-            sade_sati_desc = "शनि चंद्र राशि से अष्टम भाव में है (अष्टम शनि)। जोखिम भरे कार्यों से बचें एवं नियमित दिनचर्या रखें।"
+            sade_sati_desc = (
+                "शनि चंद्र राशि से अष्टम भाव में है (अष्टम शनि)। जोखिम भरे कार्यों से बचें एवं नियमित दिनचर्या रखें।"
+            )
         else:
             sade_sati_desc = "Saturn transits the 8th house from natal Moon. Avoid reckless adventures and maintain steady discipline."
     else:
@@ -1292,20 +1427,32 @@ def _calculate_dasha_life_timeline(
         if language == "bn":
             theme_text = (
                 "অসাধারণ সাফল্য, ক্ষমতায়ন ও সর্বাঙ্গীন অগ্রগতির একটি অত্যন্ত শুভ সময়।"
-                if score >= 65 else
-                ("ধৈর্য, আধ্যাত্মিক চর্চা ও সতর্ক পদক্ষেপ দাবি করে এমন রূপান্তরমূলক সময়।" if score <= 40 else "ধারাবাহিক অধ্যবসায় ও শৃঙ্খলার মাধ্যমে জীবনের ভারসাম্যপূর্ণ বিকাশ।")
+                if score >= 65
+                else (
+                    "ধৈর্য, আধ্যাত্মিক চর্চা ও সতর্ক পদক্ষেপ দাবি করে এমন রূপান্তরমূলক সময়।"
+                    if score <= 40
+                    else "ধারাবাহিক অধ্যবসায় ও শৃঙ্খলার মাধ্যমে জীবনের ভারসাম্যপূর্ণ বিকাশ।"
+                )
             )
         elif language == "hi":
             theme_text = (
                 "सफलता, अधिकार एवं सर्वांगीण प्रगति का अत्यंत फलदायी काल।"
-                if score >= 65 else
-                ("धैर्य, आध्यात्मिक साधना एवं सतर्कता से आगे बढ़ने का परिवर्तन काल।" if score <= 40 else "सतत प्रयास एवं अनुशासन द्वारा संतुलित जीवन विकास का समय।")
+                if score >= 65
+                else (
+                    "धैर्य, आध्यात्मिक साधना एवं सतर्कता से आगे बढ़ने का परिवर्तन काल।"
+                    if score <= 40
+                    else "सतत प्रयास एवं अनुशासन द्वारा संतुलित जीवन विकास का समय।"
+                )
             )
         else:
             theme_text = (
                 f"Period of major empowerment, progress, and fruitful outcomes."
-                if score >= 65 else
-                (f"Transformative period demanding patience and cautious navigation." if score <= 40 else "Balanced growth through steady perseverance.")
+                if score >= 65
+                else (
+                    f"Transformative period demanding patience and cautious navigation."
+                    if score <= 40
+                    else "Balanced growth through steady perseverance."
+                )
             )
 
         segments.append(
@@ -1328,7 +1475,7 @@ def _calculate_dasha_life_timeline(
 
 def calculate_advanced_dasha(payload: KPCalculateRequest) -> KPCalculateResponse:
     """Master entry point for full-fledged Advanced Dasha calculation.
-    
+
     Delegates to KP calculator core for astronomical coordinates, then enriches with
     uncompressed Vimshottari hierarchy, 5-tier running metrics, Sandhi/Chidra alerts,
     Personalized Kundli-aware Phala, Yogini Dasha, Live Transit synergy, and Life Timeline.
@@ -1337,12 +1484,24 @@ def calculate_advanced_dasha(payload: KPCalculateRequest) -> KPCalculateResponse
     res: KPCalculateResponse = calculate_kp(payload)
     lang = getattr(payload, "language", "en") or "en"
 
-    # Determine birth moment and current UTC moment
-    birth_dt = datetime(
-        payload.year, payload.month, payload.day,
-        payload.hour, payload.minute, payload.second,
-        tzinfo=UTC,
+    # Determine birth moment in UTC (respecting 12h AM/PM and resolved timezone) and current UTC moment
+    raw_hour = getattr(payload, "hour", 12)
+    period = getattr(payload, "period", "PM") or "PM"
+    hour_24 = raw_hour if raw_hour is not None else 12
+    if period == "PM" and hour_24 < 12:
+        hour_24 += 12
+    elif period == "AM" and hour_24 == 12:
+        hour_24 = 0
+    tz_off = res.timezone if res.timezone is not None else 5.5
+    birth_local_naive = datetime(
+        payload.year,
+        payload.month,
+        payload.day,
+        hour_24,
+        payload.minute or 0,
+        payload.second or 0,
     )
+    birth_dt = (birth_local_naive - timedelta(hours=tz_off)).replace(tzinfo=UTC)
     current_dt = datetime.now(UTC)
 
     # Locate natal Moon longitude and Ascendant sign
