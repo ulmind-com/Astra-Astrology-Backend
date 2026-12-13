@@ -109,8 +109,61 @@ SATURN_NATAL_PLANET_EFFECTS: dict[str, tuple[str, str, str]] = {
 }
 
 
+from app.services.astrology.siddh_sutras_data import (
+    H4_HOME_PROFILE,
+    H11_SPOUSE_PREFERENCE,
+    KETU_DETACHMENT_BY_SIGN,
+    LAGNA_SUTRAS,
+    NAME_INITIAL_SUTRAS,
+    PENDING_KARMA_BY_HOUSE,
+    PLANET_HOUSE_SUTRAS,
+    RAHU_5TH_ILLUSION,
+    RETROGRADE_SUTRAS,
+    SIGN_IN_HOUSE_RULES,
+    SUN_BIRTH_TIME_WINDOWS,
+)
+
+
 def _pick(lang: str, en: str, bn: str, hi: str) -> str:
     return bn if lang == "bn" else hi if lang == "hi" else en
+
+
+def _evaluate_birth_time_sun_check(
+    birth_hour: int | None,
+    sun_house: int,
+    lang: str,
+) -> dict[str, Any] | None:
+    """Rule #38: Verify birth clock window against D1 Sun house placement."""
+    if birth_hour is None or not sun_house:
+        return None
+    h = int(birth_hour) % 24
+    for start_h, end_h, label, expected in SUN_BIRTH_TIME_WINDOWS:
+        if start_h <= h < end_h:
+            aligned = sun_house in expected
+            exp_txt = " or ".join(str(x) for x in expected)
+            if aligned:
+                note = _pick(
+                    lang,
+                    f"Birth window {label} expects Sun in House {exp_txt}; chart shows Sun in House {sun_house} (Aligned).",
+                    f"জন্মসময় {label}-এ সূর্য {exp_txt} নং ভাবে থাকার কথা; কুণ্ডলিতে সূর্য {sun_house}-ম ভাবে রয়েছে (সঠিক)।",
+                    f"जन्म समय {label} में सूर्य {exp_txt} भाव में होना चाहिए; कुंडली में सूर्य {sun_house}वें भाव में है (सटीक मेल)।",
+                )
+            else:
+                note = _pick(
+                    lang,
+                    f"Birth window {label} typically places Sun in House {exp_txt}, whereas chart shows House {sun_house} (verify local solar noon / sunrise shift at birth location).",
+                    f"জন্মসময় {label}-এ সূর্য সাধারণত {exp_txt} নং ভাবে থাকে; এখানে {sun_house}-ম ভাবে আছে (জন্মস্থানের সূর্যোদয়ের সময়ভেদে যাচাইযোগ্য)।",
+                    f"जन्म समय {label} में सामान्यतः सूर्य {exp_txt} भाव में होता है, जबकि यहाँ {sun_house}वें भाव में है (सूर्योदय/देशांतर अंतर से जाँच योग्य)।",
+                )
+            return {
+                "time_window": label,
+                "expected_houses": list(expected),
+                "actual_sun_house": sun_house,
+                "aligned": aligned,
+                "note": note,
+                "rule_ref": "Siddh Sutra #38",
+            }
+    return None
 
 
 def evaluate_kundli_siddh_sutras(
@@ -119,6 +172,8 @@ def evaluate_kundli_siddh_sutras(
     d1_planets: list[Any],
     gender: str = "male",
     language: str = "en",
+    birth_hour: int | None = None,
+    native_name: str = "",
 ) -> dict[str, Any]:
     """Evaluates deterministic Siddh Jyotish Sutras, Medical Yogas, Astro-Vastu tips,
     and targeted classical remedies from a native's actual D1 chart.
@@ -140,6 +195,10 @@ def evaluate_kundli_siddh_sutras(
         p = by_name.get(planet)
         return int(getattr(p, "sign_num", 0) or 0) if p else 0
 
+    def is_retro(planet: str) -> bool:
+        p = by_name.get(planet)
+        return bool(getattr(p, "is_retrograde", False)) if p else False
+
     def same_house(p1: str, p2: str) -> bool:
         h1, h2 = house_of(p1), house_of(p2)
         return bool(h1 and h2 and h1 == h2)
@@ -148,201 +207,381 @@ def evaluate_kundli_siddh_sutras(
     medical_yogas: list[dict[str, str]] = []
     remedies: list[dict[str, str]] = []
     astro_vastu: list[dict[str, str]] = []
+    seen_codes: set[str] = set()
 
-    def add_sutra(code: str, title: tuple[str, str, str], desc: tuple[str, str, str]) -> None:
+    def add_sutra(
+        code: str,
+        title: tuple[str, str, str],
+        desc: tuple[str, str, str],
+        rule_ref: str = "",
+        category: str = "planet_house",
+    ) -> None:
+        if code in seen_codes:
+            return
+        seen_codes.add(code)
         sutras.append({
             "code": code,
             "title": _pick(lang, *title),
             "description": _pick(lang, *desc),
+            "rule_ref": rule_ref,
+            "category": category,
         })
 
-    def add_med(code: str, title: tuple[str, str, str], desc: tuple[str, str, str]) -> None:
+    def add_med(
+        code: str,
+        title: tuple[str, str, str],
+        desc: tuple[str, str, str],
+        rule_ref: str = "",
+    ) -> None:
+        if code in seen_codes:
+            return
+        seen_codes.add(code)
         medical_yogas.append({
             "code": code,
             "title": _pick(lang, *title),
             "description": _pick(lang, *desc),
+            "rule_ref": rule_ref,
+            "category": "medical",
         })
 
-    def add_remedy(code: str, planet: str, title: tuple[str, str, str], desc: tuple[str, str, str]) -> None:
+    def add_remedy(
+        code: str,
+        planet: str,
+        title: tuple[str, str, str],
+        desc: tuple[str, str, str],
+        rule_ref: str = "",
+    ) -> None:
+        if code in seen_codes:
+            return
+        seen_codes.add(code)
         remedies.append({
             "code": code,
             "planet": planet,
             "title": _pick(lang, *title),
             "description": _pick(lang, *desc),
+            "rule_ref": rule_ref,
         })
 
-    # --- 1. Core House & Lagna Sutras ---
-    if house_of("Venus") == 12:
+    def add_vastu(
+        code: str,
+        title: tuple[str, str, str],
+        desc: tuple[str, str, str],
+        rule_ref: str = "",
+    ) -> None:
+        if code in seen_codes:
+            return
+        seen_codes.add(code)
+        astro_vastu.append({
+            "code": code,
+            "title": _pick(lang, *title),
+            "description": _pick(lang, *desc),
+            "rule_ref": rule_ref,
+            "category": "vastu",
+        })
+
+    # --- 0. Rule #38: Birth-Time Sun Placement Verification ---
+    sun_check = _evaluate_birth_time_sun_check(birth_hour, house_of("Sun"), lang)
+
+    # --- 1. Core 12-Lagna Deep Sutras ---
+    for code, rule_ref, category, title, desc in LAGNA_SUTRAS.get(d1_asc_sign, ()):
+        add_sutra(code, title, desc, rule_ref=rule_ref, category=category)
+
+    if d1_asc_sign in (5, 11, 4):
         add_sutra(
-            "sutra_12th_venus",
-            ("12th House Venus — Comfort Balance", "দ্বাদশ শুক্র — ব্যয় ও সুখ সমতা", "द्वादश शुक्र — व्यय और सुख संतुलन"),
+            "sutra_marriage_compromise_signs",
+            ("Relationship Patience — Mutual Adaptation", "সম্পর্কের ভারসাম্য — পারস্পরিক বোঝাপড়া", "वैवाहिक सामंजस्य — आपसी समझौते की कला"),
             (
-                "Avoid excessive miserliness with 12th Venus; spending on healthy comforts prevents money from draining into medical or unexpected expenses.",
-                "দ্বাদশ ভাবে শুক্র থাকলে অতিরিক্ত কৃপণতা এড়ান; নিজের সুখ-স্বাচ্ছন্দ্যে খরচ করলে অযাচিত চিকিৎসা বা হঠাৎ খরচ কমে।",
-                "द्वादश भाव में शुक्र होने पर अत्यधिक कंजूसी न करें; सुख-सुविधा पर खर्च करने से अस्पताल या अनचाहे खर्च टलते हैं।",
+                "For Leo, Cancer, and Aquarius ascendants, conscious listening and flexible expectations prevent partnership strain (#71).",
+                "সিংহ, কর্কট ও কুম্ভ লগ্নে দাম্পত্য জীবনে প্রত্যাশার নমনীয়তা ও পারস্পরিক বোঝাপড়া শান্তি বজায় রাখে (#৭১)।",
+                "सिंह, कर्क और कुंभ लग्न में वैवाहिक जीवन को मधुर रखने हेतु आपसी समझ व लचीलापन विशेष लाभकारी है (#71)।",
             ),
+            rule_ref="Siddh Sutra #71",
+            category="lagna",
         )
-    if d1_asc_sign == 12:
-        add_sutra(
-            "sutra_pisces_lagna",
-            ("Pisces Lagna — Analytical 7th House", "মীন লগ্ন — সপ্তম ভাবের বিশ্লেষণ প্রবণতা", "मीन लग्न — सप्तम भाव की विश्लेषण प्रवृत्ति"),
-            (
-                "With Virgo as your 7th house, avoid nitpicking minor flaws in your partner; practice appreciation for harmony.",
-                "সপ্তম ভাব কন্যা রাশি হওয়ায় সঙ্গীর ছোটখাটো খুঁত ধরা এড়িয়ে প্রশংসার অভ্যাস গড়ুন।",
-                "सप्तम भाव में कन्या राशि होने से जीवनसाथी में छोटी कमियाँ ढूँढने से बचें और सराहना अपनाएँ।",
-            ),
-        )
-    if d1_asc_sign == 3:
-        add_sutra(
-            "sutra_gemini_lagna",
-            ("Gemini Lagna — Cashflow Velocity", "মিথুন লগ্ন — অর্থ সঞ্চয় ও প্রবাহ", "मिथुन लग्न — धन प्रवाह संतुलन"),
-            (
-                "Keep money circulating constructively in productive assets rather than stagnant cash.",
-                "টাকা অলসভাবে আটকে না রেখে উৎপাদনশীল কাজে প্রবাহিত রাখলে শুভ ফল মেলে।",
-                "पैसा अनावश्यक रूप से रोककर रखने के बजाय सही निवेश या उपयोग में प्रवाहित रखें।",
-            ),
-        )
-    if d1_asc_sign == 7:
-        add_sutra(
-            "sutra_libra_lagna",
-            ("Libra Lagna — Speech Discipline", "তুলা লগ্ন — বাণীর সংযম", "तुला लग्न — वाणी पर नियंत्रण"),
-            (
-                "Measured, calm speech protects key relationships and business opportunities.",
-                "সংযত ও মধুর বাণী আপনার গুরুত্বপূর্ণ সম্পর্ক এবং ব্যবসায়িক সুযোগ রক্ষা করবে।",
-                "तुला लग्न वालों के लिए अपनी वाणी पर नियंत्रण रखना संबंधों और सफलता के लिए अत्यंत आवश्यक है।",
-            ),
-        )
-    if house_of("Ketu") == 7:
-        add_sutra(
-            "sutra_7th_ketu",
-            ("7th House Ketu — Emotional Detachment", "সপ্তম কেতু — সম্পর্কে বিচ্ছিন্নতা বোধ", "सप्तम केतु — रिश्तों में अलगाव भाव"),
-            (
-                "Conscious communication bridges the sense of emotional distance or detachment in partnership.",
-                "সঙ্গীর সাথে খোলামেলা সংযোগ বজায় রাখলে সম্পর্কে দূরত্ব বা একাকীত্বের অনুভূতি দূর হয়।",
-                "जीवनसाथी के साथ संवाद बनाए रखें ताकि रिश्ते में अलगाव या कटाव की भावना न आए।",
-            ),
-        )
-    if house_of("Mars") == 7:
-        add_sutra(
-            "sutra_7th_mars",
-            ("7th House Mars — Partnership Patience", "সপ্তম মঙ্গল — দাম্পত্য ধৈর্য", "सप्तम मंगल — वैवाहिक धैर्य"),
-            (
-                "Channel high energy calmly during marriage milestones and partner discussions to avoid friction.",
-                "বিবাহ ও দাম্পত্য আলোচনায় রাগ ও তাড়াহুড়ো নিয়ন্ত্রণ করলে সম্পর্ক দৃঢ় হয়।",
-                "विवाह व साझेदारी के निर्णयों में क्रोध और जल्दबाजी से बचें।",
-            ),
-        )
-    if gender == "female" and "Mars" in by_name and sign_of("Mars") == 4 and getattr(by_name["Mars"], "is_retrograde", False):
-        add_sutra(
-            "sutra_cancer_retro_mars_female",
-            ("Retrograde Mars in Cancer (Female Chart)", "কর্কটে বক্রী মঙ্গল (স্ত্রী কুণ্ডলি)", "कर्क में वक्री मंगल (स्त्री कुंडली)"),
-            (
-                "Indicates a softer-natured or health-sensitive partner; mutual encouragement and Mars remedies help.",
-                "সঙ্গীর স্বভাবে নম্রতা বা স্বাস্থ্যে ওঠানামা থাকতে পারে; পারস্পরিক উৎসাহ ও মঙ্গলের উপায় শুভ।",
-                "पति का स्वभाव अपेक्षाकृत शांत या स्वास्थ्य उतार-चढ़ाव वाला हो सकता है; मंगल के उपाय लाभकारी हैं।",
-            ),
-        )
-    if house_of("Moon") in (3, 8):
-        add_sutra(
-            "sutra_moon_3_8_loans",
-            ("3rd/8th Moon — Loan & Debt Caution", "৩য়/৮ম চন্দ্র — ঋণ ও লোন সতর্কতা", "तीसरे/आठवें चंद्रमा — कर्ज व लोन सावधानी"),
-            (
-                "Plan borrowing conservatively; avoid unnecessary or recurring loans.",
-                "অপ্রয়োজনীয় বা অতিরিক্ত ঋণ নেওয়া থেকে বিরত থাকুন এবং সঞ্চয়ে জোর দিন।",
-                "अनावश्यक कर्ज और लोन के बोझ से बचने के लिए वित्तीय योजना मजबूत रखें।",
-            ),
-        )
-    if house_of("Saturn") == 1:
-        add_sutra(
-            "sutra_1st_saturn",
-            ("1st House Saturn — Self-Reliant Rise", "লগ্নে শনি — আত্মনির্ভরশীল উত্থান", "लग्न में शनि — आत्मनिर्भर सफलता"),
-            (
-                "Tough phases build deep self-reliance; steady discipline ensures lasting respect.",
-                "কঠিন সময়ে নিজেকেই নিজের ভরসা হতে হয়; নিয়মিত শৃঙ্খলা স্থায়ী সাফল্য এনে দেয়।",
-                "कठिन समय में आत्मनिर्भरता और अनुशासन ही आपको स्थायी सफलता दिलाता है।",
-            ),
-        )
-    if house_of("Saturn") == 11:
-        add_sutra(
-            "sutra_11th_saturn",
-            ("11th House Saturn — Lending Caution", "একাদশ শনি — নগদ ধার সতর্কতা", "एकादश शनि — उधार सावधानी"),
-            (
-                "Cash lent out without documentation recovers slowly; keep financial dealings formal.",
-                "কাউকে নগদ টাকা ধার দিলে ফেরত পেতে দেরি হতে পারে; লিখিত হিসাব বজায় রাখুন।",
-                "दिया गया नकद पैसा आसानी से वापस नहीं मिलता; लेन-देन लिखित और स्पष्ट रखें।",
-            ),
-        )
-    if house_of("Venus") == 7:
-        add_sutra(
-            "sutra_7th_venus",
-            ("7th House Venus — Charming Partnership", "সপ্তম শুক্র — আকর্ষণীয় জীবনসঙ্গী", "सप्तम शुक्र — आकर्षक जीवनसाथी"),
-            (
-                "Blesses with an attractive, graceful spouse and harmony when mutual respect is nurtured.",
-                "সুন্দর, রুচিশীল জীবনসঙ্গী ও দাম্পত্য মাধুর্যের যোগ নির্দেশ করে।",
-                "जीवनसाथी सुंदर व आकर्षक होता है और आपसी सम्मान से सुख बढ़ता है।",
-            ),
-        )
+
+    # --- 2. Planet x House Canonical Sutras (preserving legacy codes) ---
+    for planet in ("Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"):
+        h = house_of(planet)
+        entry = PLANET_HOUSE_SUTRAS.get((planet, h))
+        if entry:
+            code, rule_ref, title, desc = entry
+            add_sutra(code, title, desc, rule_ref=rule_ref, category="planet_house")
+
     if house_of("Ketu") == 1 and d1_asc_sign in (1, 5, 9):
         add_sutra(
             "sutra_ketu_fire_lagna",
             ("Ketu in Fire Sign Lagna", "অগ্নি রাশির লগ্নে কেতু", "अग्नि राशि लग्न में केतु"),
             (
-                "May give thinner hair or scalp sensitivity; regular scalp care and cooling foods help.",
-                "চুল পাতলা হওয়ার প্রবণতা থাকতে পারে; মাথার ত্বকের যত্ন ও শীতল খাবার উপকারী।",
-                "बाल कम होने या सिर की संवेदनशीलता की संभावना; नियमित देखभाल लाभकारी है।",
+                "May give thinner hair or scalp sensitivity; regular scalp care and cooling foods help (#597).",
+                "চুল পাতলা হওয়ার প্রবণতা থাকতে পারে; মাথার ত্বকের যত্ন ও শীতল খাবার উপকারী (#৫৯৭)।",
+                "बाल कम होने या सिर की संवेदनशीलता की संभावना; नियमित देखभाल लाभकारी है (#597)।",
             ),
+            rule_ref="Siddh Sutra #597",
+            category="planet_house",
+        )
+    if gender == "female" and sign_of("Mars") == 4 and is_retro("Mars"):
+        add_sutra(
+            "sutra_cancer_retro_mars_female",
+            ("Retrograde Mars in Cancer (Female Chart)", "কর্কটে বক্রী মঙ্গল (স্ত্রী কুণ্ডলি)", "कर्क में वक्री मंगल (स्त्री कुंडली)"),
+            (
+                "Indicates a softer-natured or health-sensitive partner; mutual encouragement and Mars remedies help.",
+                "সঙ্গীর স্বভাবে নম্রতা বা স্বাস্থ্যে ওঠানামা থাকতে পারে; পারস্পরিক উৎসাহ ও মঙ্গলের উপায় শুভ।",
+                "पति का स्वभाव अपेक्षाकृत शांत या स्वास्थ्य उतार-चढ़ाव वाला हो सकता है; मंगल के उपाय लाभकारी हैं।",
+            ),
+            rule_ref="Siddh Sutra Canon",
+            category="planet_house",
         )
     if same_house("Venus", "Ketu") or same_house("Mars", "Ketu"):
         add_sutra(
             "sutra_ketu_relationship_trust",
             ("Venus/Mars–Ketu — Trust & Clarity", "শুক্র/মঙ্গল-কেতু — সম্পর্কে বিশ্বাস", "शुक्र/मंगल-केतु — रिश्ते में विश्वास"),
             (
-                "Guard against baseless suspicion toward your spouse; prioritize transparent communication.",
-                "সঙ্গীর প্রতি অকারণ সন্দেহ এড়িয়ে স্বচ্ছ ও শান্তিপূর্ণ আলোচনা বজায় রাখুন।",
-                "जीवनसाथी पर अनावश्यक शक करने से बचें और स्पष्ट संवाद बनाए रखें।",
+                "Guard against baseless suspicion toward your spouse; prioritize transparent communication (#620).",
+                "সঙ্গীর প্রতি অকারণ সন্দেহ এড়িয়ে স্বচ্ছ ও শান্তিপূর্ণ আলোচনা বজায় রাখুন (#৬২০)।",
+                "जीवनसाथी पर अनावश्यक शक करने से बचें और स्पष्ट संवाद बनाए रखें (#620)।",
             ),
+            rule_ref="Siddh Sutra #620",
+            category="conjunction",
+        )
+    if same_house("Saturn", "Venus"):
+        add_sutra(
+            "sutra_saturn_venus_working_spouse",
+            ("Saturn + Venus — Career-Oriented Disciplined Spouse", "শনি + শুক্র — কর্মনিষ্ঠ ও আত্মনির্ভর জীবনসঙ্গী", "शनि + शुक्र — आत्मनिर्भर व अनुशासित जीवनसाथी"),
+            (
+                "Indicates a practical, career-minded or industrious life partner focused on stability (#81).",
+                "জীবনসঙ্গী কর্মঠ, বাস্তববাদী ও নিজ কর্মক্ষেত্রে স্বনির্ভর হওয়ার প্রবল যোগ রয়েছে (#৮১)।",
+                "जीवनसाथी कार्यकुशल, व्यावहारिक और अपने क्षेत्र में आत्मनिर्भर होने का प्रबल योग बनता है (#81)।",
+            ),
+            rule_ref="Siddh Sutra #81",
+            category="conjunction",
+        )
+    if same_house("Mars", "Venus"):
+        add_sutra(
+            "sutra_mars_venus_bond",
+            ("Mars + Venus — Love or Prior-Acquaintance Bond", "মঙ্গল + শুক্র — প্রেম বা পূর্ব-পরিচিত বিবাহযোগ", "मंगल + शुक्र — प्रेम या पूर्व-परिचित विवाह योग"),
+            (
+                "Strong attraction, deep past-life familiarity, and potential for love or known-circle marriage (#649–650).",
+                "প্রবল আকর্ষণ, পূর্বজন্মের টান ও পরিচিত পরিসর বা প্রেমের মাধ্যমে বিবাহের প্রবল সম্ভাবনা (#৬৪৯-৬৫০)।",
+                "प्रबल आकर्षण व पूर्व-परिचित व्यक्ति अथवा प्रेम विवाह का सशक्त योग बनता है (#649–650)।",
+            ),
+            rule_ref="Siddh Sutra #649, #650",
+            category="conjunction",
+        )
+    if same_house("Venus", "Moon"):
+        add_sutra(
+            "sutra_venus_moon_romance_diplomacy",
+            ("Venus + Moon — Romantic Magnetism & In-Law Tact", "শুক্র + চন্দ্র — রোমান্টিক আবেগ ও পারিবারিক কূটনীতি", "शुक्र + चंद्र — पूर्णिमा आकर्षण व पारिवारिक सामंजस्य"),
+            (
+                "Heightens romantic sensitivity (especially around Purnima #563); nurture diplomatic warmth with mother-in-law (#69).",
+                "রোমান্টিক সংবেদনশীলতা প্রবল করে; শাশুড়ি ও গৃহস্থালির সিদ্ধান্তে কৌশলী মাধুর্য বজায় রাখুন (#৬৯, #৫৬৩)।",
+                "प्रेम व कोमल भावनाओं को बढ़ाता है; सास के साथ विचारों में सम्मान व तालमेल बनाए रखें (#69, #563)।",
+            ),
+            rule_ref="Siddh Sutra #69, #563",
+            category="conjunction",
+        )
+    if same_house("Mercury", "Ketu"):
+        add_sutra(
+            "sutra_mercury_ketu_single_name",
+            ("Mercury + Ketu — Compact Identity & Sharp Intuition", "বুধ + কেতু — সংক্ষিপ্ত পরিচয় ও তীক্ষ্ণ মেধা", "बुध + केतु — संक्षिप्त नाम व तीक्ष्ण अंतर्ज्ञान"),
+            (
+                "Often favours a single memorable name or concise style (#680) alongside analytical spiritual curiosity.",
+                "সংক্ষিপ্ত নাম বা সরাসরি প্রকাশভঙ্গি ও গভীর বিশ্লেষণী অন্তর্দৃষ্টি দেয় (#৬৮০)।",
+                "अक्सर संक्षिप्त नाम/पहचान पसंद आती है और विश्लेषण व आध्यात्मिक जिज्ञासा प्रबल होती है (#680)।",
+            ),
+            rule_ref="Siddh Sutra #680",
+            category="conjunction",
         )
 
-    # --- 2. Medical Astrology / Disease Yogas (Preventive Care) ---
+    # --- 3. Retrograde Planet Sutras ---
+    for p_name, entry in RETROGRADE_SUTRAS.items():
+        if is_retro(p_name):
+            code, rule_ref, title, desc = entry
+            add_sutra(code, title, desc, rule_ref=rule_ref, category="retrograde")
+
+    # --- 4. Foreign Settlement, Past Karma & Subtle House Axis Rules ---
+    if sign_of("Jupiter") == 10 or sign_of("Moon") == 9:
+        add_sutra(
+            "sutra_foreign_wealth_capricorn_sagittarius",
+            ("Foreign Income Yoga — Overseas Connections", "বিদেশ থেকে অর্থলাভের প্রবল যোগ", "विदेश से धन व अवसर योग"),
+            (
+                "Jupiter in Capricorn or Moon in Sagittarius opens revenue and recognition via distant or international channels (#25).",
+                "মকরে বৃহস্পতি বা ধনুতে চন্দ্র থাকলে বিদেশ বা দূরবর্তী প্রতিষ্ঠান থেকে আয় ও সুযোগ আসে (#২৫)।",
+                "मकर में गुरु या धनु में चंद्र होने से विदेश, सुदूर स्थान या अंतरराष्ट्रीय माध्यम से धन लाभ मिलता है (#25)।",
+            ),
+            rule_ref="Siddh Sutra #25",
+            category="planet_house",
+        )
+
+    sat_h = house_of("Saturn")
+    if sat_h:
+        karma_h = ((sat_h - 2) % 12) + 1
+        k_en, k_bn, k_hi = PENDING_KARMA_BY_HOUSE[karma_h]
+        add_sutra(
+            "sutra_12th_from_saturn_karma",
+            ("Past-Life Pending Karma (12th from Saturn)", "শনি থেকে দ্বাদশ — পূর্বকর্মের অবশিষ্ট দায়িত্ব", "शनि से 12वाँ भाव — संचित कर्म दिशा"),
+            (
+                f"Saturn sits in House {sat_h}; its 12th house (House {karma_h}) highlights resolving karmic duties around {k_en} (#560, #633).",
+                f"শনি {sat_h}-ম ভাবে থাকায় তার দ্বাদশ ভাব ({karma_h}-ম ভাব) নির্দেশ করে {k_bn} সংক্রান্ত দায়িত্ব সম্পূর্ণ করতে হবে (#৫৬০, #৬৩৩)।",
+                f"शनि {sat_h}वें भाव में होने से उससे 12वाँ ({karma_h}वाँ भाव) {k_hi} के अधूरे कर्म पूर्ण करने का संकेत देता है (#560, #633)।",
+            ),
+            rule_ref="Siddh Sutra #560, #633",
+            category="karak",
+        )
+
+    ra_h = house_of("Rahu")
+    if ra_h:
+        r5_h = ((ra_h + 4 - 1) % 12) + 1
+        i_en, i_bn, i_hi = RAHU_5TH_ILLUSION[ra_h]
+        add_sutra(
+            "sutra_rahu_5th_shortcut_guard",
+            ("Rahu's 5th Axis — Avoid Shortcuts in Growth", "রাহু থেকে পঞ্চম ভাব — শর্টকাট ও মোহ সতর্কতা", "राहु से 5वाँ भाव — शॉर्टकट व भ्रम से बचाव"),
+            (
+                f"Rahu in House {ra_h} activates House {r5_h} as its 5th trine: insist on ethics and patience around {i_en} (#23).",
+                f"রাহু {ra_h}-ম ভাবে থাকায় {r5_h}-ম ভাবে শর্টকাট এড়ানো জরুরি: {i_bn} বিষয়ে স্বচ্ছ থাকুন (#২৩)।",
+                f"राहु {ra_h}वें भाव में होने से {r5_h}वें भाव में {i_hi} को लेकर शॉर्टकट या दिखावे से बचना शुभ है (#23)।",
+            ),
+            rule_ref="Siddh Sutra #23",
+            category="karak",
+        )
+
+    ke_sign = sign_of("Ketu")
+    if 1 <= ke_sign <= 12:
+        ke_en, ke_bn, ke_hi = KETU_DETACHMENT_BY_SIGN[ke_sign]
+        ke_h = house_of("Ketu")
+        add_sutra(
+            "sutra_ketu_detachment_silence",
+            ("Ketu Detachment & Quiet Power", "কেতু প্রভাবে সংযম ও নির্লিপ্ততা", "केतु भाव में मौन व वैराग्य शक्ति"),
+            (
+                f"With Ketu in House {ke_h} (Sign #{ke_sign}), quiet restraint works best (#561); it fosters {ke_en}.",
+                f"কেতু {ke_h}-ম ভাবে থাকায় নীরব ধৈর্য শক্তি বাড়ায় (#৫৬১) এবং {ke_bn} নির্দেশ করে।",
+                f"केतु {ke_h}वें भाव में मौन व विनम्रता से बल देता है (#561) तथा {ke_hi} दर्शाता है।",
+            ),
+            rule_ref="Siddh Sutra #561, #569",
+            category="karak",
+        )
+
+    h4_planets = by_house.get(4, [])
+    if h4_planets:
+        p4 = h4_planets[0]
+        if p4 in H4_HOME_PROFILE:
+            add_sutra(
+                "sutra_4th_home_signature",
+                ("4th House Dwelling Signature", "চতুর্থ ভাব — গৃহ ও পরিবেশের বৈশিষ্ট্য", "चतुर्थ भाव — निवास व परिवेश संकेत"),
+                H4_HOME_PROFILE[p4],
+                rule_ref="Siddh Sutra #584",
+                category="vastu",
+            )
+    h11_planets = by_house.get(11, [])
+    if h11_planets:
+        p11 = h11_planets[0]
+        if p11 in H11_SPOUSE_PREFERENCE:
+            add_sutra(
+                "sutra_11th_spouse_joy",
+                ("11th House — Partner's Joy & Leisure Profile", "একাদশ ভাব — সঙ্গীর পছন্দ ও বিনোদন", "एकादश भाव — जीवनसाथी की रुचियाँ व आनंद"),
+                H11_SPOUSE_PREFERENCE[p11],
+                rule_ref="Siddh Sutra #601",
+                category="karak",
+            )
+
+    h_mars, h_venus = house_of("Mars"), house_of("Venus")
+    if h_mars and h_venus and h_mars != h_venus:
+        mars_to_venus = (h_venus - h_mars) % 12
+        venus_to_mars = (h_mars - h_venus) % 12
+        if mars_to_venus < venus_to_mars:
+            p_desc = (
+                "Mars reaches Venus sooner by house order: the groom's family side typically initiates the marriage proposal first (#583).",
+                "ভাবগত দূরত্বে মঙ্গল আগে শুক্রের দিকে এগোচ্ছে: পাত্রপক্ষ থেকে প্রথম বিবাহের প্রস্তাব আসার সম্ভাবনা বেশি (#৫৮৩)।",
+                "भाव दूरी में मंगल शुक्र की ओर पहले पहुँच रहा है: विवाह का पहला प्रस्ताव वर पक्ष की ओर से आने का योग बनता है (#583)।",
+            )
+        else:
+            p_desc = (
+                "Venus reaches Mars sooner by house order: the bride's family side typically initiates the marriage proposal first (#583).",
+                "ভাবগত দূরত্বে শুক্র আগে মঙ্গলের দিকে এগোচ্ছে: পাত্রীপক্ষ থেকে প্রথম বিবাহের প্রস্তাব আসার সম্ভাবনা বেশি (#৫৮৩)।",
+                "भाव दूरी में शुक्र मंगल की ओर पहले पहुँच रहा है: विवाह का पहला प्रस्ताव कन्या पक्ष की ओर से आने का योग बनता है (#583)।",
+            )
+        add_sutra(
+            "sutra_marriage_proposal_initiative",
+            ("Venus–Mars Arc — Proposal Initiative", "শুক্র-মঙ্গল দূরত্ব — বিবাহ প্রস্তাবের সূচনা", "शुक्र-मंगल दूरी — विवाह प्रस्ताव की पहल"),
+            p_desc,
+            rule_ref="Siddh Sutra #583",
+            category="karak",
+        )
+
+    for h_num in (1, 10, 7, 9, 5, 8, 6):
+        sign_num = ((d1_asc_sign - 1 + (h_num - 1)) % 12) + 1
+        rule_entry = SIGN_IN_HOUSE_RULES.get(sign_num)
+        if rule_entry:
+            code_base, rule_ref, t_tri, d_tri = rule_entry
+            add_sutra(
+                f"{code_base}_h{h_num}",
+                tuple(x.format(h=h_num) for x in t_tri),  # type: ignore[arg-type]
+                tuple(x.format(h=h_num) for x in d_tri),  # type: ignore[arg-type]
+                rule_ref=rule_ref,
+                category="sign_house",
+            )
+
+    clean_letters = [ch for ch in (native_name or "").upper() if "A" <= ch <= "Z"]
+    if clean_letters:
+        ch0 = clean_letters[0]
+        if ch0 in NAME_INITIAL_SUTRAS:
+            n_ref, n_title, n_desc = NAME_INITIAL_SUTRAS[ch0]
+            add_sutra(f"sutra_name_init_{ch0}", n_title, n_desc, rule_ref=n_ref, category="name")
+
+    # --- 5. Medical Astrology / Disease Yogas (Preventive Care) ---
     if house_of("Rahu") in (1, 5, 7, 9):
         add_med(
             "med_rahu_1579",
-            ("Rahu in Kendra/Trikona — Diagnosis Care", "১/৫/৭/৯-এ রাহু — রোগ নির্ণয়ে সতর্কতা", "1/5/7/9 में राहु — रोग निदान सावधानी"),
+            ("Rahu in Kendra/Trikona — Diagnosis Care", "১/৫/৭/৯-এ রাহু — রোগ নির্ণয়ে সতর্কতা", "1/5/7/9 में राहु — रोग निदान सावधानी"),
             (
-                "Health issues may get diagnosed late; seek thorough diagnostics and second opinions if symptoms persist.",
-                "কোনো শারীরিক সমস্যা দেরিতে ধরা পড়তে পারে; উপসর্গ থাকলে ভালোভাবে পরীক্ষা করান।",
-                "बीमारी देर से पकड़ में आ सकती है; लक्षण बने रहने पर पूरी जाँच और दूसरी राय लें।",
+                "Health issues may evade early tests (#65, #557); seek thorough diagnostics and second opinions if symptoms persist.",
+                "কোনো শারীরিক সমস্যা প্রাথমিক রিপোর্টে ধরা নাও পড়তে পারে; উপসর্গ থাকলে ভালোভাবে পরীক্ষা করান (#৬৫, #৫৫৭)।",
+                "बीमारी देर से पकड़ में आ सकती है; लक्षण बने रहने पर पूरी जाँच और दूसरी राय लें (#65, #557)।",
             ),
+            rule_ref="Siddh Sutra #65, #557",
+        )
+    if house_of("Saturn") == 2 or house_of("Rahu") == 2:
+        add_med(
+            "med_2nd_habits",
+            ("2nd House Saturn/Rahu — Clean Habit Discipline", "দ্বিতীয়ে শনি/রাহু — খাদ্যাভ্যাস ও সংযম সতর্কতা", "द्वितीय शनि/राहु — खान-पान व व्यसन सावधानी"),
+            (
+                "Avoid addictive stimulants or heavy processed food, as the 2nd house links closely to intake habits.",
+                "নেশা বা অনিয়মিত খাদ্যাভ্যাস সম্পূর্ণ এড়িয়ে সাত্ত্বিক ও নিয়মিত আহার গ্রহণ করুন।",
+                "नशे या अनुचित खान-पान से दूर रहें; द्वितीय भाव में शनि/राहु होने पर शुद्ध सात्विक आहार लाभकारी है।",
+            ),
+            rule_ref="Siddh Sutra Canon",
         )
     if same_house("Sun", "Mercury"):
         add_med(
             "med_sun_mercury_bp",
             ("Sun + Mercury — Blood Pressure Care", "সূর্য + বুধ — রক্তচাপ (B.P.) যত্ন", "सूर्य + बुध — ब्लड प्रेशर (B.P.) सावधानी"),
             (
-                "Monitor blood pressure and stress levels periodically.",
-                "নিয়মিত রক্তচাপ (B.P.) ও মানসিক চাপের ভারসাম্য বজায় রাখুন।",
+                "Monitor blood pressure and work stress levels periodically.",
+                "নিয়মিত রক্তচাপ (B.P.) ও মানসিক চাপের ভারসাম্য বজায় রাখুন।",
                 "रक्तचाप (B.P.) और तनाव के स्तर की नियमित जांच व संतुलन बनाए रखें।",
             ),
+            rule_ref="Siddh Sutra Canon",
         )
     if same_house("Sun", "Saturn"):
         add_med(
             "med_sun_saturn_spine",
             ("Sun + Saturn — Cervical & Spine Care", "সূর্য + শনি — সার্ভাইকাল ও মেরুদণ্ডের যত্ন", "सूर्य + शनि — सर्वाइकल व रीढ़ की देखभाल"),
             (
-                "Maintain good posture and neck/spine ergonomics (especially if Ketu joins).",
-                "বসার ভঙ্গি ও ঘাড়-মেরুদণ্ডের (সার্ভাইকাল) যত্ন নিন এবং নিয়মিত স্ট্রেচিং করুন।",
+                "Maintain good posture and neck/spine ergonomics (especially if Ketu joins for disc care).",
+                "বসার ভঙ্গি ও ঘাড়-মেরুদণ্ডের (সার্ভাইকাল) যত্ন নিন এবং নিয়মিত স্ট্রেচিং করুন।",
                 "सही मुद्रा और गर्दन/रीढ़ (सर्वाइकल/डिस्क) की देखभाल व नियमित व्यायाम करें।",
             ),
+            rule_ref="Siddh Sutra Canon",
         )
     if same_house("Saturn", "Moon"):
         add_med(
             "med_vish_yoga",
             ("Saturn + Moon (Vish Yoga) — Mental Balance", "শনি + চন্দ্র (বিষ যোগ) — মানসিক প্রশান্তি", "शनि + चंद्र (विष योग) — मानसिक संतुलन"),
             (
-                "Life brings emotional ups and downs; meditation, hydration, and light-hearted routines keep the mind steady.",
-                "মনে অস্থিরতা বা ওঠানামা থাকতে পারে; ধ্যান, পর্যাপ্ত জলপান ও আনন্দময় রুটিন মন স্থির রাখে।",
+                "Emotional tides require steady routines (#458); meditation, hydration, and light-hearted relaxation keep the mind calm.",
+                "মনে অস্থিরতা বা ওঠানামা থাকতে পারে; ধ্যান, পর্যাপ্ত জলপান ও আনন্দময় রুটিন মন স্থির রাখে।",
                 "मन में उतार-चढ़ाव या चिंता रह सकती है; ध्यान, पर्याप्त जल और सकारात्मक दिनचर्या लाभकारी है।",
             ),
+            rule_ref="Siddh Sutra #458",
         )
     if same_house("Jupiter", "Venus"):
         add_med(
@@ -350,52 +589,120 @@ def evaluate_kundli_siddh_sutras(
             ("Jupiter + Venus — Metabolic & Sugar Care", "গুরু + শুক্র — সুগার ও বিপাক যত্ন", "गुरु + शुक्र — शुगर व मेटाबॉलिक सावधानी"),
             (
                 "Keep blood sugar and rich-sweet intake balanced.",
-                "রক্তে শর্করা (ডায়াবেটিস) ও মিষ্টি/অতিরিক্ত চর্বিযুক্ত খাবার নিয়ন্ত্রণে রাখুন।",
+                "রক্তে শর্করা (ডায়াবেটিস) ও মিষ্টি/অতিরিক্ত চর্বিযুক্ত খাবার নিয়ন্ত্রণে রাখুন।",
                 "शुगर (डायबिटीज) और मीठे/तले भोजन पर संतुलन बनाए रखें।",
             ),
+            rule_ref="Siddh Sutra Canon",
         )
     if house_of("Jupiter") == 6 or same_house("Jupiter", "Rahu") or same_house("Jupiter", "Ketu"):
         add_med(
             "med_jupiter_liver",
             ("Jupiter 6th / Rahu-Ketu — Liver & Weight Care", "৬ষ্ঠ গুরু / গুরু-রাহু-কেতু — লিভার ও ওজন", "छठे गुरु / गुरु-राहु-केतु — लिवर व वजन"),
             (
-                "Support liver wellness and balanced body weight with clean diet.",
-                "লিভারের সুস্থতা ও সঠিক ওজন বজায় রাখতে হালকা ও পরিচ্ছন্ন খাবার খান।",
-                "लिवर स्वास्थ्य और वजन संतुलन के लिए सात्विक व हल्का आहार लें।",
+                "Support liver wellness and balanced body weight with clean meals and regular walking (#64).",
+                "লিভারের সুস্থতা ও সঠিক ওজন বজায় রাখতে হালকা ও পরিচ্ছন্ন খাবার খান (#৬৪)।",
+                "लिवर स्वास्थ्य और वजन संतुलन के लिए सात्विक व हल्का आहार लें (#64)।",
             ),
+            rule_ref="Siddh Sutra #64",
         )
     if same_house("Mercury", "Moon"):
         add_med(
             "med_mercury_moon_thyroid",
-            ("Mercury + Moon — Thyroid Care", "বুধ + চন্দ্র — থাইরয়েড যত্ন", "बुध + चंद्र — थायरॉइड सावधानी"),
+            ("Mercury + Moon — Thyroid Care", "বুধ + চন্দ্র — থাইরয়েড যত্ন", "बुध + चंद्र — थायरॉइड सावधानी"),
             (
-                "Keep thyroid health and sleep rhythm checked.",
-                "থাইরয়েড স্বাস্থ্য ও ঘুমের নিয়মানুবর্তিতার দিকে নজর রাখুন।",
+                "Keep thyroid panels and sleep rhythm checked periodically.",
+                "থাইরয়েড স্বাস্থ্য ও ঘুমের নিয়মানুবর্তিতার দিকে নজর রাখুন।",
                 "थायरॉइड स्वास्थ्य और नींद की नियमितता का ध्यान रखें।",
             ),
+            rule_ref="Siddh Sutra Canon",
+        )
+    if same_house("Mercury", "Rahu"):
+        add_med(
+            "med_mercury_rahu_navel",
+            ("Mercury + Rahu — Core & Gut Comfort", "বুধ + রাহু — নাভি ও হজম যত্ন", "बुध + राहु — नाभि क्षेत्र व पाचन देखभाल"),
+            (
+                "Support core abdominal comfort with warm, freshly cooked meals and steady hydration.",
+                "নাভি ও পেটের সুস্থতার জন্য টাটকা ও সহজপাচ্য খাবার খান।",
+                "नाभि व उदर स्वास्थ्य हेतु ताजा व सुपाच्य आहार नियमित रखें।",
+            ),
+            rule_ref="Siddh Sutra Canon",
         )
     if same_house("Mars", "Rahu"):
         add_med(
             "med_mars_rahu_blood",
             ("Mars + Rahu — Blood & Immunity Care", "মঙ্গল + রাহু — রক্ত ও রোগপ্রতিরোধ", "मंगल + राहु — रक्त संबंधी सावधानी"),
             (
-                "Watch blood parameters and avoid impulsive physical risks.",
-                "রক্ত-সংক্রান্ত পরীক্ষা ও শারীরিক নিরাপত্তার বিষয়ে সচেতন থাকুন।",
+                "Watch blood parameters and oral alignment (#454), and avoid impulsive physical risks.",
+                "রক্ত-সংক্রান্ত পরীক্ষা ও শারীরিক নিরাপত্তার বিষয়ে সচেতন থাকুন।",
                 "रक्त स्वास्थ्य की जांच और शारीरिक सुरक्षा का ध्यान रखें।",
             ),
+            rule_ref="Siddh Sutra #454",
+        )
+    if same_house("Mars", "Jupiter"):
+        add_med(
+            "med_mars_jupiter_surgical",
+            ("Mars + Jupiter — Surgical Precision Indicator", "মঙ্গল + বৃহস্পতি — শল্যচিকিৎসা সতর্কতা", "मंगल + गुरु — शल्य चिकित्सा संवेदनशीलता"),
+            (
+                "Traditional medical astrology links Mars-Jupiter to C-section or surgical interventions (#632); maintain regular preventive checkups.",
+                "চিকিৎসা জ্যোতিষে এই যোগ শল্যচিকিৎসা বা সিজারিয়ান প্রসবের সাথে যুক্ত (#৬৩২); নিয়মিত স্বাস্থ্য পরীক্ষা রাখুন।",
+                "चिकित्सा ज्योतिष में यह युति शल्यक्रिया या सी-सेक्शन प्रसव का संकेत देती है (#632); नियमित परामर्श लें।",
+            ),
+            rule_ref="Siddh Sutra #632",
+        )
+    if house_of("Saturn") == 4:
+        add_med(
+            "med_saturn_4th_stomach",
+            ("4th House Saturn — Stomach & Digestion Care", "চতুর্থ শনি — পেট ও গ্যাসের যত্ন", "चतुर्थ शनि — उदर व पाचन सावधानी"),
+            (
+                "Avoid heavy, late dinners; warm water and disciplined meal times protect gastric wellness.",
+                "রাতে ভারী খাবার এড়িয়ে চলুন ও নির্দিষ্ট সময়ে হালকা আহার গ্রহণ করুন।",
+                "रात्रि में भारी भोजन से बचें व समय पर सादा भोजन कर उदर स्वस्थ रखें।",
+            ),
+            rule_ref="Siddh Sutra Canon",
+        )
+    if house_of("Ketu") in (2, 3, 5):
+        kh = house_of("Ketu")
+        k_area = (
+            ("Throat & Early Hair Care", "গলা ও অকালপক্ব চুলের যত্ন", "गले व बालों की देखभाल")
+            if kh == 2
+            else ("Ear & Skin Hygiene", "কান ও ত্বকের পরিচ্ছন্নতা", "कान व त्वचा स्वास्थ्य")
+            if kh == 3
+            else ("Maternal & Prenatal Wellness Care", "গর্ভাবস্থায় বিশেষ যত্ন ও পরামর্শ", "मातृ एवं प्रसवपूर्व देखभाल")
+        )
+        add_med(
+            f"med_ketu_{kh}th",
+            (f"Ketu House {kh} — {k_area[0]}", f"{kh}-ম কেতু — {k_area[1]}", f"{kh}वें केतु — {k_area[2]}"),
+            (
+                "Preventive medical vigilance and gentle lifestyle habits support this sensitive area well.",
+                "সচেতন স্বাস্থ্যবিধি ও চিকিৎসকের নিয়মিত পরামর্শ এই অংশের সুরক্ষা দেয়।",
+                "नियमित स्वास्थ्य जागरूकता और चिकित्सक परामर्श इस क्षेत्र को सुरक्षित रखता है।",
+            ),
+            rule_ref="Siddh Sutra Canon",
+        )
+    if house_of("Moon") in (6, 8, 12) or same_house("Moon", "Rahu"):
+        add_med(
+            "med_moon_hydration_vitamin",
+            ("Moon Vulnerability — Hydration & Vitamin Balance", "চন্দ্র দুর্বলতা — জলপান ও ভিটামিন ডি যত্ন", "चंद्र संवेदनशीलता — जल व विटामिन संतुलन"),
+            (
+                "Keep daily water intake ample and monitor Vitamin D / sleep hygiene (#67, #660).",
+                "পর্যাপ্ত পরিমাণে জল পান করুন এবং ভিটামিন ডি ও ঘুমের নিয়মানুবর্তিতা বজায় রাখুন (#৬৭, #৬৬০)।",
+                "पर्याप्त पानी पिएँ और विटामिन डी व नींद की नियमितता का ध्यान रखें (#67, #660)।",
+            ),
+            rule_ref="Siddh Sutra #67, #660",
         )
 
-    # --- 3. Targeted Classical Remedies ---
-    if house_of("Sun") in (6, 8, 12) or same_house("Sun", "Saturn") or same_house("Sun", "Rahu"):
+    # --- 6. Targeted Classical Remedies ---
+    if house_of("Sun") in (6, 8, 12) or same_house("Sun", "Saturn") or same_house("Sun", "Rahu") or sign_of("Sun") == 7:
         add_remedy(
             "rem_sun_arghya_43",
             "Sun",
             ("Sun 43-Day Copper Arghya (Career/Govt)", "সূর্য ৪৩ দিনের তাম্র অর্ঘ্য (কর্ম ও পদোন্নতি)", "सूर्य 43-दिवसीय ताम्र अर्घ्य (प्रमोशन/सरकारी कार्य)"),
             (
                 "Offer water in a copper vessel mixed with whole rice (akshat) and a little jaggery to the rising Sun for 43 consecutive days.",
-                "টানা ৪৩ দিন তামার ঘটিতে বিশুদ্ধ জল, গোটা চাল (অক্ষত) ও সামান্য গুড় মিশিয়ে উদিত সূর্যকে অর্ঘ্য দিন।",
+                "টানা ৪৩ দিন তামার ঘটিতে বিশুদ্ধ জল, গোটা চাল (অক্ষত) ও সামান্য গুড় মিশিয়ে উদিত সূর্যকে অর্ঘ্য দিন।",
                 "लगातार 43 दिनों तक तांबे के लोटे में जल, साबुत चावल (अक्षत) और थोड़ा गुड़ मिलाकर उगते सूर्य को अर्घ्य दें।",
             ),
+            rule_ref="Siddh Sutra #1104-1105",
         )
     if house_of("Mars") in (1, 4, 7, 8, 12) or sign_of("Mars") == 4:
         add_remedy(
@@ -404,82 +711,120 @@ def evaluate_kundli_siddh_sutras(
             ("Mars Grounding & Hanuman Seva", "মঙ্গল শান্তি ও হনুমান সেবা", "मंगल सुधार व हनुमान जी उपाय"),
             (
                 "Eat warm meals seated on the floor in the kitchen, do regular physical exercise/gym, and offer jasmine-oil orange sindoor to Hanuman ji on Tuesdays.",
-                "রান্নাঘরে মাটিতে বসে গরম খাবার খান, নিয়মিত শরীরচর্চা করুন এবং মঙ্গলবার হনুমানজিকে সিঁদুর-জুঁই তেল ও গুড়-ছোলা অর্পণ করুন।",
+                "রান্নাঘরে মাটিতে বসে গরম খাবার খান, নিয়মিত শরীরচর্চা করুন এবং মঙ্গলবার হনুমানজিকে সিঁদুর-জুঁই তেল ও গুড়-ছোলা অর্পণ করুন।",
                 "रसोई में जमीन पर बैठकर गरम भोजन करें, नियमित व्यायाम/जिम करें और मंगलवार को हनुमान जी को सिंदूर-चोला चढ़ाएँ।",
             ),
+            rule_ref="Siddh Sutra #1106-1112",
         )
     if house_of("Moon") in (6, 8, 10, 12) or same_house("Saturn", "Moon") or same_house("Moon", "Rahu"):
         add_remedy(
             "rem_moon_silver_water",
             "Moon",
-            ("Moon Soothing Remedies (Silver Glass & Shiva Puja)", "চন্দ্র শান্তির উপায় (রুপোর গ্লাস ও শিব পূজা)", "चंद्रमा शांति उपाय (चांदी का गिलास व शिव पूजा)"),
+            ("Moon Soothing Remedies (Silver Glass & Shiva Puja)", "চন্দ্র শান্তির উপায় (রুপোর গ্লাস ও শিব পূজা)", "चंद्रमा शांति उपाय (चांदी का गिलास व शिव पूजा)"),
             (
                 "Drink morning water from a silver glass, conserve household water (fix leaking taps), serve mother/elderly women, and offer raw milk + water to Shiva on Mondays. Avoid cold milk at night if Moon is in 6th/10th.",
-                "সকালে রুপোর গ্লাসে জল পান করুন, বাড়িতে জলের অপচয় রোধ করুন, মায়ের আশীর্বাদ নিন ও সোমবার শিবলিঙ্গে কাঁচা দুধ-জল দিন (৬ষ্ঠ/১০ম চন্দ্রে রাতে ঠান্ডা দুধ এড়ান)।",
+                "সকালে রুপোর গ্লাসে জল পান করুন, বাড়িতে জলের অপচয় রোধ করুন, মায়ের আশীর্বাদ নিন ও সোমবার শিবলিঙ্গে কাঁচা দুধ-জল দিন (৬ষ্ঠ/১০ম চন্দ্রে রাতে ঠান্ডা দুধ এড়ান)।",
                 "सुबह चांदी के गिलास में पानी पिएँ, जल की बर्बादी रोकें, माता की सेवा करें और सोमवार को शिवलिंग पर कच्चा दूध व जल चढ़ाएँ (6ठे/10वें चंद्र में रात को दूध से बचें)।",
             ),
+            rule_ref="Siddh Sutra #1113-1123",
         )
-    if house_of("Saturn") in (1, 3, 6, 8, 11, 12) or same_house("Saturn", "Moon"):
+    if house_of("Saturn") in (1, 3, 6, 8, 11, 12) or same_house("Saturn", "Moon") or is_retro("Saturn"):
         add_remedy(
             "rem_saturn_footwear_seva",
             "Saturn",
-            ("Saturn Footwear Seva (Nishkam Seva)", "শনি শান্তি — মন্দির/গুরুদ্বারে জুতো সেবা", "शनि उपाय — मंदिर/गुरुद्वारे में जूता सेवा"),
+            ("Saturn Footwear Seva & Clean Shoes", "শনি শান্তি — মন্দির/গুরুদ্বারে জুতো সেবা ও পরিচ্ছন্ন জুতো", "शनि उपाय — मंदिर/गुरुद्वारे में जूता सेवा व स्वच्छता"),
             (
-                "Perform selfless service arranging/cleaning devotees' footwear at a Gurudwara or temple.",
-                "গুরুদ্বার বা মন্দিরে ভক্তদের জুতো পরিষ্কার ও গুছিয়ে রাখার নিঃস্বার্থ সেবা করুন।",
-                "किसी गुरुद्वारे या मंदिर में श्रद्धालुओं के जूतों को व्यवस्थित व साफ करने की निष्काम सेवा करें।",
+                "Keep personal footwear clean (#626) and perform selfless service arranging/cleaning devotees' footwear at a Gurudwara or temple.",
+                "নিজের জুতো সর্বদা পরিষ্কার রাখুন (#৬২৬) এবং গুরুদ্বার বা মন্দিরে ভক্তদের জুতো গুছিয়ে রাখার নিঃস্বার্থ সেবা করুন।",
+                "अपने जूते-चप्पल साफ व व्यवस्थित रखें (#626) और गुरुद्वारे या मंदिर में श्रद्धालुओं के जूतों की निष्काम सेवा करें।",
             ),
+            rule_ref="Siddh Sutra #626, #1128-1130",
         )
-    if house_of("Saturn") in (2, 11, 12) or house_of("Moon") in (3, 8, 12) or house_of("Venus") == 12:
+    if house_of("Mercury") in (6, 8, 12) or sign_of("Mercury") == 12 or same_house("Mercury", "Rahu"):
+        add_remedy(
+            "rem_mercury_pen_care",
+            "Mercury",
+            ("Mercury Protection — Mindful Pen Use & Nasal Purity", "বুধ সুরক্ষা — কলম দান বর্জন ও নাসিকা পরিচ্ছন্নতা", "बुध रक्षा — कलम दान से बचें व नाक साफ रखें"),
+            (
+                "Avoid gifting or donating pens casually when Mercury is challenged (#27), and keep nasal passages clean for Jupiter-Mercury synergy (#564).",
+                "বুধ দুর্বল বা পীড়িত থাকলে কাউকে পেন বা কলম দান করবেন না (#২৭) এবং নাক সর্বদা পরিষ্কার রাখুন (#৫৬৪)।",
+                "बुध पीड़ित होने पर किसी को पेन या कलम दान न करें (#27) और नाक सदैव स्वच्छ रखें (#564)।",
+            ),
+            rule_ref="Siddh Sutra #27, #564",
+        )
+    if house_of("Saturn") in (2, 11, 12) or house_of("Moon") in (3, 8, 12) or house_of("Venus") == 12 or d1_asc_sign == 12:
         add_remedy(
             "rem_wealth_west_piggybank",
             "Wealth",
-            ("Wealth Retention — 43-Day West Clay Piggy Bank", "ধন সঞ্চয় — পশ্চিম দিকে ৪৩ দিনের মাটির ভাঁড়", "धन संचय — पश्चिम दिशा मिट्टी गुल्लक उपाय"),
+            ("Wealth Retention — 43-Day West Clay Piggy Bank", "ধন সঞ্চয় — পশ্চিম দিকে ৪৩ দিনের মাটির ভাঁড়", "धन संचय — पश्चिम दिशा मिट्टी गुल्लक उपाय"),
             (
                 "Keep a clay piggy bank in the West zone of your home, save a small amount daily for 43 days, then gift sweets/useful items to young children or help your sister.",
-                "ঘরের পশ্চিম দিকে একটি মাটির ভাঁড় রেখে টানা ৪৩ দিন অল্প করে টাকা জমান এবং পরে তা দিয়ে ছোট শিশুদের মিষ্টি/উপহার দিন বা বোনকে সাহায্য করুন।",
+                "ঘরের পশ্চিম দিকে একটি মাটির ভাঁড় রেখে টানা ৪৩ দিন অল্প করে টাকা জমান এবং পরে তা দিয়ে ছোট শিশুদের মিষ্টি/উপহার দিন বা বোনকে সাহায্য করুন।",
                 "घर की पश्चिम दिशा में मिट्टी का गुल्लक रखकर 43 दिन तक प्रतिदिन कुछ धन डालें, फिर उससे छोटे बच्चों को मिठाई/उपहार दें या बहन की सहायता करें।",
             ),
+            rule_ref="Siddh Sutra #1124-1127",
         )
 
-    # --- 4. Universal Astro-Vastu Correlates ---
-    astro_vastu.append({
-        "code": "vastu_ne_jupiter",
-        "title": _pick(
-            lang,
-            "North-East (Ishan Kon) = Jupiter & Health Purity",
-            "ঈশান কোণ (North-East) = বৃহস্পতি ও স্বাস্থ্যের শুদ্ধতা",
-            "ईशान कोण (North-East) = गुरु और स्वास्थ्य शुद्धता",
+    # --- 7. Universal & Chart-Triggered Astro-Vastu Correlates ---
+    add_vastu(
+        "vastu_ne_jupiter",
+        ("North-East (Ishan Kon) = Jupiter & Health Purity", "ঈশান কোণ (North-East) = বৃহস্পতি ও স্বাস্থ্যের শুদ্ধতা", "ईशान कोण (North-East) = गुरु और स्वास्थ्य शुद्धता"),
+        (
+            "Keep clean drinking water/purifier in the North-East to support Jupiter & wealth flow; never store medicines, heavy stairs (#523), or shoes in the North-East.",
+            "ঈশান কোণে পরিষ্কার পানীয় জল/পিউরিফায়ার রাখলে বৃহস্পতি ও ধনপ্রবাহ বাড়ে; ঈশান কোণে ওষুধ বা ভারী সিঁড়ি রাখবেন না।",
+            "ईशान कोण में स्वच्छ जल रखने से गुरु व धन प्रवाह बढ़ता है; इस कोने में दवाइयाँ, सीढ़ी या भारी सामान न रखें।",
         ),
-        "description": _pick(
-            lang,
-            "Keep clean drinking water/purifier in the North-East to support Jupiter & wealth flow; never store medicines or first-aid kits in the North-East (move daily medicines to North-West).",
-            "ঈশান কোণে পরিষ্কার পানীয় জল/পিউরিফায়ার রাখলে বৃহস্পতি ও ধনপ্রবাহ বাড়ে; কিন্তু ঈশান কোণে কখনোই ওষুধ বা ফার্স্ট-এড রাখবেন না (দৈনিক ওষুধ উত্তর-পশ্চিমে রাখুন)।",
-            "ईशान कोण में स्वच्छ जल/प्यूरीफायर रखने से गुरु व धन प्रवाह बढ़ता है; ईशान कोण में दवाइयाँ बिल्कुल न रखें (दवाइयाँ उत्तर-पश्चिम दिशा में रखें)।",
+        rule_ref="Siddh Sutra #523, #546",
+    )
+    add_vastu(
+        "vastu_bedroom_door_cooking",
+        ("Bedroom Mirror, Cooking East & Door Threshold", "শয়নকক্ষের আয়না, পূর্বমুখী রান্না ও উঁচু চৌকাঠ", "शयनकक्ष दर्पण, पूर्वमुखी रसोई व ऊँची चौखट"),
+        (
+            "Face East while cooking (#547), keep mirrors from reflecting the sleeping bed (#528), maintain a slightly raised doorstep (#529), and oil creaking hinges (#530).",
+            "রান্না করার সময় পূর্ব দিকে মুখ রাখুন (#৫৪৭), বিছানার সামনে আয়না ঢেকে রাখুন (#৫২৮), উঁচু চৌকাঠ ও শব্দহীন দরজা বজায় রাখুন।",
+            "भोजन पकाते समय पूर्व की ओर मुख रखें (#547), बिस्तर के सामने शीशा न हो (#528), चौखट ऊँची रखें व दरवाजे से चूँ-चूँ न हो।",
         ),
-    })
-    if same_house("Saturn", "Moon"):
-        astro_vastu.append({
-            "code": "vastu_saturn_moon_damp",
-            "title": _pick(
-                lang,
-                "Saturn–Moon Conjunction — Check Wall Dampness",
-                "শনি-চন্দ্র যুতি — ঘরের ড্যাম্প/সিলন পরীক্ষা",
-                "शनि-चंद्र युति — घर में सीलन की जांच",
+        rule_ref="Siddh Sutra #528-530, #547",
+    )
+    add_vastu(
+        "vastu_bathroom_slippers",
+        ("Bathroom Hygiene — Dedicated Slippers (Rahu Control)", "বাথরুমে আলাদা চপ্পল — রাহু নিয়ন্ত্রণ", "बाथरूम चप्पल नियम — राहु संतुलन"),
+        (
+            "Never enter the bathroom barefoot; keeping dedicated bathroom footwear calms Rahu distortions (#31).",
+            "কখনো খালি পায়ে বাথরুমে ঢুকবেন না—আলাদা স্লিপার ব্যবহার করলে রাহু দোষ প্রশমিত হয় (#৩১)।",
+            "बाथरूम में कभी नंगे पैर न जाएँ; अलग स्लिपर के उपयोग से राहु का अशुभ प्रभाव शांत होता है (#31)।",
+        ),
+        rule_ref="Siddh Sutra #31",
+    )
+    if same_house("Saturn", "Moon") or same_house("Moon", "Mars"):
+        add_vastu(
+            "vastu_saturn_moon_damp",
+            ("Saturn/Mars–Moon — Repair Wall Dampness Promptly", "শনি/মঙ্গল-চন্দ্র যুতি — ঘরের ড্যাম্প/সিলন মেরামত", "शनि/मंगल-चंद्र युति — सीलन व रिसाव की मरम्मत"),
+            (
+                "This conjunction often mirrors wall dampness or pipe seepage; repairing leaks promptly restores domestic tranquility (#76, #458).",
+                "এই যুতির প্রভাবে দেওয়ালে ড্যাম্প বা জলের লিকেজ থাকতে পারে; দ্রুত মেরামত করলে শান্তি ও আর্থিক প্রবাহ ফেরে।",
+                "इस युति में घर की दीवारों में सीलन रह सकती है; रिसाव को तुरंत ठीक कराने से सुख बढ़ता है।",
             ),
-            "description": _pick(
-                lang,
-                "Saturn-Moon conjunction often mirrors dampness/seepage in walls; repair water leaks promptly.",
-                "শনি-চন্দ্র যুতির প্রভাবে ঘরের দেওয়ালে সিলন বা ড্যাম্প দেখা দিতে পারে; লিকেজ দ্রুত মেরামত করুন।",
-                "शनि-चंद्रमा युति होने पर घर की दीवारों में सीलन रह सकती है; रिसाव को तुरंत ठीक करवाएँ।",
+            rule_ref="Siddh Sutra #76, #458",
+        )
+    if house_of("Rahu") == 2 or same_house("Sun", "Rahu"):
+        add_vastu(
+            "vastu_rahu_kitchen_declutter",
+            ("Kitchen Freshness & Decluttered Workspace", "ফ্রিজ/রান্নাঘরের সতেজতা ও পরিপাটি কর্মস্থল", "रसोई स्वच्छता व व्यवस्थित कार्यस्थान"),
+            (
+                "Keep your refrigerator free of stale leftovers (#30) and clear clutter around your desk/room (#75) so stagnant Rahu energy cannot stall progress.",
+                "ফ্রিজে বাসি খাবার জমতে দেবেন না (#৩০) এবং ঘর ও কাজের টেবিল পরিপাটি রাখুন—এতে আটকে থাকা কাজ গতি পাবে (#৭৫)।",
+                "फ्रिज में बासी भोजन न रखें (#30) और काम व रहने की जगह साफ-सुथरी रखें ताकि रुके कार्य गति पकड़ें (#75)।",
             ),
-        })
+            rule_ref="Siddh Sutra #30, #75",
+        )
 
     return {
         "sutras": sutras,
         "medical_yogas": medical_yogas,
         "remedies": remedies,
         "astro_vastu": astro_vastu,
+        "birth_time_sun_check": sun_check,
     }
 
 

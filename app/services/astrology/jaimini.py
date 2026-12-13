@@ -302,6 +302,50 @@ def birth_moment(payload: Any) -> tuple[datetime, float, float, float]:
     return local, jd, lat, lon
 
 
+_KARAKA_TITLES: tuple[tuple[str, tuple[str, str, str], tuple[str, str, str]], ...] = (
+    ("AK", ("Atmakaraka", "আত্মকারক", "आत्मकारक"), ("Soul, Self & Spiritual Journey", "আত্মা, স্বরূপ ও আধ্যাত্মিক পথ", "आत्मा, स्वत्व व आध्यात्मिक यात्रा")),
+    ("AmK", ("Amatyakaraka", "অমাত্যকারক", "अमात्यकारक"), ("Career, Intellect & Livelihood", "কর্মজীবন, বুদ্ধি ও জীবিকা", "करियर, बुद्धि व आजीविका")),
+    ("BK", ("Bhratrukaraka", "ভ্রাতৃকারক", "भ्रातृकारक"), ("Siblings, Teachers, Guru & Guidance", "ভাই-বোন, গুরু ও পথপ্রদর্শন", "भाई-बहन, गुरु व मार्गदर्शन")),
+    ("MK", ("Matrukaraka", "মাতৃকারক", "मातृकारक"), ("Mother, Fixed Assets & Emotional Grounding", "মাতা, স্থাবর সম্পত্তি ও মানসিক স্থিরতা", "माता, संपत्ति व मानसिक शांति")),
+    ("PK", ("Putrakaraka", "পুত্রকারক", "पुत्रकारक"), ("Children, Creative Potential & Purva Punya", "সন্তান, সৃজনশীলতা ও পূর্বপুণ্য", "संतान, रचनात्मकता व पूर्व पुण्य")),
+    ("GK", ("Gnatikaraka", "জ্ঞাতিকরক", "ज्ञातिकारक"), ("Obstacles, Health Resilience & Competitors", "প্রতিযোগিতা, স্বাস্থ্য ও বাধা জয়", "प्रतिस्पर्धा, स्वास्थ्य व अवरोध")),
+    ("DK", ("Darakaraka", "দারকারক", "दारकारक"), ("Spouse, Marriage Dynamics & Core Alliances", "জীবনসঙ্গী, বিবাহ ও অংশীদারিত্ব", "जीवनसाथी, विवाह व साझेदारी")),
+)
+
+
+def compute_jaimini_chara_karakas(
+    planet_positions: dict[str, float],
+    lang: str = "en",
+) -> dict[str, dict[str, Any]]:
+    """Calculate Jaimini 7 Chara Karakas sorted by degree traversed within sign."""
+    p_degs: list[tuple[str, float, float]] = []
+    for p in ("Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn"):
+        lon = float(planet_positions.get(p, 0.0))
+        p_degs.append((p, lon % 30.0, lon))
+    p_degs.sort(key=lambda x: x[1], reverse=True)
+    l_code = lang if lang in ("en", "bn", "hi") else "en"
+    signs_tbl = SIGNS_BN if l_code == "bn" else SIGNS_HI if l_code == "hi" else SIGNS_EN
+
+    karakas: dict[str, dict[str, Any]] = {}
+    for idx, (abbr, names_tri, role_tri) in enumerate(_KARAKA_TITLES):
+        p, deg_in_sign, lon = p_degs[idx]
+        deg_int = int(deg_in_sign)
+        min_int = int((deg_in_sign - deg_int) * 60)
+        sec_int = int((((deg_in_sign - deg_int) * 60) - min_int) * 60)
+        name_loc = names_tri[1] if l_code == "bn" else names_tri[2] if l_code == "hi" else names_tri[0]
+        role_loc = role_tri[1] if l_code == "bn" else role_tri[2] if l_code == "hi" else role_tri[0]
+        s_idx = int(lon / 30.0) % 12
+        karakas[abbr] = {
+            "planet": p,
+            "karaka_name": name_loc,
+            "role": role_loc,
+            "degree_str": f"{deg_int}°{min_int:02d}'{sec_int:02d}\"",
+            "sign": SIGNS_EN[s_idx],
+            "sign_local": signs_tbl[s_idx],
+        }
+    return karakas
+
+
 def jaimini_report(
     payload: Any, planet_positions: dict[str, float], asc_lon: float,
 ) -> dict[str, Any]:

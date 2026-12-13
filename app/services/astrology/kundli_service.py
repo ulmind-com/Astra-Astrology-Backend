@@ -2478,6 +2478,7 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
     )
 
     from app.schemas.astrology import SiddhSutrasReport
+    from app.services.astrology.kundli_enrichment import enrich_kundli_response_data
     from app.services.astrology.siddh_sutras import evaluate_kundli_siddh_sutras
 
     siddh_data = evaluate_kundli_siddh_sutras(
@@ -2485,7 +2486,35 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
         d1_planets=d1_chart_planets,
         gender=payload.gender,
         language=payload.language,
+        birth_hour=hour_24,
+        native_name=payload.name or "",
     )
+    enriched = enrich_kundli_response_data(
+        payload=payload,
+        raw_planets=raw_planets,
+        asc_lon=asc_lon,
+        d9_asc_sign_idx=d9_asc_sign_idx,
+        moon_sign_idx=moon_sign_idx,
+        asc_sign_idx=asc_sign_idx,
+        d1_chart_planets=d1_chart_planets,
+        d9_chart_planets=d9_chart_planets,
+        d10_chart_planets=d10_chart_planets,
+        d7_chart_planets=d7_chart_planets,
+        yogas_status=yogas_status,
+        doshas_analysis=doshas_analysis,
+        remedies=remedies,
+        current_dasha=current_dasha,
+        siddh_data=siddh_data,
+    )
+    av_d = enriched["avakhada"]
+    planetary_info.varna = av_d["varna"]
+    planetary_info.vashya = av_d["vashya"]
+    planetary_info.yoni = av_d["yoni"]
+    planetary_info.gana = av_d["gana"]
+    planetary_info.nadi = av_d["nadi"]
+    planetary_info.paya = av_d["paya"]
+    planetary_info.tatwa = av_d["tatwa"]
+    planetary_info.name_alphabet = av_d["name_alphabet"]
 
     return KundliCalculateResponse(
         personal_details=personal_details,
@@ -2497,6 +2526,9 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
         d1_asc_sign=asc_sign_num,
         d9_asc_sign=d9_asc_sign_num,
         moon_chart_asc_sign=next((p.sign_num for p in d1_chart_planets if p.name == "Moon"), 1),
+        chalit_planets=enriched["chalit_planets"],
+        chalit_asc_sign=enriched["chalit_asc_sign"],
+        moon_chart_planets=enriched["moon_chart_planets"],
         d10_planets=d10_chart_planets,
         d10_asc_sign=d10_asc_sign_num,
         d7_planets=d7_chart_planets,
@@ -2512,6 +2544,17 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
         doshas_analysis=doshas_analysis,
         remedies=remedies,
         current_dasha=current_dasha,
+        ashtakavarga=enriched["ashtakavarga"],
+        kaal_purusha_insights=enriched["kaal_purusha_insights"],
+        nakshatra_predictive_insights=enriched["nakshatra_predictive_insights"],
         siddh_sutras=SiddhSutrasReport(**siddh_data),
+        avakhada_chakra=av_d,
+        jaimini_summary=enriched["jaimini_summary"],
+        graha_drishti=enriched["graha_drishti"],
+        rashi_profile_lagna=enriched["rashi_profile_lagna"],
+        rashi_profile_moon=enriched["rashi_profile_moon"],
+        client_nakshatra_techniques=enriched["client_nakshatra_techniques"],
+        topic_reports=enriched["topic_reports"],
+        numerology_name_sync=enriched["numerology_name_sync"],
         selected_language=payload.language,
     )

@@ -158,8 +158,8 @@ def test_kundli_pdf_trilingual_script_consistency():
         assert len(pdf_bytes) > 50_000
 
         reader = PdfReader(io.BytesIO(pdf_bytes))
-        assert len(reader.pages) >= 30, (
-            f"Expected >= 30 dense pages for {lang}, got {len(reader.pages)}"
+        assert len(reader.pages) >= 70, (
+            f"Expected >= 70 dense story-style pages for {lang}, got {len(reader.pages)}"
         )
 
         full_text = "\n".join(page.extract_text() or "" for page in reader.pages)

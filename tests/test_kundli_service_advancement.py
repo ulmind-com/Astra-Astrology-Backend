@@ -175,3 +175,49 @@ def test_kundli_trilingual_fields_never_leak_across_languages(lang: str):
         _assert_clean_en(ay.effects_en, f"active_yoga[{ay.name}].effects_en")
         _assert_clean_bn(ay.effects_bn, f"active_yoga[{ay.name}].effects_bn")
         _assert_clean_hi(ay.effects_hi, f"active_yoga[{ay.name}].effects_hi")
+
+
+def test_unified_kundli_enrichment_and_siddh_rule38():
+    """Verify Avakhada, 337-bindu SAV, Kaal Purusha, Topic Reports, Numerology Sync & Rule #38."""
+    for lang in ("en", "bn", "hi"):
+        res = calculate_kundli(
+            KundliCalculateRequest(
+                name="Test Native",
+                gender="male",
+                day=15,
+                month=8,
+                year=1995,
+                hour=10,
+                minute=30,
+                second=0,
+                period="AM",
+                place="Kolkata, West Bengal, India",
+                latitude=22.5726,
+                longitude=88.3639,
+                language=lang,
+            )
+        )
+        assert res.planetary_info.varna
+        assert res.planetary_info.vashya
+        assert res.planetary_info.paya
+        assert res.avakhada_chakra is not None
+        assert res.ashtakavarga is not None
+        assert len(res.ashtakavarga.sav) == 12
+        assert sum(res.ashtakavarga.sav) == 337
+        assert len(res.chalit_planets) == len(res.d1_planets)
+        assert len(res.moon_chart_planets) == len(res.d1_planets)
+        assert len(res.kaal_purusha_insights) == 12
+        assert res.jaimini_summary is not None
+        assert res.jaimini_summary.get("chara_karakas")
+        assert res.graha_drishti is not None
+        assert len(res.graha_drishti.get("houses", [])) == 12
+        assert res.rashi_profile_lagna is not None
+        assert res.rashi_profile_moon is not None
+        assert res.client_nakshatra_techniques is not None
+        assert len(res.topic_reports) == 6
+        assert res.numerology_name_sync is not None
+        assert 1 <= res.numerology_name_sync.mulank <= 9
+        assert 1 <= res.numerology_name_sync.bhagyank <= 9
+        assert res.siddh_sutras is not None
+        assert res.siddh_sutras.birth_time_sun_check is not None
+        assert 1 <= res.siddh_sutras.birth_time_sun_check.actual_sun_house <= 12

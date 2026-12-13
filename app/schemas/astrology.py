@@ -1152,6 +1152,14 @@ class KundliPlanetaryInfo(BaseModel):
     nakshatra: str
     rasi_lord: str
     rasi: str
+    varna: str = ""
+    vashya: str = ""
+    yoni: str = ""
+    gana: str = ""
+    nadi: str = ""
+    paya: str = ""
+    tatwa: str = ""
+    name_alphabet: str = ""
 
 
 class KundliChartPlanet(BaseModel):
@@ -1455,6 +1463,8 @@ class SiddhSutraItem(BaseModel):
     code: str
     title: str
     description: str
+    rule_ref: str = ""
+    category: str = ""
 
 
 class SiddhRemedyItem(BaseModel):
@@ -1462,6 +1472,16 @@ class SiddhRemedyItem(BaseModel):
     planet: str
     title: str
     description: str
+    rule_ref: str = ""
+
+
+class BirthTimeSunCheck(BaseModel):
+    time_window: str
+    expected_houses: list[int] = Field(default_factory=list)
+    actual_sun_house: int = 0
+    aligned: bool = True
+    note: str = ""
+    rule_ref: str = "Siddh Sutra #38"
 
 
 class SiddhSutrasReport(BaseModel):
@@ -1469,6 +1489,41 @@ class SiddhSutrasReport(BaseModel):
     medical_yogas: list[SiddhSutraItem] = Field(default_factory=list)
     remedies: list[SiddhRemedyItem] = Field(default_factory=list)
     astro_vastu: list[SiddhSutraItem] = Field(default_factory=list)
+    birth_time_sun_check: BirthTimeSunCheck | None = None
+
+
+class KundliTopicReportItem(BaseModel):
+    topic_key: str
+    title: str
+    subtitle: str = ""
+    strength_score: int = 70
+    strength_label: str = ""
+    summary: str
+    highlights: list[str] = Field(default_factory=list)
+    watchouts: list[str] = Field(default_factory=list)
+    timing_window: str = ""
+    remedy_note: str = ""
+    sources: list[str] = Field(default_factory=list)
+
+
+class KundliNumerologySync(BaseModel):
+    mulank: int
+    mulank_planet: str = ""
+    bhagyank: int
+    bhagyank_planet: str = ""
+    name_single: int | None = None
+    compound_number: int | None = None
+    compound_name: str = ""
+    compound_quality: str = ""
+    sound_score: int | None = None
+    aligned_planets: list[str] = Field(default_factory=list)
+    aligned_gemstones: list[str] = Field(default_factory=list)
+    aligned_colors: list[str] = Field(default_factory=list)
+    aligned_days: list[str] = Field(default_factory=list)
+    favorable_directions: list[str] = Field(default_factory=list)
+    calling_name_note: str = ""
+    first_letter_note: str = ""
+    sync_verdict: str = ""
 
 
 class GocharLagnaOverlayItem(BaseModel):
@@ -1537,6 +1592,16 @@ class KundliCalculateResponse(BaseModel):
 
     # Siddh Jyotish Sutras, Medical Yogas, Astro-Vastu & Remedies
     siddh_sutras: SiddhSutrasReport | None = None
+
+    # Unified Classical Modules & Melooha-Style Life Synthesis (100% Web <-> PDF Parity)
+    avakhada_chakra: dict[str, Any] | None = None
+    jaimini_summary: dict[str, Any] | None = None
+    graha_drishti: dict[str, Any] | None = None
+    rashi_profile_lagna: dict[str, Any] | None = None
+    rashi_profile_moon: dict[str, Any] | None = None
+    client_nakshatra_techniques: dict[str, Any] | None = None
+    topic_reports: list[KundliTopicReportItem] = Field(default_factory=list)
+    numerology_name_sync: KundliNumerologySync | None = None
 
     selected_language: str = "en"
     translations: dict[str, Any] = Field(default_factory=dict)

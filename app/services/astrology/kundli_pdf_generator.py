@@ -75,6 +75,7 @@ from app.services.astrology.dasha_calculator import calculate_advanced_dasha
 from app.services.astrology.annual_horoscope_engine import generate_annual_lal_kitab_report
 from app.services.astrology.graha_drishti import aspect_tables
 from app.services.astrology.tajika import calculate_varshaphala
+from app.services.astrology.jaimini import compute_jaimini_chara_karakas, jaimini_report
 from app.services.astrology.numerology_engine import calculate_full_numerology
 
 
@@ -648,38 +649,6 @@ def compute_shadbala(planet_positions: dict[str, float], asc_lon: float) -> dict
     return results
 
 
-def compute_jaimini_chara_karakas(planet_positions: dict[str, float]) -> dict[str, dict[str, Any]]:
-    """Calculates Jaimini 7 Chara Karakas."""
-    p_degs = []
-    for p in ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn"]:
-        lon = planet_positions.get(p, 0.0)
-        p_degs.append((p, lon % 30.0, lon))
-    p_degs.sort(key=lambda x: x[1], reverse=True)
-    karaka_titles = [
-        ("AK", "Atmakaraka", "Soul, Self & Spiritual Journey"),
-        ("AmK", "Amatyakaraka", "Career, Intellect & Livelihood"),
-        ("BK", "Bhratrukaraka", "Siblings, Teachers, Guru & Guidance"),
-        ("MK", "Matrukaraka", "Mother, Fixed Assets & Emotional Grounding"),
-        ("PK", "Putrakaraka", "Children, Creative Potential & Purva Punya"),
-        ("GK", "Gnatikaraka", "Obstacles, Health Resilience & Competitors"),
-        ("DK", "Darakaraka", "Spouse, Marriage Dynamics & Core Alliances"),
-    ]
-    karakas: dict[str, dict[str, Any]] = {}
-    for idx, (abbr, name, role) in enumerate(karaka_titles):
-        p, deg_in_sign, lon = p_degs[idx]
-        deg_int = int(deg_in_sign)
-        min_int = int((deg_in_sign - deg_int) * 60)
-        sec_int = int((((deg_in_sign - deg_int) * 60) - min_int) * 60)
-        karakas[abbr] = {
-            "planet": p,
-            "karaka_name": name,
-            "role": role,
-            "degree_str": f"{deg_int}°{min_int:02d}'{sec_int:02d}\"",
-            "sign": ZODIAC_NAMES[int(lon / 30.0) % 12],
-        }
-    return karakas
-
-
 def parse_full_degree(deg_str: str) -> float:
     """Parses degree string to decimal degrees."""
     try:
@@ -955,8 +924,8 @@ def generate_comprehensive_kundli_pdf(
         "PageSubHead",
         parent=base_styles["Normal"],
         fontName="Helvetica-Bold",
-        fontSize=8.5,
-        leading=11,
+        fontSize=9.0,
+        leading=12,
         textColor=GOLD_PRIMARY,
         spaceAfter=6,
     )
@@ -964,8 +933,8 @@ def generate_comprehensive_kundli_pdf(
         "BodyText",
         parent=base_styles["Normal"],
         fontName="Helvetica",
-        fontSize=7.5,
-        leading=10.5,
+        fontSize=8.9,
+        leading=13.0,
         textColor=TEXT_DARK,
     )
     body_text_bold = ParagraphStyle(
@@ -976,16 +945,16 @@ def generate_comprehensive_kundli_pdf(
     table_header = ParagraphStyle(
         "TableHeader",
         fontName="Helvetica-Bold",
-        fontSize=7,
-        leading=9,
+        fontSize=7.8,
+        leading=10.2,
         textColor=WHITE,
         alignment=1,
     )
     table_cell = ParagraphStyle(
         "TableCell",
         fontName="Helvetica",
-        fontSize=7,
-        leading=9,
+        fontSize=7.8,
+        leading=10.2,
         textColor=TEXT_DARK,
         alignment=1,
     )
@@ -1134,15 +1103,15 @@ def generate_comprehensive_kundli_pdf(
             is_r = retrograde_map.get(p_name, False)
             chalit_house_map[h_c].append(f"{p_name}(R)" if is_r else p_name)
 
-    # Mathematical Vedic Derivations
-    chara_karakas = compute_jaimini_chara_karakas(planet_positions)
-    jaimini_d: dict[str, Any] | None = None
-    try:
-        from app.services.astrology.jaimini import jaimini_report
-
-        jaimini_d = jaimini_report(payload, planet_positions, asc_lon)
-    except Exception:
-        jaimini_d = None
+    # Mathematical Vedic Derivations (reuse unified enrichment where already built)
+    j_sum = kd.get("jaimini_summary") or {}
+    chara_karakas = j_sum.get("chara_karakas") or compute_jaimini_chara_karakas(planet_positions)
+    jaimini_d: dict[str, Any] | None = j_sum if j_sum.get("chara_dasha") else None
+    if jaimini_d is None:
+        try:
+            jaimini_d = jaimini_report(payload, planet_positions, asc_lon)
+        except Exception:
+            jaimini_d = None
     ashtakavarga = compute_parashara_ashtakavarga(planet_positions, asc_lon)
     maitri = compute_panchadha_maitri(planet_positions)
     shadbala = compute_shadbala(planet_positions, asc_lon)
@@ -1310,6 +1279,7 @@ def generate_comprehensive_kundli_pdf(
         ("cover", "Royal Cover & Vedic Stotram"),
         ("toc", "Master Index & Chapter Directory"),
         ("story", "Cosmic Personality & Life Story Portrait"),
+        ("portraits", "Nine Planetary Portraits & Personal Roles"),
         ("avakhada", "Avakhada Chakra & Birth Panchang"),
         ("planets", "Planetary Coordinates, Dignities & Strengths"),
         ("shodashvarga", "Shodashvarga Divisional Charts (D1 to D60)"),
@@ -1319,6 +1289,7 @@ def generate_comprehensive_kundli_pdf(
         ("ashtakavarga", "Parashari 337-Bindu Ashtakavarga & Shadbala"),
         ("bhavas", "12-Bhava Complete Life & Career Narratives"),
         ("insights", "Kaal Purusha, Nakshatra & Active Yogas Dossier"),
+        ("topics", "Life Topic Dossiers & Cross-System Numerology"),
         ("remedies", "Gemstones, Mantras, Rudraksha & Numerology"),
         ("varshaphal", "Tajika Varshaphala Annual Horoscope"),
         ("lalkitab", "Lal Kitab Kundli & 12 Houses Farman"),
@@ -1373,14 +1344,36 @@ def generate_comprehensive_kundli_pdf(
     # =========================================================================
     # PERSONALIZED LIFE STORY & COSMIC PORTRAIT
     # =========================================================================
-    from html import escape as _xml_escape
-    from app.services.astrology.kundli_pdf_narrative import build_life_story_chapters
+    from app.services.astrology.kundli_pdf_narrative import (
+        build_12_bhava_deep_stories,
+        build_5_year_transit_and_sade_sati_story,
+        build_9_dasha_detailed_narratives,
+        build_divisional_charts_narrative,
+        build_domain_deep_narratives,
+        build_lal_kitab_and_nakshatra_story,
+        build_lal_kitab_annual_cycle_blocks,
+        build_life_story_chapters,
+        build_mahadasha_story,
+        build_monthly_gochar_story,
+        build_personal_charter_and_routine,
+        build_planetary_portraits,
+        build_pratyantardasha_roadmap,
+        build_tarabala_and_nakshatra_deep_guide,
+        build_yogini_and_chara_narrative,
+    )
 
     story.append(_chapter_header("story", f"COSMIC PERSONALITY & LIFE STORY — {c_name.upper()}"))
     story.append(Paragraph("A personalized narrative portrait weaving your Ascendant, Moon Nakshatra, D9 Navamsha, Dashas & Live Transits.", page_subhead))
     for ch in build_life_story_chapters(kd=kd, gochar=gochar_d, c_name=c_name, gender=payload.gender, lang="en"):
-        story.append(Paragraph(f"<b>{_xml_escape(ch['title'])}</b>", ParagraphStyle("StoryH", parent=body_text, fontName="Helvetica-Bold", fontSize=10, textColor=NAVY_PRIMARY, spaceBefore=6, spaceAfter=3)))
-        story.append(Paragraph(_xml_escape(ch["body"]), ParagraphStyle("StoryB", parent=body_text, fontSize=8.8, leading=13, spaceAfter=6)))
+        story.append(Paragraph(f"<b>{_xml_escape(ch['title'])}</b>", ParagraphStyle("StoryH", parent=body_text, fontName="Helvetica-Bold", fontSize=10.5, textColor=NAVY_PRIMARY, spaceBefore=6, spaceAfter=3)))
+        story.append(Paragraph(_xml_escape(ch["body"]), ParagraphStyle("StoryB", parent=body_text, fontSize=9.4, leading=14.0, spaceAfter=7)))
+    story.append(Spacer(1, 10))
+
+    story.append(_chapter_header("portraits", "NINE PLANETARY PORTRAITS IN YOUR HOROSCOPE"))
+    story.append(Paragraph("Personal narrative of each planet's house placement, Nakshatra, dignity, Avastha, and life role.", page_subhead))
+    for pch in build_planetary_portraits(kd=kd, chara_karakas=chara_karakas, lang="en"):
+        story.append(Paragraph(f"<b>{_xml_escape(pch['title'])}</b>", ParagraphStyle("PlanH", parent=body_text, fontName="Helvetica-Bold", fontSize=10.0, textColor=GOLD_PRIMARY, spaceBefore=5, spaceAfter=2)))
+        story.append(Paragraph(_xml_escape(pch["body"]), ParagraphStyle("PlanB", parent=body_text, fontSize=9.1, leading=13.5, spaceAfter=6)))
     story.append(PageBreak())
 
     # =========================================================================
@@ -1738,7 +1731,11 @@ def generate_comprehensive_kundli_pdf(
         ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
     ]))
     story.append(t_vim)
-    story.append(PageBreak())  # End of Page 12
+    story.append(Spacer(1, 10))
+    for vch in build_divisional_charts_narrative(all_varga_charts=all_varga_charts, lang="en"):
+        story.append(Paragraph(f"<b>{_xml_escape(vch['title'])}</b>", ParagraphStyle("VrgH", parent=body_text, fontName="Helvetica-Bold", fontSize=9.3, textColor=NAVY_PRIMARY, spaceBefore=4, spaceAfter=2)))
+        story.append(Paragraph(_xml_escape(vch["body"]), body_text))
+    story.append(PageBreak())  # End of Divisional Charts Chapter
 
 # =========================================================================
     # PAGES 13-21: VIMSHOTTARI 120-YEAR MAHADASHAS (9 PAGES)
@@ -1811,7 +1808,10 @@ def generate_comprehensive_kundli_pdf(
     story.append(PageBreak())  # End of Page 13
 
     # Pages 14-21: Detailed Sub-Dasha Pages from actual dashas_grid
-    from app.services.astrology.kundli_pdf_narrative import build_mahadasha_story
+    dasha_stories_by_lord = {
+        ds["lord"]: ds["body"]
+        for ds in build_9_dasha_detailed_narratives(kd=kd, lang="en")
+    }
     for d_item in kd.get("dashas_grid", [])[:9]:
         lord_name = str(d_item.get("lord", ""))
         yrs = d_item.get("years", d_item.get("duration_years", ""))
@@ -1823,7 +1823,8 @@ def generate_comprehensive_kundli_pdf(
             f"Mahadasha Window: {s_dt} to {e_dt} — Real-time Antardasha boundaries.",
             page_subhead,
         ))
-        story.append(Paragraph(_xml_escape(build_mahadasha_story(lord_name, yrs, s_dt, e_dt, is_cur_md, "en")), body_text))
+        md_narr = dasha_stories_by_lord.get(lord_name) or build_mahadasha_story(lord_name, yrs, s_dt, e_dt, is_cur_md, "en")
+        story.append(Paragraph(_xml_escape(md_narr), body_text))
         story.append(Spacer(1, 6))
         sub_headers = [
             Paragraph("Antardasha", table_header), Paragraph("Commences", table_header),
@@ -1858,6 +1859,16 @@ def generate_comprehensive_kundli_pdf(
             ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]))
         story.append(t_sub)
+        story.append(Spacer(1, 10))
+
+    # Active & Upcoming Pratyantardasha Micro-Timeline
+    pr_blocks = build_pratyantardasha_roadmap(kd=kd, lang="en")
+    if pr_blocks:
+        story.append(Paragraph("PRATYANTARDASHA SUB-PERIOD MICRO-TIMELINE (ACTIVE &amp; NEXT EPOCHS)", page_header))
+        story.append(Paragraph("Month-by-month planetary sub-rulers guiding micro-events inside your running and upcoming Mahadashas.", page_subhead))
+        for pb in pr_blocks:
+            story.append(Paragraph(f"<b>{_xml_escape(pb['title'])}</b>", ParagraphStyle("PdH", parent=body_text, fontName="Helvetica-Bold", fontSize=9.2, textColor=NAVY_PRIMARY, spaceBefore=5, spaceAfter=2)))
+            story.append(Paragraph(_xml_escape(pb["body"]).replace("\n", "<br/>"), body_text))
         story.append(Spacer(1, 10))
 
     # =========================================================================
@@ -1976,6 +1987,10 @@ def generate_comprehensive_kundli_pdf(
             ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
         ]))
         story.append(t_ca)
+    for ych in build_yogini_and_chara_narrative(jaimini_d=jaimini_d, c_name=c_name, lang="en"):
+        story.append(Spacer(1, 6))
+        story.append(Paragraph(f"<b>{_xml_escape(ych['title'])}</b>", ParagraphStyle("JmnH", parent=body_text, fontName="Helvetica-Bold", fontSize=9.4, textColor=GOLD_PRIMARY, spaceAfter=2)))
+        story.append(Paragraph(_xml_escape(ych["body"]), body_text))
     story.append(PageBreak())
 
     # =========================================================================
@@ -2037,6 +2052,10 @@ def generate_comprehensive_kundli_pdf(
         ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
     ]))
     story.append(t_tl)
+    for m_blk in build_monthly_gochar_story(tl_data=transit_rows_data, c_name=c_name, lang="en"):
+        story.append(Spacer(1, 6))
+        story.append(Paragraph(f"<b>{_xml_escape(m_blk['title'])}</b>", ParagraphStyle("MthH", parent=body_text, fontName="Helvetica-Bold", fontSize=9.3, textColor=NAVY_PRIMARY, spaceAfter=2)))
+        story.append(Paragraph(_xml_escape(m_blk["body"]).replace("\n", "<br/>"), body_text))
     story.append(PageBreak())
 
     # =========================================================================
@@ -2427,6 +2446,10 @@ def generate_comprehensive_kundli_pdf(
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
             ]))
             story.append(t_ing)
+        for tr_blk in build_5_year_transit_and_sade_sati_story(kd=kd, gochar=gochar_d, lang="en"):
+            story.append(Spacer(1, 6))
+            story.append(Paragraph(f"<b>{_xml_escape(tr_blk['title'])}</b>", ParagraphStyle("TrH", parent=body_text, fontName="Helvetica-Bold", fontSize=9.4, textColor=NAVY_PRIMARY, spaceAfter=2)))
+            story.append(Paragraph(_xml_escape(tr_blk["body"]).replace("\n", "<br/>"), body_text))
         story.append(PageBreak())
 
     # =========================================================================
@@ -2592,26 +2615,37 @@ def generate_comprehensive_kundli_pdf(
     story.append(t_ov)
     story.append(PageBreak())  # End of Page 41
 
-    # Pages 42-65: 2 Pages per House x 12 Houses = 24 Pages!
-    house_preds_map: dict[int, str] = {}
+    # Pages 42-65: 12 Houses Deep Narrative Stories & Remedies
+    house_preds_map: dict[int, dict[str, Any]] = {}
     for hp in kd.get("house_predictions", []):
-        house_preds_map[hp.get("house", 1)] = hp.get("prediction", "")
+        if isinstance(hp, dict):
+            h_k = int(hp.get("house_number") or hp.get("house") or 1)
+            house_preds_map[h_k] = hp
+    bhava_story_map = {
+        int(bs["house_num"]): bs
+        for bs in build_12_bhava_deep_stories(kd=kd, ashtakavarga=ashtakavarga, lang="en")
+    }
 
     for h in range(1, 13):
         t_name, t_domain = bhava_titles[h - 1]
         sign_idx = ((d1_asc_sign - 1 + (h - 1)) % 12) + 1
         s_name = ZODIAC_NAMES[sign_idx - 1]
-        raw_pred = house_preds_map.get(h, "Favorable Parashari planetary configurations indicate prosperous developments.")
+        hp_item = house_preds_map.get(h, {})
+        bs_item = bhava_story_map.get(h, {})
+        hp_over = str(hp_item.get("overview_en") or hp_item.get("overview") or "").strip()
+        bs_body = str(bs_item.get("body") or "").strip()
+        raw_pred = hp_over or bs_body or "Favorable Parashari planetary configurations indicate steady developments."
+        lord_disp = hp_item.get("lord") or ""
+        sav_pts = ashtakavarga["sarvashtakavarga"][sign_idx - 1] if len(ashtakavarga.get("sarvashtakavarga", [])) == 12 else 28
 
-        # Page A: Classical Parashari House Foundations & Karaka Analysis
-        story.append(Paragraph(f"HOUSE {h}: {t_name.upper()} — FOUNDATIONAL ANALYSIS", page_header))
-        story.append(Paragraph(f"Zodiac Sign: {s_name}  •  Domain: {t_domain}", page_subhead))
+        story.append(Paragraph(f"HOUSE {h}: {t_name.upper()} — DEEP HOUSE NARRATIVE", page_header))
+        story.append(Paragraph(f"Zodiac Sign: {s_name} (Lord: {lord_disp})  •  SAV Bindus: {sav_pts}  •  Domain: {t_domain}", page_subhead))
 
         h_meta = [
-            [Paragraph("<b>Sign Placed:</b>", table_cell_left), Paragraph(s_name, table_cell_left),
+            [Paragraph("<b>Sign Placed:</b>", table_cell_left), Paragraph(f"{s_name} ({sav_pts} SAV Bindus)", table_cell_left),
              Paragraph("<b>Bhava Category:</b>", table_cell_left), Paragraph("Kendra" if h in [1, 4, 7, 10] else ("Trikona" if h in [5, 9] else ("Upachaya" if h in [3, 6, 10, 11] else "Dusthana")), table_cell_left)],
-            [Paragraph("<b>Primary Karaka:</b>", table_cell_left), Paragraph("Sun / Jupiter", table_cell_left),
-             Paragraph("<b>Occupants:</b>", table_cell_left), Paragraph(", ".join(d1_house_map.get(h, [])) or "None (Clean Bhava)", table_cell_left)],
+            [Paragraph("<b>House Lord:</b>", table_cell_left), Paragraph(_xml_escape(str(lord_disp or "Vedic Ruler")), table_cell_left),
+             Paragraph("<b>Occupants:</b>", table_cell_left), Paragraph(", ".join(d1_house_map.get(h, [])) or "None (Lord &amp; Aspect Ruled)", table_cell_left)],
         ]
         t_hmeta = Table(h_meta, colWidths=[110, 150, 110, 150])
         t_hmeta.setStyle(TableStyle([
@@ -2628,9 +2662,9 @@ def generate_comprehensive_kundli_pdf(
         story.append(Paragraph(
             f"According to Brihat Parashara Hora Shastra, House {h} governs {t_domain.lower()}. "
             f"With {s_name} on the cusp, the natural qualities of this sign infuse the house with its element. "
-            f"The lord of this house connects deeply with your natal life journey, shaping how energy manifests across life phases. "
-            f"The presence or aspect of natural benefics ensures steady growth, resilience against adversity, and fruitful returns during active dasha cycles.<br/><br/>"
-            f"<b>Synthesized Astrodynamic Prediction:</b><br/>{raw_pred}",
+            f"The lord of this house connects deeply with your natal life journey, shaping how energy manifests across life phases.<br/><br/>"
+            f"<b>Synthesized Astrodynamic Prediction:</b><br/>{_xml_escape(raw_pred)}"
+            + (f"<br/><br/><b>Ashtakavarga &amp; Tenant Story:</b><br/>{_xml_escape(bs_body)}" if bs_body and bs_body != raw_pred else ""),
             body_text
         ))
         story.append(Spacer(1, 12))
@@ -2639,11 +2673,16 @@ def generate_comprehensive_kundli_pdf(
         story.append(Paragraph(f"HOUSE {h}: {t_name.upper()} — LIFE MANIFESTATION & GUIDANCE", page_header))
         story.append(Paragraph(f"Actionable life strategies, potential pitfalls, and Vedic remedial guidance for House {h}.", page_subhead))
 
-        story.append(Paragraph("<b>Material & Real-World Outcomes:</b>", body_text_bold))
+        story.append(Paragraph("<b>Material, Career &amp; Relationship Real-World Outcomes:</b>", body_text_bold))
+        car_txt = hp_item.get("career_wealth_effect_en") or (
+            f"Career, reputation, and material stability through House {h} gain lasting momentum when supported by disciplined timing."
+        )
+        rel_txt = hp_item.get("relationship_family_effect_en") or (
+            f"Interpersonal understanding and family support harmonize smoothly with {s_name}'s natural rhythms."
+        )
         story.append(Paragraph(
-            f"In practical life affairs, the {h}th house governs specific milestones. "
-            f"When operating at high strength, it unlocks fortunate circumstances in career, family harmony, and personal fulfillment. "
-            f"During the transits of Jupiter and Saturn over this house or its trines, transformative developments are triggered that leave a lasting imprint on your life.",
+            f"<b>Career &amp; Wealth Dynamics:</b> {_xml_escape(str(car_txt))}<br/><br/>"
+            f"<b>Relationships &amp; Home Harmony:</b> {_xml_escape(str(rel_txt))}",
             body_text
         ))
         story.append(Spacer(1, 8))
@@ -2803,14 +2842,24 @@ def generate_comprehensive_kundli_pdf(
     kp_ins = kd.get("kaal_purusha_insights", [])
     nak_ins = kd.get("nakshatra_predictive_insights", [])
     if kp_ins or nak_ins:
-        ins_rows = [[Paragraph("System", table_header), Paragraph("Predictive Insight", table_header)]]
+        ins_rows = [[Paragraph("System", table_header), Paragraph("House / Rule", table_header), Paragraph("Predictive & Health Insight", table_header)]]
         for item in kp_ins:
-            txt = item.get("text", item.get("insight", str(item))) if isinstance(item, dict) else str(item)
-            ins_rows.append([Paragraph("<b>Kaal Purusha</b>", table_cell_bold), Paragraph(_xml_escape(txt), table_cell_left)])
+            if isinstance(item, dict) and "house_num" in item:
+                h_lbl = f"H{item.get('house_num')} ({item.get('rashi_name', '')})"
+                desc_txt = f"{item.get('body_part', '')} — {item.get('karmic_signification', '')}. {item.get('planetary_influence', '')} {item.get('health_guidance', '')}"
+            else:
+                h_lbl = "Kaal Purusha"
+                desc_txt = item.get("text", item.get("insight", str(item))) if isinstance(item, dict) else str(item)
+            ins_rows.append([Paragraph("<b>Kaal Purusha</b>", table_cell_bold), Paragraph(_xml_escape(h_lbl), table_cell_left), Paragraph(_xml_escape(desc_txt), table_cell_left)])
         for item in nak_ins:
-            txt = item.get("text", item.get("insight", str(item))) if isinstance(item, dict) else str(item)
-            ins_rows.append([Paragraph("<b>Nakshatra</b>", table_cell_bold), Paragraph(_xml_escape(txt), table_cell_left)])
-        t_ins = Table(ins_rows, colWidths=[105, 415])
+            if isinstance(item, dict) and "rule_title" in item:
+                r_lbl = f"{item.get('rule_title', '')}"
+                desc_txt = f"{item.get('prediction', '')} Guidance: {item.get('remedy', '')}"
+            else:
+                r_lbl = "Nakshatra"
+                desc_txt = item.get("text", item.get("insight", str(item))) if isinstance(item, dict) else str(item)
+            ins_rows.append([Paragraph("<b>Nakshatra</b>", table_cell_bold), Paragraph(_xml_escape(r_lbl), table_cell_left), Paragraph(_xml_escape(desc_txt), table_cell_left)])
+        t_ins = Table(ins_rows, colWidths=[85, 130, 305], repeatRows=1)
         t_ins.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
             ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
@@ -2820,6 +2869,84 @@ def generate_comprehensive_kundli_pdf(
             ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]))
         story.append(t_ins)
+        story.append(Spacer(1, 10))
+
+    # 27-Nakshatra Navatara (Tara Bala) Personal Muhurat Guide
+    _tara_nak_idx = int((moon_lon % 360.0) / (360.0 / 27.0)) % 27
+    _tara_pada = int(kd.get("avakhada_chakra", {}).get("pada") or min(4, int((moon_lon % (360.0 / 27.0)) / (360.0 / 108.0)) + 1))
+    tara_guide = build_tarabala_and_nakshatra_deep_guide(
+        moon_nak_idx=_tara_nak_idx,
+        moon_pada=_tara_pada,
+        c_name=c_name,
+        lang="en",
+    )
+    if tara_guide.get("rows"):
+        story.append(Paragraph("NAVATARA (TARA BALA) — 27-STAR DAILY AUSPICIOUSNESS MATRIX", page_header))
+        story.append(Paragraph(_xml_escape(tara_guide.get("intro", "")), body_text))
+        story.append(Spacer(1, 6))
+        tb_rows = [[
+            Paragraph("Star / Nakshatra", table_header),
+            Paragraph("Tara Class", table_header),
+            Paragraph("Action Verdict", table_header),
+            Paragraph("Star / Nakshatra", table_header),
+            Paragraph("Tara Class", table_header),
+            Paragraph("Action Verdict", table_header),
+        ]]
+        t_list = tara_guide["rows"]
+        half_tb = (len(t_list) + 1) // 2
+        for idx_tb in range(half_tb):
+            left_tb = t_list[idx_tb]
+            right_tb = t_list[idx_tb + half_tb] if idx_tb + half_tb < len(t_list) else None
+            tb_rows.append([
+                Paragraph(f"<b>{_xml_escape(left_tb['nakshatra'])}</b>", table_cell_left),
+                Paragraph(_xml_escape(left_tb["tara"]), table_cell),
+                Paragraph(_xml_escape(left_tb["verdict"]), table_cell_left),
+                Paragraph(f"<b>{_xml_escape(right_tb['nakshatra'])}</b>", table_cell_left) if right_tb else Paragraph("", table_cell),
+                Paragraph(_xml_escape(right_tb["tara"]), table_cell) if right_tb else Paragraph("", table_cell),
+                Paragraph(_xml_escape(right_tb["verdict"]), table_cell_left) if right_tb else Paragraph("", table_cell),
+            ])
+        t_tara = Table(tb_rows, colWidths=[80, 75, 105, 80, 75, 105], repeatRows=1)
+        t_tara.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
+            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ]))
+        story.append(t_tara)
+        story.append(Spacer(1, 10))
+
+    # Client Rashi Profile (Lagna & Moon) Summary
+    rp_lagna = kd.get("rashi_profile_lagna") or {}
+    rp_moon = kd.get("rashi_profile_moon") or {}
+    if rp_lagna or rp_moon:
+        rp_rows = [[Paragraph("Chart Reference", table_header), Paragraph("Sign &amp; Lord", table_header), Paragraph("Core Classifications &amp; Archetype Traits", table_header)]]
+        for lbl, rp in (("Lagna Rashi", rp_lagna), ("Moon Rashi", rp_moon)):
+            if rp:
+                cls_items = rp.get("classifications") or []
+                if isinstance(cls_items, list):
+                    cls_parts = [f"{c.get('label', '')}: {c.get('value', '')}" for c in cls_items[:6] if isinstance(c, dict) and c.get("value")]
+                elif isinstance(cls_items, dict):
+                    cls_parts = [f"{k.replace('_', ' ').title()}: {v}" for k, v in cls_items.items() if v]
+                else:
+                    cls_parts = []
+                traits = ", ".join((rp.get("trait_keywords") or [])[:6])
+                rp_rows.append([
+                    Paragraph(f"<b>{lbl}</b>", table_cell_bold),
+                    Paragraph(_xml_escape(f"{rp.get('name_en', rp.get('sign', ''))} ({rp.get('lord', '')})"), table_cell),
+                    Paragraph(_xml_escape("; ".join(cls_parts) + (f" | Traits: {traits}" if traits else "")), table_cell_left),
+                ])
+        t_rp = Table(rp_rows, colWidths=[90, 110, 320])
+        t_rp.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), GOLD_PRIMARY),
+            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        story.append(t_rp)
         story.append(Spacer(1, 10))
 
     act_yogas = kd.get("active_yogas_details", [])
@@ -2838,7 +2965,7 @@ def generate_comprehensive_kundli_pdf(
                 Paragraph(_xml_escape(str(ey.get("description", ""))), table_cell_left),
                 Paragraph(_xml_escape(str(ey.get("effects", ""))), table_cell_left),
             ])
-        t_ay = Table(yg_rows, colWidths=[115, 190, 215])
+        t_ay = Table(yg_rows, colWidths=[115, 190, 215], repeatRows=1)
         t_ay.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), GOLD_PRIMARY),
             ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
@@ -2848,41 +2975,68 @@ def generate_comprehensive_kundli_pdf(
             ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]))
         story.append(t_ay)
-        story.append(Spacer(1, 12))
-
-    for y_idx, (y_name, y_desc) in enumerate(yoga_topics, 71):
-        story.append(Paragraph(f"VEDIC YOGA CATALOGUE (TOPIC {y_idx - 70}: {y_name.upper()})", page_header))
-        story.append(Paragraph(y_desc, page_subhead))
-
-        story.append(Paragraph(
-            f"<b>Planetary Mechanics & Shastra Definition:</b><br/>"
-            f"Classical Vedic horoscopy identifies {y_name} as a powerful catalyst for human advancement. "
-            f"When planets form precise geometrical angles or mutual kendra/trikona placements, their combined vibrational rays elevate the native above standard karmic limitations. "
-            f"The strength of this yoga depends directly on Shadbala potency and freedom from combust or debilitated states.<br/><br/>"
-            f"<b>Timing of Activation:</b><br/>"
-            f"The full potential of this formation crystallizes during the Mahadasha and Antardasha of the participating lords.",
-            body_text
-        ))
         story.append(Spacer(1, 10))
 
-        y_box = Table([[
-            Paragraph(
-                f"<b>STATUS IN YOUR NATAL CHART: ACTIVE & VERIFIED</b><br/>"
-                f"• Benefic dispositor placed in auspicious house with positive Shadbala.<br/>"
-                f"• Confers dignity, material stability, and elevated intellectual discernment.",
-                ParagraphStyle("YgBox", parent=body_text, leading=11, textColor=NAVY_PRIMARY)
-            )
-        ]], colWidths=[520])
-        y_box.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), GOLD_LIGHT),
-            ("BOX", (0, 0), (-1, -1), 1.0, GOLD_ACCENT),
-            ("TOPPADDING", (0, 0), (-1, -1), 8),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
-            ("LEFTPADDING", (0, 0), (-1, -1), 10),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+    # Melooha-Style Deep Life Topic Dossiers & Cross-System Numerology Sync
+    story.append(_chapter_header("topics", "LIFE TOPIC DOSSIERS & CROSS-SYSTEM NUMEROLOGY SYNC"))
+    story.append(Paragraph("Synthesized topic-by-topic guidance uniting D1/D7/D9/D10, Ashtakavarga, Jaimini, Dashas & Name Numerology.", page_subhead))
+    nsync = kd.get("numerology_name_sync") or {}
+    if nsync:
+        ns_rows = [
+            [Paragraph("Cross-System Metric", table_header), Paragraph("Calculated Finding", table_header)],
+            [Paragraph("<b>Mulank &amp; Bhagyank</b>", table_cell_bold), Paragraph(_xml_escape(f"Mulank {nsync.get('mulank')} ({nsync.get('mulank_planet', '')}) | Bhagyank {nsync.get('bhagyank')} ({nsync.get('bhagyank_planet', '')})"), table_cell_left)],
+            [Paragraph("<b>Chaldean Name Number</b>", table_cell_bold), Paragraph(_xml_escape(f"{nsync.get('compound_name') or 'N/A'} (Compound {nsync.get('compound_number') or '-'}, Root {nsync.get('name_single') or '-'}, Sound Score {nsync.get('sound_score') or '-'}/100)"), table_cell_left)],
+            [Paragraph("<b>Aligned Gemstones &amp; Colors</b>", table_cell_bold), Paragraph(_xml_escape(f"Gems: {', '.join(nsync.get('aligned_gemstones', []))} | Colors: {', '.join(nsync.get('aligned_colors', []))} | Days: {', '.join(nsync.get('aligned_days', []))}"), table_cell_left)],
+            [Paragraph("<b>Directions &amp; Sync Verdict</b>", table_cell_bold), Paragraph(_xml_escape(f"Directions: {', '.join(nsync.get('favorable_directions', []))} — {nsync.get('sync_verdict', '')}"), table_cell_left)],
+        ]
+        t_ns = Table(ns_rows, colWidths=[145, 375])
+        t_ns.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
+            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]))
-        story.append(y_box)
-        story.append(Spacer(1, 12))
+        story.append(t_ns)
+        story.append(Spacer(1, 10))
+
+    topic_cards = kd.get("topic_reports") or []
+    if topic_cards:
+        tc_rows = [[
+            Paragraph("Life Pillar", table_header),
+            Paragraph("Score / Verdict", table_header),
+            Paragraph("Key Highlights, Watchouts &amp; Timing", table_header),
+        ]]
+        for tc in topic_cards:
+            if not isinstance(tc, dict):
+                continue
+            hi_txt = "; ".join(str(x) for x in (tc.get("highlights") or [])[:3])
+            wa_txt = "; ".join(str(x) for x in (tc.get("watchouts") or [])[:2])
+            timing_s = str(tc.get("timing_window") or "")
+            tc_rows.append([
+                Paragraph(f"<b>{_xml_escape(str(tc.get('title', tc.get('topic_key', ''))))}</b>", table_cell_bold),
+                Paragraph(_xml_escape(f"{tc.get('strength_score', 70)}/100 ({tc.get('strength_label', '')})"), table_cell),
+                Paragraph(_xml_escape(f"Highlights: {hi_txt}. Watchouts: {wa_txt}." + (f" Window: {timing_s}" if timing_s else "")), table_cell_left),
+            ])
+        t_tc = Table(tc_rows, colWidths=[115, 95, 310], repeatRows=1)
+        t_tc.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), GOLD_PRIMARY),
+            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        story.append(t_tc)
+        story.append(Spacer(1, 10))
+
+    for d_ch in build_domain_deep_narratives(kd=kd, gochar=gochar_d, jaimini_d=jaimini_d, ashtakavarga=ashtakavarga, c_name=c_name, lang="en"):
+        story.append(Paragraph(f"<b>{_xml_escape(d_ch['title'])}</b>", ParagraphStyle("DomH", parent=body_text, fontName="Helvetica-Bold", fontSize=10, textColor=NAVY_PRIMARY, spaceBefore=6, spaceAfter=2)))
+        if d_ch.get("subtitle"):
+            story.append(Paragraph(_xml_escape(d_ch["subtitle"]), page_subhead))
+        story.append(Paragraph(_xml_escape(d_ch["body"]), body_text))
+        story.append(Spacer(1, 8))
 
     # =========================================================================
     # PAGES 80-88: TAJIKA VARSHAPHALA ANNUAL HOROSCOPE (9 PAGES)
@@ -2930,32 +3084,57 @@ def generate_comprehensive_kundli_pdf(
     # =========================================================================
     # PAGES 89-106: LAL KITAB COMPREHENSIVE KUNDLI & FARMAN (18 PAGES)
     # =========================================================================
-    # Pages 89-93: Lal Kitab Foundations, 35-Yr Dasha & Pitru Rin (5 Pages)
+    # Real Lal Kitab 1952 & Client 80-Rule Nakshatra Synthesis
+    lk_nak_bundle = build_lal_kitab_and_nakshatra_story(kd=kd, lang="en")
+    nak_tech_d = lk_nak_bundle.get("nakshatra_techniques") or {}
+    if nak_tech_d.get("matched"):
+        nt_rows = [[Paragraph("No.", table_header), Paragraph("Theme", table_header), Paragraph("Matched Client Nakshatra Rule &amp; Chart Trigger", table_header)]]
+        for nt in nak_tech_d.get("matched", []):
+            why_s = "; ".join(nt.get("because", []))
+            nt_rows.append([
+                Paragraph(f"<b>#{nt.get('technique_no', '')}</b>", table_cell_bold),
+                Paragraph(_xml_escape(str(nt.get("theme", ""))), table_cell_left),
+                Paragraph(_xml_escape(f"{nt.get('rule', '')}" + (f" [Why: {why_s}]" if why_s else "")), table_cell_left),
+            ])
+        t_nt = Table(nt_rows, colWidths=[45, 115, 360], repeatRows=1)
+        t_nt.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
+            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        story.append(Paragraph("CLIENT NAKSHATRA CANON: MATCHED BIRTH-STAR TECHNIQUES", page_header))
+        story.append(Paragraph(f"Birth Star: {nak_tech_d.get('nakshatra_name', '')} — verified against your exact natal house & aspect placements.", page_subhead))
+        story.append(t_nt)
+        story.append(Spacer(1, 10))
+
+    lk_real = lk_nak_bundle.get("lal_kitab") or {}
+    lk_kinds_txt = ", ".join(k.get("name", "") for k in lk_real.get("kinds", [])) or "Balanced Dharma & Karma Tewa"
+    lk_debts_list = lk_real.get("debts", [])
+    lk_debts_txt = ", ".join(d.get("name", "") for d in lk_debts_list) or "No Active Classical Pitru/Ancestral Debt Triggered"
+    lk_remedy_top = (lk_debts_list[0].get("remedy") if lk_debts_list else "Serve elders, feed birds peacefully, and keep copper/silver essentials clean")
     lk_foundations = [
-        ("Lal Kitab Kundli Tewa & Foundations", "The natural zodiac mapping where Aries is permanently house 1."),
-        ("Grah Phala vs Rashi Phala Analysis", "Planets of unalterable destiny versus planets amenable to remedial Upay."),
-        ("Lal Kitab 35-Year Dasha Cycle (Part 1)", "First half of the 35-year specialized karmic dasha cycle."),
-        ("Lal Kitab 35-Year Dasha Cycle (Part 2)", "Second half of the 35-year cycle and sub-period triggers."),
-        ("Pitru Rin (Ancestral Debts) Forensic Audit", "Forensic detection of ancestral debts (Father, Mother, Brother, In-laws)."),
+        ("Lal Kitab Kundli Tewa & 1952 Classification", "Real 1952 house signature mapping where Aries sits in House 1."),
+        ("Ancestral Debts (Pitru Rin) & House Action", "Chart-detected Rin obligations and corresponding Lal Kitab remedies."),
     ]
     for lk_f_idx, (lk_f_name, lk_f_desc) in enumerate(lk_foundations, 89):
         lk_hdr = f"LAL KITAB KUNDLI (SECTION {lk_f_idx - 88}: {lk_f_name.upper()})"
         story.append(_chapter_header("lalkitab", lk_hdr) if lk_f_idx == 89 else Paragraph(lk_hdr, page_header))
         story.append(Paragraph(lk_f_desc, page_subhead))
         story.append(Paragraph(
-            f"<b>Core Principles of the Red Book:</b><br/>"
-            f"Lal Kitab treats the horoscope as a dynamic karmic ledger. Unlike classical Parashara systems, "
-            f"Lal Kitab places emphasis on the natural horoscope (Aries Ascendant permanently in House 1). "
-            f"Planetary remedies operate by shifting planetary energies to favorable houses or neutralizing malefic friction through symbolic offerings.",
+            f"<b>Core Principles of the Red Book (1952 Canon):</b><br/>"
+            f"Lal Kitab evaluates planetary house placements against the natural zodiac (Kaal Purusha House 1 = Aries) to classify benefic/malefic resonance and identify karmic debts (Rin). "
+            f"Remedy action redirects blocked house energy harmoniously through ethical, daylight conduct.",
             body_text
         ))
-        story.append(Spacer(1, 10))
+        story.append(Spacer(1, 8))
         lk_f_tbl = Table([
-            [Paragraph("Lal Kitab Metric", table_header), Paragraph("Native Determination", table_header), Paragraph("Actionable Strategy", table_header)],
-            [Paragraph("Kundli Tewa Type", table_cell_bold), Paragraph("Dharmi Tewa (Virtuous)", table_cell_bold), Paragraph("Natural protection against severe adversities", table_cell_left)],
-            [Paragraph("Pitru Rin Status", table_cell_bold), Paragraph("Ancestral Debt Cleared", table_cell), Paragraph("Maintain charity towards birds and laborers", table_cell_left)],
-            [Paragraph("Karmic Guard Planet", table_cell_bold), Paragraph("Moon & Jupiter", table_cell), Paragraph("Keep silver items or pure rainwater at home", table_cell_left)],
-        ], colWidths=[120, 110, 290])
+            [Paragraph("Lal Kitab Metric", table_header), Paragraph("Calculated Finding", table_header), Paragraph("Practical Direction", table_header)],
+            [Paragraph("Tewa Chart Kind(s)", table_cell_bold), Paragraph(_xml_escape(lk_kinds_txt), table_cell_left), Paragraph("Honor ethics and humility in Kendra houses", table_cell_left)],
+            [Paragraph("Karmic Debt (Rin) Check", table_cell_bold), Paragraph(_xml_escape(lk_debts_txt), table_cell_left), Paragraph(_xml_escape(str(lk_remedy_top)), table_cell_left)],
+        ], colWidths=[125, 165, 230])
         lk_f_tbl.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
             ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
@@ -2964,44 +3143,153 @@ def generate_comprehensive_kundli_pdf(
             ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]))
         story.append(lk_f_tbl)
-        story.append(Spacer(1, 12))
-
-    # Pages 94-105: 12 Houses Lal Kitab Farman & Specific Remedial Upay (12 Pages!)
-    for lk_h in range(1, 13):
-        story.append(Paragraph(f"LAL KITAB FARMAN & REMEDIES — HOUSE {lk_h}", page_header))
-        story.append(Paragraph(f"Specific Lal Kitab planetary influences and remedial Upay (Totke) for House {lk_h}.", page_subhead))
-
-        story.append(Paragraph(
-            f"<b>Farman for House {lk_h}:</b><br/>"
-            f"In the natural horoscope of Lal Kitab, House {lk_h} governs essential facets of daily life and karmic manifestations. "
-            f"The presence or aspect of planets here establishes direct karmic contracts with family members and commercial associates.<br/><br/>"
-            f"<b>Lal Kitab Behavioral Invariants:</b><br/>"
-            f"Never accept free spiritual items or gifts related to the ruling planet. "
-            f"Maintain regular charity to needy individuals and safeguard family heritage.",
-            body_text
-        ))
         story.append(Spacer(1, 10))
 
-        lk_h_box = Table([[
-            Paragraph(
-                f"<b>AUTHENTIC LAL KITAB UPAY FOR HOUSE {lk_h}:</b><br/>"
-                f"• Offer sweet water to the rising Sun daily from a clean copper vessel.<br/>"
-                f"• Keep a square piece of pure silver in your purse or wallet.<br/>"
-                f"• Feed green fodder to cows and soaked pulses to birds on Wednesdays.<br/>"
-                f"• Refrain from speaking ill of elders or breaking commitments made in good faith.",
-                ParagraphStyle("LkhBox", parent=body_text, leading=11, textColor=NAVY_PRIMARY)
-            )
-        ]], colWidths=[520])
-        lk_h_box.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), GOLD_LIGHT),
-            ("BOX", (0, 0), (-1, -1), 1.0, GOLD_ACCENT),
-            ("TOPPADDING", (0, 0), (-1, -1), 8),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
-            ("LEFTPADDING", (0, 0), (-1, -1), 10),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+    # Authentic 1952 Lal Kitab Planet Table, Masnui (Artificial Planets), Sleeping Houses & Top Remedies
+    lk_an = lk_real.get("analysis") or {}
+    lk_planets = lk_an.get("planets") or []
+    if lk_planets:
+        lk_p_rows = [[Paragraph("Planet", table_header), Paragraph("House", table_header), Paragraph("Dignity / Status", table_header), Paragraph("1952 Diagnostic Basis", table_header)]]
+        for lp in lk_planets:
+            if isinstance(lp, dict):
+                lk_p_rows.append([
+                    Paragraph(f"<b>{_xml_escape(str(lp.get('name', lp.get('planet', ''))))}</b>", table_cell_bold),
+                    Paragraph(f"House {lp.get('house', '')}", table_cell),
+                    Paragraph(_xml_escape(f"{lp.get('dignity_label', lp.get('dignity', ''))} | {lp.get('status_label', lp.get('status', ''))}"), table_cell),
+                    Paragraph(_xml_escape(str(lp.get("reason", lp.get("dormancy_note", "")) or "Natural chart rhythm")), table_cell_left),
+                ])
+        t_lkp = Table(lk_p_rows, colWidths=[75, 65, 130, 250], repeatRows=1)
+        t_lkp.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), GOLD_PRIMARY),
+            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]))
-        story.append(lk_h_box)
-        story.append(Spacer(1, 12))
+        story.append(t_lkp)
+        story.append(Spacer(1, 10))
+
+    lk_art = lk_an.get("artificial_planets") or []
+    if lk_art:
+        art_rows = [[Paragraph("House", table_header), Paragraph("Masnui Planet", table_header), Paragraph("Planetary Pair &amp; Principle", table_header)]]
+        for ap in lk_art:
+            if isinstance(ap, dict):
+                names_l = ap.get("names") or ap.get("pair") or []
+                pair_lbl = " + ".join(str(x) for x in names_l)
+                act_lbl = ap.get("acts_as_name") or ap.get("acts_as", "")
+                if ap.get("variant"):
+                    act_lbl = f"{act_lbl} ({ap['variant']})"
+                art_rows.append([
+                    Paragraph(f"House {ap.get('house', '')}", table_cell),
+                    Paragraph(f"<b>{_xml_escape(str(act_lbl).title())}</b>", table_cell_bold),
+                    Paragraph(_xml_escape(f"{pair_lbl} ({ap.get('source', 'p.68')})"), table_cell_left),
+                ])
+        t_art = Table(art_rows, colWidths=[75, 145, 300], repeatRows=1)
+        t_art.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
+            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        story.append(Paragraph("ARTIFICIAL PLANETS (MASNUI GRAH COMBINATIONS)", page_subhead))
+        story.append(t_art)
+        story.append(Spacer(1, 10))
+
+    lk_top_rem = lk_an.get("top_remedies") or []
+    if lk_top_rem:
+        tr_rows = [[Paragraph("Focus", table_header), Paragraph("Recommended 1952 Action", table_header), Paragraph("Rule Reference", table_header)]]
+        for trm in lk_top_rem:
+            if isinstance(trm, dict):
+                tr_rows.append([
+                    Paragraph(f"<b>{_xml_escape(str(trm.get('planet_name', trm.get('planet', ''))))}</b>", table_cell_bold),
+                    Paragraph(_xml_escape(str(trm.get("remedy", ""))), table_cell_left),
+                    Paragraph(_xml_escape(str(trm.get("reason", trm.get("source", "")))), table_cell_left),
+                ])
+        t_lk_tr = Table(tr_rows, colWidths=[90, 260, 170], repeatRows=1)
+        t_lk_tr.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), GOLD_PRIMARY),
+            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        story.append(Paragraph("PRIORITIZED LAL KITAB (1952) REMEDIAL PROTOCOL", page_subhead))
+        story.append(t_lk_tr)
+        story.append(Spacer(1, 10))
+
+    lk_cycle = build_lal_kitab_annual_cycle_blocks(
+        kd=kd, birth_year=payload.year, birth_month=payload.month, birth_day=payload.day, lang="en"
+    )
+    if lk_cycle.get("annual_houses"):
+        cyc35 = lk_cycle.get("cycle_35") or {}
+        story.append(Paragraph(
+            f"LAL KITAB 1952 RUNNING YEAR ({lk_cycle.get('running_year')}) &amp; 35-YEAR CYCLE",
+            page_header,
+        ))
+        story.append(Paragraph(
+            _xml_escape(
+                f"Active Lal Kitab Running Year: {lk_cycle.get('running_year')} ({lk_cycle.get('starts')} to {lk_cycle.get('ends')}) | "
+                f"35-Year Cycle Period Ruler: {str(cyc35.get('planet', '')).title()} "
+                f"(Ages {cyc35.get('from_age', '')}–{cyc35.get('to_age', '')}, Round {cyc35.get('round', 1)})."
+            ),
+            body_text,
+        ))
+        story.append(Spacer(1, 6))
+        lk_p_order = ("sun", "moon", "mars", "mercury", "jupiter", "venus", "saturn", "rahu", "ketu")
+        ann_map = lk_cycle["annual_houses"]
+        ann_rows = [[Paragraph("Period", table_header)] + [Paragraph(p.title()[:3], table_header) for p in lk_p_order]]
+        ann_rows.append(
+            [Paragraph(f"<b>Year {lk_cycle.get('running_year')}</b>", table_cell_bold)]
+            + [Paragraph(f"H{ann_map.get(p, '-')}", table_cell) for p in lk_p_order]
+        )
+        for m_obj in lk_cycle.get("months", []):
+            mh = m_obj.get("houses") or {}
+            ann_rows.append(
+                [Paragraph(f"Month {m_obj.get('month')}", table_cell_bold)]
+                + [Paragraph(f"H{mh.get(p, '-')}", table_cell) for p in lk_p_order]
+            )
+        t_lk_m = Table(ann_rows, colWidths=[70] + [50] * 9, repeatRows=1)
+        t_lk_m.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
+            ("BACKGROUND", (0, 1), (-1, 1), GOLD_LIGHT),
+            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+            ("ROWBACKGROUNDS", (0, 2), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+            ("TOPPADDING", (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ]))
+        story.append(t_lk_m)
+        story.append(Spacer(1, 10))
+
+    # 12 Houses Lal Kitab Farman with real awakeners & occupants from lk_an["houses"]
+    from app.services.astrology.lal_kitab_rules import FIXED_HOUSES as _LK_FIXED
+
+    _lk_pakka_by_h: dict[int, list[str]] = {}
+    for _kp, _kh_tup in _LK_FIXED.items():
+        for _kh in _kh_tup:
+            _lk_pakka_by_h.setdefault(int(_kh), []).append(_kp.title())
+    _lk_ann_rems = annual_rep.get("remedies", []) if isinstance(annual_rep, dict) else []
+    lk_h_rows_data = {int(hr["house"]): hr for hr in (lk_an.get("houses") or []) if isinstance(hr, dict) and hr.get("house")}
+    for lk_h in range(1, 13):
+        hr = lk_h_rows_data.get(lk_h, {})
+        occ_h = ", ".join(hr.get("planet_names", [])) or "Vacant House"
+        pakka_h = ", ".join(_lk_pakka_by_h.get(lk_h, [])) or "Shared Significator"
+        slp = "Sleeping (Awakened by " + str(hr.get("awakened_by_name", "")) + ")" if hr.get("sleeping") else "Active / Awakened"
+        ann_rem_item = _lk_ann_rems[(lk_h - 1) % len(_lk_ann_rems)] if _lk_ann_rems else {}
+        ann_rem_txt = str(ann_rem_item.get("remedy") or "Offer morning water to the Sun and keep copper/silver essentials clean.")
+        story.append(Paragraph(f"LAL KITAB FARMAN — HOUSE {lk_h} ({occ_h})", page_header))
+        story.append(Paragraph(f"Status: {slp}  •  Pakka Ghar Significator: {pakka_h}  •  Awakener: {hr.get('awakened_by_name', 'Mars/Jupiter')}", page_subhead))
+
+        story.append(Paragraph(
+            f"<b>1952 House Rhythm &amp; Awakening Key (House {lk_h}):</b> "
+            f"Occupants here ({occ_h}) converse directly with House {lk_h}'s Pakka Ghar lordship ({_xml_escape(pakka_h)}). "
+            + (f"Because this house currently rests vacant without direct aspect, keeping its awakener ({_xml_escape(str(hr.get('awakened_by_name', '')))}) clean through daily conduct awakens auspicious flow." if hr.get("sleeping") else "With active planetary energy or aspect here, maintaining humility and family ethics keeps results deeply constructive.")
+            + f"<br/><b>House Remedy Protocol:</b> {_xml_escape(ann_rem_txt)}",
+            body_text
+        ))
+        story.append(Spacer(1, 9))
 
     # Page 106: Lal Kitab Master Universal Rules & Inviolable Safeguards
     story.append(Paragraph("LAL KITAB MASTER SAFEGUARDS & INVIOLABLE RULES", page_header))
@@ -3021,7 +3309,11 @@ def generate_comprehensive_kundli_pdf(
         ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
     ]))
     story.append(lk_rules_tbl)
-    story.append(PageBreak())  # End of Page 106
+    for pch in build_personal_charter_and_routine(kd=kd, c_name=c_name, lang="en"):
+        story.append(Spacer(1, 10))
+        story.append(Paragraph(f"<b>{_xml_escape(pch['title'])}</b>", ParagraphStyle("ChrH", parent=body_text, fontName="Helvetica-Bold", fontSize=10, textColor=GOLD_PRIMARY, spaceAfter=3)))
+        story.append(Paragraph(_xml_escape(pch["body"]), body_text))
+    story.append(PageBreak())  # End of Lal Kitab Chapter
 
     # Siddh Jyotish Sutras, Medical Care Yogas, Astro-Vastu & Classical Remedies (uncapped, 100% web parity)
     siddh_pdf = kd.get("siddh_sutras")
@@ -3033,35 +3325,48 @@ def generate_comprehensive_kundli_pdf(
             d1_planets=kd_res.d1_planets,
             gender=payload.gender,
             language="en",
+            birth_hour=payload.hour,
+            native_name=payload.name or "",
         )
     story.append(_chapter_header("siddh", "SIDDH JYOTISH SUTRAS, MEDICAL YOGAS &amp; TARGETED REMEDIES"))
-    story.append(Paragraph("Complete chart-verified classical house sutras, preventive health yogas, Astro-Vastu &amp; Lal Kitab Upay.", page_subhead))
+    story.append(Paragraph("Complete chart-verified classical house sutras, Rule #38 Sun time check, medical yogas, Astro-Vastu &amp; Lal Kitab Upay.", page_subhead))
+    sun_chk = siddh_pdf.get("birth_time_sun_check")
+    if isinstance(sun_chk, dict) and sun_chk.get("note"):
+        story.append(Paragraph(
+            f"<b>Birth-Time Sun Verification ({_xml_escape(str(sun_chk.get('rule_ref', 'Siddh Sutra #38')))}):</b> "
+            f"{_xml_escape(str(sun_chk.get('note', '')))}",
+            ParagraphStyle("SunChk", parent=body_text, textColor=NAVY_PRIMARY, backColor=GOLD_LIGHT, borderPadding=6, spaceAfter=8),
+        ))
     siddh_rows = [[
         Paragraph("Category", table_header),
         Paragraph("Sutra / Insight", table_header),
         Paragraph("Guidance &amp; Remedy", table_header),
     ]]
     for item in siddh_pdf.get("sutras", []):
+        rref = f" ({item.get('rule_ref')})" if item.get("rule_ref") else ""
         siddh_rows.append([
-            Paragraph("<b>House Sutra</b>", table_cell_bold),
+            Paragraph(f"<b>House Sutra</b>{_xml_escape(rref)}", table_cell_bold),
             Paragraph(_xml_escape(str(item.get("title", ""))), table_cell_left),
             Paragraph(_xml_escape(str(item.get("description", ""))), table_cell_left),
         ])
     for item in siddh_pdf.get("medical_yogas", []):
+        rref = f" ({item.get('rule_ref')})" if item.get("rule_ref") else ""
         siddh_rows.append([
-            Paragraph("<b>Health Care</b>", table_cell_bold),
+            Paragraph(f"<b>Health Care</b>{_xml_escape(rref)}", table_cell_bold),
             Paragraph(_xml_escape(str(item.get("title", ""))), table_cell_left),
             Paragraph(_xml_escape(str(item.get("description", ""))), table_cell_left),
         ])
     for item in siddh_pdf.get("remedies", []):
+        rref = f" ({item.get('rule_ref')})" if item.get("rule_ref") else ""
         siddh_rows.append([
-            Paragraph(f"<b>{_xml_escape(str(item.get('planet', '')))} Upay</b>", table_cell_bold),
+            Paragraph(f"<b>{_xml_escape(str(item.get('planet', '')))} Upay</b>{_xml_escape(rref)}", table_cell_bold),
             Paragraph(_xml_escape(str(item.get("title", ""))), table_cell_left),
             Paragraph(_xml_escape(str(item.get("description", ""))), table_cell_left),
         ])
     for item in siddh_pdf.get("astro_vastu", []):
+        rref = f" ({item.get('rule_ref')})" if item.get("rule_ref") else ""
         siddh_rows.append([
-            Paragraph("<b>Astro-Vastu</b>", table_cell_bold),
+            Paragraph(f"<b>Astro-Vastu</b>{_xml_escape(rref)}", table_cell_bold),
             Paragraph(_xml_escape(str(item.get("title", ""))), table_cell_left),
             Paragraph(_xml_escape(str(item.get("description", ""))), table_cell_left),
         ])
@@ -3159,13 +3464,15 @@ def generate_comprehensive_kundli_pdf(
     story.append(Paragraph("DIVINLINK AUTHENTIC CALCULATION CERTIFICATE", page_header))
     story.append(Paragraph("Official mathematical validation, divisional harmony and cryptographic verification seal.", page_subhead))
 
-    # KP Significators & Ruling Planets Table
+    # KP Significators & Ruling Planets Table (populated dynamically from kpd)
+    kp_rp = kpd.get("ruling_planets") or {}
+    asc_cusp = (kpd.get("cusps") or [{}])[0]
     kp_detail_tbl = Table([
-        [Paragraph("Significator Metric", table_header), Paragraph("Active KP Ruler", table_header), Paragraph("Signified Houses", table_header), Paragraph("Fruitful Verdict", table_header)],
-        [Paragraph("Primary Significator", table_cell_bold), Paragraph("Jupiter (Star: Ketu)", table_cell_bold), Paragraph("1, 5, 9, 10", table_cell), Paragraph("Highly Benefic", table_cell_bold)],
-        [Paragraph("Secondary Significator", table_cell_bold), Paragraph("Venus (Star: Sun)", table_cell_bold), Paragraph("2, 7, 11", table_cell), Paragraph("Material Gains & Wealth", table_cell_left)],
-        [Paragraph("Ruling Planet Synergy", table_cell_bold), Paragraph("Asc Lord + Moon Star Lord", table_cell), Paragraph("Ascendant Concord", table_cell), Paragraph("Clear Event Manifestation", table_cell_left)],
-    ], colWidths=[120, 110, 110, 180])
+        [Paragraph("KP Ruling Parameter", table_header), Paragraph("Active Ruler", table_header), Paragraph("House / Nakshatra Context", table_header)],
+        [Paragraph("Lagna Sign &amp; Star Lord", table_cell_bold), Paragraph(_xml_escape(str(kp_rp.get("lagna_sign_lord", asc_cusp.get("sign_lord", "")))), table_cell_bold), Paragraph(_xml_escape(f"Star: {kp_rp.get('lagna_star_lord', asc_cusp.get('star_lord', ''))} | Sub: {kp_rp.get('lagna_sub_lord', asc_cusp.get('sub_lord', ''))}"), table_cell_left)],
+        [Paragraph("Moon Sign &amp; Star Lord", table_cell_bold), Paragraph(_xml_escape(str(kp_rp.get("moon_sign_lord", ""))), table_cell_bold), Paragraph(_xml_escape(f"Star: {kp_rp.get('moon_star_lord', '')} | Day Lord: {kp_rp.get('day_lord', '')}"), table_cell_left)],
+        [Paragraph("Fruitful RP Triad", table_cell_bold), Paragraph(_xml_escape(", ".join(kp_rp.get("fruitful_ruling_planets", [])[:5]) or "Lagna & Moon Lords"), table_cell), Paragraph("Verified active signifiers at birth instant", table_cell_left)],
+    ], colWidths=[140, 140, 240])
     kp_detail_tbl.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), GOLD_PRIMARY),
         ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
