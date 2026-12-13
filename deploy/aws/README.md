@@ -57,6 +57,32 @@ ranges, so nobody can reach the server around Cloudflare. If Cloudflare
 publishes new ranges (https://www.cloudflare.com/ips/), update both the
 Caddyfile and the security group.
 
+### Firewall: only Cloudflare on 80/443
+
+Installed on the server since 13 Dec 2026 (files in `firewall/`). An iptables
+chain in `DOCKER-USER` lets only Cloudflare's ranges reach ports 80/443 on
+`ens5`; everything else is dropped, so nobody can reach the API around
+Cloudflare. Port 22 is not affected.
+
+- `/usr/local/sbin/cloudflare-firewall` applies or refreshes the rules
+  (`cloudflare-firewall off` removes them). If the live list cannot be
+  fetched it keeps the current rules, or uses its built-in list at boot.
+- `cloudflare-firewall.service` applies them whenever Docker starts, so they
+  survive reboots and Docker restarts. Deploys do not touch them.
+- `cloudflare-firewall-refresh.timer` refreshes the list once a day.
+
+To install on a new server:
+
+```bash
+sudo install -m 755 firewall/cloudflare-firewall /usr/local/sbin/
+sudo cp firewall/*.service firewall/*.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now cloudflare-firewall.service cloudflare-firewall-refresh.timer
+```
+
+If the API ever stops answering through Cloudflare, `sudo cloudflare-firewall off`
+opens 80/443 again at once.
+
 After changing the Caddyfile, run `docker compose restart caddy`. A deploy
 with `tar -x` writes a new file, and a running Caddy keeps reading the old one
 until it restarts (`caddy reload` alone is not enough).

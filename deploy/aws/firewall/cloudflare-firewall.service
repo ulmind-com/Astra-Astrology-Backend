@@ -1,0 +1,13 @@
+[Unit]
+Description=Allow only Cloudflare on ports 80/443
+After=docker.service
+Requires=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/cloudflare-firewall
+
+[Install]
+WantedBy=docker.service

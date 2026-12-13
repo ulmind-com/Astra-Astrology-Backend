@@ -1,0 +1,7 @@
+[Unit]
+Description=Refresh the Cloudflare IP list on ports 80/443
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/cloudflare-firewall
