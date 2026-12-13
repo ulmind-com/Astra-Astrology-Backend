@@ -15,8 +15,11 @@
 		header_up -Cf-Connecting-Ip
 		header_up -True-Client-Ip
 
-		health_uri /health
-		health_interval 30s
+		# One upstream, so no active health check: a failed check would mark the
+		# API down until the next one, and a 5-second restart became 30 seconds
+		# of 503s. Instead, hold each request and retry while the API restarts.
+		lb_try_duration 30s
+		lb_try_interval 250ms
 	}
 
 	header {
