@@ -173,7 +173,7 @@ def render_email(
     )
     frontend_url = getattr(settings, "FRONTEND_URL", "https://astra-astrology-web.vercel.app")
     app_name = settings.APP_NAME or "DivinLink"
-    support_email = settings.SUPPORT_EMAIL or "help@divinlink.com"
+    support_email = settings.SUPPORT_EMAIL or "support@divinlink.com"
 
     return f"""<!doctype html>
 <html lang="en">
