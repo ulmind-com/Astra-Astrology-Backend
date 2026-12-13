@@ -85,8 +85,8 @@ opens 80/443 again at once.
 
 After changing the Caddyfile, run `docker compose restart caddy`. A deploy
 with `tar -x` writes a new file, and a running Caddy keeps reading the old one
-until it restarts (`caddy reload` alone is not enough). The auto deploy below
-does this itself.
+until it restarts (`caddy reload` alone is not enough). `deploy.sh` does this
+itself.
 
 ### Weekly disk cleanup
 
@@ -111,45 +111,37 @@ sudo systemctl enable --now docker-cleanup.timer
 Run it by hand with `sudo systemctl start docker-cleanup` and see the result
 with `journalctl -u docker-cleanup -n 5`.
 
-## Updating (automatic)
+## Updating: one command from your Mac
 
-Since 13 Dec 2026 a push to `main` deploys itself within about a minute
-(files in `autodeploy/`). `divinlink-deploy.timer` runs every minute; when
-`main` on GitHub has a new commit, `divinlink-deploy`:
-
-1. unpacks the commit to a staging folder, and validates a changed Caddyfile;
-2. builds the new image while the old one keeps serving (a failed build
-   changes nothing);
-3. swaps the API container, waits for its health check, and checks
-   `https://api.divinlink.com/health` through Cloudflare;
-4. puts the previous image and files back if the new version is not healthy;
-5. emails `DEPLOY_ALERT_EMAIL` (set in `.env`, sent through Resend) when a
-   deploy fails. A failed commit is not retried; push a fix.
-
-The server pulls from GitHub, so no port is opened and GitHub holds no
-secret. The repository is public, which is why this is not a self-hosted
-GitHub Actions runner: a fork's pull request could run code on it.
-
-While the API container is swapped, requests wait (Caddy holds them for up
-to 30 s) for about 10 seconds; none fail. A commit that does not change the
-image (docs, deploy files) does not restart the API.
+After your changes are committed, run from the repository root:
 
 ```bash
-journalctl -u divinlink-deploy -n 50              # what was deployed
-sudo cat /var/lib/divinlink-deploy/deployed       # live commit
-sudo systemctl start divinlink-deploy             # check now instead of waiting
-sudo systemctl stop divinlink-deploy.timer        # pause auto deploy
+./deploy/aws/deploy.sh
 ```
 
-Firewall, cleanup and deploy units are not installed by a deploy; install
-them by hand as shown in their sections. Install on a new server:
+It shows what will change (commit, and which `.env` settings were added,
+changed or removed, by name only), asks, then deploys. `--yes` skips the
+question.
 
-```bash
-sudo install -m 755 autodeploy/divinlink-deploy /usr/local/sbin/
-sudo cp autodeploy/divinlink-deploy.service autodeploy/divinlink-deploy.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now divinlink-deploy.timer
-```
+- **Code:** the commit you have checked out. Uncommitted changes stop it.
+- **Production settings:** `deploy/aws/.env` on your Mac. It is not in git,
+  and the first run copies it down from the server. To change a setting on
+  the server, edit this file and run the script. The repo-root `.env` is the
+  local development file (`APP_ENV=development`, `DEBUG=true`) and is never
+  sent; the script lists settings it has that production lacks, so a new
+  setting is not forgotten.
+- **Server scripts:** the firewall and weekly cleanup files are installed
+  when they changed.
+
+On the server the new image is built while the old one keeps serving. The
+API is swapped (requests wait about 10 seconds, none fail), its health check
+and `/health` through Cloudflare must pass, or the previous image, code and
+`.env` are put back. If neither the image nor `.env` changed, nothing
+restarts.
+
+`DEPLOY_HOST` and `DEPLOY_KEY` override the server address and SSH key
+(defaults: `ubuntu@13.207.171.38`, `~/.ssh/divinlink-key.pem`). SSH must be
+open for your IP.
 
 ## Logs
 
