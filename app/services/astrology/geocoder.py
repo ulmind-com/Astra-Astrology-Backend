@@ -1664,10 +1664,15 @@ async def geocode_place(
         offline_matches = _search_offline_gazetteer(city_norm, country_hint_cc, region_hint)
         local_candidates = curated_matches + offline_matches
         top_local_score = max((c.get("_score", 0.0) for c in local_candidates), default=0.0)
+        top_local_pop = max((int(c.get("population") or 0) for c in local_candidates), default=0)
 
-        # Short-circuit fast path when we already have confident city/suburb matches offline.
-        has_strong_local = top_local_score >= 180.0 or (
-            len(local_candidates) >= 2 and top_local_score >= 135.0
+        # Short-circuit fast path when curated hubs match or the offline index has rich
+        # coverage (e.g. a 250k+ metro or 5+ distinct matches). Ambiguous small towns like
+        # "anandpur" (only 2 small entries in GeoNames) still fan out once to Redis/remote
+        # so users see Madhya Pradesh, Jharkhand, Gujarat, Rajasthan, etc.
+        has_strong_local = (
+            (top_local_score >= 180.0 and top_local_pop >= 250_000)
+            or (len(local_candidates) >= 5 and top_local_score >= 165.0)
         )
         has_exact_curated = any(
             c.get("_source") == "curated" and c.get("_score", 0.0) >= 140.0

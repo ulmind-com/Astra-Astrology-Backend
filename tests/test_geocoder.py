@@ -105,3 +105,38 @@ async def test_geo_search_api_endpoint(client: AsyncClient):
     assert au_data and au_data[0]["country"] == "Australia"
     assert au_data[0]["timezone"] == 11.0
 
+
+@pytest.mark.asyncio
+async def test_ambiguous_small_town_fans_out_for_all_state_matches():
+    """Small towns with <5 offline hits (e.g. Anandpur) must also include remote state matches."""
+    _RAW_CACHE.clear()
+    mock_open_meteo = AsyncMock(
+        return_value=[
+            {
+                "display_name": "Anandpur, Madhya Pradesh, India",
+                "place": "Anandpur",
+                "city": "Anandpur",
+                "state": "Madhya Pradesh",
+                "country": "India",
+                "country_code": "IN",
+                "population": 12000,
+                "latitude": 24.16,
+                "longitude": 77.31,
+                "_source": "open_meteo",
+            }
+        ]
+    )
+    with (
+        patch("app.services.astrology.geocoder._read_redis_geo", AsyncMock(return_value=None)),
+        patch("app.services.astrology.geocoder._write_redis_geo", AsyncMock(return_value=None)),
+        patch("app.services.astrology.geocoder._fetch_open_meteo", mock_open_meteo),
+        patch("app.services.astrology.geocoder._fetch_photon", AsyncMock(return_value=[])),
+        patch("app.services.astrology.geocoder._fetch_nominatim", AsyncMock(return_value=[])),
+    ):
+        results = await geocode_place("anandpur")
+
+    states = {r.get("state") for r in results}
+    assert "Odisha" in states
+    assert "Punjab" in states
+    assert "Madhya Pradesh" in states
+    assert mock_open_meteo.await_count == 1
