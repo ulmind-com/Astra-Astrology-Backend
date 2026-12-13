@@ -96,3 +96,10 @@ def setup_logging() -> None:
         except Exception as exc:
             logger.warning("Failed to configure Grafana Loki handler: {}", exc)
 
+    # logger.remove() above also dropped the OpenTelemetry log sink, which is
+    # attached earlier, when the app is built. Put it back, or no log after
+    # this point reaches Grafana.
+    from app.core.telemetry import attach_log_sink
+
+    attach_log_sink()
+

@@ -30,6 +30,7 @@ from app.core.config import settings
 
 _log_provider: LoggerProvider | None = None
 _otel_logger: Any = None
+_log_sink_id: int | None = None
 
 
 def _parse_headers(header_str: str) -> dict[str, str]:
@@ -79,6 +80,23 @@ def _loguru_to_otel_sink(message: Any) -> None:
         _otel_logger.emit(log_record)
     except Exception:
         pass
+
+
+def attach_log_sink() -> None:
+    """(Re)attach the Loguru sink that forwards logs to Grafana.
+
+    Telemetry starts when the app is built, but ``setup_logging()`` runs later,
+    at startup, and begins with ``logger.remove()``, which drops every sink,
+    this one included. It calls this again afterwards. Safe to call any number
+    of times: the previous sink is removed first, so logs are never sent twice.
+    """
+    global _log_sink_id
+    if _otel_logger is None:
+        return
+    if _log_sink_id is not None:
+        with contextlib.suppress(ValueError):
+            logger.remove(_log_sink_id)
+    _log_sink_id = logger.add(_loguru_to_otel_sink, level=settings.LOG_LEVEL.upper(), enqueue=True)
 
 
 def init_telemetry(app: FastAPI | None = None) -> bool:
@@ -136,7 +154,7 @@ def init_telemetry(app: FastAPI | None = None) -> bool:
     _otel_logger = _log_provider.get_logger("divinlink.backend")
 
     # Hook Loguru to send logs to OpenTelemetry asynchronously
-    logger.add(_loguru_to_otel_sink, level=settings.LOG_LEVEL.upper(), enqueue=True)
+    attach_log_sink()
 
     # 6. FastAPI auto-instrumentation
     if app:
