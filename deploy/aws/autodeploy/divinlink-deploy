@@ -119,7 +119,9 @@ rsync -a --delete --chown=ubuntu:ubuntu --exclude=/deploy/aws/.env "$STATE/stage
 
 # --- 2. build (the running API is untouched) --------------------------------
 docker image tag "$IMAGE:latest" "$IMAGE:previous" 2>/dev/null
-if ! out=$(compose build api 2>&1); then
+# No provenance attestation: it carries a build timestamp, so every build got a
+# new image ID and the API restarted even when nothing in the image changed.
+if ! out=$(BUILDX_NO_DEFAULT_ATTESTATIONS=1 compose build api 2>&1); then
   restore_files
   fail "the image did not build" "$(echo "$out" | tail -25)"
 fi
