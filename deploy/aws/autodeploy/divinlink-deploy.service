@@ -1,0 +1,10 @@
+[Unit]
+Description=Deploy the newest main branch of the backend
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/divinlink-deploy
+TimeoutStartSec=30min
