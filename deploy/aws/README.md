@@ -83,7 +83,30 @@ sudo systemctl enable --now cloudflare-firewall.service cloudflare-firewall-refr
 If the API ever stops answering through Cloudflare, `sudo cloudflare-firewall off`
 opens 80/443 again at once.
 
-After changing the Caddyfile, run `docker compose restart caddy`. A deploy
+After changing the Caddyfile, run `docker compose restart caddy`.
+
+### Weekly disk cleanup
+
+Installed on the server since 13 Dec 2026 (files in `maintenance/`). Every
+deploy leaves the previous build's cache behind. `docker-cleanup.timer` runs
+every Sunday night (about 03:00 IST Monday) and:
+
+- removes untagged old images (never the running ones);
+- keeps the newest 4 GB of build cache, so the next deploy stays fast;
+- drops all unused build cache if the disk is 80% full or more;
+- trims the system journal to 30 days.
+
+Install on a new server:
+
+```bash
+sudo install -m 755 maintenance/docker-cleanup /usr/local/sbin/
+sudo cp maintenance/docker-cleanup.service maintenance/docker-cleanup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now docker-cleanup.timer
+```
+
+Run it by hand with `sudo systemctl start docker-cleanup` and see the result
+with `journalctl -u docker-cleanup -n 5`. A deploy
 with `tar -x` writes a new file, and a running Caddy keeps reading the old one
 until it restarts (`caddy reload` alone is not enough).
 

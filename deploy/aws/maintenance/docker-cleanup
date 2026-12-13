@@ -1,0 +1,20 @@
+#!/bin/bash
+# Weekly disk cleanup for the Docker host. Every deploy builds a new image
+# and leaves the previous build's cache behind; left alone it fills the disk.
+# Keeps the newest cache (so the next deploy stays fast) and never touches
+# the images or containers that are running.
+set -uo pipefail
+
+KEEP_CACHE=4gb      # build cache kept for fast deploys
+FULL_AT=80          # disk % at which all unused build cache goes
+
+used() { df --output=pcent / | tail -1 | tr -dc '0-9'; }
+
+before=$(used)
+docker image prune -f >/dev/null                         # untagged old images only
+docker builder prune -f --max-used-space "$KEEP_CACHE" >/dev/null
+if [ "$(used)" -ge "$FULL_AT" ]; then
+  docker builder prune -af >/dev/null                    # disk nearly full
+fi
+journalctl --vacuum-time=30d >/dev/null 2>&1
+echo "docker-cleanup: disk ${before}% -> $(used)%"

@@ -1,0 +1,10 @@
+[Unit]
+Description=Remove old Docker build cache and untagged images
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+Nice=10
+IOSchedulingClass=idle
+ExecStart=/usr/local/sbin/docker-cleanup
