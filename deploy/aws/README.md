@@ -48,9 +48,18 @@ Leave `CLIENT_IP_HEADER` out of `.env`: compose sets it to `x-real-ip`.
 4. When traffic has moved: set `RUN_BACKGROUND_JOBS=true` here,
    `docker compose up -d`, then suspend the Render service.
 
-If the record is ever switched to the orange cloud (Cloudflare proxy), set
-`CLIENT_IP_HEADER=cf-connecting-ip` **and** allow ports 80/443 only from
-Cloudflare's IP ranges, otherwise anyone can fake that header.
+The `api` record can be switched to the orange cloud (Cloudflare proxy).
+Caddy already trusts `Cf-Connecting-Ip` from Cloudflare's IP ranges only and
+passes the visitor's address on as `X-Real-IP`, so `CLIENT_IP_HEADER` stays
+`x-real-ip`. Cloudflare's SSL/TLS mode must be Full or Full (strict). After
+switching, allow ports 80/443 in the security group only from Cloudflare's
+ranges, so nobody can reach the server around Cloudflare. If Cloudflare
+publishes new ranges (https://www.cloudflare.com/ips/), update both the
+Caddyfile and the security group.
+
+After changing the Caddyfile, run `docker compose restart caddy`. A deploy
+with `tar -x` writes a new file, and a running Caddy keeps reading the old one
+until it restarts (`caddy reload` alone is not enough).
 
 ## Updating
 
