@@ -235,3 +235,58 @@ def test_unified_kundli_enrichment_and_siddh_rule38():
         assert res.tajika_annual.get("muntha_sign_local")
         assert len(res.tajika_annual.get("office_bearers", [])) == 5
         assert len(res.tajika_annual.get("planets", [])) == 9
+
+
+def test_siddh_expanded_gender_conjunction_d9_career():
+    """Verify Male vs Female marriage rules, conjunctions, D9 Navamsa & career sutras."""
+    from types import SimpleNamespace
+    from app.services.astrology.siddh_sutras import evaluate_kundli_siddh_sutras
+
+    def _pl(name, house, sign, d9_sign=None, d9_house=None, retro=False):
+        return SimpleNamespace(
+            name=name,
+            house_num=house,
+            sign_num=sign,
+            d9_sign_num=d9_sign or sign,
+            d9_house_num=d9_house or house,
+            is_retrograde=retro,
+        )
+
+    planets = [
+        _pl("Sun", 10, 1, d9_sign=1, d9_house=10),
+        _pl("Moon", 4, 2, d9_sign=2, d9_house=4),      # Moon exalted in Taurus (Female #102) & Vargottama
+        _pl("Mars", 7, 10, d9_sign=10, d9_house=7),
+        _pl("Mercury", 9, 6, d9_sign=6, d9_house=9),    # Exalted Mercury in Virgo
+        _pl("Jupiter", 3, 12, d9_sign=12, d9_house=3),  # Jupiter 6th from Mercury -> Vaak Siddhi (#222)
+        _pl("Venus", 6, 12, d9_sign=12, d9_house=6),    # Venus in Pisces (Male #218) & 6th (Male #198)
+        _pl("Saturn", 3, 11, d9_sign=11, d9_house=3),
+        _pl("Rahu", 12, 8, d9_sign=8, d9_house=12),     # 10th from Saturn -> Rise away (#230)
+        _pl("Ketu", 6, 2, d9_sign=2, d9_house=6),
+    ]
+
+    for lang in ("en", "bn", "hi"):
+        male_res = evaluate_kundli_siddh_sutras(
+            d1_asc_sign=4, d1_planets=planets, gender="male", language=lang, birth_hour=12, native_name="Aarav"
+        )
+        female_res = evaluate_kundli_siddh_sutras(
+            d1_asc_sign=4, d1_planets=planets, gender="female", language=lang, birth_hour=12, native_name="Meera"
+        )
+        m_codes = {s["code"] for s in male_res["sutras"]}
+        f_codes = {s["code"] for s in female_res["sutras"]}
+        assert "sutra_male_venus_pisces" in m_codes
+        assert "sutra_male_venus_6th_spouse_care" in m_codes
+        assert "sutra_female_exalted_moon_inlaws" in f_codes
+        assert "sutra_d9_vargottama_planets" in m_codes
+        assert "sutra_d9_marriage_dharma" in m_codes
+        assert "sutra_career_saturn_10th_rahu" in m_codes
+        assert "sutra_career_vaak_siddhi_yoga" in m_codes
+        assert "sutra_career_10th_house_field" in m_codes
+        for bucket in ("sutras", "medical_yogas", "remedies", "astro_vastu"):
+            for item in male_res[bucket] + female_res[bucket]:
+                txt = item["title"] + " " + item["description"]
+                if lang == "en":
+                    assert not _INDIC_RE.search(txt), txt
+                elif lang == "bn":
+                    assert not _DEVANAGARI_RE.search(txt), txt
+                elif lang == "hi":
+                    assert not _BENGALI_RE.search(txt), txt

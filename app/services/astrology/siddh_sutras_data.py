@@ -443,6 +443,16 @@ PLANET_HOUSE_SUTRAS: dict[tuple[str, int], tuple[str, str, TriText, TriText]] = 
             "तीव्र बुद्धि देता है; बड़े भाई-बहन से सहयोग सीमित रह सकता है, जिससे जातक स्व-बल पर आगे बढ़ता है।",
         ),
     ),
+    ("Sun", 8): (
+        "sutra_8th_sun_privacy",
+        "Siddh Sutra #130",
+        ("8th House Sun — Guard Household Privacy", "অষ্টম সূর্য — পারিবারিক গোপনীয়তা রক্ষা", "अष्टम सूर्य — पारिवारिक गोपनीयता रक्षा"),
+        (
+            "Keep intimate domestic decisions private rather than airing them with outsiders so partner peace stays protected (#130).",
+            "ঘরের অভ্যন্তরীণ বা ব্যক্তিগত কথা বাইরের লোকের কাছে প্রকাশ না করলে দাম্পত্য শান্তি সুরক্ষিত থাকে (#১৩০)।",
+            "घर की निजी बातें बाहर वालों से साझा न करें; पारिवारिक गोपनीयता बनाए रखने से दांपत्य शांति रहती है (#130)।",
+        ),
+    ),
     ("Sun", 12): (
         "sutra_12th_sun_medicine_credit",
         "Siddh Sutra #28, #552, #672",
@@ -591,6 +601,16 @@ PLANET_HOUSE_SUTRAS: dict[tuple[str, int], tuple[str, str, TriText, TriText]] = 
             "Channel high energy calmly during marriage milestones and partner discussions to avoid friction or arguments on key celebration days (#41).",
             "বিবাহ ও দাম্পত্য আলোচনায় রাগ ও তাড়াহুড়ো নিয়ন্ত্রণ করলে সম্পর্ক দৃঢ় হয় এবং শুভদিনের বিতর্ক এড়ানো যায়।",
             "विवाह व साझेदारी के निर्णयों में क्रोध और जल्दबाजी से बचें ताकि शुभ अवसर पर विवाद न हो।",
+        ),
+    ),
+    ("Mars", 8): (
+        "sutra_8th_mars_inlaws",
+        "Siddh Sutra #187",
+        ("8th House Mars — Patience with In-Laws & Joint Resources", "অষ্টম মঙ্গল — শ্বশুরবাড়ির সাথে ধৈর্য ও শান্তি", "अष्टम मंगल — ससुराल पक्ष से धैर्य व शांत संवाद"),
+        (
+            "Avoid fiery reactions in in-law conversations or joint asset talks (#187); measured calmness prevents unnecessary friction.",
+            "শ্বশুরবাড়ি বা যৌথ সম্পত্তির আলোচনায় উত্তেজনা এড়িয়ে শান্তভাবে কথা বললে অযথা মনোমালিন্য হয় না (#১৮৭)।",
+            "ससुराल या संयुक्त मामलों में उग्र प्रतिक्रिया से बचें; शांत संवाद से अनावश्यक टकराव टलता है (#187)।",
         ),
     ),
     ("Mercury", 1): (
@@ -893,6 +913,16 @@ PLANET_HOUSE_SUTRAS: dict[tuple[str, int], tuple[str, str, TriText, TriText]] = 
             "ससुराल पक्ष से गलतफहमी या अनबन की संभावना रहती है; सौहार्दपूर्ण स्पष्टता व मर्यादित सीमा बनाए रखें।",
         ),
     ),
+    ("Rahu", 9): (
+        "sutra_9th_rahu_horizons",
+        "Siddh Sutra #230-231",
+        ("9th House Rahu — Unconventional Marriage & Wide Horizons", "নবম রাহু — প্রথার বাইরে বিবাহ ও সুদূর ভাগ্যযোগ", "नवम राहु — सीमाओं से परे विवाह व दूरस्थ भाग्य"),
+        (
+            "Favors inter-cultural/unconventional alliance or study beyond narrow traditions; broadened global worldview lifts fortune (#231).",
+            "ভিন্ন সংস্কৃতি, দূরবর্তী অঞ্চল বা প্রচলিত ছকের বাইরে গিয়ে বিবাহ ও উচ্চশিক্ষায় ভাগ্য খোলার প্রবণতা থাকে (#২৩১)।",
+            "अपनी परंपरा/क्षेत्र से भिन्न या दूरस्थ परिवेश में विवाह और उच्च प्रगति का प्रबल योग बनता है (#231)।",
+        ),
+    ),
     ("Rahu", 12): (
         "sutra_12th_rahu_dental_youth",
         "Siddh Sutra #43",
@@ -1189,4 +1219,145 @@ NAME_INITIAL_SUTRAS: dict[str, tuple[str, TriText, TriText]] = {
     "U": ("Siddh Sutra #503-504", ("Initial 'U' — Healing Magnet for Knowledge & Wealth", "নামের আদ্যক্ষর 'U' — জ্ঞান-ধন আকর্ষণ ও নিরাময় ক্ষমতা", "नामाक्षर 'U' — ज्ञान-धन आकर्षण व हीलर प्रवृत्ति"), ("Naturally attracts wisdom and abundance and excels in healing or problem-solving fields.", "স্বভাবতই জ্ঞান ও সম্পদ সঞ্চয় করেন এবং অন্যের কষ্ট বা সমস্যা দূর করার ক্ষমতা রাখেন।", "ज्ञान व धन स्वाभाविक रूप से संचित होता है तथा दूसरों की पीड़ा दूर करने की अद्भुत क्षमता रहती है।")),
     "V": ("Siddh Sutra #473, #505-506", ("Initial 'V' — Sharp Analyst & Refined Taste", "নামের আদ্যক্ষর 'V' — সূক্ষ্ম বিশ্লেষক ও রুচিশীল ব্যক্তিত্ব", "नामाक्षर 'V' — सूक्ष्म विश्लेषक व परिष्कृत शैली"), ("Scans details sharply with refined taste in attire; guard against over-analysis migraines.", "সূক্ষ্ম বিশ্লেষণ ক্ষমতা ও রুচিশীল পোশাকপ্রিয়তা থাকে; অতিরিক্ত ভাবনায় মাথাব্যথা এড়ান।", "तीव्र विश्लेषणात्मक बुद्धि व आकर्षक पहनावा पसंद होता है; अति-विश्लेषण व माइग्रेन से बचें।")),
     "Y": ("Siddh Sutra #476", ("Initial 'Y' — Weighty Spoken Word (Vaak Siddhi)", "নামের আদ্যক্ষর 'Y' — কথার বিশেষ শক্তি (বাক-সিদ্ধি)", "नामाक्षर 'Y' — वाणी प्रभाव (कही बातें सच होना)"), ("Words carry surprising prophetic weight (#476); consciously bless outcomes and speak constructively.", "আপনার বলা কথা অনেক সময় সত্য হয়ে যায়; তাই সর্বদা ইতিবাচক ও মঙ্গলজনক কথা বলুন।", "आपके कहे शब्द अक्सर सत्य साबित होते हैं; इसलिए सदैव शुभ और सकारात्मक वाणी का प्रयोग करें।")),
+}
+
+# ---------------------------------------------------------------------------
+# Planetary Conjunction Pair Sutras (Siddh Jyotish Book #1–#704)
+# ---------------------------------------------------------------------------
+CONJUNCTION_PAIR_SUTRAS: tuple[tuple[str, str, str, str, TriText, TriText], ...] = (
+    (
+        "Sun",
+        "Venus",
+        "sutra_conj_sun_venus",
+        "Siddh Sutra #228",
+        ("Sun + Venus — Familiar Roots & Dignified Alliance", "সূর্য + শুক্র — পরিচিত পরিবেশে বিবাহ ও মর্যাদা", "सूर्य + शुक्र — परिचित परिवेश में विवाह व गरिमा"),
+        (
+            "Marriage partner often hails from your own hometown, cultural circle, or respected community network (#228).",
+            "জীবনসঙ্গী নিজ শহর, সমমর্যাদার পরিবার বা পরিচিত সামাজিক পরিসরের মধ্য থেকে আসার প্রবল সম্ভাবনা থাকে (#২২৮)।",
+            "जीवनसाथी अपने ही शहर, समाज या परिचित प्रतिष्ठित परिवेश से मिलने का प्रबल योग बनता है (#228)।",
+        ),
+    ),
+    (
+        "Venus",
+        "Mercury",
+        "sutra_conj_venus_mercury",
+        "Siddh Sutra #189",
+        ("Venus + Mercury — Playful Friendship in Marriage", "শুক্র + বুধ — হাসি-মজা ও বন্ধুত্বপূর্ণ দাম্পত্য", "शुक्र + बुध — हास्य-विनोद व मित्रवत दांपत्य"),
+        (
+            "Infuses partnership with wit, conversation, humor, and lively companionship rather than dry formality (#189).",
+            "দাম্পত্য জীবন আনুষ্ঠানিকতার বদলে বন্ধুত্ব, রসিকতা ও প্রাণবন্ত কথোপকথনে ভরে থাকে (#১৮৯)।",
+            "दांपत्य जीवन में औपचारिकता की जगह मित्रता, हंसी-मजाक और जीवंत संवाद बना रहता है (#189)।",
+        ),
+    ),
+    (
+        "Venus",
+        "Rahu",
+        "sutra_conj_venus_rahu",
+        "Siddh Sutra #541",
+        ("Venus + Rahu — Magnetic Charm & Aesthetic Appeal", "শুক্র + রাহু — স্বতন্ত্র আকর্ষণ ও আধুনিক রুচি", "शुक्र + राहु — विशिष्ट आकर्षण व सौंदर्य योग"),
+        (
+            "Gives distinctive facial/smile magnetism (often dimples #541) and modern taste in design, media, or hospitality.",
+            "হাসিতে বা অভিব্যক্তিতে এক স্বতন্ত্র আকর্ষণ ও আধুনিক শিল্প-সৌন্দর্যবোধ তৈরি করে (#৫৪১)।",
+            "चेहरे या मुस्कान में विशेष आकर्षण (अक्सर डिम्पल #541) और आधुनिक सौंदर्य/कला रुचि देता है।",
+        ),
+    ),
+    (
+        "Sun",
+        "Saturn",
+        "sutra_conj_sun_saturn",
+        "Siddh Sutra #80",
+        ("Sun + Saturn — Administrative Hub & Structured Authority", "সূর্য + শনি — প্রশাসনিক ক্ষেত্র ও রাজধানী-শহর যোগ", "सूर्य + शनि — प्रशासनिक क्षेत्र व राजधानी नगर योग"),
+        (
+            "Links career destiny toward state/capital cities, public administration, or major regulatory organizations (#80).",
+            "কর্মজীবন রাজধানী শহর, বড় প্রশাসনিক কেন্দ্র বা সুসংগঠিত সরকারি/কর্পোরেট প্রতিষ্ঠানের দিকে টানে (#৮০)।",
+            "करियर को राजधानी नगर, प्रशासनिक केंद्र या बड़े संस्थागत कार्यक्षेत्र की ओर प्रेरित करता है (#80)।",
+        ),
+    ),
+    (
+        "Saturn",
+        "Ketu",
+        "sutra_conj_saturn_ketu",
+        "Siddh Sutra #90",
+        ("Saturn + Ketu — Sacred Fairness Toward Helpers", "শনি + কেতু — অধস্তন ও সেবকদের প্রতি ন্যায়বোধ", "शनि + केतु — सहयोगियों व श्रमिकों के प्रति न्याय"),
+        (
+            "Treating domestic helpers, staff, and workers with unfailing dignity unlocks hidden protection and karmic grace (#90).",
+            "কর্মচারী ও শ্রমজীবীদের প্রতি ন্যায় ও সম্মান বজায় রাখলে অদৃশ্য কর্মিক সুরক্ষা ও আশীর্বাদ মেলে (#৯০)।",
+            "सेवकों, कर्मचारियों व श्रमिकों का पूरा सम्मान करने से प्रबल अदृश्य कर्मिक सुरक्षा मिलती है (#90)।",
+        ),
+    ),
+    (
+        "Mars",
+        "Mercury",
+        "sutra_conj_mars_mercury",
+        "Siddh Sutra #542",
+        ("Mars + Mercury — Fast Technical Wit & Nerve Relief", "মঙ্গল + বুধ — তীক্ষ্ণ যুক্তি ও স্নায়ু-মাংসপেশীর যত্ন", "मंगल + बुध — तीव्र तर्कशक्ति व नस-मांसपेशी देखभाल"),
+        (
+            "Produces razor-sharp debate, coding/engineering focus, and mechanical wit; pair with stretching for nerves & muscles (#542).",
+            "যুক্তি ও প্রযুক্তিগত দক্ষতা প্রবল করে; পাশাপাশি স্নায়ু ও মাংসপেশী সচল রাখতে নিয়মিত স্ট্রেচিং করুন (#৫৪২)।",
+            "तीक्ष्ण तर्क व तकनीकी बुद्धि देता है; साथ ही नसों व मांसपेशियों के स्वास्थ्य हेतु नियमित व्यायाम करें (#542)।",
+        ),
+    ),
+    (
+        "Sun",
+        "Rahu",
+        "sutra_conj_sun_rahu",
+        "Siddh Sutra #132",
+        ("Sun + Rahu — Orderly Workspace Focus", "সূর্য + রাহু — পরিচ্ছন্ন কর্মস্থল ও শৃঙ্খলা", "सूर्य + राहु — स्वच्छ कार्यस्थल व अनुशासन"),
+        (
+            "Clutter on desks or in rooms drains focus with Sun–Rahu; keeping surroundings visibly crisp immediately clarifies momentum (#132).",
+            "টেবিল বা ঘর অগোছালো থাকলে মনোযোগ নষ্ট হয়; কর্মস্থল ও ঘর সর্বদা পরিপাটি রাখলে সাফল্যের পথ খোলে (#১৩২)।",
+            "कार्यस्थल या कमरे में बिखराव रहने से प्रगति धीमी होती है; स्वच्छ और व्यवस्थित स्थान रखने से गति आती है (#132)।",
+        ),
+    ),
+)
+
+# ---------------------------------------------------------------------------
+# 10th House Career & Business Selection Matrix
+# ---------------------------------------------------------------------------
+CAREER_FIELD_BY_PLANET: dict[str, TriText] = {
+    "Sun": (
+        "Government administration, public leadership, medicine, authoritative advisory, or senior executive management.",
+        "সরকারি প্রশাসন, উচ্চ নেতৃত্ব, চিকিৎসা, নীতি-নির্ধারণ বা শীর্ষ নির্বাহী ব্যবস্থাপনা।",
+        "सरकारी प्रशासन, उच्च नेतृत्व, चिकित्सा, नीति-निर्माण या वरिष्ठ प्रबंधन क्षेत्र।",
+    ),
+    "Moon": (
+        "Hospitality, healthcare/nursing, dairy/liquids, HR/counseling, travel, and public-facing wellness industries.",
+        "হসপিটালিটি, স্বাস্থ্যসেবা, তরল/খাদ্য বাণিজ্য, মানবসম্পদ, ভ্রমণ ও জনসংযোগ।",
+        "हॉस्पिटैलिटी, स्वास्थ्य सेवा, तरल/खाद्य व्यापार, मानव संसाधन, पर्यटन और परामर्श।",
+    ),
+    "Mars": (
+        "Engineering, software infrastructure, construction/real estate, defense, surgical/dental care, manufacturing, or sports.",
+        "ইঞ্জিনিয়ারিং, সফটওয়্যার পরিকাঠামো, নির্মাণ/রিয়েল এস্টেট, প্রতিরক্ষা, শল্যচিকিৎসা বা ক্রীড়া।",
+        "इंजीनियरिंग, तकनीकी निर्माण, रियल एस्टेट, रक्षा, सर्जरी, विनिर्माण या खेल जगत।",
+    ),
+    "Mercury": (
+        "Analytics, software/AI engineering, chartered accountancy, commerce/trading, teaching, law, and digital media.",
+        "অ্যানালিটিক্স, সফটওয়্যার/আইটি, চার্টার্ড অ্যাকাউন্টেন্সি, ব্যবসা, শিক্ষকতা, আইন ও ডিজিটাল মিডিয়া।",
+        "एनालिटिक्स, सॉफ्टवेयर/IT, वित्त व सीए, व्यापार, शिक्षण, कानून एवं डिजिटल मीडिया।",
+    ),
+    "Jupiter": (
+        "Advisory, wealth/banking, higher education, law/judiciary, spiritual/Vedic consulting, and institutional mentoring.",
+        "উচ্চশিক্ষা, ব্যাংকিং/অর্থনীতি, আইন/বিচার, পরামর্শদান ও প্রতিষ্ঠান পরিচালনা।",
+        "उच्च शिक्षा, बैंकिंग व वित्त, कानून, परामर्श, शिक्षण व संस्थागत मार्गदर्शन।",
+    ),
+    "Venus": (
+        "Luxury retail, architecture/interior design, fashion, media/entertainment, beauty wellness, and automotive trade.",
+        "লাক্সারি ব্যবসা, আর্কিটেকচার/ডিজাইন, ফ্যাশন, মিডিয়া-বিনোদন, ওয়েলনেস ও অটোমোবাইল।",
+        "लग्जरी व्यापार, वास्तुकला/डिजाइन, फैशन, मीडिया-मनोरंजन, वेलनेस व वाहन व्यवसाय।",
+    ),
+    "Saturn": (
+        "Heavy industry, structured IT systems, civic operations, law/compliance, logistics, and long-horizon asset building.",
+        "বৃহৎ শিল্প, সুসংগঠিত আইটি সিস্টেম, আইন/কমপ্লায়েন্স, লজিস্টিকস ও দীর্ঘমেয়াদি সম্পদ নির্মাণ।",
+        "उद्योग, सुव्यवस्थित IT सिस्टम, कानून/अनुपालन, लॉजिस्टिक्स एवं दीर्घकालिक निर्माण।",
+    ),
+    "Rahu": (
+        "Global/MNC tech, cross-border digital business, aviation, research, disruptive startups, and specialized niche consulting.",
+        "গ্লোবাল/এমএনসি টেক, আন্তর্জাতিক ডিজিটাল ব্যবসা, গবেষণা, স্টার্টআপ ও আধুনিক প্রযুক্তি।",
+        "ग्लोबल/MNC टेक, अंतरराष्ट्रीय डिजिटल व्यापार, अनुसंधान, स्टार्टअप व विशेष परामर्श।",
+    ),
+    "Ketu": (
+        "Deep research, astrology/occult sciences, medicine/diagnostics, spiritual teaching, coding architecture, and quality auditing.",
+        "গভীর গবেষণা, জ্যোতিষ/আধ্যাত্মিক বিজ্ঞান, ডায়াগনস্টিক চিকিৎসা, অডিটিং ও আর্কিটেকচার।",
+        "गहन शोध, ज्योतिष/अध्यात्म विज्ञान, चिकित्सा निदान, ऑडिटिंग व सॉफ्टवेयर आर्किटेक्चर।",
+    ),
 }

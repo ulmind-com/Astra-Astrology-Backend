@@ -110,6 +110,8 @@ SATURN_NATAL_PLANET_EFFECTS: dict[str, tuple[str, str, str]] = {
 
 
 from app.services.astrology.siddh_sutras_data import (
+    CAREER_FIELD_BY_PLANET,
+    CONJUNCTION_PAIR_SUTRAS,
     H4_HOME_PROFILE,
     H11_SPOUSE_PREFERENCE,
     KETU_DETACHMENT_BY_SIGN,
@@ -202,6 +204,20 @@ def evaluate_kundli_siddh_sutras(
     def same_house(p1: str, p2: str) -> bool:
         h1, h2 = house_of(p1), house_of(p2)
         return bool(h1 and h2 and h1 == h2)
+
+    def d9_sign_of(planet: str) -> int:
+        p = by_name.get(planet)
+        return int(getattr(p, "d9_sign_num", 0) or 0) if p else 0
+
+    def d9_house_of(planet: str) -> int:
+        p = by_name.get(planet)
+        return int(getattr(p, "d9_house_num", 0) or 0) if p else 0
+
+    def in_trine_from(anchor_h: int, target_h: int) -> bool:
+        if not anchor_h or not target_h:
+            return False
+        dist = ((target_h - anchor_h) % 12) + 1
+        return dist in (1, 5, 9)
 
     sutras: list[dict[str, str]] = []
     medical_yogas: list[dict[str, str]] = []
@@ -390,6 +406,346 @@ def evaluate_kundli_siddh_sutras(
             ),
             rule_ref="Siddh Sutra #680",
             category="conjunction",
+        )
+
+    for p1, p2, code, rule_ref, title, desc in CONJUNCTION_PAIR_SUTRAS:
+        if same_house(p1, p2):
+            add_sutra(code, title, desc, rule_ref=rule_ref, category="conjunction")
+
+    # --- 2b. Male vs Female Marriage & Relationship Subtle Rules (#1–#704) ---
+    is_female = (gender or "male").lower() == "female"
+    h_ven, s_ven = house_of("Venus"), sign_of("Venus")
+    h_mar, s_mar = house_of("Mars"), sign_of("Mars")
+    h_jup = house_of("Jupiter")
+    h_sat = house_of("Saturn")
+    h_sun = house_of("Sun")
+    h_mon, s_mon = house_of("Moon"), sign_of("Moon")
+    h_mer, s_mer = house_of("Mercury"), sign_of("Mercury")
+    h_rah, h_ket = house_of("Rahu"), house_of("Ketu")
+
+    if not is_female:
+        if s_ven == 12:
+            add_sutra(
+                "sutra_male_venus_pisces",
+                ("Exalted Venus in Pisces (Male Chart) — Graceful Rise", "মীন শুক্র (পুরুষ কুণ্ডলি) — সুশীলা সঙ্গী ও বিবাহোত্তর ভাগ্যোদয়", "मीन राशि शुक्र (पुरुष कुंडली) — सुशील जीवनसाथी व भाग्योदय"),
+                (
+                    "Exalted Venus promises a poised, refined partner and noticeable prosperity acceleration after marriage (#218).",
+                    "উচ্চস্থ মীন শুক্র মার্জিত, গুণবতী জীবনসঙ্গী এবং বিবাহের পর ভাগ্য ও সমৃদ্ধির দ্রুত উন্নতি দেয় (#২১৮)।",
+                    "उच्च का शुक्र सुशील, सौम्य व गुणी जीवनसाथी तथा विवाह उपरांत विशेष भाग्योदय प्रदान करता है (#218)।",
+                ),
+                rule_ref="Siddh Sutra #218",
+                category="marriage_gender",
+            )
+        if h_ven == 6:
+            add_sutra(
+                "sutra_male_venus_6th_spouse_care",
+                ("6th House Venus (Male Chart) — Partner Health Care", "ষষ্ঠ শুক্র (পুরুষ কুণ্ডলি) — বিবাহের পর সঙ্গীর স্বাস্থ্য যত্ন", "षष्ठ शुक्र (पुरुष कुंडली) — विवाह उपरांत जीवनसाथी स्वास्थ्य ध्यान"),
+                (
+                    "Schedule preventive health check-ups and stress-free routines for your wife after marriage (#198).",
+                    "বিবাহ পরবর্তী সময়ে জীবনসঙ্গীর নিয়মিত স্বাস্থ্য পরীক্ষা ও মানসিক প্রশান্তির প্রতি যত্নবান হওয়া উচিত (#১৯৮)।",
+                    "विवाह के बाद पत्नी के स्वास्थ्य और नियमित जांच पर विशेष ध्यान रखना अत्यंत शुभ होता है (#198)।",
+                ),
+                rule_ref="Siddh Sutra #198",
+                category="marriage_gender",
+            )
+        if h_ven == 10:
+            add_sutra(
+                "sutra_male_venus_10th_loyalty",
+                ("10th House Venus (Male Chart) — Steadfast Devotion", "দশম শুক্র (পুরুষ কুণ্ডলি) — একনিষ্ঠ দাম্পত্য নিষ্ঠা", "दशम शुक्र (पुरुष कुंडली) — दांपत्य निष्ठा व स्वास्थ्य सुरक्षा"),
+                (
+                    "Clean relational boundaries directly safeguard domestic peace and your wife's well-being (#139).",
+                    "সম্পর্কে সম্পূর্ণ স্বচ্ছতা ও একনিষ্ঠতা বজায় রাখলে গৃহশান্তি ও জীবনসঙ্গীর স্বাস্থ্য অটুট থাকে (#১৩৯)।",
+                    "रिश्तों में पूर्ण निष्ठा व स्पष्ट मर्यादा रखने से जीवनसाथी का स्वास्थ्य व गृह शांति सुरक्षित रहती है (#139)।",
+                ),
+                rule_ref="Siddh Sutra #139",
+                category="marriage_gender",
+            )
+        if in_trine_from(h_ven, h_sat) and in_trine_from(h_ven, h_rah):
+            add_sutra(
+                "sutra_male_venus_saturn_rahu_trine",
+                ("Venus–Saturn–Rahu Trine — Patient Care in Marriage", "শুক্র-শনি-রাহু ত্রিকোণ — দাম্পত্যে ধৈর্য ও যত্ন", "शुक्र-शनि-राहु त्रिकोण — दांपत्य सुख व धैर्य संरक्षण"),
+                (
+                    "Saturn and Rahu trining Venus bring periodic health sensitivity or emotional distance unless nurtured consistently (#215).",
+                    "শুক্রের ত্রিকোণে শনি ও রাহু থাকায় সঙ্গীর স্বাস্থ্য ও পারস্পরিক সময়দানে নিয়মিত যত্নশীল থাকা জরুরি (#২১৫)।",
+                    "शुक्र से त्रिकोण में शनि-राहु होने से जीवनसाथी की सेहत और आपसी संवाद का विशेष ध्यान रखें (#215)।",
+                ),
+                rule_ref="Siddh Sutra #215",
+                category="marriage_gender",
+            )
+    else:
+        if s_mon == 2:
+            add_sutra(
+                "sutra_female_exalted_moon_inlaws",
+                ("Exalted Moon (Female Chart) — Warmth with In-Laws", "উচ্চস্থ চন্দ্র (স্ত্রী কুণ্ডলি) — শ্বশুরবাড়ির সাথে কৌশলগত সম্প্রীতি", "उच्च चंद्रमा (स्त्री कुंडली) — ससुराल पक्ष से संवाद संतुलन"),
+                (
+                    "Avoid letting over-perfectionism spark friction with elders/in-laws; warm appreciation turns differences into harmony (#102).",
+                    "খুঁতখুঁতে মনোভাব এড়িয়ে শ্বশুরবাড়ির প্রবীণদের কাজের প্রশংসা করলে ঘরে অপূর্ব শান্তি বজায় থাকে (#১০২)।",
+                    "छोटी कमियाँ निकालने की बजाय बड़ों व सास के प्रयासों का सम्मान करने से संबंध अत्यंत मधुर रहते हैं (#102)।",
+                ),
+                rule_ref="Siddh Sutra #102",
+                category="marriage_gender",
+            )
+        if h_mar and h_sat and (((h_sat - h_mar) % 12) + 1) in (1, 5, 9, 3, 7, 11):
+            add_sutra(
+                "sutra_female_mars_saturn_enduring",
+                ("Mars–Saturn Link (Female Chart) — Mature Enduring Marriage", "মঙ্গল-শনি সংযোগ (স্ত্রী কুণ্ডলি) — বিলম্ব হলেও দৃঢ় দাম্পত্য", "मंगल-शनि योग (स्त्री कुंडली) — परिपक्व एवं स्थायी विवाह"),
+                (
+                    "May pace marriage slightly later, yet builds a deeply stable, loyal, long-lasting partnership once committed (#200).",
+                    "বিবাহ কিছুটা পরিপক্ব বয়সে হলেও দাম্পত্য বন্ধন অত্যন্ত দৃঢ়, দায়িত্বশীল ও দীর্ঘস্থায়ী হয় (#২০০)।",
+                    "विवाह में थोड़ा धैर्य/विलंब हो सकता है, लेकिन एक बार जुड़ने पर रिश्ता अत्यंत मजबूत व स्थायी रहता है (#200)।",
+                ),
+                rule_ref="Siddh Sutra #200",
+                category="marriage_gender",
+            )
+        if in_trine_from(h_mar, h_sun) and in_trine_from(h_mar, h_jup):
+            add_sutra(
+                "sutra_female_mars_sun_jup_elders",
+                ("Sun + Jupiter Trine Mars (Female Chart) — Blessed Match", "মঙ্গলের ত্রিকোণে সূর্য ও বৃহস্পতি — গুরুজনদের আশীর্বাদে বিবাহ", "मंगल से त्रिकोण सूर्य-गुरु — बड़ों के आशीर्वाद से विवाह"),
+                (
+                    "Marriage aligns cleanly through the counsel, blessings, and goodwill of respected elders (#219).",
+                    "পরিবারের গুরুজন ও পিতৃতুল্য ব্যক্তিদের সম্মতি ও আশীর্বাদেই শুভ বিবাহের যোগ সুনিশ্চিত হয় (#২১৯)।",
+                    "परिवार के बड़ों और गुरुजनों के आशीर्वाद व सहमति से ही उत्तम वैवाहिक रिश्ता तय होता है (#219)।",
+                ),
+                rule_ref="Siddh Sutra #219",
+                category="marriage_gender",
+            )
+        if in_trine_from(h_mar, h_mer):
+            add_sutra(
+                "sutra_female_mercury_mars_trine",
+                ("Mercury–Mars Trine (Female Chart) — Trust Guardrails", "বুধ-মঙ্গল ত্রিকোণ (স্ত্রী কুণ্ডলি) — দাম্পত্য বিশ্বাসে স্বচ্ছতা", "बुध-मंगल त्रिकोण (स्त्री कुंडली) — वैवाहिक विश्वास व संवाद"),
+                (
+                    "Maintain open boundaries, mutual devotion, and calm dialogue so third-party distractions never disturb domestic calm (#234).",
+                    "দাম্পত্য সম্পর্কে স্বচ্ছ যোগাযোগ ও পারস্পরিক বিশ্বাসের সীমানা দৃঢ় রাখুন যাতে বাইরের বিভ্রান্তি না আসে (#২৩৪)।",
+                    "वैवाहिक जीवन में पूर्ण पारदर्शिता व मधुर संवाद बनाए रखें ताकि किसी बाहरी आकर्षण से तनाव न हो (#234)।",
+                ),
+                rule_ref="Siddh Sutra #234",
+                category="marriage_gender",
+            )
+        if h_ven and h_jup == ((h_ven % 12) + 1):
+            add_sutra(
+                "sutra_female_jupiter_2nd_from_venus",
+                ("Jupiter 2nd from Venus (Female Chart) — Post-Marriage Rise", "শুক্রের দ্বিতীয়ে বৃহস্পতি — বিবাহের পর সৌভাগ্য উদয়", "शुक्र से द्वितीय गुरु (स्त्री कुंडली) — विवाह पश्चात भाग्योदय"),
+                (
+                    "Brings steady prosperity, support, and auspicious lifestyle growth after marriage (#193).",
+                    "বিবাহের পরপরই আর্থিক সচ্ছলতা, পারিবারিক মর্যাদা ও সৌভাগ্যের দ্রুত উন্নতি ঘটে (#১৯৩)।",
+                    "विवाह के पश्चात घर-परिवार में समृद्धि, प्रतिष्ठा और भाग्य में निरंतर उन्नति होती है (#193)।",
+                ),
+                rule_ref="Siddh Sutra #193",
+                category="marriage_gender",
+            )
+        if s_mar == 4 or h_mar in (6, 8, 12):
+            add_sutra(
+                "sutra_female_mars_care_ritual",
+                ("Challenged Mars (Female Chart) — Physical Vitality & Calm", "মঙ্গল প্রতিকার (স্ত্রী কুণ্ডলি) — শারীরিক উদ্যম ও স্থিরতা", "मंगल संतुलन (स्त्री कुंडली) — ऊर्जा, धैर्य व स्वास्थ्य"),
+                (
+                    "When Mars sits in tough angles or Cancer, avoid channeling anger inward; steady exercise and quiet grounding uplift vitality (#591).",
+                    "মঙ্গল সংবেদনশীল স্থানে থাকলে মানসিক চাপ নিজের ওপর নেবেন না—নিয়মিত শরীরচর্চা ও শান্ত মন তেজ বাড়ায় (#৫৯১)।",
+                    "मंगल संवेदनशील स्थिति में होने पर तनाव को मन पर हावी न होने दें—नियमित व्यायाम व धैर्य लाभकारी है (#591)।",
+                ),
+                rule_ref="Siddh Sutra #591",
+                category="marriage_gender",
+            )
+
+    if s_ven == 8:
+        add_sutra(
+            "sutra_venus_scorpio_depth",
+            ("Venus in Scorpio — Deep Devotion & Trust Balance", "বৃশ্চিকে শুক্র — গভীর ভালোবাসা ও অধিকারবোধ সংযম", "वृश्चिक में शुक्र — गहरा प्रेम व विश्वास संतुलन"),
+            (
+                "Creates fierce loyalty and intense affection; replace possessiveness with relaxed mutual trust (#21, #197).",
+                "সম্পর্কে গভীর আবেগ ও আনুগত্য দেয়; অতিরিক্ত সন্দেহ বা অধিকারবোধ এড়িয়ে পরস্পরকে বিশ্বাস করলে প্রেম অমর হয় (#২১, #১৯৭)।",
+                "रिश्तों में गहरा और तीव्र प्रेम रहता है; अत्यधिक पोजेसिवनेस से बचकर सहज विश्वास रखें (#21, #197)।",
+            ),
+            rule_ref="Siddh Sutra #21, #197",
+            category="marriage_gender",
+        )
+    if h_jup and h_sun == ((h_jup % 12) + 1):
+        add_sutra(
+            "sutra_sun_ahead_of_jupiter",
+            ("Sun Ahead of Jupiter — Father & Family Fortune Rise", "বৃহস্পতির পরের ভাবে সূর্য — জন্মের পর পরিবারের উত্থান", "बृहस्पति से आगे सूर्य — जन्म के बाद पिता की उन्नति"),
+            (
+                "Highlights a milestone rise in your father's recognition and family stability beginning shortly after your birth (#29, #196).",
+                "আপনার জন্মের পরপরই পিতা ও পরিবারের সামাজিক সম্মান এবং আর্থিক অবস্থার উল্লেখযোগ্য উন্নতি সূচিত হয় (#২৯, #১৯৬)।",
+                "आपके जन्म के तुरंत बाद पिता व परिवार के मान-सम्मान और आर्थिक स्थिति में विशेष उन्नति होती है (#29, #196)।",
+            ),
+            rule_ref="Siddh Sutra #29, #196",
+            category="marriage_gender",
+        )
+    if h_mar and h_ven and h_ket:
+        d_mv = (h_ven - h_mar) % 12
+        d_mk = (h_ket - h_mar) % 12
+        if 0 < d_mk < d_mv <= 5:
+            add_sutra(
+                "sutra_ketu_between_mars_venus",
+                ("Ketu Between Mars & Venus — Conscious Bonding Ritual", "মঙ্গল ও শুক্রের মাঝে কেতু — আন্তরিক সময়দানের প্রয়োজন", "मंगल-शुक्र मध्य केतु — आपसी जुड़ाव हेतु समय दान"),
+                (
+                    "When Ketu sits along the arc from Mars to Venus, deliberate dates and honest reassurance prevent silent drift (#207).",
+                    "মঙ্গল ও শুক্রের মধ্যবর্তী পথে কেতু থাকায় ব্যস্ততার মাঝেও সঙ্গীকে নিয়মিত সময় ও আন্তরিক কথা দেওয়া জরুরি (#২০৭)।",
+                    "मंगल और शुक्र के बीच केतु होने से व्यस्तता के बावजूद जीवनसाथी को समय और आत्मीय संवाद अवश्य दें (#207)।",
+                ),
+                rule_ref="Siddh Sutra #207",
+                category="marriage_gender",
+            )
+    if by_house.get(7):
+        h7_p = by_house[7]
+        if any(p in h7_p for p in ("Moon", "Mercury", "Venus", "Mars")):
+            add_sutra(
+                "sutra_7th_partner_temperament_youthful",
+                ("7th House Youthful Graha — Lively Partner Demeanor", "সপ্তমে চঞ্চল গ্রহ — প্রাণবন্ত ও তরুণ-মনস্ক সঙ্গী", "सप्तम भाव में चंचल ग्रह — युवा व जीवंत जीवनसाथी"),
+                (
+                    "Light-natured grahas in the 7th suggest a youthful-spirited, expressive partner who keeps marriage dynamic (#221).",
+                    "সপ্তম ভাবে চন্দ্র/বুধ/শুক্র/মঙ্গল থাকায় জীবনসঙ্গীর স্বভাবে চিরতরুণ প্রাণচাঞ্চল্য ও সজীবতা থাকে (#২২১)।",
+                    "सप्तम भाव में चंद्र/बुध/शुक्र/मंगल होने से जीवनसाथी युवा, ऊर्जावान व जीवंत स्वभाव का होता है (#221)।",
+                ),
+                rule_ref="Siddh Sutra #221",
+                category="marriage_gender",
+            )
+        if any(p in h7_p for p in ("Saturn", "Rahu", "Jupiter")):
+            add_sutra(
+                "sutra_7th_partner_temperament_mature",
+                ("7th House Grave Graha — Mature & Grounded Partner", "সপ্তমে গুরুগম্ভীর গ্রহ — পরিপক্ব ও স্থির জীবনসঙ্গী", "सप्तम भाव में गंभीर ग्रह — परिपक्व व जिम्मेदार साथी"),
+                (
+                    "Grave grahas in the 7th point toward a composed, thoughtful, or age-mature partner with steady commitment (#221).",
+                    "সপ্তমে শনি/বৃহস্পতি/রাহু থাকায় জীবনসঙ্গী দায়িত্বশীল, চিন্তাশীল ও পরিণত মানসিকতার হন (#২২১)।",
+                    "सप्तम भाव में शनि/गुरु/राहु होने से जीवनसाथी शांत, समझदार व परिपक्व दृष्टिकोण वाला होता है (#221)।",
+                ),
+                rule_ref="Siddh Sutra #221",
+                category="marriage_gender",
+            )
+
+    # --- 2c. Classical Navamsa (D9) Vargottama & Spouse/Dharma Synthesis ---
+    vargottama = [
+        pl for pl in ("Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn")
+        if sign_of(pl) and sign_of(pl) == d9_sign_of(pl)
+    ]
+    if vargottama:
+        v_en = ", ".join(vargottama)
+        v_bn = ", ".join(PLANET_LOCAL[p][1] for p in vargottama)
+        v_hi = ", ".join(PLANET_LOCAL[p][2] for p in vargottama)
+        add_sutra(
+            "sutra_d9_vargottama_planets",
+            ("Navamsa Vargottama Strength", "নবাংশ (D9) বর্গোত্তম গ্রহ বল", "नवांश (D9) वर्गोत्तम ग्रह बल"),
+            (
+                f"Vargottama {v_en} (identical sign in D1 & D9) delivers rare authenticity and enduring fruit across its Dasha periods.",
+                f"বর্গোত্তম {v_bn} (D1 ও D9 উভয় ছকে এক রাশিতে) নিজ দশা-অন্তর্দশায় স্থায়ী ও গভীর সুফল নিশ্চিত করে।",
+                f"वर्गोत्तम {v_hi} (D1 व D9 में समान राशि) अपनी दशा में अत्यंत स्थायी और प्रामाणिक परिणाम देता है।",
+            ),
+            rule_ref="Classical Navamsa (D9)",
+            category="navamsa_d9",
+        )
+    d9_spouse_p = d9_sign_of("Venus") if not is_female else (d9_sign_of("Jupiter") or d9_sign_of("Mars"))
+    d9_spouse_name_tri = PLANET_LOCAL["Venus"] if not is_female else PLANET_LOCAL["Jupiter"]
+    d9_7_occupants = [getattr(p, "name", "") for p in d1_planets if d9_house_of(getattr(p, "name", "")) == 7 and getattr(p, "name", "") != "Asc"]
+    d9_parts_en: list[str] = []
+    d9_parts_bn: list[str] = []
+    d9_parts_hi: list[str] = []
+    if d9_7_occupants:
+        d9_parts_en.append(f"D9 7th house hosts {', '.join(d9_7_occupants)}")
+        d9_parts_bn.append(f"নবাংশ সপ্তমে {', '.join(PLANET_LOCAL.get(x, (x, x, x))[1] for x in d9_7_occupants)}")
+        d9_parts_hi.append(f"नवांश सप्तम में {', '.join(PLANET_LOCAL.get(x, (x, x, x))[2] for x in d9_7_occupants)}")
+    if d9_spouse_p in (2, 7, 12, 4, 9):
+        d9_parts_en.append(f"strong {d9_spouse_name_tri[0]} in D9 anchors harmonious post-marriage maturity")
+        d9_parts_bn.append(f"D9-এ সবল {d9_spouse_name_tri[1]} বিবাহোত্তর জীবনকে স্থির ও মধুর করে")
+        d9_parts_hi.append(f"D9 में बली {d9_spouse_name_tri[2]} विवाह उपरांत जीवन को स्थिर व सुखद बनाता है")
+    if not d9_parts_en:
+        d9_parts_en.append("D9 planetary maturity emphasizes steady shared dharma in the second half of life")
+        d9_parts_bn.append("D9-এর গ্রহাবস্থান জীবনের মধ্যভাগে সহমর্মিতা ও ধৈর্যশীল উন্নতি নির্দেশ করে")
+        d9_parts_hi.append("D9 की ग्रह स्थिति मध्य आयु में संतुलित कर्म व दांपत्य परिपक्वता दर्शाती है")
+    add_sutra(
+        "sutra_d9_marriage_dharma",
+        ("Navamsa (D9) Marriage & Maturity Blueprint", "নবাংশ (D9) দাম্পত্য ও পরিণতি", "नवांश (D9) दांपत्य व परिपक्वता"),
+        (
+            "; ".join(d9_parts_en).capitalize() + ".",
+            " — ".join(d9_parts_bn) + "।",
+            " — ".join(d9_parts_hi) + "।",
+        ),
+        rule_ref="Classical Navamsa (D9)",
+        category="navamsa_d9",
+    )
+
+    # --- 2d. Career & Business Selection Rules (#24, #26, #199, #222, #230, #242, #608) ---
+    if h_sat and h_rah == (((h_sat + 9 - 1) % 12) + 1):
+        add_sutra(
+            "sutra_career_saturn_10th_rahu",
+            ("10th Rahu from Saturn — Rise Away from Birthplace", "শনির দশমে রাহু — জন্মস্থানের বাইরে বিশাল উন্নতি", "शनि से दशम राहु — जन्मस्थान से दूर भाग्योदय"),
+            (
+                "Working in a distant city, multinational network, or abroad triggers rapid career acceleration (#230).",
+                "নিজ জন্মস্থানের বাইরে বড় শহর, বহুজাতিক সংস্থা বা বিদেশে কর্মসংস্থান হলে ভাগ্য দ্রুত খুলে যায় (#২৩০)।",
+                "जन्मस्थान से दूर बड़े शहर, MNC या विदेश में कार्य करने से करियर में तेज उन्नति होती है (#230)।",
+            ),
+            rule_ref="Siddh Sutra #230",
+            category="career",
+        )
+    malefics = {"Sun", "Mars", "Saturn", "Rahu", "Ketu"}
+    if all(any(p in malefics for p in by_house.get(hx, [])) for hx in (1, 5, 9)):
+        add_sutra(
+            "sutra_career_159_malefics_relocate",
+            ("1-5-9 Dharma Malefics — Expand Beyond Hometown", "১-৫-৯ ত্রিকোণে কঠোর গ্রহ — বাইরে কর্মক্ষেত্র বিস্তার", "1-5-9 में क्रूर ग्रह — बाहर जाने पर प्रगति"),
+            (
+                "Venturing beyond hometown horizons converts intense 1-5-9 energy into decisive career authority (#608).",
+                "জন্মস্থান বা প্রচলিত গণ্ডির বাইরে গিয়ে নতুন শহরে বা ক্ষেত্রে কাজ করলে দ্রুত প্রতিষ্ঠা মেলে (#৬০৮)।",
+                "जन्मभूमि से बाहर नई दिशा या शहर में प्रयास करने से 1-5-9 त्रिकोण की ऊर्जा शिखर पर ले जाती है (#608)।",
+            ),
+            rule_ref="Siddh Sutra #608",
+            category="career",
+        )
+    if h_sat == 6:
+        add_sutra(
+            "sutra_career_6th_saturn_nocturnal",
+            ("6th House Saturn — Global Shift & Deep Focus Strength", "ষষ্ঠ শনি — আন্তর্জাতিক শিফট ও রাত্রিবলী কর্মক্ষমতা", "षष्ठ शनि — रात्रि/ग्लोबल शिफ्ट कार्य शक्ति"),
+            (
+                "Shani excels in the 6th through quiet late-evening productivity, global-timezone projects, or structured problem-solving (#199).",
+                "সন্ধ্যার পর বা আন্তর্জাতিক টাইমজোন ও গভীর মনোযোগের কাজে ষষ্ঠ শনি অসাধারণ সাফল্য এনে দেয় (#১৯৯)।",
+                "छठे भाव का शनि रात्रि/वैश्विक समय क्षेत्र व गहन अनुशासित कार्यशैली में विशेष सफलता दिलाता है (#199)।",
+            ),
+            rule_ref="Siddh Sutra #199",
+            category="career",
+        )
+    if h_sat == 5 or (h_mon and h_sat and (((h_mon - h_sat) % 12) + 1) in (7, 10)):
+        add_sutra(
+            "sutra_career_stability_discipline",
+            ("Career Continuity — Resist Impulsive Job Switches", "কর্মস্থিরতা সূত্র — হঠকারী চাকরি বদল এড়ান", "करियर स्थिरता — बार-बार बदलाव से बचाव"),
+            (
+                "Guard professional stability by finishing commitments calmly before switching roles; avoid over-drinking water mid-meal if Saturn sits in the 5th (#24, #26).",
+                "হুট করে কাজ না বদলে দীর্ঘমেয়াদি দক্ষতায় স্থির থাকুন; খাওয়ার মাঝে অতিরিক্ত জল পান এড়ালে একাগ্রতা বাড়ে (#২৪, #২৬)।",
+                "अधीरता में बार-बार कार्य न बदलें; भोजन के बीच अधिक पानी पीने से बचकर स्थिरता व एकाग्रता बढ़ाएँ (#24, #26)।",
+            ),
+            rule_ref="Siddh Sutra #24, #26",
+            category="career",
+        )
+    if s_mer == 6 and (same_house("Mercury", "Jupiter") or ((h_jup - h_mer) % 12) == 6):
+        add_sutra(
+            "sutra_career_vaak_siddhi_yoga",
+            ("Vaak Siddhi Yoga — Weighty Advisory Speech", "বাক-সিদ্ধি যোগ — পরামর্শ ও কথার অমোঘ প্রভাব", "वाक् सिद्धि योग — उच्च सलाह व वाणी प्रभाव"),
+            (
+                "Exalted Mercury touched by Jupiter turns speech and analysis into decisive prophetic clarity—thrives in law, consulting, media, and teaching (#222).",
+                "কন্যায় উচ্চস্থ বুধ বৃহস্পতির প্রভাবে বাচিক ও বিশ্লেষণী শক্তির শীর্ষ রূপ দেয়—আইন, পরামর্শ ও শিক্ষায় উজ্জ্বল (#২২২)।",
+                "कन्या में उच्च बुध पर गुरु के प्रभाव से वाणी व परामर्श अत्यंत प्रभावी व सत्यसिद्ध होते हैं (#222)।",
+            ),
+            rule_ref="Siddh Sutra #222",
+            category="career",
+        )
+    h10_sign = ((d1_asc_sign - 1 + 9) % 12) + 1
+    if h10_sign == 1:
+        add_sutra(
+            "sutra_career_10th_aries_ethics",
+            ("Aries in 10th — Guard Office Boundaries Calmly", "দশমে মেষ রাশি — কর্মস্থলে পেশাদার সীমারেখা", "दशम में मेष राशि — कार्यस्थल मर्यादा नियम"),
+            (
+                "High-drive workplace atmospheres can trigger office gossip or romantic drama; clear professionalism protects authority (#242).",
+                "কর্মক্ষেত্রে প্রাণবন্ত পরিবেশ থাকলেও পরিষ্কার পেশাদার সীমারেখা বজায় রাখলে সুনাম ও পদোন্নতি সুরক্ষিত থাকে (#২৪২)।",
+                "कार्यस्थल में गपशप व व्यर्थ आकर्षण से दूर रहकर स्पष्ट मर्यादा रखना पद और सम्मान की रक्षा करता है (#242)।",
+            ),
+            rule_ref="Siddh Sutra #242",
+            category="career",
+        )
+    h10_planets = by_house.get(10, [])
+    if h10_planets and h10_planets[0] in CAREER_FIELD_BY_PLANET:
+        cf_tri = CAREER_FIELD_BY_PLANET[h10_planets[0]]
+        add_sutra(
+            "sutra_career_10th_house_field",
+            ("10th House Career & Business Domain Fit", "দশম ভাব — উপযুক্ত কর্ম ও ব্যবসার ক্ষেত্র", "दशम भाव — उपयुक्त करियर एवं व्यापार क्षेत्र"),
+            cf_tri,
+            rule_ref="Siddh Career Canon",
+            category="career",
         )
 
     # --- 3. Retrograde Planet Sutras ---
