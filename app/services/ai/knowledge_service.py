@@ -162,7 +162,7 @@ async def seed_initial_knowledge_from_resources(force_reseed: bool = False) -> i
         AIKnowledgeDoc.category == "bnn_nadi", AIKnowledgeDoc.is_active == True
     ).count()
 
-    needs_upgrade = existing_count < 150 or tarot_count == 0 or lal_kitab_count == 0 or bnn_count == 0
+    needs_upgrade = existing_count < 4000 or tarot_count == 0 or lal_kitab_count < 250 or bnn_count == 0
     if not force_reseed and not needs_upgrade:
         await _seed_default_custom_rules(force_reseed=False)
         return existing_count
@@ -478,7 +478,7 @@ async def _seed_default_custom_rules(force_reseed: bool = False) -> None:
     non_learned_count = await AICustomRule.find(
         AICustomRule.category != "learned", AICustomRule.is_active == True
     ).count()
-    if non_learned_count >= 35 and not force_reseed:
+    if non_learned_count >= 41 and not force_reseed:
         return
 
     # Always preserve admin-approved feedback rules (`category == "learned"`)
@@ -891,6 +891,85 @@ async def _seed_default_custom_rules(force_reseed: bool = False) -> None:
             priority=10,
             is_active=True,
         ),
+        # --- NEW CANON COVERAGE (FACE MOLES, 1952 LAL KITAB, VASTU 32-PADA, COMPOUND/MOBILE PAIRS, SIDDH SUTRAS, JAIMINI) ---
+        AICustomRule(
+            rule_title="মুখমণ্ডলের তিল বিচার, ৩ মণ্ডল ও ১২ প্রাসাদ (Face Reading Moles & Palaces)",
+            trigger_keywords=["তিল", "mole", "moles", "till", "तिल", "facial mole", "glabella", "cheek mole", "12 palaces", "three zones"],
+            category="face_reading",
+            response_bn="সামুদ্রিক শাস্ত্র ও তিল-শাস্ত্র (৪৩টি অবস্থান, পুরুষ-ডান / নারী-বাম শুভ নিয়ম) অনুযায়ী ভ্রু-মধ্যস্থ তিল ৩৬-এর পরে যশ ও আধ্যাত্মিক প্রজ্ঞা আনে, ডান গালে তিল পুরুষের দাম্পত্য-অর্থশক্তি বাড়ায়, নাকের ডগার তিল হঠাৎ অর্থব্যয় বা ভ্রমণপ্রিয়তা ও চিবুকের তিল ভ্রমণ ও সম্পত্তি নির্দেশ করে। ১২ প্রাসাদের মধ্যে কপাল কর্ম, ভ্রু-মধ্য ভাগ্য, নাক ধন, চোখের কোণ দাম্পত্য ও চিবুক বার্ধক্য প্রকাশ করে। তিলের আকার বা রঙ বদলালে ABCDE মেডিকেল সতর্কতা মেনে চর্মরোগ বিশেষজ্ঞ দেখানো উচিত।",
+            response_en="Samudrika Face Canon covers 43 mole locations calibrated by Left/Right gender rules, Three Zones (mental/emotional/material), and 12 Facial Palaces (Life at Glabella, Wealth at Nose, Career at Forehead, Marriage at Eye Corners, Old Age at Chin). Check changing/irregular moles with clinical ABCDE screening.",
+            response_hi="सामुद्रिक एवं तिल-शास्त्र (43 स्थान, पुरुष-दायाँ / महिला-बायाँ नियम) में भृकुटि के बीच तिल अध्यात्म व यश, गाल पर समृद्धि, नाक पर अचानक खर्च/यात्रा व ठोड़ी पर संपत्ति दर्शाता है। असामान्य या बदलते तिल पर ABCDE मेडिकल सावधानी रखें।",
+            remedy_bn="চেহারার প্রাসাদ অনুযায়ী ত্বকের পরিচ্ছন্নতা, প্রাণায়াম ও সংশ্লিষ্ট গ্রহের (রবি-কপাল, শুক্র-গাল, বুধ-নাক) মন্ত্র জপ শুভ ফল বাড়ায়।",
+            remedy_en="Align facial zone vitality through pranayama and corresponding Graha remedies (Sun for forehead, Venus for cheeks, Mercury for nose).",
+            remedy_hi="चेहरे के 12 महलों के संतुलन हेतु प्राणायाम व संबंधित ग्रह (सूर्य, शुक्र, बुध) के उपाय करें।",
+            priority=9,
+            is_active=True,
+        ),
+        AICustomRule(
+            rule_title="১৯৫২ লাল কিতাব: কর্মঋণ (৯ ঋণ), অন্ধ টেভা ও মসনুঈ গ্রহ (1952 Debts, Blind Teva & Masnui)",
+            trigger_keywords=["পিতৃঋণ", "মাতৃঋণ", "স্ত্রীঋণ", "মসনুঈ", "অন্ধ টেভা", "masnui", "pitri rin", "matri rin", "stri rin", "blind chart", "andha teva", "pakka ghar", "তেভা"],
+            category="lal_kitab",
+            response_bn="১৯৫২ লাল কিতাব অনুসারে প্রতিটি ঘরের স্থায়ী অধিপতি পাকা ঘর (Sun H1, Moon H4, Mars H3/8, Mercury H7/6, Jupiter H2/5/9/11/12, Venus H7, Saturn H8/10, Rahu H12, Ketu H6) অনুযায়ী ফল নির্ধারিত হয়। ৯টি কর্মঋণ (পিতৃঋণ, স্ব-ঋণ, মাতৃঋণ, স্ত্রীঋণ, আত্মীয় ঋণ, বোন-কন্যা ঋণ, নির্দয় ঋণ, অজন্মা ঋণ ও দৈব ঋণ) কেবল জন্মছক থেকে বিচার্য এবং রক্তের সম্পর্কের সবার সমান অংশগ্রহণে ৪০–৪৩ দিনে একটি করে প্রতিকার করতে হয়। দুটি গ্রহ একসাথে বসলে মসনুঈ (কৃত্রিম) গ্রহ গঠিত হয় এবং শত্রু-যোগ বা পাপগ্রহে অন্ধ/নাবালক টেভা দেখা দেয়।",
+            response_en="1952 Lal Kitab judges planets strictly by Houses 1–12 Pakka Ghar, Karmic Debts (9 Rins such as Pitri, Matri, Stri, Swa, Nirdayi, Daivik—shared equally by blood relatives for 40–43 days, one remedy at a time), Blind/Nabalig/Dharmi charts, Awakener planets, 35-Year Cycle, and Masnui (Artificial) planetary pairs.",
+            response_hi="1952 लाल किताब में पक्के घर (1–12 भाव), 9 कर्म ऋण (पितृ, मातृ, स्त्री, स्व, निर्दयी, दैवीय — जिनमें सभी रक्त संबंधियों की बराबर हिस्सेदारी व एक बार में एक 40-43 दिन का उपाय अनिवार्य), अंधा टेवा, जगाने वाले ग्रह, 35-वर्षीय चक्र और मसनूई (कृत्रिम) ग्रह योग देखे जाते हैं।",
+            remedy_bn="কোনো ঋণ থাকলে একসঙ্গে একাধিক প্রতিকার করবেন না; একটি ৪৩ দিনের উপায় শেষ করে কয়েক দিন বিরতি দিয়ে পরবর্তী উপায় শুরু করুন।",
+            remedy_en="Never mix multiple Rin remedies at once; complete one 40–43 day family-shared remedy, rest briefly, then begin the next.",
+            remedy_hi="एक साथ कई ऋण उपाय न करें; परिवार के सहयोग से 40-43 दिन का एक उपाय पूरा कर विराम के बाद अगला करें।",
+            priority=10,
+            is_active=True,
+        ),
+        AICustomRule(
+            rule_title="মহা-বাস্তু ১৬ জোন, ৩২ পদ প্রবেশদ্বার ও মেডিকেল বাস্তু (Vastu 16 Zones, 32 Padas & Organs)",
+            trigger_keywords=["৩২ পদ", "32 pada", "pada", "পাদ", "১৬ জোন", "16 zone", "medical vastu", "মেডিকেল বাস্তু", "মহা বাস্তু", "sepTic", "pantry", "wnw", "ssw", "ese", "n3", "n4", "e3", "e4"],
+            category="vastu",
+            response_bn="মহা-বাস্তু ১৬ জোন ও ৩২ পদ বিজ্ঞান অনুসারে উত্তর N3-N4, পূর্ব E3-E4, দক্ষিণ S3-S4 এবং পশ্চিম W4-W5 শুভ প্রবেশদ্বার (উদাহরণ: N3 মুখ্যাম্, N4 ভল্লাট, E3 জয়ন্ত, E4 মহেন্দ্র)। গুরুত্বপূর্ণ ভারসাম্য: NE-তে টয়লেট বা আগুন নয়; SE-তে নীল/কালো রঙ থাকলে ক্যাশ-ফ্লো আটকে যায়; WNW-এ টয়লেট মানসিক বিষণ্ণতা আনে; SSW হলো ডিস্পোজাল (টয়লেটের উপযুক্ত) জোন; SW-তে লাল/আগুন থাকলে সম্পর্ক ও স্থায়িত্ব নষ্ট হয়।",
+            response_en="16-Zone MahaVastu & 32-Pada Compass Science maps auspicious entrances (N3-N4 Mukhya/Bhallat, E3-E4 Jayant/Mahendra, S3-S4 Vitatha/Grihakshat, W4-W5 Pushpadant/Varuna) alongside Zone × Organ medical correlations (WNW/Depression, ENE/Immunity, SE/Blood-Cashflow, SSW/Disposal, SW/Ancestors & Joints).",
+            response_hi="16-ज़ोन महावास्तु एवं 32-पद विज्ञान के अनुसार N3-N4, E3-E4, S3-S4 व W4-W5 शुभ प्रवेशद्वार हैं। दिशा-रोग मानचित्र: NE में शौचालय/अग्नि वर्जित, SE में नीला-काला रंग कैश-फ्लो रोकता है, WNW में शौचालय अवसाद लाता है और SSW टॉयलेट के लिए उपयुक्त है।",
+            remedy_bn="কোনো জোনে টয়লেট বা অ্যান্টি-কালার দোষ থাকলে ভাঙাভাঙি ছাড়াই ধাতব পাত (কপার/ব্রাস/অ্যালুমিনিয়াম স্ট্রিপ) ও রঙ সংশোধনের মাধ্যমে জোন লক করা যায়।",
+            remedy_en="Correct Vastu zone defects non-destructively using metal floor strips (copper, brass, aluminum, stainless steel) and elemental color therapy.",
+            remedy_hi="तोड़फोड़ के बिना तांबा, पीतल या एल्युमिनियम की पट्टी व रंग संतुलन से वास्तु दोष दूर करें।",
+            priority=9,
+            is_active=True,
+        ),
+        AICustomRule(
+            rule_title="রাজকীয় যৌগিক সংখ্যা (১০–১০০) ও মোবাইল ৮১ পেয়ার তত্ত্ব (Compounds 10–100 & 81 Mobile Pairs)",
+            trigger_keywords=["compound number", "যৌগিক সংখ্যা", "10 to 100", "mobile pair", "মোবাইল পেয়ার", "81 pairs", "sepharial", "l-shape", "vedic grid", "45 year"],
+            category="numerology",
+            response_bn="চ্যালডিয়ান ও মোবাইল সংখ্যাতত্ত্ব অনুসারে ১০–১০০ যৌগিক সংখ্যার প্রতিটির নিজস্ব ফল আছে (যেমন: ১০=Wheel of Fortune, ১৯=Prince of Heaven, ২৩=Royal Star of Lion, ২৪=Love/Harmony, ৩৭=Royal Friendships, ৪১/৪৫/৪৬/৫৫=উচ্চ সাফল্য ও রাজযোগ; কিন্তু ২৬, ২৯, ৩৫, ৪৪, ৪৮, ৫৮ বিশেষ সতর্কতা দাবি করে)। ১০ সংখ্যার মোবাইলে ৮টি ২-অঙ্কের পেয়ারের মধ্যে শেষের ৪টি পেয়ার ৬০% প্রভাব ফেলে এবং সেফারিয়াল ৩×৩ বৈদিক গ্রিডের (৩-১-৯ / ৬-৭-৫ / ২-৮-৪) ১৬টি L-শেপ ও ৪৫-বর্ষীয় সংখ্যাতত্ত্ব দশা জীবন-ঘটনার সময় নির্দেশ করে।",
+            response_en="Chaldean Name & Mobile Numerology evaluates compound totals 10–100 (auspicious Royal compounds 19, 23, 24, 32, 37, 41, 45, 46, 55; cautious 18, 26, 29, 35, 44, 48), 8 two-digit pairs in 10-digit numbers (last pairs carry 60% weight), Sepharial 3×3 Vedic Grid (3-1-9 / 6-7-5 / 2-8-4), 16 L-shapes, and the 45-year Sequential Vedic Numerology Dasha.",
+            response_hi="कैल्डियन एवं मोबाइल अंकशास्त्र में 10–100 यौगिक अंक (शुभ 19, 23, 24, 32, 37, 41, 45, 46, 55; सावधानी वाले 26, 29, 44, 48), 10 अंकों में अंतिम जोड़ों का 60% प्रभाव, वैदिक 3×3 ग्रिड व 45-वर्षीय दशा से भविष्यकथन किया जाता है।",
+            remedy_bn="মোবাইল নম্বর বা নামের মোট যোগফল সর্বদা মূলাঙ্ক ও ভাগ্যাঙ্কের মিত্র বা সম সংখ্যায় রাখা উচিত—শত্রু সংখ্যায় নয়।",
+            remedy_en="Ensure both Name Compound and Mobile Number totals align as Friend or Neutral to your Driver (Mulank) and Conductor (Bhagyank).",
+            remedy_hi="नाम और मोबाइल नंबर का कुल योग सदैव मूलांक व भाग्यांक के मित्र या सम अंक में रखें।",
+            priority=9,
+            is_active=True,
+        ),
+        AICustomRule(
+            rule_title="সিদ্ধ জ্যোতিষ সূত্র #১–#৭০৪ ও অ্যাস্ট্রো-বাস্তু (Siddh Sutras #1–#704 & Gochar)",
+            trigger_keywords=["সিদ্ধ সূত্র", "siddh sutra", "সূত্র #", "rule #38", "birth time sun", "12th venus", "কনজুস", "siddh jyotish"],
+            category="kundli",
+            response_bn="সিদ্ধ জ্যোতিষ সূত্র (#১–#৭০৪) অনুযায়ী: #৩৮ জন্ম-সময় ও সূর্যের ভাব মিলিয়ে সময় যাচাই; দ্বাদশ শুক্র থাকলে বিলাসিতায় সংযত না হয়ে সুস্থ ভোগ ও দান করলে হাসপাতাল-ব্যয় কমে; ৫ম রাহু হলে উচ্চাভিলাষ ও বিভ্রম সামলানো জরুরি; বক্রী গ্রহের ভাব পেন্ডিং কর্ম দেখায়; এবং লগ্ন কুণ্ডলীতে বৃহস্পতি ও শনির গোচর (১-৫-৯-৭-২-১২-৩-১১) বিবাহ, সন্তান, কর্ম, সম্পত্তি ও স্বাস্থ্য ট্রিগার করে।",
+            response_en="Siddh Jyotish Sutras (#1–#704) codify verified house, Lagna, conjunction, retrograde pending-karma, Astro-Vastu, Name-initial (#477+), Rule #38 solar birth-time verification, medical yogas (#441, #531–536), and 6-planet Lagna Gochar overlays.",
+            response_hi="सिद्ध ज्योतिष सूत्र (#1–#704) में लग्न, भाव, युति, वक्री लंबित कर्म, एस्ट्रो-वास्तु, नामाक्षर सूत्र, सूत्र #38 सूर्य-समय जांच, मेडिकल योग व 6-ग्रह गोचर ओवरले शामिल हैं।",
+            remedy_bn="লগ্ন ও ভাবের অ্যাস্ট্রো-বাস্তু জোন পরিষ্কার রেখে নিয়মিত গ্রহের উপায় করলে পেন্ডিং কর্মের চাপ দ্রুত লাঘব হয়।",
+            remedy_en="Cleanse the active house's Astro-Vastu zone alongside targeted planetary upay to ease pending karmic friction.",
+            remedy_hi="लग्न व भाव से जुड़े एस्ट्रो-वास्तु क्षेत्र को शुद्ध रखकर संबंधित ग्रह के उपाय करें।",
+            priority=9,
+            is_active=True,
+        ),
+        AICustomRule(
+            rule_title="জৈমিনি চর কারক, যোগিনী দশা ও ২৭ নক্ষত্র তারাবল (Jaimini, Yogini & 27 Nakshatra Rules)",
+            trigger_keywords=["জৈমিনি", "jaimini", "আত্মকারক", "atmakaraka", "darakaraka", "যোগিনী", "yogini", "তারাবল", "tarabala", "গণ্ডান্ত", "gandanta", "পুষ্কর", "pushkara"],
+            category="nakshatra",
+            response_bn="জৈমিনি মতে রাশিতে সর্বোচ্চ ডিগ্রির গ্রহ হলো আত্মকারক (আত্মা/লক্ষ্য), দ্বিতীয় অমাত্যকারক (কর্ম) ও সর্বনিম্ন দারকারক (জীবনসঙ্গী); নবাংশে আত্মকারকের রাশি 'কারকাংশ' নামে পরিচিত। অরুঢ় লগ্ন বাহ্যিক সম্মান ও উপপদ লগ্ন (UL) বিবাহ-স্থায়িত্ব বিচার করে। ৩৬-বর্ষীয় যোগিনী দশা (মঙ্গলা থেকে সংকটা) এবং ২৭ নক্ষত্রের ৯-তারাবল, গণ্ডান্ত ও পুষ্কর অংশ মুহুর্ত ও ফল বিচারে অপরিহার্য।",
+            response_en="Jaimini ranks planets by degree within a sign into 7 Chara Karakas (Atmakaraka AK to Darakaraka DK), Karakamsha (AK in D9), Arudha/Upapada Lagna, and Chara Dasha. Alongside the 36-year Yogini Dasha, all 27 Nakshatras use 9-fold Tarabala, Gandanta junctions, and Pushkara Bhaga/Navamsha for precision timing.",
+            response_hi="जैमिनी ज्योतिष में राशि के सर्वाधिक अंश वाला ग्रह आत्मकारक (AK) और सबसे कम अंश वाला दारकारक (DK) होता है; चर दशा, कारकांश, उपपद लग्न व 36-वर्षीय योगिनी दशा के साथ 27 नक्षत्रों का ताराबल, गंडांत व पुष्कर भाग देखा जाता है।",
+            remedy_bn="জন্ম নক্ষত্রে গণ্ডান্ত থাকলে শাস্ত্রীয় শান্তি ও শুভ তারাবল দিনে গুরুত্বপূর্ণ কাজ শুরু করা অত্যন্ত ফলপ্রসূ।",
+            remedy_en="Check Tarabala before major launches and perform Gandanta shanti when the Moon sits near water-fire sign junctions.",
+            remedy_hi="शुभ कार्य ताराबल देखकर प्रारंभ करें और गंडांत नक्षत्र संधि में शांति पूजा कराएँ।",
+            priority=9,
+            is_active=True,
+        ),
     ]
 
     await AICustomRule.insert_many(defaults)
@@ -976,6 +1055,34 @@ async def _token_candidates(
         return []
 
 
+_CATEGORY_ALIASES: dict[str, str] = {
+    "bnn": "bnn_nadi",
+    "nadi": "bnn_nadi",
+    "naadi": "bnn_nadi",
+    "bhrigu": "bnn_nadi",
+    "medical": "bnn_nadi",
+    "medical_astrology": "bnn_nadi",
+    "kp": "kundli",
+    "kp_astrology": "kundli",
+    "dasha": "kundli",
+    "siddh_sutras": "kundli",
+    "jaimini": "kundli",
+    "remedy": "lal_kitab",
+    "remedies": "lal_kitab",
+    "varshphal": "lal_kitab",
+    "palm": "palmistry",
+    "face": "face_reading",
+    "samudrika": "face_reading",
+    "loshu": "numerology",
+    "mobile": "numerology",
+    "name": "numerology",
+    "vastu_shastra": "vastu",
+    "mahavastu": "vastu",
+    "milan": "matchmaking",
+    "ashtakoot": "matchmaking",
+}
+
+
 async def search_knowledge(query: str, category: str | None = None, top_k: int = 5) -> list[dict[str, Any]]:
     """Find the passages that can answer this question.
 
@@ -999,17 +1106,32 @@ async def search_knowledge(query: str, category: str | None = None, top_k: int =
     if not terms:
         return []
 
+    norm_cat = _CATEGORY_ALIASES.get(category.strip().lower(), category.strip().lower()) if category else None
+
     # The text index is asked for the expanded wording, not the question as
     # typed. The corpus is entirely English; a Bengali question matches none of
     # it unless its English equivalents go in too.
-    candidates = await _text_candidates(" ".join(terms), category, _CANDIDATE_LIMIT)
+    candidates = await _text_candidates(" ".join(terms), norm_cat, _CANDIDATE_LIMIT)
 
     if len(candidates) < _THIN_CANDIDATES:
         seen = {str(d.id) for d in candidates}
-        for doc in await _token_candidates(terms, category, _FALLBACK_LIMIT):
+        for doc in await _token_candidates(terms, norm_cat, _FALLBACK_LIMIT):
             if str(doc.id) not in seen:
                 candidates.append(doc)
                 seen.add(str(doc.id))
+
+    # If a guessed category returned too few candidates, broaden cleanly across the full corpus.
+    if norm_cat and len(candidates) < 2:
+        seen = {str(d.id) for d in candidates}
+        for doc in await _text_candidates(" ".join(terms), None, _CANDIDATE_LIMIT):
+            if str(doc.id) not in seen:
+                candidates.append(doc)
+                seen.add(str(doc.id))
+        if len(candidates) < _THIN_CANDIDATES:
+            for doc in await _token_candidates(terms, None, _FALLBACK_LIMIT):
+                if str(doc.id) not in seen:
+                    candidates.append(doc)
+                    seen.add(str(doc.id))
 
     if not candidates:
         return []

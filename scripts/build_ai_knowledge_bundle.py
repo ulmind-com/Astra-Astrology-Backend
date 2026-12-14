@@ -45,16 +45,82 @@ from app.services.astrology.client_rules import (  # noqa: E402
     KP_BASIC_RULES,
     KP_HOUSE_SIGNIFICATIONS,
 )
+from app.services.astrology.jaimini import YOGINIS  # noqa: E402
 from app.services.astrology.lal_kitab_data import (  # noqa: E402
     LAL_KITAB_COMBINATIONS,
     SPECIAL_MAHAUPAY,
     get_gomti_chakra_remedies,
     translate_remedy,
 )
+from app.services.astrology.lal_kitab_rules import (  # noqa: E402
+    ARTIFICIAL_PLANETS,
+    ASPECTS as LK_ASPECTS,
+    BLANK_HOUSE_MAKES_DORMANT,
+    BLIND_COMBINATIONS,
+    CYCLE_35,
+    DEBILITATED_IN as LK_DEBILITATED,
+    DEBT_REMEDY_RULES,
+    DEBTS as LK_DEBTS,
+    EXALTED_IN as LK_EXALTED,
+    FIXED_HOUSES as LK_PAKKA_GHAR,
+    HOUSE_AWAKENER,
+    HOUSE_RELATIONS as LK_HOUSE_RELATIONS,
+    PLANET_ATTRIBUTES as LK_PLANET_ATTRS,
+    RELATIONS as LK_RELATIONS,
+)
+from app.services.astrology.nakshatra_rules import (  # noqa: E402
+    DISPOSITIONS_MASTER,
+    NAKSHATRAS_MASTER,
+    TARABALA_DEFINITIONS,
+)
+from app.services.astrology.numerology import (  # noqa: E402
+    COMPOUND_VIBRATIONS,
+    MOBILE_FRIENDSHIP_TABLE,
+)
+from app.services.astrology.numerology_engine import (  # noqa: E402
+    AUSPICIOUS_SOUNDS,
+    BHAGYANK_MASTER,
+    COMPOUND_NAMES,
+    INAUSPICIOUS_SOUNDS,
+    LETTER_PROFILES,
+    MISSING_REMEDIES,
+    MULANK_MASTER,
+    REPETITION_EFFECTS,
+)
 from app.services.astrology.rashi_rules import (  # noqa: E402
     DASHA_YEARS,
     RASHI_PLANETARY_DIGNITIES,
     RASHIS_DATA,
+)
+from app.services.astrology.siddh_sutras import (  # noqa: E402
+    JUPITER_NATAL_PLANET_EFFECTS,
+    SATURN_NATAL_PLANET_EFFECTS,
+)
+from app.services.astrology.siddh_sutras_data import (  # noqa: E402
+    CAREER_FIELD_BY_PLANET,
+    CONJUNCTION_PAIR_SUTRAS,
+    H4_HOME_PROFILE,
+    H11_SPOUSE_PREFERENCE,
+    KETU_DETACHMENT_BY_SIGN,
+    LAGNA_SUTRAS,
+    NAME_INITIAL_SUTRAS,
+    PENDING_KARMA_BY_HOUSE,
+    PLANET_HOUSE_SUTRAS,
+    RAHU_5TH_ILLUSION,
+    RETROGRADE_SUTRAS,
+    SIGN_IN_HOUSE_RULES,
+)
+from app.services.astrology.vastu_engine import (  # noqa: E402
+    ASTROVASTU_RULES,
+    MEDICAL_VASTU_CATALOG,
+    PADA_DEFINITIONS,
+    ROOM_EVALUATION_RULES,
+    VASTU_REMEDIES_CATALOG,
+    ZONE_METADATA,
+)
+from app.services.astrology.vedic_numerology import (  # noqa: E402
+    VEDIC_CELL_META,
+    VEDIC_YOGAS_DEF,
 )
 from app.services.tarot.cards_data import ALL_TAROT_CARDS  # noqa: E402
 
@@ -78,7 +144,8 @@ EXCLUDED_EXTRACTED_FILES: frozenset[str] = frozenset(
         "rashi/Face_20Reading_20AIFAS.txt",
         "rashi/Samudrik.txt",
         "kundli/Jyotish---Vedic-Astrology-Secret-Reveale.txt",
-        "vastu-a0df3a72402320df.txt",
+        "name-01.txt",
+        "lal-kitab-for-bopok.txt",
         "palm/1673282034385_Heart-line.txt",
         "rashi/mobile-number-num.txt",
         "mobile-number.txt",
@@ -94,7 +161,7 @@ EXCLUDED_EXTRACTED_FILES: frozenset[str] = frozenset(
     }
 )
 
-BUNDLE_VERSION = 3
+BUNDLE_VERSION = 4
 
 _PAGE_BANNER_RE = re.compile(r"=+\s*(?:PAGE|RIJF)\s*\d+\s*=+", re.IGNORECASE)
 _URL_RE = re.compile(r"https?://\S+")
@@ -229,6 +296,16 @@ class BundleBuilder:
         return added
 
 
+def _prepare_markdown_for_bundle(md_text: str) -> str:
+    """Strips Markdown syntax that could trigger noise checks and spaces out bullet items."""
+    text = re.sub(r"`([^`]+)`", r"\1", md_text)
+    text = re.sub(r"\*\*([^*]+)\*\*", r"\1", text)
+    text = re.sub(r"[🔮🪐🌟🏡👨‍👩‍👧🩺⚠️🔍💺✅❌📱♦️]+", " ", text)
+    text = re.sub(r"\n(?=- |\d+\. |### |#### )", "\n\n", text)
+    text = text.replace("|", " · ").replace("---", "")
+    return clean_source_text(text)
+
+
 def _split_markdown_by_heading(
     md_text: str, *, heading_prefix: str = "## "
 ) -> list[tuple[str, str]]:
@@ -301,16 +378,25 @@ def build_bundle() -> tuple[list[dict[str, Any]], dict[str, int]]:
                 continue
             cat = _infer_extracted_category(rel)
             raw = file_path.read_text(encoding="utf-8", errors="ignore")
+            if rel == "vastu-a0df3a72402320df.txt":
+                raw = "\n".join(
+                    ln.strip()
+                    for ln in raw.splitlines()
+                    if ln.strip()
+                    and "#N/A" not in ln
+                    and not ln.strip().startswith("=====")
+                    and not re.fullmatch(
+                        r"(?:Yes|No|Remedy|EAST|ENE|ESE|NE|NNE|NNW|NORTH|NW|SE|SOUTH|SSE|SSW|SW|WEST|WNW|WSW|Mirror|Bath|Shaft\d+|Balcony\d+)",
+                        ln.strip(),
+                    )
+                )
             title_base = file_path.stem.replace("-", " ").replace("_", " ").title()
-            # Bound ultra-massive repetitive files cleanly while retaining full rich books
-            cap = 160 if "name-01" in rel else None
             b.add_chunked(
                 base_title=title_base,
                 category=cat,
                 text=raw,
                 tags=[cat, file_path.stem.lower(), "client_resource"],
                 source_file=rel,
-                max_chunks=cap,
             )
 
     # 2. New Palmistry Canon (9 .docx + Height Biometrics + Arun Pandit 120p Samudrika)
@@ -322,7 +408,7 @@ def build_bundle() -> tuple[list[dict[str, Any]], dict[str, int]]:
             b.add_chunked(
                 base_title=title,
                 category="palmistry",
-                text=body,
+                text=_prepare_markdown_for_bundle(body),
                 tags=["palmistry", "chirology", "samudrika", "arun_pandit", "client_canon"],
                 source_file="PALMISTRY-NEW-RESOURCES-CANON.md",
             )
@@ -462,15 +548,17 @@ def build_bundle() -> tuple[list[dict[str, Any]], dict[str, int]]:
             source_file="app/services/tarot/cards_data.py",
         )
 
-    # 7. Name Sound & Phonetic Numerology Canon + RESOURCES-MASTER Numerology Tables
+    # 7. Name Sound & Phonetic Numerology Canon + Complete RESOURCES-MASTER Rule Reference
     name_canon = REPO_ROOT / "Resource Documents" / "NAME-SOUND-NUMEROLOGY-CANON.md"
     if name_canon.exists():
         md = name_canon.read_text(encoding="utf-8")
         for heading, body in _split_markdown_by_heading(md, heading_prefix="## "):
+            if "Table of Contents" in heading or "Engine Architecture" in heading:
+                continue
             b.add_chunked(
                 base_title=f"Name Sound Numerology: {heading or 'Guide'}",
                 category="numerology",
-                text=body,
+                text=_prepare_markdown_for_bundle(body),
                 tags=["numerology", "chaldean", "name_sound", "royal_compound"],
                 source_file="NAME-SOUND-NUMEROLOGY-CANON.md",
             )
@@ -479,14 +567,52 @@ def build_bundle() -> tuple[list[dict[str, Any]], dict[str, int]]:
     if res_master.exists():
         md = res_master.read_text(encoding="utf-8")
         for heading, body in _split_markdown_by_heading(md, heading_prefix="## "):
-            if any(k in heading.lower() for k in ("mulank", "ready-to-code", "numro", "driver", "matrix", "vastu", "matchmaking")):
-                b.add_chunked(
-                    base_title=f"Client Numerology Reference: {heading}",
-                    category="numerology",
-                    text=body,
-                    tags=["numerology", "mulank", "bhagyank", "master_reference"],
-                    source_file="RESOURCES-MASTER.md",
+            hl = heading.lower()
+            if not any(
+                k in hl
+                for k in (
+                    "mulank",
+                    "ready-to-code",
+                    "numro",
+                    "driver",
+                    "matrix",
+                    "vastu",
+                    "matchmaking",
+                    "11.",
+                    "12.",
+                    "15.",
+                    "16.",
+                    "18.",
+                    "19.",
+                    "20.",
+                    "22.",
+                    "23.",
+                    "24.",
                 )
+            ):
+                continue
+            cat = "numerology"
+            if "vastu" in hl or "compass" in hl:
+                cat = "vastu"
+            elif "rashi" in hl:
+                cat = "rashi"
+            elif "nakshatra" in hl:
+                cat = "nakshatra"
+            elif "face" in hl:
+                cat = "face_reading"
+            elif "palm" in hl:
+                cat = "palmistry"
+            elif "matchmaking" in hl:
+                cat = "matchmaking"
+            elif "bnn" in hl or "bhrigu" in hl:
+                cat = "bnn_nadi"
+            b.add_chunked(
+                base_title=f"Master Resource Reference: {heading}",
+                category=cat,
+                text=_prepare_markdown_for_bundle(body),
+                tags=[cat, "master_reference", "client_resource"],
+                source_file="RESOURCES-MASTER.md",
+            )
 
     # 8. In-Repo KP, Kalapurusha, Nakshatra, Rashi & Matchmaking Rules
     kp_lines = []
@@ -627,16 +753,56 @@ def build_bundle() -> tuple[list[dict[str, Any]], dict[str, int]]:
         source_file="Plam Reading/marriagepalmistry.zip",
     )
 
-    # 10. Siddh Jyotish Sutra & Upay Canon (80p Compendium)
+    # 10. Siddh Jyotish Sutra & Upay Canon (Markdown + All Structured Python Rule Tables)
     siddh_canon_path = REPO_ROOT / "Resource Documents" / "SIDDH-JYOTISH-SUTRA-CANON.md"
     if siddh_canon_path.exists():
         b.add_chunked(
             base_title="Siddh Jyotish Sutra & Upay Canon",
             category="lal_kitab",
-            text=clean_source_text(siddh_canon_path.read_text(encoding="utf-8", errors="ignore")),
+            text=_prepare_markdown_for_bundle(siddh_canon_path.read_text(encoding="utf-8", errors="ignore")),
             tags=["siddh_sutra", "lal_kitab", "medical_astrology", "astro_vastu", "gochar", "remedies"],
             source_file="Resource Documents/SIDDH-JYOTISH-SUTRA-CANON.md",
         )
+
+    siddh_lines = []
+    for asc_i, entries in LAGNA_SUTRAS.items():
+        for _code, ref, _cat, t_tri, d_tri in entries:
+            siddh_lines.append(f"[{ref} | Lagna {asc_i}]: {t_tri[0]} ({t_tri[1]}) — {d_tri[0]} ({d_tri[1]})")
+    for (pl, h), (_code, ref, t_tri, d_tri) in PLANET_HOUSE_SUTRAS.items():
+        siddh_lines.append(f"[{ref} | {pl} in H{h}]: {t_tri[0]} ({t_tri[1]}) — {d_tri[0]} ({d_tri[1]})")
+    for sg, (_code, ref, t_tri, d_tri) in SIGN_IN_HOUSE_RULES.items():
+        siddh_lines.append(f"[{ref} | Sign {sg}]: {t_tri[0]} — {d_tri[0]} ({d_tri[1]})")
+    for p1, p2, _code, ref, t_tri, d_tri in CONJUNCTION_PAIR_SUTRAS:
+        siddh_lines.append(f"[{ref} | {p1}+{p2}]: {t_tri[0]} — {d_tri[0]} ({d_tri[1]})")
+    for pl, (_code, ref, t_tri, d_tri) in RETROGRADE_SUTRAS.items():
+        siddh_lines.append(f"[{ref} | Retro {pl}]: {t_tri[0]} — {d_tri[0]} ({d_tri[1]})")
+    for h_num, pk_tri in PENDING_KARMA_BY_HOUSE.items():
+        siddh_lines.append(f"[Pending Karma H{h_num}]: {pk_tri[0]} ({pk_tri[1]} / {pk_tri[2]})")
+    for pl, cf_tri in CAREER_FIELD_BY_PLANET.items():
+        siddh_lines.append(f"[Siddh Career Field {pl}]: {cf_tri[0]} ({cf_tri[1]})")
+    for ch, (ref, t_tri, d_tri) in NAME_INITIAL_SUTRAS.items():
+        siddh_lines.append(f"[{ref} | Initial {ch}]: {t_tri[0]} — {d_tri[0]} ({d_tri[1]})")
+    for r_k, r_t in RAHU_5TH_ILLUSION.items():
+        siddh_lines.append(f"[Rahu 5th Illusion {r_k}]: {r_t[0]} ({r_t[1]})")
+    for k_s, k_t in KETU_DETACHMENT_BY_SIGN.items():
+        siddh_lines.append(f"[Ketu Detachment Sign {k_s}]: {k_t[0]} ({k_t[1]})")
+    for sp_k, sp_t in H11_SPOUSE_PREFERENCE.items():
+        siddh_lines.append(f"[11th Sign Spouse Trait {sp_k}]: {sp_t[0]} ({sp_t[1]})")
+    for h4_k, h4_t in H4_HOME_PROFILE.items():
+        siddh_lines.append(f"[4th House Home Profile {h4_k}]: {h4_t[0]} ({h4_t[1]})")
+    for pl, eff_tri in JUPITER_NATAL_PLANET_EFFECTS.items():
+        siddh_lines.append(f"[BNN Jupiter Transit -> Natal {pl}]: {eff_tri[0]} ({eff_tri[1]} / {eff_tri[2]})")
+    for pl, eff_tri in SATURN_NATAL_PLANET_EFFECTS.items():
+        siddh_lines.append(f"[BNN Saturn Transit -> Natal {pl}]: {eff_tri[0]} ({eff_tri[1]} / {eff_tri[2]})")
+    b.add_chunked(
+        base_title="Siddh Jyotish Sutras #1-#704 & Lagna Gochar Canon",
+        category="kundli",
+        text="\n\n".join(siddh_lines),
+        tags=["kundli", "siddh_sutra", "gochar", "retrograde", "name_initial", "astro_vastu"],
+        source_file="app/services/astrology/siddh_sutras_data.py",
+        chunk_size=750,
+        overlap=80,
+    )
 
     # 11. Bhrigu Nandi Nadi (BNN) & Medical Astrology Master Canon (all 8 files)
     bnn_canon_path = REPO_ROOT / "Resource Documents" / "BNN-NAADI-CANON.md"
@@ -645,20 +811,244 @@ def build_bundle() -> tuple[list[dict[str, Any]], dict[str, int]]:
         for heading, body in _split_markdown_by_heading(bnn_md, heading_prefix="## "):
             if "Source Inventory" in heading:
                 continue
-            # Clean markdown formatting that might trigger OCR noise heuristics or collapse bullets
-            clean_body = re.sub(r"`([^`]+)`", r"\1", body)
-            clean_body = re.sub(r"\*\*([^*]+)\*\*", r"\1", clean_body)
-            clean_body = re.sub(r"\n(?=- |1\. |\d+\. |### )", "\n\n", clean_body)
-            clean_body = clean_body.replace("|", " · ").replace("---", "")
             b.add_chunked(
                 base_title=f"Bhrigu Nandi Nadi (BNN): {heading or 'Core Rules'}",
                 category="bnn_nadi",
-                text=clean_body,
+                text=_prepare_markdown_for_bundle(body),
                 tags=["bnn", "bnn_nadi", "bhrigu_nandi_nadi", "marriage", "foreign_travel", "childbirth", "property", "medical_astrology", "retrograde"],
                 source_file="Resource Documents/BNN-NAADI-CANON.md",
                 chunk_size=750,
                 overlap=80,
             )
+
+    # 12. Face Reading Master Canon (43 Moles M/F, 3 Zones, 12 Palaces, ABCDE)
+    face_canon_path = REPO_ROOT / "Resource Documents" / "FACE-READING-CANON.md"
+    if face_canon_path.exists():
+        face_md = face_canon_path.read_text(encoding="utf-8", errors="ignore")
+        for heading, body in _split_markdown_by_heading(face_md, heading_prefix="## "):
+            if heading.startswith(("0.", "7.", "8.", "9.", "10.", "11.", "12.")):
+                continue
+            b.add_chunked(
+                base_title=f"Face Reading Canon: {heading or 'Rules'}",
+                category="face_reading",
+                text=_prepare_markdown_for_bundle(body),
+                tags=["face_reading", "moleology", "til", "12_palaces", "samudrika"],
+                source_file="FACE-READING-CANON.md",
+                chunk_size=750,
+                overlap=80,
+            )
+
+    # 13. Lal Kitab Complete House Remedies Canon + 1952 Lal Kitab v2 Tables
+    lk_remedies_canon = REPO_ROOT / "Resource Documents" / "LAL-KITAB-REMEDIES-CANON.md"
+    if lk_remedies_canon.exists():
+        lk_md = lk_remedies_canon.read_text(encoding="utf-8", errors="ignore")
+        for heading, body in _split_markdown_by_heading(lk_md, heading_prefix="### "):
+            b.add_chunked(
+                base_title=f"Lal Kitab Upay: {heading or 'Remedies'}",
+                category="lal_kitab",
+                text=_prepare_markdown_for_bundle(body),
+                tags=["lal_kitab", "upay", "remedy", "precautions", "mahaupay"],
+                source_file="LAL-KITAB-REMEDIES-CANON.md",
+                chunk_size=750,
+                overlap=80,
+            )
+
+    lk1952_blocks = [
+        "1952 Lal Kitab Core Rules: Houses are numbered 1-12 (1=Aries..12=Pisces, signs do not alter house numbering). "
+        f"Pakka Ghar (Fixed Houses): {dict(LK_PAKKA_GHAR)}. Exalted: {dict(LK_EXALTED)}. Debilitated: {dict(LK_DEBILITATED)}.",
+        "1952 Lal Kitab Planetary Friendships & Enmities: "
+        + "; ".join(f"{pl}: friends={v['friends']}, even={v['even']}, enemies={v['enemies']}" for pl, v in LK_RELATIONS.items()),
+        f"1952 Lal Kitab Aspects (p.118-121): {list(LK_ASPECTS)}. Mutual House Relations (p.125-127): {LK_HOUSE_RELATIONS}. "
+        f"House Awakeners (p.115): {HOUSE_AWAKENER}. Dormant triggers (blank->dormant): {list(BLANK_HOUSE_MAKES_DORMANT)}. "
+        f"Blind Chart (Andha Teva, p.208): Malefics in 10th or planet-pairs {list(BLIND_COMBINATIONS[:8])}. 35-Year Cycle: {list(CYCLE_35)}.",
+    ]
+    for debt in LK_DEBTS:
+        lk1952_blocks.append(
+            f"Lal Kitab Debt ({debt['source']}) — {debt['name']['en']} ({debt['name']['bn']} / {debt['name']['hi']}): "
+            f"Root={debt['root']}, Houses={debt['houses']}, Planets={debt['planets']}. "
+            f"Remedy: {debt['remedy']['en']} ({debt['remedy']['bn']} / {debt['remedy']['hi']})."
+        )
+    lk1952_blocks.append(
+        f"Lal Kitab Debt Collective Rule: {DEBT_REMEDY_RULES['en']} ({DEBT_REMEDY_RULES['bn']} / {DEBT_REMEDY_RULES['hi']})."
+    )
+    for ap in ARTIFICIAL_PLANETS:
+        lk1952_blocks.append(
+            f"Masnui (Artificial) Planet ({ap['source']}): {ap['pair'][0]} + {ap['pair'][1]} acts as {ap['acts_as']} "
+            f"(variant={ap['variant'] or 'standard'})."
+        )
+    for pl_k, attr in LK_PLANET_ATTRS.items():
+        lk1952_blocks.append(
+            f"1952 Lal Kitab Planet Attribute ({pl_k}, {attr['source']}): Colour={attr['colour']['en']} ({attr['colour']['bn']}), "
+            f"Kind={attr['kind']['en']}, Time={attr['time_of_effect']['en']}."
+        )
+    b.add_chunked(
+        base_title="1952 Lal Kitab Master Tables (Pakka Ghar, Debts, Blind Teva, Masnui, 35-Yr Cycle)",
+        category="lal_kitab",
+        text="\n\n".join(lk1952_blocks),
+        tags=["lal_kitab", "1952", "pakka_ghar", "rin", "debts", "masnui", "teva", "varshphal"],
+        source_file="app/services/astrology/lal_kitab_rules.py",
+        chunk_size=750,
+        overlap=80,
+    )
+
+    # 14. Complete Numerology Engines (Compounds 10-100, A-Z, Mulank/Bhagyank, Vedic Grid, 45-Yr Dasha, Mobile Pairs)
+    num_blocks = []
+    for n_val, c_data in sorted(COMPOUND_NAMES.items()):
+        num_blocks.append(
+            f"Chaldean Compound Number {n_val} — {c_data.get('name', '')} [{c_data.get('quality', '')}]: {c_data.get('meaning', '')}"
+        )
+    for n_val, cv in COMPOUND_VIBRATIONS.items():
+        num_blocks.append(f"Compound Vibration {n_val}: {cv}")
+    for m_k, m_d in sorted(MULANK_MASTER.items()):
+        num_blocks.append(
+            f"Mulank (Driver) {m_k} ({m_d.get('planet', '')} / {m_d.get('planet_hi', '')}): Deity={m_d.get('deity', '')}, "
+            f"Metal={m_d.get('metal', '')}, Gem={m_d.get('gemstone', '')}, Colors={m_d.get('colors', '')}, "
+            f"Lucky={m_d.get('lucky_numbers', '')}, Unlucky={m_d.get('unlucky_numbers', '')}, Mantra={m_d.get('beej_mantra', '')}, Daan={m_d.get('grains_daan', '')}."
+        )
+    for b_k, b_d in sorted(BHAGYANK_MASTER.items()):
+        num_blocks.append(
+            f"Bhagyank (Destiny) {b_k} ({b_d.get('planet', '')}): {b_d.get('summary', '')} Lessons: {b_d.get('karmic_lessons', '')}"
+        )
+    for ch, lp in sorted(LETTER_PROFILES.items()):
+        num_blocks.append(
+            f"Letter {ch} (Graha={lp.get('ruling_graha', '')}, Element={lp.get('element', '')}, Dir={lp.get('direction', '')}): "
+            f"{lp.get('archetype', '')} — {lp.get('vibration', '')} Vastu: {lp.get('vastu', '')} Health: {lp.get('health', '')}"
+        )
+    for rep_d, rep_map in REPETITION_EFFECTS.items():
+        num_blocks.append(
+            f"Digit {rep_d} Frequency in Vedic/Lo-Shu Grid: " + " | ".join(f"{cnt}x: {txt}" for cnt, txt in rep_map.items())
+        )
+    for mis_d, mis_m in MISSING_REMEDIES.items():
+        num_blocks.append(
+            f"Missing Digit {mis_d} ({mis_m.get('element', '')}): Impact={mis_m.get('impact', '')} "
+            f"Remedy={mis_m.get('remedy', '')} Rudraksha={mis_m.get('rudraksha', '')} Crystal={mis_m.get('crystal', '')}."
+        )
+    for snd, s_m in AUSPICIOUS_SOUNDS.items():
+        num_blocks.append(f"Auspicious Name Sound '{snd}' ({s_m.get('category', '')}, {s_m.get('power', '')}): {s_m.get('meaning', '')}")
+    for snd, s_m in INAUSPICIOUS_SOUNDS.items():
+        num_blocks.append(f"Inauspicious Name Sound '{snd}' ({s_m.get('category', '')}): {s_m.get('hazard', '')} Remedy: {s_m.get('remedy', '')}")
+    for c_k, c_m in VEDIC_CELL_META.items():
+        num_blocks.append(
+            f"Vedic Grid Number {c_k} ({c_m['planet_en']} / {c_m['planet_bn']} / {c_m['planet_hi']}, {c_m['dir_en']}): "
+            f"{c_m['trait_en']} ({c_m['trait_bn']}). Remedy: {c_m['remedy_en']} ({c_m['remedy_bn']})."
+        )
+    for yog in VEDIC_YOGAS_DEF:
+        num_blocks.append(
+            f"Vedic Grid Yoga {yog['name_en']} ({yog['name_bn']}): {yog['desc_en']} ({yog['desc_bn']})"
+        )
+    for mob_k, mob_m in MOBILE_FRIENDSHIP_TABLE.items():
+        num_blocks.append(
+            f"Mobile King {mob_k} Compatibility: Friends={mob_m.get('friends')}, Neutrals={mob_m.get('neutrals')}, Enemies={mob_m.get('enemies')}."
+        )
+    b.add_chunked(
+        base_title="Numerology Engine Master Tables (Compounds 10-100, Letters, Vedic Grid & Mobile)",
+        category="numerology",
+        text="\n\n".join(num_blocks),
+        tags=["numerology", "compound_numbers", "vedic_grid", "mobile_numerology", "mulank", "bhagyank", "name_sound"],
+        source_file="app/services/astrology/numerology_engine.py",
+        chunk_size=750,
+        overlap=80,
+    )
+
+    # 15. Vastu 16-Zone, 32-Pada, Medical Vastu & Room Evaluation Master Canon
+    vastu_compass_doc = REPO_ROOT / "Resource Documents" / "REUSABLE-FROM-NEWMERICCOMPASS.md"
+    if vastu_compass_doc.exists():
+        v_md = vastu_compass_doc.read_text(encoding="utf-8", errors="ignore")
+        for heading, body in _split_markdown_by_heading(v_md, heading_prefix="## "):
+            if "Executive Summary" in heading:
+                continue
+            b.add_chunked(
+                base_title=f"Vastu 16-Zone & 32-Pada Spec: {heading}",
+                category="vastu",
+                text=_prepare_markdown_for_bundle(body),
+                tags=["vastu", "mahavastu", "32_padas", "16_zones", "38_categories"],
+                source_file="REUSABLE-FROM-NEWMERICCOMPASS.md",
+                chunk_size=750,
+                overlap=80,
+            )
+
+    vastu_lines = []
+    for pd_d in PADA_DEFINITIONS:
+        vastu_lines.append(
+            f"Vastu Entrance Pada {pd_d['pada_id']} ({pd_d['quadrant']} {pd_d['center']} deg, Deity={pd_d['deity']}, "
+            f"Auspicious={pd_d['auspicious']}): {pd_d['effects']} Challenge: {pd_d['challenge']}."
+        )
+    for z_k, z_m in ZONE_METADATA.items():
+        vastu_lines.append(
+            f"MahaVastu Zone {z_k} ({z_m.get('name', '')}, {z_m.get('center', '')} deg, Element={z_m.get('element', '')}): "
+            f"Organs={z_m.get('organs', '')}, Life Area/Governs={z_m.get('governs', z_m.get('dosha', ''))}."
+        )
+    for mv in MEDICAL_VASTU_CATALOG:
+        vastu_lines.append(
+            f"Medical Vastu ({mv.name_en} / {mv.name_bn}): Zone={mv.affected_zone}, Element={mv.affected_element}, "
+            f"Organ={mv.body_organ_bn}, Dosha={mv.dosha}. Root={mv.root_cause_bn}. Remedy={mv.remedy_bn}"
+        )
+    for av in ASTROVASTU_RULES:
+        vastu_lines.append(
+            f"Astro-Vastu {av.planet_name_bn} ({av.governing_direction}, {av.element}): {av.importance_during_dasha_bn} | "
+            f"Do={'; '.join(av.critical_dos_bn[:3])} | Avoid={'; '.join(av.critical_donts_bn[:2])} | Talisman={av.talismanic_remedy_bn}"
+        )
+    for vr in VASTU_REMEDIES_CATALOG:
+        vastu_lines.append(
+            f"Vastu Remedy [{vr.get('category', '')}] {vr.get('title_bn', '')}: {vr.get('action_bn', '')}"
+        )
+    for r_k, r_m in ROOM_EVALUATION_RULES.items():
+        vastu_lines.append(
+            f"Vastu Room Placement — {r_k} ({r_m.get('name', '')}): Top Zones={sorted(r_m.get('scores', {}).items(), key=lambda x: -x[1])[:5]}."
+        )
+    b.add_chunked(
+        base_title="Vastu 16-Zone, 32-Pada Entrances, Medical Vastu & Room Scores",
+        category="vastu",
+        text="\n\n".join(vastu_lines),
+        tags=["vastu", "32_padas", "16_zones", "medical_vastu", "astro_vastu", "remedy"],
+        source_file="app/services/astrology/vastu_engine.py",
+        chunk_size=750,
+        overlap=80,
+    )
+
+    # 16. 27 Nakshatra Profiles, Tarabala, Yogini Dasha, Jaimini & KP Sub-Lord Rules
+    nak_master_lines = []
+    for nm in NAKSHATRAS_MASTER:
+        nak_master_lines.append(
+            f"Nakshatra #{nm['index'] + 1} {nm['name_en']} ({nm['name_bn']} / {nm['name_hi']}): Lord={nm['lord']}, "
+            f"Deity={nm['deity_en']}, Gana={nm['gana_en']}, Yoni={nm['yoni_en']}, Nadi={nm['nadi_en']}, "
+            f"Mantra={nm['beej_mantra']}, Lucky={nm['lucky_color_en']} / {nm['lucky_gemstone_en']}. "
+            f"Overview: {nm['overview']} Careers: {nm['career_fields']} Remedies: {nm['beneficial_actions_and_remedies']}"
+        )
+    for tb_m in TARABALA_DEFINITIONS:
+        nak_master_lines.append(
+            f"Tarabala #{tb_m['tara_index']} {tb_m['name_en']} ({tb_m['name_bn']} / {tb_m['name_hi']}, Auspicious={tb_m['is_auspicious']}): "
+            f"{tb_m['significance_en']} ({tb_m['significance_bn']})"
+        )
+    for disp_m in DISPOSITIONS_MASTER:
+        nak_master_lines.append(
+            f"Nakshatra Disposition {disp_m['disposition_en']} ({disp_m['disposition_bn']}): "
+            f"Varna={disp_m['caste_varna_en']}, Dir={disp_m['direction_en']}, Suitable={', '.join(disp_m['suitable_activities_en'][:4])}"
+        )
+    b.add_chunked(
+        base_title="27 Nakshatra Master Profiles, Tarabala & Dispositions",
+        category="nakshatra",
+        text="\n\n".join(nak_master_lines),
+        tags=["nakshatra", "27_nakshatras", "tarabala", "gana", "yoni", "nadi"],
+        source_file="app/services/astrology/nakshatra_rules.py",
+        chunk_size=750,
+        overlap=80,
+    )
+
+    extra_kundli_lines = [
+        "Jaimini Astrology Canon: Chara Karakas rank 7 planets by highest degree in sign (Atmakaraka AK=Soul/highest, Amatyakaraka AmK=Career, Bhratrukaraka BK=Siblings, Matrukaraka MK=Mother, Putrakaraka PK=Children, Gnatikaraka GK=Obstacles, Darakaraka DK=Spouse). Karakamsha is Atmakaraka's Navamsa (D9) sign. Arudha Lagna shows worldly image; Upapada Lagna (UL=12th Arudha) shows marriage stability.",
+        f"Yogini Dasha 36-Year Cycle: 8 Yoginis starting from (Moon Nakshatra + 3) mod 8 — {list(YOGINIS)}.",
+        "KP Astrology Sub-Lord Event Rules: Planet gives source, Starlord gives nature/results, Cuspal Sub-Lord (CSL) decides final YES/NO promise. Rahu and Ketu act as agents of conjunct planets, aspecting planets, sign lord, and starlord. Event combinations: Marriage=7th CSL signifying 2,7,11 (denial 1,6,10,12); Job/Career=6th/10th CSL signifying 2,6,10,11; Foreign Travel/Settlement=12th/9th CSL signifying 3,9,12; Property=4th CSL signifying 4,11,12; Dual Ruling Planets combine Birth + Casting Time (Day lord, Moon sign/star/sub, Lagna sign/star/sub).",
+    ]
+    b.add_chunked(
+        base_title="Jaimini Chara Karakas, Yogini Dasha & KP Sub-Lord Promise Canon",
+        category="kundli",
+        text="\n\n".join(extra_kundli_lines),
+        tags=["kundli", "jaimini", "chara_karaka", "yogini_dasha", "kp_astrology", "sublord"],
+        source_file="app/services/astrology/jaimini.py",
+        chunk_size=750,
+        overlap=80,
+    )
 
     # Save gzipped bundle cleanly
     counts: dict[str, int] = {}

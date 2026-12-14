@@ -431,7 +431,7 @@ ASTRO_TOOLS = [
                 "type": "object",
                 "properties": {
                     "query": {"type": "string"},
-                    "category": {"type": "string", "description": "kundli|rashi|nakshatra|lal_kitab|tarot|vastu|numerology|palmistry|face_reading|matchmaking"},
+                    "category": {"type": "string", "description": "kundli|bnn_nadi|rashi|nakshatra|lal_kitab|tarot|vastu|numerology|palmistry|face_reading|matchmaking"},
                 },
                 "required": ["query"],
             },
@@ -1180,7 +1180,7 @@ async def _execute_local_tool(
         elif func_name == "search_vedic_rules_tool":
             query = arguments.get("query", "")
             cat = arguments.get("category")
-            results = await search_knowledge(query, cat, top_k=4)
+            results = await search_knowledge(query, cat, top_k=6)
 
             fallback_src = _narrative(
                 "Classical Shastra Rule",
@@ -1473,7 +1473,7 @@ async def _local_astrological_fallback(
     # 3. If no parts yet, search knowledge base (only include passages matching target script)
     if not reply_parts:
         try:
-            docs = await search_knowledge(latest_user_text, top_k=2)
+            docs = await search_knowledge(latest_user_text, top_k=3)
             if docs:
                 readable = _readable(docs[0]["content"], 600)
                 if readable and not _is_wrong_language(readable, norm_lang):
