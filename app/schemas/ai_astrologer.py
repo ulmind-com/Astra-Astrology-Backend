@@ -17,6 +17,8 @@ class BirthDetailsSchema(BaseModel):
     place: str = "Kolkata"
     lat: float = 22.5726
     lon: float = 88.3639
+    timezone: float = Field(default=5.5, ge=-12.0, le=14.0)
+    timezone_name: str | None = None
 
 
 class AICitationItem(BaseModel):
@@ -34,6 +36,7 @@ class AIChatRequest(BaseModel):
     birth_place: str | None = None
     latitude: float | None = None
     longitude: float | None = None
+    kundli_context: dict[str, Any] | None = None
     preferred_language: str = "en"
 
 

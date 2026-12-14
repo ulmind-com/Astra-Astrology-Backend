@@ -1536,12 +1536,107 @@ async def _local_astrological_fallback(
     }
 
 
+def sanitize_kundli_context(ctx: dict[str, Any] | None) -> str:
+    """Safely distill user-generated Kundli JSON into a compact, prompt-safe digest (<= 2200 chars)."""
+    if not isinstance(ctx, dict) or not ctx:
+        return ""
+
+    def _s(v: Any, max_len: int = 80) -> str:
+        if v is None:
+            return ""
+        txt = re.sub(r"[\r\n\t\[\]<>`]+", " ", str(v)).strip()
+        txt = re.sub(r"\s{2,}", " ", txt)
+        return txt[:max_len]
+
+    lines: list[str] = []
+    pd = ctx.get("personal_details") if isinstance(ctx.get("personal_details"), dict) else {}
+    pi = ctx.get("planetary_info") if isinstance(ctx.get("planetary_info"), dict) else {}
+    ap = ctx.get("astro_positions") if isinstance(ctx.get("astro_positions"), dict) else {}
+
+    name_s = _s(pd.get("name"), 40)
+    gender_s = _s(pd.get("gender"), 16)
+    asc_s = _s(ap.get("asc") or pi.get("ascendant") or ctx.get("ascendant") or ctx.get("d1_asc_sign"), 30)
+    rasi_s = _s(pi.get("rasi") or ctx.get("moon_rashi"), 30)
+    nak_s = _s(pi.get("nakshatra") or ctx.get("moon_nakshatra"), 30)
+    if any((name_s, asc_s, rasi_s, nak_s)):
+        lines.append(
+            f"Native: {name_s or 'Seeker'} ({gender_s or '-'}) | Lagna: {asc_s} | Moon Rashi: {rasi_s} | Nakshatra: {nak_s}"
+        )
+    if ap.get("ayanamsa") or pi.get("pada"):
+        lines.append(f"Ayanamsa: {_s(ap.get('ayanamsa'), 25)} | Pada: {_s(pi.get('pada'), 6)} | Lord: {_s(pi.get('rasi_lord'), 20)}")
+
+    planets = ctx.get("d1_planets")
+    if isinstance(planets, list) and planets:
+        p_parts = []
+        for p in planets[:10]:
+            if isinstance(p, dict) and p.get("name"):
+                r_flag = "(R)" if p.get("is_retrograde") else ""
+                p_parts.append(f"{_s(p.get('name'), 12)} H{_s(p.get('house_num'), 3)} S{_s(p.get('sign_num'), 3)} {_s(p.get('degree'), 6)}deg{r_flag}")
+        if p_parts:
+            lines.append("D1 Placements: " + ", ".join(p_parts))
+
+    cd = ctx.get("current_dasha") if isinstance(ctx.get("current_dasha"), dict) else {}
+    if cd:
+        lines.append(
+            f"Current Dasha: MD {_s(cd.get('mahadasha'), 15)} ({_s(cd.get('mahadasha_end'), 15)}) / "
+            f"AD {_s(cd.get('antardasha'), 15)} ({_s(cd.get('antardasha_end'), 15)}) / "
+            f"PD {_s(cd.get('pratyantardasha'), 15)}"
+        )
+
+    yogas = ctx.get("yogas_status")
+    if isinstance(yogas, list):
+        act_y = [_s(y.get("name"), 36) for y in yogas if isinstance(y, dict) and y.get("is_active")][:6]
+        if act_y:
+            lines.append("Active Yogas: " + ", ".join(act_y))
+
+    doshas = ctx.get("doshas_analysis")
+    if isinstance(doshas, list):
+        act_d = [_s(d.get("name"), 36) for d in doshas if isinstance(d, dict) and (d.get("has_dosha") or d.get("is_active"))][:5]
+        if act_d:
+            lines.append("Active Doshas: " + ", ".join(act_d))
+
+    av = ctx.get("ashtakavarga") if isinstance(ctx.get("ashtakavarga"), dict) else {}
+    if av.get("total_bindus") or isinstance(av.get("houses"), list):
+        h_scores = [
+            f"H{_s(h.get('house_num'), 2)}:{_s(h.get('bindus'), 2)}"
+            for h in (av.get("houses") or [])[:12]
+            if isinstance(h, dict)
+        ]
+        lines.append(f"SAV ({_s(av.get('total_bindus'), 5)} bindus): " + " ".join(h_scores))
+
+    uet = ctx.get("unified_event_timing")
+    if isinstance(uet, list) and uet:
+        u_parts = [
+            f"{_s(u.get('question_key'), 20)}={_s(u.get('answer_badge'), 28)}[{_s(u.get('primary_date_range'), 26)}](CSL:{_s(u.get('cuspal_sub_lord'), 12)})"
+            for u in uet[:4]
+            if isinstance(u, dict)
+        ]
+        if u_parts:
+            lines.append("KP+Dasha Event Calculator: " + "; ".join(u_parts))
+
+    tj = ctx.get("tajika_annual") if isinstance(ctx.get("tajika_annual"), dict) else {}
+    if tj:
+        lines.append(
+            f"Tajika { _s(tj.get('target_year'), 6) }: Lagna {_s(tj.get('varsha_lagna'), 20)}, "
+            f"Muntha {_s(tj.get('muntha_sign'), 15)} H{_s(tj.get('muntha_house'), 3)}, YearLord {_s(tj.get('year_lord'), 15)}"
+        )
+
+    siddh = ctx.get("siddh_sutras") if isinstance(ctx.get("siddh_sutras"), dict) else {}
+    if siddh:
+        s_titles = [_s(s.get("title"), 42) for s in (siddh.get("sutras") or [])[:4] if isinstance(s, dict)]
+        if s_titles:
+            lines.append("Key Siddh Sutras: " + " | ".join(s_titles))
+
+    return "\n".join(lines)[:2200]
+
+
 async def _prepare(
     messages: list[dict[str, Any]],
     user_birth_details: dict[str, Any] | None = None,
     preferred_language: str = "bn",
     stream: bool = False,
     user_id: Any = None,
+    kundli_summary: str | None = None,
 ) -> dict[str, Any]:
     """Everything both the streaming and non-streaming paths need.
 
@@ -1688,7 +1783,9 @@ async def _prepare(
         except Exception as exc:  # noqa: BLE001
             logger.warning("Could not precompute the Lal Kitab summary: {}", exc)
 
-    if user_birth_details and not lal_kitab_block and router.needs_chart(latest_user_text):
+    if kundli_summary and not lal_kitab_block:
+        chart_block = f"\n[ATTACHED KUNDLI CHART CONTEXT FROM USER'S GENERATED CHART]:\n{kundli_summary}\n"
+    elif user_birth_details and not lal_kitab_block and router.needs_chart(latest_user_text):
         # The chart is computed here rather than left for the model to ask for.
         #
         # Every tool round re-sends the system prompt, the tool definitions and
@@ -1711,7 +1808,7 @@ async def _prepare(
         except Exception as exc:  # noqa: BLE001 - the model can still ask for it
             logger.warning("Could not precompute the chart: {}", exc)
 
-    if user_birth_details and (chart_block or lal_kitab_block or router.needs_chart(latest_user_text)):
+    if (user_birth_details and (chart_block or lal_kitab_block or router.needs_chart(latest_user_text))) or chart_block:
         extra_instruction = (
             "Answer ONLY from the attached Lal Kitab summary above. Never invent Lal Kitab rules, weights, "
             "or remedies; if a detail asked by the user is not present in the summary, state clearly that it is not in it.\n"
@@ -1723,17 +1820,20 @@ async def _prepare(
                 "wait and the service a large share of its minute.\n"
             )
         )
-        birth_context = (
-            f"\n[USER STORED BIRTH DETAILS]:\n"
-            f"Name: {user_birth_details.get('name', 'User')}\n"
-            f"DOB: {user_birth_details.get('day')}/{user_birth_details.get('month')}/{user_birth_details.get('year')} "
-            f"{user_birth_details.get('hour')}:{user_birth_details.get('minute')}\n"
-            f"Place: {user_birth_details.get('place', 'Kolkata')} "
-            f"({user_birth_details.get('lat', 22.5726)}, {user_birth_details.get('lon', 88.3639)})\n"
-            + chart_block
-            + lal_kitab_block
-            + extra_instruction
-        )
+        if user_birth_details:
+            birth_context = (
+                f"\n[USER STORED BIRTH DETAILS]:\n"
+                f"Name: {user_birth_details.get('name', 'User')}\n"
+                f"DOB: {user_birth_details.get('day')}/{user_birth_details.get('month')}/{user_birth_details.get('year')} "
+                f"{user_birth_details.get('hour')}:{user_birth_details.get('minute')}\n"
+                f"Place: {user_birth_details.get('place', 'Kolkata')} "
+                f"({user_birth_details.get('lat', 22.5726)}, {user_birth_details.get('lon', 88.3639)})\n"
+                + chart_block
+                + lal_kitab_block
+                + extra_instruction
+            )
+        else:
+            birth_context = chart_block + lal_kitab_block + extra_instruction
 
     language_name = _LANGUAGE_NAMES.get(preferred_language, "English")
     if preferred_language == "en":
@@ -1914,6 +2014,7 @@ async def generate_astrology_response(
     preferred_language: str = "bn",
     stream: bool = False,
     user_id: Any = None,
+    kundli_summary: str | None = None,
 ) -> dict[str, Any]:
     """A complete reply, waited for.
 
@@ -1921,7 +2022,7 @@ async def generate_astrology_response(
     same conversation delivered as it is written; both share `_prepare`.
     """
     prepared = await _prepare(
-        messages, user_birth_details, preferred_language, stream, user_id
+        messages, user_birth_details, preferred_language, stream, user_id, kundli_summary=kundli_summary
     )
     if "refusal" in prepared:
         return prepared["refusal"]
@@ -2274,6 +2375,7 @@ async def stream_astrology_response(
     user_birth_details: dict[str, Any] | None = None,
     preferred_language: str = "bn",
     user_id: Any = None,
+    kundli_summary: str | None = None,
 ):
     """The same reply, delivered as it is written.
 
@@ -2294,7 +2396,7 @@ async def stream_astrology_response(
     it on their screen.
     """
     prepared = await _prepare(
-        messages, user_birth_details, preferred_language, True, user_id
+        messages, user_birth_details, preferred_language, True, user_id, kundli_summary=kundli_summary
     )
     if "refusal" in prepared:
         refusal = prepared["refusal"]

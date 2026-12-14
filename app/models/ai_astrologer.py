@@ -70,6 +70,7 @@ class AIChatSession(TimestampedDocument):
     user_id: PydanticObjectId | None = None
     title: str = "নতুন জ্যোতিষী পরামর্শ"
     birth_details: dict | None = None
+    kundli_summary: str | None = None
     messages: list[ChatMessageItem] = Field(default_factory=list)
     is_active: bool = True
 

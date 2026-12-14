@@ -30,7 +30,7 @@ from app.schemas.ai_astrologer import (
     AIFeedbackRequest,
 )
 from app.schemas.common import ApiResponse
-from app.services.ai.groq_service import generate_astrology_response
+from app.services.ai.groq_service import generate_astrology_response, sanitize_kundli_context
 from app.services.ai.knowledge_service import (
     approve_feedback_and_learn,
     save_user_feedback,
@@ -134,6 +134,7 @@ async def send_ai_chat_message(
     session_id = payload.session_id or str(uuid.uuid4())
 
     # Find or create session
+    kundli_digest = sanitize_kundli_context(payload.kundli_context)
     session = await AIChatSession.find_one(AIChatSession.session_id == session_id)
     if not session:
         session = AIChatSession(
@@ -141,6 +142,7 @@ async def send_ai_chat_message(
             user_id=user.id if user else None,
             title=(payload.message[:35] + "...") if len(payload.message) > 35 else payload.message,
             birth_details=payload.birth_details.model_dump() if payload.birth_details else None,
+            kundli_summary=kundli_digest or None,
             messages=[],
         )
         await session.insert()
@@ -148,6 +150,8 @@ async def send_ai_chat_message(
         _assert_session_access(session, user)
         if payload.birth_details:
             session.birth_details = payload.birth_details.model_dump()
+        if kundli_digest:
+            session.kundli_summary = kundli_digest
         if user and not session.user_id:
             session.user_id = user.id
 
@@ -170,6 +174,7 @@ async def send_ai_chat_message(
         user_id=user.id if user else None,
         user_birth_details=effective_birth,
         preferred_language=target_lang,
+        kundli_summary=session.kundli_summary,
     )
 
     # Convert citations for chat message item storage
@@ -227,6 +232,7 @@ async def stream_ai_chat_message(
     from app.services.ai.groq_service import stream_astrology_response
 
     session_id = payload.session_id or str(uuid.uuid4())
+    kundli_digest = sanitize_kundli_context(payload.kundli_context)
     session = await AIChatSession.find_one(AIChatSession.session_id == session_id)
     if not session:
         session = AIChatSession(
@@ -234,11 +240,16 @@ async def stream_ai_chat_message(
             user_id=user.id if user else None,
             title=(payload.message[:35] + "...") if len(payload.message) > 35 else payload.message,
             birth_details=payload.birth_details.model_dump() if payload.birth_details else None,
+            kundli_summary=kundli_digest or None,
             messages=[],
         )
         await session.insert()
     else:
         _assert_session_access(session, user)
+        if payload.birth_details:
+            session.birth_details = payload.birth_details.model_dump()
+        if kundli_digest:
+            session.kundli_summary = kundli_digest
 
     effective_birth = await _resolve_birth_details(payload, user, session)
 
@@ -255,6 +266,7 @@ async def stream_ai_chat_message(
                 user_birth_details=effective_birth,
                 preferred_language=target_lang,
                 user_id=user.id if user else None,
+                kundli_summary=session.kundli_summary,
             ):
                 if event.get("type") == "done":
                     final = event
