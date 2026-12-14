@@ -290,3 +290,54 @@ def test_siddh_expanded_gender_conjunction_d9_career():
                     assert not _DEVANAGARI_RE.search(txt), txt
                 elif lang == "hi":
                     assert not _BENGALI_RE.search(txt), txt
+
+
+def test_client_nakshatra_95_techniques_and_other_star_matches():
+    """Verify 95 authentic Part 1-2 techniques (Ashwini-Jyeshtha) and other_star_matches coverage."""
+    from app.schemas.astrology import KundliCalculateRequest
+    from app.services.astrology import client_nakshatra_rules
+    from app.services.astrology.kundli_service import calculate_kundli
+
+    summary = client_nakshatra_rules.coverage_summary()
+    assert summary["techniques_total"] == 95
+    assert summary["nakshatras_with_source"] == 18
+
+    for t in client_nakshatra_rules.TECHNIQUES:
+        assert 0 <= t["nak"] < 18
+        assert t["theme"] in client_nakshatra_rules.THEME_LABELS_TRI
+        en_t = t["rule"]["en"]
+        bn_t = t["rule"]["bn"]
+        hi_t = t["rule"]["hi"]
+        assert en_t and not _INDIC_RE.search(en_t), t["no"]
+        assert bn_t and not _DEVANAGARI_RE.search(bn_t), t["no"]
+        assert hi_t and not _BENGALI_RE.search(hi_t), t["no"]
+
+    for lang in ("en", "bn", "hi"):
+        # 2004-04-30 has Moon in Purva Phalguni/Uttara Phalguni + other natal stars in Ashwini-Jyeshtha
+        req = KundliCalculateRequest(
+            name="Samiran Samanta",
+            day=30,
+            month=4,
+            year=2004,
+            hour=10,
+            minute=30,
+            period="AM",
+            place="Kolaghat, West Bengal, India",
+            latitude=22.43,
+            longitude=87.87,
+            timezone=5.5,
+            language=lang,
+        )
+        res = calculate_kundli(req)
+        cnt = res.client_nakshatra_techniques or {}
+        assert "other_star_matches" in cnt
+        assert isinstance(cnt["other_star_matches"], list)
+        assert len(cnt.get("matched", [])) + len(cnt["other_star_matches"]) > 0
+        for item in cnt["other_star_matches"]:
+            txt = f"{item.get('theme_local', '')} {item.get('nakshatra_name_local', '')} {item.get('occupants_label', '')} {item.get('rule', '')}"
+            if lang == "en":
+                assert not _INDIC_RE.search(txt), txt
+            elif lang == "bn":
+                assert not _DEVANAGARI_RE.search(txt), txt
+            elif lang == "hi":
+                assert not _BENGALI_RE.search(txt), txt

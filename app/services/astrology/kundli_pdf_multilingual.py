@@ -2320,6 +2320,39 @@ def build_multilingual_kundli_pdf(
         ("চতুর্থ ত্রৈমাসিক ফল (মাস ১০–১২)", "চতুর্থ তিন মাসের পূর্বাভাস", "चतुर्थ त्रैमासिक फल (माह १०–१२)"),
     ]
     tajika_blocks: list[str] = []
+    tj = kd.get("tajika_annual") if isinstance(kd.get("tajika_annual"), dict) else None
+    if tj:
+        tj_bearers_rows = "".join(
+            f"<tr><td class='left'><b>{_esc(b.get('role_local') or b.get('role', ''))}</b></td>"
+            f"<td>{_esc(b.get('planet_local') or b.get('planet', ''))}</td>"
+            f"<td>H{_esc(b.get('house', '-'))}</td>"
+            f"<td>{_esc(b.get('aspect_local') or b.get('aspect', '-'))}</td>"
+            f"<td>{_esc(b.get('bala', '-'))}</td></tr>"
+            for b in (tj.get("office_bearers") or [])
+        )
+        tj_bearers_tbl = (
+            f"<table><tr>"
+            f"<th>{'পঞ্চ-অধিকারী' if is_bn else 'पंच-अधिकारी'}</th>"
+            f"<th>{'গ্রহ' if is_bn else 'ग्रह'}</th>"
+            f"<th>{'ভাব' if is_bn else 'भाव'}</th>"
+            f"<th>{'দৃষ্টি' if is_bn else 'दृष्टि'}</th>"
+            f"<th>{'বল' if is_bn else 'बल'}</th>"
+            f"</tr>{tj_bearers_rows}</table>"
+            if tj_bearers_rows
+            else ""
+        )
+        tajika_blocks.append(f"""
+        <h2 class="ph">{'তাজিক বর্ষফল — প্রকৃত সৌর প্রত্যাবর্তন, মুন্থা ও বর্ষেশ' if is_bn else 'ताजिक वर्षफल — वास्तविक सौर वर्ष प्रवेश, मुंथा एवं वर्षेश'}</h2>
+        <p class="psub">{_esc(tj.get('target_year', ''))} · {_esc(tj.get('varsha_pravesh', ''))} · {_esc(tj.get('is_day_label', ''))}</p>
+        <table>
+          <tr><th>{'তাজিক অঙ্গ' if is_bn else 'ताजिक अंग'}</th><th>{'মান ও সিদ্ধান্ত' if is_bn else 'मान एवं निर्णय'}</th></tr>
+          <tr><td class='left'><b>{'বর্ষলগ্ন' if is_bn else 'वर्ष लग्न'}</b></td><td class='left'>{_esc(tj.get('varsha_lagna_local') or tj.get('varsha_lagna', ''))}</td></tr>
+          <tr><td class='left'><b>{'মুন্থা অবস্থান ও স্বামী' if is_bn else 'मुंथा स्थिति एवं स्वामी'}</b></td><td class='left'>{_esc(tj.get('muntha_sign_local') or tj.get('muntha_sign', ''))} (H{_esc(tj.get('muntha_house', '-'))}) · {_esc(tj.get('muntha_lord_local') or tj.get('muntha_lord', ''))} — {_esc(tj.get('muntha_verdict_local', ''))}</td></tr>
+          <tr><td class='left'><b>{'বর্ষেশ্বর (Year Lord)' if is_bn else 'वर्षेश (Year Lord)'}</b></td><td class='left'><b>{_esc(tj.get('year_lord_local') or tj.get('year_lord', ''))}</b> — {_esc(tj.get('year_lord_reason_local') or tj.get('year_lord_reason', ''))}</td></tr>
+          <tr><td class='left'><b>{'পুণ্য সহম' if is_bn else 'पुण्य सहम'}</b></td><td class='left'>{_esc(tj.get('punya_saham_local') or tj.get('punya_saham', ''))}</td></tr>
+        </table>
+        {tj_bearers_tbl}
+        """)
     for i, (t_bn, _sub_bn, t_hi) in enumerate(tajika_chapters):
         dyn_txt = ""
         if i >= 5 and (i - 5) < len(quarters):
@@ -2346,14 +2379,24 @@ def build_multilingual_kundli_pdf(
     # =========================================================================
     lk_nak_bundle = build_lal_kitab_and_nakshatra_story(kd=kd, lang=lang)
     nt_data = lk_nak_bundle.get("nakshatra_techniques") or {}
-    if nt_data.get("matched"):
+    if nt_data.get("matched") or nt_data.get("other_star_matches"):
         nt_rows = [
             f"<tr><td><b>#{nt.get('technique_no', '')}</b></td><td>{_esc(nt.get('theme_local', '') or nt.get('theme', ''))}</td>"
             f"<td class='left'>{_esc(nt.get('rule', ''))}</td></tr>"
             for nt in nt_data.get("matched", [])
         ]
+        for ont in nt_data.get("other_star_matches", []):
+            occ_s = str(ont.get("occupants_label", "")).strip()
+            star_s = str(ont.get("nakshatra_name_local") or ont.get("nakshatra_name", ""))
+            star_tag = f"{star_s}" + (f" ({occ_s})" if occ_s else "")
+            th_s = str(ont.get("theme_local") or ont.get("theme", ""))
+            nt_rows.append(
+                f"<tr><td><b>#{ont.get('technique_no', '')}</b></td>"
+                f"<td>{_esc(th_s)}<br/><span style='font-size:8pt;color:#666;'>[{_esc(star_tag)}]</span></td>"
+                f"<td class='left'>{_esc(ont.get('rule', ''))}</td></tr>"
+            )
         _queue_html(f"""
-        <h2 class="ph">{'জন্ম নক্ষত্রের বিশেষ পরীক্ষিত কৌশল (৮০-সূত্র সংগ্রহ)' if is_bn else 'जन्म नक्षत्र की प्रमाणित विधियाँ (८०-सूत्र संग्रह)'}</h2>
+        <h2 class="ph">{'জন্ম ও গ্রহ নক্ষত্রের পরীক্ষিত সূত্র সংগ্রহ' if is_bn else 'जन्म व ग्रह नक्षत्र की प्रमाणित सूत्र संहिता'}</h2>
         <p class="psub">{_esc(nt_data.get('nakshatra_name_local', '') or nt_data.get('nakshatra_name', ''))}</p>
         <table>
           <tr><th>{'সূত্র' if is_bn else 'क्र.'}</th><th>{'বিষয়' if is_bn else 'विषय'}</th><th>{'শাস্ত্রীয় ফল' if is_bn else 'शास्त्रीय फल'}</th></tr>
@@ -2519,12 +2562,19 @@ def build_multilingual_kundli_pdf(
         from app.services.astrology.siddh_sutras import evaluate_kundli_siddh_sutras
         from types import SimpleNamespace as _NS
 
+        _d9_map = {
+            str(dp.get("name", "")): dp
+            for dp in kd.get("d9_planets", [])
+            if isinstance(dp, dict) and dp.get("name")
+        }
         _siddh_planets = [
             _NS(
                 name=p.get("name", ""),
                 sign_num=int(p.get("sign_num", 1) or 1),
                 house_num=int(p.get("house_num", 1) or 1),
                 is_retrograde=bool(p.get("is_retrograde", False)),
+                d9_sign_num=int((_d9_map.get(str(p.get("name", ""))) or {}).get("sign_num") or p.get("sign_num", 1) or 1),
+                d9_house_num=int((_d9_map.get(str(p.get("name", ""))) or {}).get("house_num") or 1),
             )
             for p in kd.get("d1_planets", [])
             if isinstance(p, dict)
@@ -2545,10 +2595,38 @@ def build_multilingual_kundli_pdf(
           {_esc(sun_chk.get('note', ''))}
         </div>
         """)
+    _siddh_cat_bn = {
+        "lagna": "লগ্ন সূত্র",
+        "planet_house": "গৃহ সূত্র",
+        "sign_house": "রাশি ও ভাব",
+        "conjunction": "গ্রহ যুতি",
+        "marriage_gender": "দাম্পত্য ও লিঙ্গ",
+        "navamsa_d9": "নবাংশ (D9)",
+        "career": "কর্ম ও ব্যবসা",
+        "retrograde": "বক্রী গ্রহ",
+        "karak": "কারক ও দশা",
+        "vastu": "বাস্তু ও গৃহ",
+        "name": "নামাক্ষর সূত্র",
+    }
+    _siddh_cat_hi = {
+        "lagna": "लग्न सूत्र",
+        "planet_house": "गृह सूत्र",
+        "sign_house": "राशि व भाव",
+        "conjunction": "ग्रह युति",
+        "marriage_gender": "दांपत्य व लिंग",
+        "navamsa_d9": "नवांश (D9)",
+        "career": "कर्म व व्यापार",
+        "retrograde": "वक्री ग्रह",
+        "karak": "कारक व दशा",
+        "vastu": "वास्तु व गृह",
+        "name": "नामाक्षर सूत्र",
+    }
     siddh_rows_html = []
     for item in siddh_loc.get("sutras", []):
         rref = f" ({item.get('rule_ref')})" if item.get("rule_ref") else ""
-        siddh_rows_html.append(f"<tr><td><b>{'গৃহ সূত্র' if is_bn else 'गृह सूत्र'}</b>{_esc(rref)}</td><td class='left'>{_esc(item.get('title', ''))}</td><td class='left'>{_esc(item.get('description', ''))}</td></tr>")
+        _c_key = str(item.get("category", ""))
+        _c_lbl = _siddh_cat_bn.get(_c_key, "গৃহ সূত্র") if is_bn else _siddh_cat_hi.get(_c_key, "गृह सूत्र")
+        siddh_rows_html.append(f"<tr><td><b>{_c_lbl}</b>{_esc(rref)}</td><td class='left'>{_esc(item.get('title', ''))}</td><td class='left'>{_esc(item.get('description', ''))}</td></tr>")
     for item in siddh_loc.get("medical_yogas", []):
         rref = f" ({item.get('rule_ref')})" if item.get("rule_ref") else ""
         siddh_rows_html.append(f"<tr><td><b>{'স্বাস্থ্য যোগ' if is_bn else 'स्वास्थ्य योग'}</b>{_esc(rref)}</td><td class='left'>{_esc(item.get('title', ''))}</td><td class='left'>{_esc(item.get('description', ''))}</td></tr>")

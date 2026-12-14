@@ -164,15 +164,20 @@ def test_kundli_pdf_trilingual_script_consistency():
 
         full_text = "\n".join(page.extract_text() or "" for page in reader.pages)
         assert not tofu_re.search(full_text), f"Helvetica tofu 'IIIII+' found in {lang} PDF"
+        empty_pages = [idx + 1 for idx, p in enumerate(reader.pages) if not (p.extract_text() or "").strip()]
+        assert not empty_pages, f"Blank pages in {lang} PDF: {empty_pages}"
 
         if lang == "en":
             assert not bn_re.search(full_text), "Bengali characters leaked into English Kundli PDF"
             assert not hi_re.search(full_text), "Devanagari characters leaked into English Kundli PDF"
+            assert "Year Lord" in full_text and "Pancha-adhikari" in full_text or "Muntha" in full_text
         elif lang == "bn":
             assert len(bn_re.findall(full_text)) > 1000, "Expected rich Bengali content in bn PDF"
+            assert "Year Lord" in full_text and "UTC+" in full_text, "Expected real Tajika Annual in bn PDF"
             assert not hi_re.search(full_text), "Devanagari characters leaked into Bengali Kundli PDF"
         elif lang == "hi":
             assert len(hi_re.findall(full_text)) > 1000, "Expected rich Devanagari content in hi PDF"
+            assert "Year Lord" in full_text and "UTC+" in full_text, "Expected real Tajika Annual in hi PDF"
             assert not bn_re.search(full_text), "Bengali characters leaked into Hindi Kundli PDF"
 
 

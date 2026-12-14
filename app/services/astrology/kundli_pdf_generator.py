@@ -3087,16 +3087,25 @@ def generate_comprehensive_kundli_pdf(
     # Real Lal Kitab 1952 & Client 80-Rule Nakshatra Synthesis
     lk_nak_bundle = build_lal_kitab_and_nakshatra_story(kd=kd, lang="en")
     nak_tech_d = lk_nak_bundle.get("nakshatra_techniques") or {}
-    if nak_tech_d.get("matched"):
+    if nak_tech_d.get("matched") or nak_tech_d.get("other_star_matches"):
         nt_rows = [[Paragraph("No.", table_header), Paragraph("Theme", table_header), Paragraph("Matched Client Nakshatra Rule &amp; Chart Trigger", table_header)]]
         for nt in nak_tech_d.get("matched", []):
             why_s = "; ".join(nt.get("because", []))
             nt_rows.append([
                 Paragraph(f"<b>#{nt.get('technique_no', '')}</b>", table_cell_bold),
-                Paragraph(_xml_escape(str(nt.get("theme", ""))), table_cell_left),
+                Paragraph(_xml_escape(str(nt.get("theme_local") or nt.get("theme", ""))), table_cell_left),
                 Paragraph(_xml_escape(f"{nt.get('rule', '')}" + (f" [Why: {why_s}]" if why_s else "")), table_cell_left),
             ])
-        t_nt = Table(nt_rows, colWidths=[45, 115, 360], repeatRows=1)
+        for ont in nak_tech_d.get("other_star_matches", []):
+            why_s = "; ".join(ont.get("because", []))
+            occ_s = str(ont.get("occupants_label", "")).strip()
+            star_tag = f"{ont.get('nakshatra_name', '')}" + (f" ({occ_s})" if occ_s else "")
+            nt_rows.append([
+                Paragraph(f"<b>#{ont.get('technique_no', '')}</b>", table_cell_bold),
+                Paragraph(_xml_escape(f"{ont.get('theme_local') or ont.get('theme', '')}\n[{star_tag}]"), table_cell_left),
+                Paragraph(_xml_escape(f"{ont.get('rule', '')}" + (f" [Why: {why_s}]" if why_s else "")), table_cell_left),
+            ])
+        t_nt = Table(nt_rows, colWidths=[45, 125, 350], repeatRows=1)
         t_nt.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
             ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
@@ -3342,10 +3351,24 @@ def generate_comprehensive_kundli_pdf(
         Paragraph("Sutra / Insight", table_header),
         Paragraph("Guidance &amp; Remedy", table_header),
     ]]
+    _siddh_cat_en = {
+        "lagna": "Lagna Sutra",
+        "planet_house": "House Sutra",
+        "sign_house": "Sign &amp; House",
+        "conjunction": "Conjunction",
+        "marriage_gender": "Marriage &amp; Gender",
+        "navamsa_d9": "Navamsa (D9)",
+        "career": "Career &amp; Biz",
+        "retrograde": "Retrograde",
+        "karak": "Karak &amp; Dasha",
+        "vastu": "Vastu &amp; Home",
+        "name": "Name Sound",
+    }
     for item in siddh_pdf.get("sutras", []):
         rref = f" ({item.get('rule_ref')})" if item.get("rule_ref") else ""
+        cat_lbl = _siddh_cat_en.get(str(item.get("category", "")), "House Sutra")
         siddh_rows.append([
-            Paragraph(f"<b>House Sutra</b>{_xml_escape(rref)}", table_cell_bold),
+            Paragraph(f"<b>{cat_lbl}</b>{_xml_escape(rref)}", table_cell_bold),
             Paragraph(_xml_escape(str(item.get("title", ""))), table_cell_left),
             Paragraph(_xml_escape(str(item.get("description", ""))), table_cell_left),
         ])

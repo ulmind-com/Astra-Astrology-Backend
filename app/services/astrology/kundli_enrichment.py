@@ -1079,6 +1079,48 @@ def enrich_kundli_response_data(
     moon_nak_idx = avakhada["nakshatra_idx"]
     facts = _build_exact_nakshatra_facts(d1_chart_planets, raw_planets, asc_lon, asc_sign_idx)
     client_nak_tech = client_nakshatra_rules.evaluate_techniques(moon_nak_idx, facts, lang)  # type: ignore[arg-type]
+    # Also surface Ashwini-Jyeshtha (0..17) matches from other natal planets & Lagna
+    # so charts whose Moon sits in Mula..Revati (or have extra stars occupied) get full coverage.
+    other_naks = sorted(
+        {
+            p["nakshatra_index"]
+            for p in facts["planets"]
+            if p["nakshatra_index"] != moon_nak_idx and p["nakshatra_index"] < 18
+        }
+        | (
+            {facts["ascendant_nakshatra_index"]}
+            if facts["ascendant_nakshatra_index"] != moon_nak_idx
+            and facts["ascendant_nakshatra_index"] < 18
+            else set()
+        )
+    )
+    other_star_matches: list[dict[str, Any]] = []
+    seen_tech = {int(m.get("technique_no", 0)) for m in client_nak_tech.get("matched", [])}
+    lagna_lbl = "লগ্ন" if lang == "bn" else "लग्न" if lang == "hi" else "Ascendant"
+    for o_idx in other_naks:
+        o_res = client_nakshatra_rules.evaluate_techniques(o_idx, facts, lang)  # type: ignore[arg-type]
+        occ_parts = [_loc_planet(p["name"], lang) for p in facts["by_nakshatra"].get(o_idx, [])]
+        if o_idx == facts["ascendant_nakshatra_index"]:
+            occ_parts.append(lagna_lbl)
+        occ_label = ", ".join(occ_parts)
+        for m in o_res.get("matched", []):
+            t_no = int(m.get("technique_no", 0))
+            if t_no in seen_tech:
+                continue
+            seen_tech.add(t_no)
+            other_star_matches.append({
+                "nakshatra_index": o_idx,
+                "nakshatra_name": o_res["nakshatra_name"],
+                "nakshatra_name_local": o_res["nakshatra_name_local"],
+                "occupants_label": occ_label,
+                "technique_no": t_no,
+                "theme": m.get("theme", ""),
+                "theme_local": m.get("theme_local", m.get("theme", "")),
+                "rule": m.get("rule", ""),
+                "source": m.get("source", ""),
+                "because": m.get("because", []),
+            })
+    client_nak_tech["other_star_matches"] = other_star_matches
 
     topic_reports = build_topic_life_reports(
         d1_chart_planets=d1_chart_planets,
