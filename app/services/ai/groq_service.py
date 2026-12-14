@@ -1537,7 +1537,7 @@ async def _local_astrological_fallback(
 
 
 def sanitize_kundli_context(ctx: dict[str, Any] | None) -> str:
-    """Safely distill user-generated Kundli JSON into a compact, prompt-safe digest (<= 2200 chars)."""
+    """Safely distill user-generated Kundli JSON into a rich, prompt-safe digest (<= 3200 chars)."""
     if not isinstance(ctx, dict) or not ctx:
         return ""
 
@@ -1563,7 +1563,7 @@ def sanitize_kundli_context(ctx: dict[str, Any] | None) -> str:
             f"Native: {name_s or 'Seeker'} ({gender_s or '-'}) | Lagna: {asc_s} | Moon Rashi: {rasi_s} | Nakshatra: {nak_s}"
         )
     if ap.get("ayanamsa") or pi.get("pada"):
-        lines.append(f"Ayanamsa: {_s(ap.get('ayanamsa'), 25)} | Pada: {_s(pi.get('pada'), 6)} | Lord: {_s(pi.get('rasi_lord'), 20)}")
+        lines.append(f"Ayanamsa: {_s(ap.get('ayanamsa'), 25)} | Pada: {_s(pi.get('pada'), 6)} | MoonLord: {_s(pi.get('rasi_lord'), 20)}")
 
     planets = ctx.get("d1_planets")
     if isinstance(planets, list) and planets:
@@ -1575,6 +1575,16 @@ def sanitize_kundli_context(ctx: dict[str, Any] | None) -> str:
         if p_parts:
             lines.append("D1 Placements: " + ", ".join(p_parts))
 
+    d9p = ctx.get("d9_planets")
+    if isinstance(d9p, list) and d9p:
+        d9_parts = [
+            f"{_s(p.get('name'), 10)} H{_s(p.get('house_num'), 2)} S{_s(p.get('sign_num'), 2)}"
+            for p in d9p[:10]
+            if isinstance(p, dict) and p.get("name")
+        ]
+        if d9_parts:
+            lines.append(f"D9 Navamsa (Asc S{_s(ctx.get('d9_asc_sign'), 2)}): " + ", ".join(d9_parts))
+
     cd = ctx.get("current_dasha") if isinstance(ctx.get("current_dasha"), dict) else {}
     if cd:
         lines.append(
@@ -1583,9 +1593,30 @@ def sanitize_kundli_context(ctx: dict[str, Any] | None) -> str:
             f"PD {_s(cd.get('pratyantardasha'), 15)}"
         )
 
+    dg = ctx.get("dashas_grid")
+    if isinstance(dg, list) and dg:
+        cur_md_lord = _s(cd.get("mahadasha"), 12)
+        cur_idx = next(
+            (i for i, d in enumerate(dg) if isinstance(d, dict) and (d.get("is_current") or (cur_md_lord and _s(d.get("lord"), 12) == cur_md_lord))),
+            0,
+        )
+        ad_spans: list[str] = []
+        for md in dg[cur_idx : cur_idx + 2]:
+            if not isinstance(md, dict):
+                continue
+            md_l = _s(md.get("lord"), 10)
+            for ad in (md.get("antardashas") or [])[:6]:
+                if isinstance(ad, dict):
+                    st_d = _s(ad.get("start_date"), 12)
+                    en_d = _s(ad.get("end_date"), 12)
+                    span_txt = f"{st_d}..{en_d}" if st_d else f"ends {en_d}"
+                    ad_spans.append(f"{md_l}/{_s(ad.get('lord'), 10)}({span_txt})")
+        if ad_spans:
+            lines.append("Dasha Timeline: " + ", ".join(ad_spans[:8]))
+
     yogas = ctx.get("yogas_status")
     if isinstance(yogas, list):
-        act_y = [_s(y.get("name"), 36) for y in yogas if isinstance(y, dict) and y.get("is_active")][:6]
+        act_y = [_s(y.get("name"), 36) for y in yogas if isinstance(y, dict) and (y.get("is_present") or y.get("is_active"))][:6]
         if act_y:
             lines.append("Active Yogas: " + ", ".join(act_y))
 
@@ -1606,18 +1637,43 @@ def sanitize_kundli_context(ctx: dict[str, Any] | None) -> str:
 
     uet = ctx.get("unified_event_timing")
     if isinstance(uet, list) and uet:
-        u_parts = [
-            f"{_s(u.get('question_key'), 20)}={_s(u.get('answer_badge'), 28)}[{_s(u.get('primary_date_range'), 26)}](CSL:{_s(u.get('cuspal_sub_lord'), 12)})"
-            for u in uet[:4]
-            if isinstance(u, dict)
-        ]
+        u_parts = []
+        for u in uet[:4]:
+            if not isinstance(u, dict):
+                continue
+            wins = ", ".join(
+                f"{_s(w.get('md_lord'), 8)}/{_s(w.get('ad_lord'), 8)}({_s(w.get('start_date'), 12)}..{_s(w.get('end_date'), 12)})"
+                for w in (u.get("timing_windows") or [])[:2]
+                if isinstance(w, dict)
+            )
+            u_parts.append(
+                f"{_s(u.get('question_key'), 18)}={_s(u.get('answer_badge'), 24)}[{_s(u.get('recommendation_tag'), 32)}|"
+                f"CSL:{_s(u.get('cuspal_sub_lord'), 10)}|SAV:{_s(u.get('sav_bindus'), 4)}|Wins:{wins or _s(u.get('primary_date_range'), 26)}]"
+            )
         if u_parts:
-            lines.append("KP+Dasha Event Calculator: " + "; ".join(u_parts))
+            lines.append("KP+Dasha+SAV Event Calculator: " + "; ".join(u_parts))
+
+    tr = ctx.get("topic_reports")
+    if isinstance(tr, list) and tr:
+        t_parts = [
+            f"{_s(t.get('topic_key'), 14)}:{_s(t.get('strength_score'), 4)}/100"
+            for t in tr[:6]
+            if isinstance(t, dict)
+        ]
+        if t_parts:
+            lines.append("Life Area Scores: " + ", ".join(t_parts))
+
+    ns = ctx.get("numerology_name_sync") if isinstance(ctx.get("numerology_name_sync"), dict) else {}
+    if ns.get("mulank") or ns.get("bhagyank"):
+        lines.append(
+            f"Numerology Sync: Mulank={_s(ns.get('mulank'), 3)}, Bhagyank={_s(ns.get('bhagyank'), 3)}, "
+            f"Gems={_s(', '.join(ns.get('aligned_gems') or []), 45)}"
+        )
 
     tj = ctx.get("tajika_annual") if isinstance(ctx.get("tajika_annual"), dict) else {}
     if tj:
         lines.append(
-            f"Tajika { _s(tj.get('target_year'), 6) }: Lagna {_s(tj.get('varsha_lagna'), 20)}, "
+            f"Tajika {_s(tj.get('target_year'), 6)}: Lagna {_s(tj.get('varsha_lagna'), 20)}, "
             f"Muntha {_s(tj.get('muntha_sign'), 15)} H{_s(tj.get('muntha_house'), 3)}, YearLord {_s(tj.get('year_lord'), 15)}"
         )
 
@@ -1627,7 +1683,7 @@ def sanitize_kundli_context(ctx: dict[str, Any] | None) -> str:
         if s_titles:
             lines.append("Key Siddh Sutras: " + " | ".join(s_titles))
 
-    return "\n".join(lines)[:2200]
+    return "\n".join(lines)[:3200]
 
 
 async def _prepare(
@@ -1785,6 +1841,7 @@ async def _prepare(
 
     if kundli_summary and not lal_kitab_block:
         chart_block = f"\n[ATTACHED KUNDLI CHART CONTEXT FROM USER'S GENERATED CHART]:\n{kundli_summary}\n"
+        tools_called.append("attached_kundli_context")
     elif user_birth_details and not lal_kitab_block and router.needs_chart(latest_user_text):
         # The chart is computed here rather than left for the model to ask for.
         #
@@ -1814,10 +1871,10 @@ async def _prepare(
             "or remedies; if a detail asked by the user is not present in the summary, state clearly that it is not in it.\n"
             if lal_kitab_block
             else (
-                "The chart above is already computed. Answer from it directly. Do not "
-                "look anything up unless the question needs a specific classical rule "
-                "that the chart does not contain — every lookup costs the reader a "
-                "wait and the service a large share of its minute.\n"
+                "The chart above is already computed from the user's Kundli. Answer specifically using "
+                "those exact house placements, signs, D9 Navamsa, SAV bindus, KP Cuspal Sub-Lords, and "
+                "dated Dasha/Antardasha windows (never give vague textbook generalizations when dates or houses exist above). "
+                "Do not invoke calculate_kundli_tool.\n"
             )
         )
         if user_birth_details:

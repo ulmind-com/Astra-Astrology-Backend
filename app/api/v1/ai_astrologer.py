@@ -250,6 +250,8 @@ async def stream_ai_chat_message(
             session.birth_details = payload.birth_details.model_dump()
         if kundli_digest:
             session.kundli_summary = kundli_digest
+        if user and not session.user_id:
+            session.user_id = user.id
 
     effective_birth = await _resolve_birth_details(payload, user, session)
 
