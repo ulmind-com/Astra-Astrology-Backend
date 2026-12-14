@@ -9,6 +9,7 @@ consistent from a single deterministic computation pass.
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from typing import Any
 
 from app.schemas.astrology import (
@@ -990,6 +991,59 @@ def _build_localized_tajika_annual(
     )
     out["office_bearers"] = bearers_loc
     out["planets"] = planets_loc
+
+    # Localize Panchavargiya, Harsha Bala, 40 Sahams, Tripataki Chakra, and Varsha Charts
+    pv_loc = []
+    for row in tajika.get("panchavargiya_table") or []:
+        r2 = dict(row)
+        r2["planet_local"] = _loc_planet(str(row.get("planet", "")), lang)
+        pv_loc.append(r2)
+    out["panchavargiya_table"] = pv_loc
+
+    hb_status_map = {
+        "Full": ("Full Strength", "পূর্ণ বল", "पूर्ण बल"),
+        "Medium": ("Moderate Strength", "মধ্যম বল", "मध्यम बल"),
+        "Weak": ("Low Strength", "কম বল", "न्यून बल"),
+    }
+    hb_loc = []
+    for row in tajika.get("harsha_bala") or []:
+        r2 = dict(row)
+        r2["planet_local"] = _loc_planet(str(row.get("planet", "")), lang)
+        r2["status_local"] = _pick(lang, *hb_status_map.get(str(row.get("status", "")), hb_status_map["Medium"]))
+        hb_loc.append(r2)
+    out["harsha_bala"] = hb_loc
+
+    sahams_loc = []
+    for sh in tajika.get("sahams") or []:
+        s2 = dict(sh)
+        s2["sign_local"] = _loc_sign(str(sh.get("sign", "")), lang)
+        s2["lord_local"] = _loc_planet(str(sh.get("lord", "")), lang)
+        pos_s = str(sh.get("position", ""))
+        for s_en in SIGNS_EN:
+            if s_en in pos_s:
+                pos_s = pos_s.replace(s_en, _loc_sign(s_en, lang))
+                break
+        s2["position_local"] = pos_s
+        sahams_loc.append(s2)
+    out["sahams"] = sahams_loc
+
+    tri = dict(tajika.get("tripataki_chakra") or {})
+    if tri:
+        vedhas_loc = []
+        for v in tri.get("planet_vedhas") or []:
+            v2 = dict(v)
+            v2["planet_local"] = _loc_planet(str(v.get("planet", "")), lang)
+            v2["sign_local"] = _loc_sign(str(v.get("sign", "")), lang)
+            v2["nature_local"] = _pick(
+                lang,
+                str(v.get("nature", "Benefic")),
+                "শুভ" if v.get("nature") == "Benefic" else "পাপ",
+                "शुभ" if v.get("nature") == "Benefic" else "पाप",
+            )
+            vedhas_loc.append(v2)
+        tri["planet_vedhas"] = vedhas_loc
+        out["tripataki_chakra"] = tri
+
     return out
 
 
@@ -1010,6 +1064,12 @@ def enrich_kundli_response_data(
     remedies: Any | None,
     current_dasha: Any | None,
     siddh_data: dict[str, Any],
+    jd_ut: float | None = None,
+    lat: float = 22.5726,
+    lon: float = 88.3639,
+    birth_dt: datetime | None = None,
+    birth_weekday_py: int = 0,
+    ayanamsa: str = "lahiri",
 ) -> dict[str, Any]:
     """Build every unified enrichment block shared by `/kundli` API and Kundli PDFs."""
     lang = payload.language if getattr(payload, "language", "en") in ("en", "bn", "hi") else "en"
@@ -1149,6 +1209,10 @@ def enrich_kundli_response_data(
         lang=lang,
     )
 
+    now_dt = datetime.now()
+    eff_birth_dt = birth_dt or datetime(payload.year, payload.month, payload.day, 12, 0)
+    age_years = max(0, int((now_dt - eff_birth_dt).days // 365.2425))
+
     try:
         from app.services.astrology.bnn_natal_engine import evaluate_bnn_natal_analysis
 
@@ -1158,9 +1222,71 @@ def enrich_kundli_response_data(
             raw_planets=raw_planets,
             gender=getattr(payload, "gender", "male") or "male",
             language=lang,
+            age_years=age_years,
         )
     except Exception:
         bnn_natal_analysis = None
+
+    # --- Horosoft / BPHS Full Vedic Dossier Modules (100% Web <-> PDF parity) ---
+    from app.services.astrology.vedic_advanced_charts import (
+        calculate_arudha_and_jaimini_charts,
+        calculate_ashtottari_dasha,
+        calculate_ghat_chakra,
+        calculate_kalachakra_dasha,
+        calculate_panchadha_maitri,
+        calculate_prastara_and_shodhana,
+        calculate_shadbala_bphs,
+        calculate_shodashvarga_and_vimsopaka,
+        calculate_sudarshan_chakra,
+        calculate_tarabala_and_milan,
+        calculate_upagrahas,
+    )
+
+    is_day_birth = ((float(raw_planets["Sun"]["lon"]) - asc_lon) % 360.0) >= 180.0
+    retro_set = {p for p, info in raw_planets.items() if info.get("is_retro")}
+    shodash_res = calculate_shodashvarga_and_vimsopaka(asc_lon, planet_positions, lang=lang)
+    shadbala_res = calculate_shadbala_bphs(
+        planet_positions,
+        asc_lon,
+        is_day=is_day_birth,
+        birth_weekday_py=birth_weekday_py,
+        retrograde_planets=retro_set,
+        lang=lang,
+    )
+    maitri_res = calculate_panchadha_maitri(planet_positions, lang=lang)
+    upagrahas_res = calculate_upagrahas(
+        jd_ut=jd_ut if jd_ut is not None else 2451545.0,
+        lat=lat,
+        lon=lon,
+        asc_lon=asc_lon,
+        sun_lon=float(raw_planets["Sun"]["lon"]),
+        moon_lon=moon_lon,
+        birth_weekday_py=birth_weekday_py,
+        ayanamsa=ayanamsa,
+        lang=lang,
+    )
+    ghat_res = calculate_ghat_chakra(moon_sign_idx, lang=lang)
+    arudha_res = calculate_arudha_and_jaimini_charts(
+        asc_lon=asc_lon,
+        planet_positions=planet_positions,
+        special_lagnas=jaimini_summary.get("special_lagnas"),
+        lang=lang,
+    )
+    prastara_res = calculate_prastara_and_shodhana(planet_positions, asc_lon, lang=lang)
+    tara_res = calculate_tarabala_and_milan(moon_nak_idx, lang=lang)
+    sudarshan_res = calculate_sudarshan_chakra(asc_lon, planet_positions, lang=lang)
+    kalachakra_res = calculate_kalachakra_dasha(
+        moon_lon=moon_lon,
+        birth_dt=eff_birth_dt,
+        now_dt=now_dt,
+        lang=lang,
+    )
+    ashtottari_res = calculate_ashtottari_dasha(
+        moon_lon=moon_lon,
+        birth_dt=eff_birth_dt,
+        now_dt=now_dt,
+        lang=lang,
+    )
 
     return {
         "chalit_planets": chalit_planets,
@@ -1179,4 +1305,16 @@ def enrich_kundli_response_data(
         "numerology_name_sync": numerology_sync,
         "tajika_annual": tajika_annual,
         "bnn_natal_analysis": bnn_natal_analysis,
+        "shodashvarga": shodash_res,
+        "vimsopaka_bala": shodash_res.get("vimsopaka", []),
+        "shadbala": shadbala_res,
+        "panchadha_maitri": maitri_res,
+        "upagrahas": upagrahas_res,
+        "ghat_chakra": ghat_res,
+        "arudha_charts": arudha_res,
+        "prastarashtakavarga": prastara_res,
+        "tarabala_chakra": tara_res,
+        "sudarshan_chakra": sudarshan_res,
+        "kalachakra_dasha": kalachakra_res,
+        "ashtottari_dasha": ashtottari_res,
     }

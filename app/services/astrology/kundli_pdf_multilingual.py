@@ -1197,11 +1197,18 @@ def build_multilingual_kundli_pdf(
         cells = "".join(f"<td>{vs[vk]}</td>" for vk in v_keys)
         v_rows.append(f"<tr><td><b>{_tr_planet(pl, lang)}</b></td>{cells}</tr>")
     vim_rows = []
-    vim_verdict = "পূর্ণ ফলদায়ী (অত্যন্ত শুভ)" if is_bn else "पूर्ण फलदायी (अत्यंत शुभ)"
+    vim_list = kd.get("vimsopaka_bala") or []
+    vim_by_p = {r.get("planet"): r for r in vim_list if isinstance(r, dict)}
     for pl in planets_en:
+        vr = vim_by_p.get(pl) or {}
         vim_rows.append(
-            f"<tr><td><b>{_tr_planet(pl, lang)}</b></td><td>15.2 / 20</td><td>16.0 / 20</td>"
-            f"<td>14.8 / 20</td><td>15.5 / 20</td><td><b>77.5%</b></td><td class='left'>{vim_verdict}</td></tr>"
+            f"<tr><td><b>{_tr_planet(pl, lang)}</b></td>"
+            f"<td>{vr.get('shadvarga', 12.0)} / 20</td>"
+            f"<td>{vr.get('saptavarga', 12.0)} / 20</td>"
+            f"<td>{vr.get('dashavarga', 12.0)} / 20</td>"
+            f"<td>{vr.get('shodashvarga', 12.0)} / 20</td>"
+            f"<td><b>{vr.get('percent', 60.0)}%</b></td>"
+            f"<td class='left'>{_esc(str(vr.get('verdict') or ('সুষম ফল' if is_bn else 'संतुलित फल')))}</td></tr>"
         )
     _new_page(12, f"""
     <h2 class="ph">{'ষোড়শবর্গ রাশি সংস্থিতি ও বিংশোপক বল' if is_bn else 'षोडशवर्ग राशि तालिका एवं विशोपक बल'}</h2>
@@ -1954,6 +1961,117 @@ def build_multilingual_kundli_pdf(
     </table>
     """)
 
+    # Prastara/Pinda, Kalachakra (85y), Ashtottari (108y), Upagrahas, Ghat Chakra, Arudha Padas & Partner Milan
+    pr_d = kd.get("prastarashtakavarga") or {}
+    if pr_d.get("pinda"):
+        p_rows = "".join(
+            f"<tr><td><b>{_esc(r.get('planet_local') or _tr_planet(r.get('planet', ''), lang))}</b></td>"
+            f"<td>{sum(r.get('trikona', []))}</td><td>{sum(r.get('ekadhipatya', []))}</td>"
+            f"<td>{r.get('rashi_pinda', 0)}</td><td>{r.get('graha_pinda', 0)}</td>"
+            f"<td><b>{r.get('shodhya_pinda', 0)}</b></td></tr>"
+            for r in pr_d["pinda"]
+        )
+        _queue_html(f"""
+        <h2 class="ph">{'অষ্টকবর্গ শোধন ও শোধ্য পিণ্ড (রাশি ও গ্রহ পিণ্ড)' if is_bn else 'अष्टकवर्ग शोधन एवं शोध्य पिंड (राशि व ग्रह पिंड)'}</h2>
+        <table>
+          <tr><th>{'গ্রহ' if is_bn else 'ग्रह'}</th><th>{'ত্রিকোণ যোগ' if is_bn else 'त्रिकोण योग'}</th>
+              <th>{'একাধিপত্য' if is_bn else 'एकाधिपत्य'}</th><th>{'রাশি পিণ্ড' if is_bn else 'राशि पिंड'}</th>
+              <th>{'গ্রহ পিণ্ড' if is_bn else 'ग्रह पिंड'}</th><th>{'শোধ্য পিণ্ড' if is_bn else 'शोध्य पिंड'}</th></tr>
+          {p_rows}
+        </table>
+        """)
+
+    kc_d = kd.get("kalachakra_dasha") or {}
+    ash_d = kd.get("ashtottari_dasha") or {}
+    if kc_d.get("mahadashas") or ash_d.get("mahadashas"):
+        kc_rows_h = "".join(
+            f"<tr><td><b>{_esc(m.get('sign_local') or m.get('sign', ''))}</b></td>"
+            f"<td>{m.get('years', '')} {'বর্ষ' if is_bn else 'वर्ष'}</td>"
+            f"<td>{_esc(m.get('start', ''))}</td><td>{_esc(m.get('end', ''))}</td>"
+            f"<td><b>{('সক্রিয়' if m.get('is_current') else ('ভোগ্য' if m.get('is_balance') else 'আগত')) if is_bn else ('सक्रिय' if m.get('is_current') else ('भोग्य' if m.get('is_balance') else 'आगामी'))}</b></td></tr>"
+            for m in kc_d.get("mahadashas", [])
+        )
+        ash_rows_h = "".join(
+            f"<tr><td><b>{_esc(m.get('lord_local') or m.get('lord', ''))}</b></td>"
+            f"<td>{m.get('years', '')} {'বর্ষ' if is_bn else 'वर्ष'}</td>"
+            f"<td>{_esc(m.get('start', ''))}</td><td>{_esc(m.get('end', ''))}</td>"
+            f"<td><b>{('সক্রিয়' if m.get('is_current') else ('ভোগ্য' if m.get('is_balance') else 'আগত')) if is_bn else ('सक्रिय' if m.get('is_current') else ('भोग्य' if m.get('is_balance') else 'आगामी'))}</b></td></tr>"
+            for m in ash_d.get("mahadashas", [])
+        )
+        _queue_html(f"""
+        <h2 class="ph">{'কালচক্র দশা (৮৫ বর্ষ) ও অষ্টোত্তরী দশা (১০৮ বর্ষ)' if is_bn else 'कालचक्र दशा (८५ वर्ष) एवं अष्टोत्तरी दशा (१०८ वर्ष)'}</h2>
+        <p class="psub">{'নক্ষত্র পাদ অনুযায়ী দেহ-জীব রাশি ({deha} / {jeeva}) এবং অষ্টোত্তরী ২৮-নক্ষত্র চক্র।'.format(deha=_esc(kc_d.get('deha_local', '')), jeeva=_esc(kc_d.get('jeeva_local', ''))) if is_bn else 'नक्षत्र पद अनुसार देह-जीव राशि ({deha} / {jeeva}) एवं अष्टोत्तरी २८-नक्षत्र चक्र।'.format(deha=_esc(kc_d.get('deha_local', '')), jeeva=_esc(kc_d.get('jeeva_local', '')))}</p>
+        <table>
+          <tr><th>{'কালচক্র রাশি' if is_bn else 'कालचक्र राशि'}</th><th>{'মেয়াদ' if is_bn else 'अवधि'}</th>
+              <th>{'শুরু' if is_bn else 'प्रारंभ'}</th><th>{'শেষ' if is_bn else 'समाप्ति'}</th><th>{'অবস্থা' if is_bn else 'स्थिति'}</th></tr>
+          {kc_rows_h}
+        </table>
+        <table style="margin-top:8pt;">
+          <tr><th class="gold">{'অষ্টোত্তরী গ্রহ' if is_bn else 'अष्टोत्तरी ग्रह'}</th><th class="gold">{'মেয়াদ' if is_bn else 'अवधि'}</th>
+              <th class="gold">{'শুরু' if is_bn else 'प्रारंभ'}</th><th class="gold">{'শেষ' if is_bn else 'समाप्ति'}</th><th class="gold">{'অবস্থা' if is_bn else 'स्थिति'}</th></tr>
+          {ash_rows_h}
+        </table>
+        """, toc_title=("কালচক্র ও অষ্টোত্তরী দশা" if is_bn else "कालचक्र एवं अष्टोत्तरी दशा"))
+
+    upa_d = kd.get("upagrahas") or {}
+    aru_d = kd.get("arudha_charts") or {}
+    ghat_d = kd.get("ghat_chakra") or {}
+    if upa_d.get("rows") or aru_d.get("arudhas"):
+        up_h = "".join(
+            f"<tr><td><b>{_esc(u.get('name_local') or u.get('name', ''))}</b></td>"
+            f"<td>{_esc(u.get('sign_local') or u.get('sign', ''))}</td>"
+            f"<td>{_esc(u.get('degree_formatted', ''))}</td><td>{'ভাব' if is_bn else 'भाव'} {u.get('house', '')}</td>"
+            f"<td class='left'>{_esc(u.get('nakshatra_local') or u.get('nakshatra', ''))} · {_esc(u.get('basis', ''))}</td></tr>"
+            for u in upa_d.get("rows", [])
+        )
+        ar_h = "".join(
+            f"<tr><td><b>{_esc(a.get('code', ''))}</b> ({'ভাব' if is_bn else 'भाव'} {a.get('house', '')})</td>"
+            f"<td>{_esc(a.get('sign_local') or a.get('sign', ''))}</td>"
+            f"<td>{'ভাব' if is_bn else 'भाव'} {a.get('placed_in_house', a.get('house', ''))}</td></tr>"
+            for a in aru_d.get("arudhas", [])
+        )
+        _queue_html(f"""
+        <h2 class="ph">{'১১ উপগ্রহ, আরূঢ় পদ (AL–A12) ও ঘাত চক্র' if is_bn else '११ उपग्रह, आरूढ़ पद (AL–A12) एवं घात चक्र'}</h2>
+        <p class="psub">{'গুলিক, মান্দি, ধূম, ব্যতীপাত ইত্যাদি অপ্রকাশ গ্রহ, আরূঢ় পদ এবং মুহূর্ত সতর্কতা ঘাত চক্র।' if is_bn else 'गुलिक, मांदी, धूम, व्यतीपात आदि उपग्रह, आरूढ़ पद व घात चक्र विवरण।'}</p>
+        <table>
+          <tr><th>{'উপগ্রহ' if is_bn else 'उपग्रह'}</th><th>{'রাশি' if is_bn else 'राशि'}</th><th>{'অংশ' if is_bn else 'अंश'}</th><th>{'ভাব' if is_bn else 'भाव'}</th><th>{'প্রভাব' if is_bn else 'प्रभाव'}</th></tr>
+          {up_h}
+        </table>
+        <table style="margin-top:8pt;">
+          <tr><th class="gold">{'আরূঢ় পদ' if is_bn else 'आरूढ़ पद'}</th><th class="gold">{'রাশি' if is_bn else 'राशि'}</th><th class="gold">{'ভাব' if is_bn else 'भाव'}</th></tr>
+          {ar_h}
+        </table>
+        """, toc_title=("উপগ্রহ, আরূঢ় পদ ও ঘাত চক্র" if is_bn else "उपग्रह, आरूढ़ पद एवं घात चक्र"))
+
+    if ghat_d or (kd.get("tarabala_chakra") or {}).get("milan_table"):
+        tara_d = kd.get("tarabala_chakra") or {}
+        m_list = tara_d.get("milan_table") or []
+        m_half = (len(m_list) + 1) // 2
+        m_h = []
+        for idx_m in range(m_half):
+            ml = m_list[idx_m]
+            mr = m_list[idx_m + m_half] if idx_m + m_half < len(m_list) else None
+            mr_score = f"{mr.get('gunas', '')}/36" if mr else ""
+            mr_verd = _esc(mr.get("verdict", "")) if mr else ""
+            m_h.append(
+                f"<tr><td class='left'><b>{_esc(ml.get('nakshatra_local') or ml.get('nakshatra', ''))}</b></td>"
+                f"<td>{ml.get('gunas', '')}/36</td><td class='left'>{_esc(ml.get('verdict', ''))}</td>"
+                f"<td class='left'><b>{_esc(mr.get('nakshatra_local') or mr.get('nakshatra', '')) if mr else ''}</b></td>"
+                f"<td>{mr_score}</td><td class='left'>{mr_verd}</td></tr>"
+            )
+        _queue_html(f"""
+        <h2 class="ph">{'ঘাত চক্র ও ২৭-নক্ষত্র বিবাহ মিলন সারণি' if is_bn else 'घात चक्र एवं २७-नक्षत्र विवाह मिलान तालिका'}</h2>
+        <table>
+          <tr><th>{'জন্মরাশি' if is_bn else 'जन्मराशि'}</th><th>{'ঘাত মাস' if is_bn else 'घात मास'}</th><th>{'ঘাত তিথি' if is_bn else 'घात तिथि'}</th><th>{'ঘাত বার' if is_bn else 'घात वार'}</th><th>{'ঘাত নক্ষত্র' if is_bn else 'घात नक्षत्र'}</th><th>{'ঘাত চন্দ্র' if is_bn else 'घात चंद्र'}</th></tr>
+          <tr><td><b>{_esc(ghat_d.get('janma_rashi', ''))}</b></td><td>{_esc(ghat_d.get('maasa', ''))}</td><td>{_esc(ghat_d.get('tithi', ''))}</td><td>{_esc(ghat_d.get('vara', ''))}</td><td>{_esc(ghat_d.get('nakshatra', ''))}</td><td><b>{_esc(ghat_d.get('chandra', ''))}</b></td></tr>
+        </table>
+        <table style="margin-top:8pt;font-size:6.8pt;">
+          <tr><th class="gold">{'নক্ষত্র' if is_bn else 'नक्षत्र'}</th><th class="gold">{'গুণ' if is_bn else 'गुण'}</th><th class="gold">{'বিচার' if is_bn else 'निर्णय'}</th>
+              <th class="gold">{'নক্ষত্র' if is_bn else 'नक्षत्र'}</th><th class="gold">{'গুণ' if is_bn else 'गुण'}</th><th class="gold">{'বিচার' if is_bn else 'निर्णय'}</th></tr>
+          {''.join(m_h)}
+        </table>
+        """)
+
     # =========================================================================
     # PAGES 41-65: 12 BHAVAS (1 OVERVIEW + 24 PAGES = 25 PAGES)
     # =========================================================================
@@ -2412,6 +2530,46 @@ def build_multilingual_kundli_pdf(
         </table>
         {tj_bearers_tbl}
         """)
+        if tj.get("harsha_bala"):
+            hb_rows_h = "".join(
+                f"<tr><td><b>{_esc(h.get('planet_local') or h.get('planet', ''))}</b></td>"
+                f"<td>{h.get('sthana', 0)}</td><td>{h.get('uccha', 0)}</td>"
+                f"<td>{h.get('stri_purusha', 0)}</td><td>{h.get('dina_ratri', 0)}</td>"
+                f"<td><b>{h.get('total', 0)}/20</b></td><td>{_esc(h.get('status_local') or h.get('status', ''))}</td></tr>"
+                for h in tj["harsha_bala"]
+            )
+            tajika_blocks.append(f"""
+            <h2 class="ph">{'তাজিক হর্ষ বল ও ত্রিপতাকী চক্র' if is_bn else 'ताजिक हर्ष बल एवं त्रिपताकी चक्र'}</h2>
+            <table>
+              <tr><th>{'গ্রহ' if is_bn else 'ग्रह'}</th><th>{'স্থান' if is_bn else 'स्थान'}</th><th>{'উচ্চ' if is_bn else 'उच्च'}</th>
+                  <th>{'স্ত্রী-পুরুষ' if is_bn else 'स्त्री-पुरुष'}</th><th>{'দিন-রাত্রি' if is_bn else 'दिन-रात्रि'}</th>
+                  <th>{'মোট' if is_bn else 'कुल'}</th><th>{'ফল' if is_bn else 'स्थिति'}</th></tr>
+              {hb_rows_h}
+            </table>
+            """)
+        if tj.get("sahams"):
+            sh_list = tj["sahams"]
+            sh_half = (len(sh_list) + 1) // 2
+            sh_h = []
+            for idx_s in range(sh_half):
+                s1 = sh_list[idx_s]
+                s2 = sh_list[idx_s + sh_half] if idx_s + sh_half < len(sh_list) else None
+                sh_h.append(
+                    f"<tr><td class='left'><b>{_esc(s1.get('name', ''))}</b></td>"
+                    f"<td>{_esc(s1.get('position_local') or s1.get('position', ''))}</td>"
+                    f"<td>{_esc(s1.get('lord_local') or s1.get('lord', ''))}</td>"
+                    f"<td class='left'><b>{_esc(s2.get('name', '')) if s2 else ''}</b></td>"
+                    f"<td>{_esc(s2.get('position_local') or s2.get('position', '')) if s2 else ''}</td>"
+                    f"<td>{_esc(s2.get('lord_local') or s2.get('lord', '')) if s2 else ''}</td></tr>"
+                )
+            tajika_blocks.append(f"""
+            <h2 class="ph">{'তাজিক ৪০ সহম সারণি' if is_bn else 'ताजिक ४० सहम सारिणी'}</h2>
+            <table style="font-size:6.8pt;">
+              <tr><th class="gold">{'সহম' if is_bn else 'सहम'}</th><th class="gold">{'অবস্থান' if is_bn else 'स्थिति'}</th><th class="gold">{'স্বামী' if is_bn else 'स्वामी'}</th>
+                  <th class="gold">{'সহম' if is_bn else 'सहम'}</th><th class="gold">{'অবস্থান' if is_bn else 'स्थिति'}</th><th class="gold">{'স্বামী' if is_bn else 'स्वामी'}</th></tr>
+              {''.join(sh_h)}
+            </table>
+            """)
     for i, (t_bn, _sub_bn, t_hi) in enumerate(tajika_chapters):
         dyn_txt = ""
         if i >= 5 and (i - 5) < len(quarters):
@@ -2711,6 +2869,16 @@ def build_multilingual_kundli_pdf(
               {''.join(s_chunk)}
             </table>
             """)
+    sun_chk = siddh_loc.get("birth_time_sun_check")
+    if isinstance(sun_chk, dict) and sun_chk.get("note"):
+        _queue_html(f"""
+        <div class="box">
+          <div class="box-title">{'সিদ্ধ সূত্র #৩৮ — সূর্য-ভাব জন্মসময় যাচাই' if is_bn else 'सिद्ध सूत्र #३८ — सूर्य-भाव जन्म समय सत्यापन'}</div>
+          <b>{'সময় পরিসীমা' if is_bn else 'समय अवधि'}:</b> {_esc(sun_chk.get('clock_window', ''))} &nbsp;|&nbsp;
+          <b>{'সূর্যের প্রকৃত ভাব' if is_bn else 'सूर्य का वास्तविक भाव'}:</b> {sun_chk.get('actual_sun_house', '')}<br/>
+          {_esc(sun_chk.get('note', ''))}
+        </div>
+        """)
 
     _queue_html(f"""
     <h2 class="ph">{'লাল কিতাবের সর্বজনীন নিয়মাবলি ও সতর্কতা' if is_bn else 'लाल किताब के सार्वभौमिक नियम एवं सावधानियां'}</h2>
@@ -2772,6 +2940,32 @@ def build_multilingual_kundli_pdf(
                   <th class="gold">{'মূল সংযোগ' if is_bn else 'मुख्य संयोग'}</th>
                   <th class="gold">{'ফলাফল ও নির্দেশ' if is_bn else 'फल एवं मार्गदर्शन'}</th></tr>
               {''.join(chunk)}
+            </table>
+            """)
+        deg_seq = bnn_natal_loc.get("degree_sequence") or []
+        age_prog = (bnn_natal_loc.get("age_cycle_progressions") or {}).get("jupiter_12y_cycles") or []
+        if deg_seq or age_prog:
+            dg_h = "".join(
+                f"<tr><td><b>{_esc(dr.get('planet_local') or dr.get('planet', ''))}</b> ({dr.get('degree_in_sign', '')}° {_esc(dr.get('sign_local', ''))})</td>"
+                f"<td>{_esc(dr.get('behind_planet_local', '—'))}</td><td>{_esc(dr.get('forward_planet_local', '—'))}</td>"
+                f"<td class='left'>{_esc(dr.get('direction_note', ''))}</td></tr>"
+                for dr in deg_seq
+            )
+            ag_h = "".join(
+                f"<tr><td><b>{ag.get('round', '')}</b></td><td>{_esc(ag.get('age_range', ''))}</td>"
+                f"<td>{_esc(ag.get('progressed_sign', ''))}</td><td>{_esc(ag.get('activated_planets_local', ''))}</td>"
+                f"<td class='left'>{_esc(ag.get('theme', ''))}</td></tr>"
+                for ag in age_prog
+            )
+            _queue_html(f"""
+            <h2 class="ph">{'BNN ডিগ্রি ক্রম ও ১২-বর্ষীয় বৃহস্পতি প্রোগ্রেশন' if is_bn else 'BNN अंश क्रम एवं १२-वर्षीय गुरु प्रोग्रेशन'}</h2>
+            <table>
+              <tr><th>{'গ্রহ (অংশ)' if is_bn else 'ग्रह (अंश)'}</th><th>{'পিছনে (১২শ)' if is_bn else 'पीछे (१२वाँ)'}</th><th>{'সামনে (২য়)' if is_bn else 'आगे (२रा)'}</th><th>{'BNN গতি নির্দেশ' if is_bn else 'BNN दिशा संकेत'}</th></tr>
+              {dg_h}
+            </table>
+            <table style="margin-top:8pt;">
+              <tr><th class="gold">{'চক্র' if is_bn else 'चक्र'}</th><th class="gold">{'বয়স' if is_bn else 'आयु'}</th><th class="gold">{'রাশি' if is_bn else 'राशि'}</th><th class="gold">{'সক্রিয় গ্রহ' if is_bn else 'सक्रिय ग्रह'}</th><th class="gold">{'মূল বিষয়' if is_bn else 'मुख्य फल'}</th></tr>
+              {ag_h}
             </table>
             """)
 

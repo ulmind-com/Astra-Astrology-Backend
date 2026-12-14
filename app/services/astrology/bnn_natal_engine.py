@@ -126,6 +126,18 @@ def _extract_chart_maps(
         s_num = p.get("sign_num", 0) if isinstance(p, dict) else getattr(p, "sign_num", 0)
         h_num = p.get("house_num", 0) if isinstance(p, dict) else getattr(p, "house_num", 0)
         is_ret = p.get("is_retrograde", False) if isinstance(p, dict) else getattr(p, "is_retrograde", False)
+        raw_lon = (
+            p.get("longitude") if isinstance(p, dict) else getattr(p, "longitude", None)
+        )
+        raw_deg = (
+            (p.get("degree_in_sign") or p.get("degree") or p.get("deg"))
+            if isinstance(p, dict)
+            else (
+                getattr(p, "degree_in_sign", None)
+                or getattr(p, "degree", None)
+                or getattr(p, "deg", None)
+            )
+        )
         try:
             s_i = int(s_num)
             h_i = int(h_num)
@@ -133,6 +145,12 @@ def _extract_chart_maps(
             continue
         if 1 <= s_i <= 12:
             signs[name] = s_i
+            if raw_lon is not None:
+                with contextlib.suppress(TypeError, ValueError):
+                    lons[name] = float(raw_lon) % 360.0
+            elif raw_deg is not None:
+                with contextlib.suppress(TypeError, ValueError):
+                    lons[name] = ((s_i - 1) * 30.0 + float(raw_deg)) % 360.0
         if 1 <= h_i <= 12:
             houses[name] = h_i
         if is_ret:
@@ -290,6 +308,156 @@ _PROP_SIGN_DIR = {
 }
 
 
+_SIGN_LORD_NUM: dict[int, str] = {
+    1: "Mars", 2: "Venus", 3: "Mercury", 4: "Moon", 5: "Sun", 6: "Mercury",
+    7: "Venus", 8: "Mars", 9: "Jupiter", 10: "Saturn", 11: "Saturn", 12: "Jupiter",
+}
+_OWN_SIGNS_SEVEN: dict[str, tuple[int, ...]] = {
+    "Sun": (5,), "Moon": (4,), "Mars": (1, 8), "Mercury": (3, 6),
+    "Jupiter": (9, 12), "Venus": (2, 7), "Saturn": (10, 11),
+}
+
+
+def _compute_degree_and_parivartana(
+    signs: dict[str, int],
+    lons: dict[str, float],
+    retro: set[str],
+    lang: str,
+) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """Build BNN same-sign/zodiac degree order (Behind / Forward) and Rashi Parivartana list."""
+    by_sign: dict[int, list[tuple[float, str]]] = {}
+    for pl, sg in signs.items():
+        deg_in = (lons[pl] % 30.0) if pl in lons else 15.0
+        by_sign.setdefault(sg, []).append((deg_in, pl))
+
+    deg_rows: list[dict[str, Any]] = []
+    for pl in ("Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"):
+        sg = signs.get(pl, 0)
+        if not sg:
+            continue
+        deg_val = round((lons[pl] % 30.0) if pl in lons else 15.0, 2)
+        group = sorted(by_sign.get(sg, []), key=lambda x: x[0])
+        names_sorted = [g[1] for g in group]
+        idx_in = names_sorted.index(pl) if pl in names_sorted else -1
+        behind = names_sorted[idx_in - 1] if idx_in > 0 else ""
+        forward = names_sorted[idx_in + 1] if 0 <= idx_in < len(names_sorted) - 1 else ""
+        prev_sign_pls = [g[1] for g in sorted(by_sign.get(((sg - 2) % 12) + 1, []), key=lambda x: -x[0])]
+        next_sign_pls = [g[1] for g in sorted(by_sign.get((sg % 12) + 1, []), key=lambda x: x[0])]
+        behind_eff = behind or (prev_sign_pls[0] if prev_sign_pls else "")
+        forward_eff = forward or (next_sign_pls[0] if next_sign_pls else "")
+        deg_rows.append({
+            "planet": pl,
+            "planet_local": _p(pl, lang),
+            "sign_num": sg,
+            "sign_local": _s(sg, lang),
+            "degree_in_sign": deg_val,
+            "is_retrograde": pl in retro,
+            "behind_planet": behind_eff,
+            "behind_planet_local": _p(behind_eff, lang) if behind_eff else "—",
+            "forward_planet": forward_eff,
+            "forward_planet_local": _p(forward_eff, lang) if forward_eff else "—",
+            "direction_note": _pick(
+                lang,
+                f"Retrograde link turns backward toward {behind_eff or 'earlier karma'}" if (pl in retro) else f"Advances toward {forward_eff or 'next sign'}",
+                f"বক্রী গতিতে {(_p(behind_eff, 'bn') if behind_eff else 'পূর্ববর্তী')} ভাবের কর্ম সক্রিয়" if (pl in retro) else f"অগ্রগামী গতিতে {(_p(forward_eff, 'bn') if forward_eff else 'পরবর্তী')} ভাবের ফল দিচ্ছে",
+                f"वक्री होने से पीछे {(_p(behind_eff, 'hi') if behind_eff else 'पूर्व')} कर्म सक्रिय" if (pl in retro) else f"अग्रगामी दिशा में {(_p(forward_eff, 'hi') if forward_eff else 'अगले')} ग्रह से जुड़ता है",
+            ),
+        })
+
+    parivartanas: list[dict[str, str]] = []
+    seen_pairs: set[tuple[str, str]] = set()
+    for p1 in ("Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn"):
+        s1 = signs.get(p1, 0)
+        if not s1:
+            continue
+        l1 = _SIGN_LORD_NUM.get(s1, "")
+        if not l1 or l1 == p1:
+            continue
+        s2 = signs.get(l1, 0)
+        if s2 and _SIGN_LORD_NUM.get(s2) == p1:
+            pair = tuple(sorted((p1, l1)))
+            if pair in seen_pairs:
+                continue
+            seen_pairs.add(pair)
+            parivartanas.append({
+                "planets": f"{pair[0]} <-> {pair[1]}",
+                "planets_local": f"{_p(pair[0], lang)} <-> {_p(pair[1], lang)}",
+                "signs_local": f"{_s(signs[pair[0]], lang)} <-> {_s(signs[pair[1]], lang)}",
+                "effect": _pick(
+                    lang,
+                    f"Mutual Rashi Parivartana between {pair[0]} and {pair[1]} blends and strengthens both planetary significations in BNN reading.",
+                    f"{_p(pair[0], 'bn')} ও {_p(pair[1], 'bn')}-এর মধ্যে রাশি পরিবর্তন যোগ থাকায় উভয় গ্রহের ফলাফল পরস্পরকে শক্তিশালী করে।",
+                    f"{_p(pair[0], 'hi')} और {_p(pair[1], 'hi')} के बीच राशि परिवर्तन होने से दोनों ग्रह एक-दूसरे के भाव व फल को बल देते हैं।",
+                ),
+            })
+    return deg_rows, parivartanas
+
+
+def _compute_age_cycle_progressions(
+    signs: dict[str, int],
+    *,
+    age_years: int | None,
+    lang: str,
+) -> dict[str, Any]:
+    """Compute BNN 12-Year Jupiter Progression Cycles & 30-Year Saturn Karma Cycles."""
+    jup_sign = signs.get("Jupiter", 0)
+    sat_sign = signs.get("Saturn", 0)
+    age = max(0, int(age_years)) if age_years is not None else 25
+
+    jup_rounds: list[dict[str, Any]] = []
+    if 1 <= jup_sign <= 12:
+        for rnd in range(6):
+            start_a = rnd * 12
+            end_a = start_a + 12
+            is_cur = start_a <= age < end_a
+            in_round_offset = (age - start_a) if is_cur else 0
+            prog_sign = ((jup_sign - 1 + (age if is_cur else start_a)) % 12) + 1
+            touched = [
+                _p(p, lang) for p, sg in signs.items()
+                if sg and _rel(prog_sign, sg) in (1, 5, 7, 9, 2)
+            ]
+            jup_rounds.append({
+                "round": rnd + 1,
+                "age_range": f"{start_a}–{end_a}y",
+                "progressed_sign": _s(prog_sign, lang),
+                "is_current": is_cur,
+                "current_year_offset": in_round_offset,
+                "activated_planets_local": ", ".join(touched) if touched else "—",
+                "theme": _pick(
+                    lang,
+                    ("Foundation & learning" if rnd == 0 else "Education & early romance/work" if rnd == 1 else "Marriage, prime career & family rise" if rnd == 2 else "Peak consolidation & leadership" if rnd == 3 else "Advisory status, asset maturity & mentors" if rnd == 4 else "Wisdom legacy & spiritual peace"),
+                    ("শৈশব ও ভিত্তি গঠন" if rnd == 0 else "শিক্ষা ও প্রারম্ভিক কর্ম-প্রেম" if rnd == 1 else "বিবাহ, মুখ্য কর্মোন্নতি ও পরিবার বৃদ্ধি" if rnd == 2 else "শীর্ষ প্রতিষ্ঠা ও নেতৃত্ব" if rnd == 3 else "পরামর্শদাতা মর্যাদা ও সম্পদ স্থায়িত্ব" if rnd == 4 else "জ্ঞান, ভক্তি ও প্রজ্ঞাময় প্রশান্তি"),
+                    ("बचपन व आधार निर्माण" if rnd == 0 else "शिक्षा व प्रारंभिक करियर/प्रेम" if rnd == 1 else "विवाह, मुख्य करियर उत्थान व परिवार" if rnd == 2 else "शिखर प्रतिष्ठा व नेतृत्व" if rnd == 3 else "सलाहकार भूमिका व संपत्ति स्थायित्व" if rnd == 4 else "ज्ञान, आध्यात्मिक शांति व सम्मान"),
+                ),
+            })
+
+    sat_rounds: list[dict[str, Any]] = []
+    if 1 <= sat_sign <= 12:
+        for rnd in range(3):
+            start_a = rnd * 30
+            end_a = start_a + 30
+            step = int(((age if start_a <= age < end_a else start_a) - start_a) / 2.5)
+            prog_s = ((sat_sign - 1 + step) % 12) + 1
+            sat_rounds.append({
+                "round": rnd + 1,
+                "age_range": f"{start_a}–{end_a}y",
+                "progressed_sign": _s(prog_s, lang),
+                "is_current": start_a <= age < end_a,
+                "theme": _pick(
+                    lang,
+                    ("Skill building & karmic discipline" if rnd == 0 else "Career harvest, heavy responsibility & peak endurance" if rnd == 1 else "Elder stewardship & karmic resolution"),
+                    ("দক্ষতা নির্মাণ ও কর্মশৃঙ্খলা" if rnd == 0 else "কর্মফল প্রাপ্তি ও প্রধান দায়িত্বভার" if rnd == 1 else "প্রাজ্ঞ নেতৃত্ব ও কর্ম-সমাপ্তি"),
+                    ("कौशल निर्माण व कर्म अनुशासन" if rnd == 0 else "मुख्य करियर फल व भारी जिम्मेदारी" if rnd == 1 else "वरिष्ठ मार्गदर्शन व कर्म पूर्णता"),
+                ),
+            })
+
+    return {
+        "evaluated_age_years": age,
+        "jupiter_12y_cycles": jup_rounds,
+        "saturn_30y_cycles": sat_rounds,
+    }
+
+
 def evaluate_bnn_natal_analysis(
     *,
     d1_planets: list[Any],
@@ -297,6 +465,7 @@ def evaluate_bnn_natal_analysis(
     raw_planets: dict[str, Any] | None = None,
     gender: str = "male",
     language: str = "en",
+    age_years: int | None = None,
 ) -> dict[str, Any]:
     """Evaluates all 8 BNN domains deterministically from natal D1 longitudes & signs."""
     lang = language if language in ("en", "bn", "hi") else "en"
@@ -1047,6 +1216,8 @@ def evaluate_bnn_natal_analysis(
         med_insights,
     )
 
+    degree_sequence, parivartana_yogas = _compute_degree_and_parivartana(signs, lons, retro, lang)
+    age_cycle_progressions = _compute_age_cycle_progressions(signs, age_years=age_years, lang=lang)
     total_insights = sum(len(d["insights"]) for d in domains)
     return {
         "system": "Bhrigu Nandi Nadi (BNN)",
@@ -1056,4 +1227,7 @@ def evaluate_bnn_natal_analysis(
         "retrograde_planets": sorted(retro),
         "total_insights": total_insights,
         "domains": domains,
+        "degree_sequence": degree_sequence,
+        "parivartana_yogas": parivartana_yogas,
+        "age_cycle_progressions": age_cycle_progressions,
     }

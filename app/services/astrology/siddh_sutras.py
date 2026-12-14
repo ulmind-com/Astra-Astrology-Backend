@@ -112,13 +112,16 @@ SATURN_NATAL_PLANET_EFFECTS: dict[str, tuple[str, str, str]] = {
 from app.services.astrology.siddh_sutras_data import (
     CAREER_FIELD_BY_PLANET,
     CONJUNCTION_PAIR_SUTRAS,
+    GURU_SHANI_DISTANCE_SUTRAS,
     H4_HOME_PROFILE,
     H11_SPOUSE_PREFERENCE,
     KETU_DETACHMENT_BY_SIGN,
     LAGNA_SUTRAS,
+    MULTI_PLANET_HOUSE_SUTRAS,
     NAME_INITIAL_SUTRAS,
     PENDING_KARMA_BY_HOUSE,
     PLANET_HOUSE_SUTRAS,
+    PLANET_SIGN_SUTRAS,
     RAHU_5TH_ILLUSION,
     RETROGRADE_SUTRAS,
     SIGN_IN_HOUSE_RULES,
@@ -411,6 +414,86 @@ def evaluate_kundli_siddh_sutras(
     for p1, p2, code, rule_ref, title, desc in CONJUNCTION_PAIR_SUTRAS:
         if same_house(p1, p2):
             add_sutra(code, title, desc, rule_ref=rule_ref, category="conjunction")
+
+    # --- 2a. Extended Multi-(Planet, House), (Planet, Sign), Guru–Shani Axis & Combos (#1–#704) ---
+    for planet in ("Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"):
+        h = house_of(planet)
+        s = sign_of(planet)
+        for code, rule_ref, title, desc in MULTI_PLANET_HOUSE_SUTRAS.get((planet, h), ()):
+            add_sutra(code, title, desc, rule_ref=rule_ref, category="planet_house")
+        sign_entry = PLANET_SIGN_SUTRAS.get((planet, s))
+        if sign_entry:
+            code, rule_ref, title, desc = sign_entry
+            add_sutra(code, title, desc, rule_ref=rule_ref, category="planet_sign")
+
+    _j_h, _s_h = house_of("Jupiter"), house_of("Saturn")
+    if _j_h and _s_h:
+        dist_gs = ((_s_h - _j_h) % 12) + 1
+        gs_entry = GURU_SHANI_DISTANCE_SUTRAS.get(dist_gs)
+        if gs_entry:
+            code, rule_ref, title, desc = gs_entry
+            add_sutra(code, title, desc, rule_ref=rule_ref, category="axis")
+
+    if same_house("Saturn", "Moon") and sign_of("Moon") == 2:
+        add_sutra(
+            "sutra_saturn_exalted_moon",
+            ("Saturn + Exalted Moon — Calm Smile, Quiet Depth", "শনি + উচ্চ চন্দ্র — মুখে হাসি, মনে গভীর অনুভূতি", "शनि + उच्च चंद्र — चेहरे पर मुस्कान, मन में संवेदना"),
+            (
+                "Maintains composed warmth outwardly while processing deep private emotions inwardly (#9); add lemon or turmeric/rock-sugar infusions gently.",
+                "বাইরে শান্ত হাসি বজায় রাখলেও মনে গভীর অনুভূতি বহন করেন (#৯); জলে সামান্য লেবু বা মিছরি মিশিয়ে পান করলে প্রশান্তি মেলে।",
+                "बाहर से मुस्कान रखते हुए भीतर गहरी संवेदना सहेजते हैं (#9); सादे जल की बजाय नींबू/मिश्री/हल्दी जल लाभकारी है।",
+            ),
+            rule_ref="Siddh Sutra #9",
+            category="conjunction",
+        )
+    if same_house("Mars", "Rahu"):
+        add_sutra(
+            "sutra_mars_rahu_tea_impulse",
+            ("Mars + Rahu — High Drive & Caffeine Moderation", "মঙ্গল + রাহু — প্রবল উদ্যম ও চা/উত্তেজনা সংযম", "मंगल + राहु — तीव्र ऊर्जा व चाय-कैफीन संयम"),
+            (
+                "Creates fierce drive and fondness for strong tea or stimulants (#110); channel excess heat into athletics.",
+                "প্রবল উদ্যম ও কড়া চা বা উদ্দীপক পানীয়ের প্রতি ঝোঁক থাকে (#১১০); নিয়মিত শরীরচর্চায় অতিরিক্ত তাপ ভারসাম্য পায়।",
+                "तीव्र ऊर्जा व चाय/कड़क पेय का शौक रहता है (#110); नियमित व्यायाम से मंगल-राहु ऊर्जा संतुलित रहती है।",
+            ),
+            rule_ref="Siddh Sutra #110",
+            category="conjunction",
+        )
+    if same_house("Mercury", "Ketu"):
+        add_sutra(
+            "sutra_mercury_ketu_engagement_care",
+            ("Mercury + Ketu — Clear Written Commitments", "বুধ + কেতু — বাগদান বা চুক্তিতে স্পষ্টতা", "बुध + केतु — सगाई व अनुबंध में स्पष्टता"),
+            (
+                "Finalized proposals or agreements can face abrupt pauses (#220); confirm timelines gently and avoid rushed gossip.",
+                "পাকা কথা বা বাগদানের মাঝে হঠাৎ বাধা আসতে পারে (#২২০); তাই সব আলোচনা নম্র ও লিখিত রাখুন।",
+                "तय बात या सगाई में अचानक रुकावट आ सकती है (#220); संवाद में धैर्य व स्पष्टता बनाए रखें।",
+            ),
+            rule_ref="Siddh Sutra #220",
+            category="conjunction",
+        )
+    if same_house("Venus", "Ketu"):
+        add_sutra(
+            "sutra_venus_ketu_secret_charity",
+            ("Venus + Ketu — Silent Charity Multiplies Abundance", "শুক্র + কেতু — গোপন দানে ধনবৃদ্ধি", "शुक्र + केतु — गुप्त दान से समृद्धि"),
+            (
+                "Setting aside a quiet regular share of earnings for anonymous charity unlocks remarkable prosperity (#182).",
+                "আয়ের একটি নির্দিষ্ট অংশ নিঃশব্দে গোপন দানে ব্যয় করলে আর্থিক সমৃদ্ধি বহুগুণ বৃদ্ধি পায় (#১৮২)।",
+                "नियमित आय का एक हिस्सा गुप्त रूप से दान करने से धन व सौभाग्य में अद्भुत वृद्धि होती है (#182)।",
+            ),
+            rule_ref="Siddh Sutra #182",
+            category="conjunction",
+        )
+    if same_house("Mars", "Venus") and same_house("Mars", "Rahu"):
+        add_sutra(
+            "sutra_mars_rahu_venus_strong_partner",
+            ("Mars + Rahu + Venus — Spirited, Assertive Partner", "মঙ্গল + রাহু + শুক্র — প্রবল ব্যক্তিত্বসম্পন্ন সঙ্গী", "मंगल + राहु + शुक्र — प्रभावशाली व दृढ़ जीवनसाथी"),
+            (
+                "Signals a decisive, strong-willed partner voice at home (#14); shared respect keeps ambition united.",
+                "সংসারে জীবনসঙ্গীর সিদ্ধান্ত ও ব্যক্তিত্ব অত্যন্ত প্রবল হয় (#১৪); পারস্পরিক সম্মান সম্পর্ক দৃঢ় রাখে।",
+                "घर में जीवनसाथी का प्रभाव और नेतृत्व प्रबल होता है (#14); आपसी सम्मान से सामंजस्य बढ़ता है।",
+            ),
+            rule_ref="Siddh Sutra #14",
+            category="conjunction",
+        )
 
     # --- 2b. Male vs Female Marriage & Relationship Subtle Rules (#1–#704) ---
     is_female = (gender or "male").lower() == "female"

@@ -1361,3 +1361,440 @@ CAREER_FIELD_BY_PLANET: dict[str, TriText] = {
         "गहन शोध, ज्योतिष/अध्यात्म विज्ञान, चिकित्सा निदान, ऑडिटिंग व सॉफ्टवेयर आर्किटेक्चर।",
     ),
 }
+
+# ---------------------------------------------------------------------------
+# Multi-rule (Planet, House) Siddh Sutras (#1–#704 uncovered complementary rules)
+# ---------------------------------------------------------------------------
+MULTI_PLANET_HOUSE_SUTRAS: dict[tuple[str, int], tuple[tuple[str, str, TriText, TriText], ...]] = {
+    ("Sun", 4): (
+        (
+            "sutra_sun_4_hospitality",
+            "Siddh Sutra #205",
+            ("Sun in 4th — Wholehearted Hospitality", "চতুর্থে সূর্য — অকৃত্রিম অতিথি সেবা", "चतुर्थ सूर्य — हृदय से अतिथि सत्कार"),
+            (
+                "Sun in the 4th inspires generous hospitality and pride in feeding and welcoming guests warmly.",
+                "চতুর্থ ভাবে সূর্য থাকলে অতিথি ও পরিজনকে যত্ন করে খাওয়াতে এবং আপ্যায়নে আনন্দ পান।",
+                "चतुर्थ भाव का सूर्य जातक को अतिथियों का हृदय से स्वागत और भोजन कराने की उदार प्रवृत्ति देता है।",
+            ),
+        ),
+    ),
+    ("Sun", 8): (
+        (
+            "sutra_sun_8_diet_vigilance",
+            "Siddh Sutra #210",
+            ("Sun in 8th — Digestive Care Until 30", "অষ্টমে সূর্য — তিরিশ বছর বয়স পর্যন্ত আহার সতর্কতা", "अष्टम सूर्य — 30 वर्ष तक खान-पान सावधानी"),
+            (
+                "Careless eating habits in youth can trigger digestive flare-ups before age 30; structured meal timings stabilize health.",
+                "৩০ বছর বয়স পর্যন্ত অনিয়মিত খাদ্যাভ্যাসে পেটের সমস্যা হতে পারে; নিয়মিত ও পরিমিত আহার স্বাস্থ্য সুরক্ষিত রাখে।",
+                "अष्टम सूर्य के कारण लगभग 30 वर्ष तक खान-पान की लापरवाही से पेट विकार संभव हैं; संयमित दिनचर्या लाभकारी है।",
+            ),
+        ),
+    ),
+    ("Sun", 12): (
+        (
+            "sutra_sun_12_lasting_legacy",
+            "Siddh Sutra #203",
+            ("Sun in 12th — Enduring Noble Reputation", "দ্বাদশে সূর্য — পরোপকার ও অমর কীর্তি", "द्वादश सूर्य — परोपकार व स्थायी यश"),
+            (
+                "Quiet charity, selfless mentorship, and dignified sacrifice build a reputation that outlives temporary setbacks.",
+                "নিঃস্বার্থ দান ও জনসেবামূলক কাজ আপনাকে দীর্ঘস্থায়ী সম্মান ও শ্রদ্ধার আসনে প্রতিষ্ঠিত করে।",
+                "द्वादश भाव का सूर्य परोपकार व त्याग के द्वारा समाज में दीर्घकालिक यश और सम्मान प्रदान करता है।",
+            ),
+        ),
+    ),
+    ("Moon", 1): (
+        (
+            "sutra_moon_1_travel_joy",
+            "Siddh Sutra #10",
+            ("Moon in 1st — Travel Restores Clarity", "লগ্নে চন্দ্র — ভ্রমণে মানসিক প্রশান্তি", "लग्न चंद्र — यात्रा से मानसिक प्रसन्नता"),
+            (
+                "Short journeys and scenic change of air uplift your mood immediately whenever routine feels heavy.",
+                "ভ্রমণ ও প্রাকৃতিক পরিবেশে সময় কাটালে মন দ্রুত প্রফুল্ল ও শান্ত হয়ে ওঠে।",
+                "लग्न में चंद्रमा होने पर यात्रा या भ्रमण करने से मन अत्यंत प्रसन्न और शांत रहता है।",
+            ),
+        ),
+    ),
+    ("Moon", 2): (
+        (
+            "sutra_moon_2_speech_mood_mother",
+            "Siddh Sutra #104, #188",
+            ("Moon in 2nd — Shifting Views & Maternal Grace", "দ্বিতীয়ে চন্দ্র — পরিবর্তনশীল মত ও মাতৃসৌন্দর্য", "द्वितीय चंद्र — परिवर्तनशील विचार व मातृ सौंदर्य"),
+            (
+                "Opinions and promises can fluctuate with mood—write commitments down; this placement also reflects a graceful, affectionate mother.",
+                "মেজাজের সাথে কথা ও সিদ্ধান্ত বদলাতে পারে, তাই লিখিত পরিকল্পনা রাখুন; মাতার ব্যক্তিত্বে বিশেষ সৌন্দর্য ও মাধুর্য থাকে।",
+                "मूड के अनुसार बात व विचार बदल सकते हैं इसलिए वादों पर स्थिर रहें; माता का व्यक्तित्व आकर्षक व स्नेहमय होता है।",
+            ),
+        ),
+    ),
+    ("Moon", 3): (
+        (
+            "sutra_moon_3_debt_maternal_distance",
+            "Siddh Sutra #5, #212",
+            ("Moon in 3rd — Debt Caution & Maternal Restraint", "তৃতীয়ে চন্দ্র — অযথা ঋণ সতর্কতা ও মাতৃ-দূরত্ব", "तृतीय चंद्र — अनावश्यक ऋण सावधानी व मातृ दूरी"),
+            (
+                "Avoid impulsive borrowing or lifestyle loans, and consciously bridge emotional distance in childhood family dynamics.",
+                "অযথা ঋণ বা ইএমআই নেওয়া থেকে বিরত থাকুন এবং মায়ের সাথে সম্পর্কের মানসিক দূরত্ব স্নেহে পূর্ণ করুন।",
+                "अनावश्यक कर्ज/लोन से बचें और माता के प्रति भावनात्मक दूरी को संवाद व सेवा से दूर करें।",
+            ),
+        ),
+    ),
+    ("Moon", 6): (
+        (
+            "sutra_moon_6_maternal_joints",
+            "Siddh Sutra #696",
+            ("Moon in 6th — Maternal Joint & Hydration Care", "ষষ্ঠে চন্দ্র — মাতার অস্থিসন্ধি যত্ন ও জলসংরক্ষণ", "षष्ठ चंद्र — माता के जोड़ों व जल संरक्षण की देखभाल"),
+            (
+                "Monitor your mother's knee/joint comfort and keep household water usage clean and un-wasted.",
+                "মায়ের হাঁটু বা গাঁটের ব্যথার প্রতি নিয়মিত যত্ন নিন এবং বাড়িতে জলের অপচয় বন্ধ রাখুন।",
+                "माता के जोड़ों व घुटनों की नियमित देखभाल करें तथा घर में जल की बर्बादी बिल्कुल न होने दें।",
+            ),
+        ),
+    ),
+    ("Moon", 8): (
+        (
+            "sutra_moon_8_debt_suspicion",
+            "Siddh Sutra #6, #701",
+            ("Moon in 8th — Long-Term Loan Guard & Calm Trust", "অষ্টমে চন্দ্র — দীর্ঘমেয়াদি ঋণ ও সংশয় নিয়ন্ত্রণ", "अष्टम चंद्र — ऋण अनुशासन व अनावश्यक संदेह नियंत्रण"),
+            (
+                "Avoid rolling over long-term debt cycles and guard against over-suspicion in close relationships.",
+                "দীর্ঘমেয়াদি ঋণের চক্র এড়িয়ে চলুন এবং প্রিয়জনদের নিয়ে অহেতুক দুশ্চিন্তা বা সন্দেহ মনে ঠাঁই দেবেন না।",
+                "दीर्घकालिक कर्ज के चक्र से बचें और छोटी-छोटी बातों पर अनावश्यक संदेह करने की प्रवृत्ति पर संयम रखें।",
+            ),
+        ),
+    ),
+    ("Mars", 8): (
+        (
+            "sutra_mars_8_sudden_fear",
+            "Siddh Sutra #214",
+            ("Mars in 8th — Sudden Ache & Prudence Care", "অষ্টমে মঙ্গল — আকস্মিক ব্যথা ও ভয় সতর্কতা", "अष्टम मंगल — अचानक पीड़ा व भय से सावधानी"),
+            (
+                "Guard against sudden physical strains, sharp tools, or over-anxiety; disciplined physical exercise stabilizes Mars.",
+                "হঠাৎ শারীরিক চোট বা মানসিক আতঙ্ক থেকে সতর্ক থাকুন; নিয়মিত ব্যায়াম ও হনুমান চালিসা পাঠ উপকারী।",
+                "अचानक शारीरिक कष्ट या भय से बचाव हेतु नियमित व्यायाम, संयम व हनुमान जी की उपासना लाभकारी है।",
+            ),
+        ),
+    ),
+    ("Jupiter", 9): (
+        (
+            "sutra_jup_9_sister_wealth",
+            "Siddh Sutra #99",
+            ("Jupiter in 9th — Honour Sister/Daughter's Share", "নবমে বৃহস্পতি — বোন ও কন্যার প্রাপ্য সম্মান", "नवम गुरु — बहन व पुत्री का धन सम्मान"),
+            (
+                "Never withhold or exploit money owed to a sister, aunt, or daughter; gifting them preserves spiritual luck.",
+                "বোন, পিসি বা কন্যার প্রাপ্য অর্থ কখনো নিজের ভোগে রাখবেন না; বরং তাদের উপহার দিলে ভাগ্য উদয় হয়।",
+                "बहन, बुआ या पुत्री का धन न लें; बल्कि उन्हें आदरपूर्वक उपहार व सहयोग देने से भाग्योदय होता है।",
+            ),
+        ),
+    ),
+    ("Jupiter", 10): (
+        (
+            "sutra_jup_10_thankless_help",
+            "Siddh Sutra #204",
+            ("Jupiter in 10th — Help Selflessly Without Expecting Praise", "দশমে বৃহস্পতি — নিঃস্বার্থ সাহায্য ও প্রশংসা-নিরপেক্ষতা", "दशम गुरु — निस्वार्थ सहयोग व आलोचना सहनशीलता"),
+            (
+                "Even when you help others sincerely, avoid expecting applause—work in silence and steady dignity brings long-term victory.",
+                "অন্যের উপকার করার পরও প্রশংসার প্রত্যাশা রাখবেন না; নীরবে দায়িত্ব পালন করলে উচ্চপদ নিশ্চিত হয়।",
+                "निस्वार्थ मदद के बाद भी आलोचना की चिंता न करें; शांत कर्मनिष्ठा से दीर्घकालिक प्रतिष्ठा प्राप्त होती है।",
+            ),
+        ),
+    ),
+    ("Venus", 2): (
+        (
+            "sutra_ven_2_voice_wealth",
+            "Siddh Sutra #91",
+            ("Venus in 2nd — Sweet Speech Builds Income", "দ্বিতীয়ে শুক্র — মধুর বাণী ও পরামর্শে অর্থলাভ", "द्वितीय शुक्र — मधुर वाणी व परामर्श से धन लाभ"),
+            (
+                "Polished communication, client consultation, singing, or diplomatic negotiation becomes your strongest wealth engine.",
+                "মিষ্টি ও মার্জিত কথাবার্তা, পরামর্শদান, বিপণন বা শিল্পকলার মাধ্যমে আপনার অর্থভাগ্য বিকশিত হয়।",
+                "मधुर वाणी, संवाद कौशल, परामर्श या कलात्मक अभिव्यक्ति से धन अर्जन का प्रबल योग बनता है।",
+            ),
+        ),
+    ),
+    ("Venus", 4): (
+        (
+            "sutra_ven_4_home_luxury",
+            "Siddh Sutra #92, #179, #180",
+            ("Venus in 4th — Continuous Home Decor, Vehicle & Radiance", "চতুর্থে শুক্র — গৃহসজ্জা, বাহন সুখ ও মুখশ্রী", "चतुर्थ शुक्र — गृह सज्जा, वाहन सुख व आभा"),
+            (
+                "Home upgrades, interior decor, and vehicle comforts recur continually across life along with natural grace and poise.",
+                "বাড়িতে সাজসজ্জা বা সংস্কারের কাজ প্রায়ই চলতে থাকে, সুখী গৃহপরিবেশ ও বাহন-বিলাস বজায় থাকে।",
+                "घर में साज-सज्जा व नवीनीकरण के कार्य निरंतर चलते रहते हैं तथा सुंदर वाहन व सौंदर्य सुख प्राप्त होता है।",
+            ),
+        ),
+    ),
+    ("Saturn", 1): (
+        (
+            "sutra_sat_1_nasal_sinus",
+            "Siddh Sutra #93",
+            ("Saturn in 1st — Sinus & Nasal Sensitivity", "লগ্নে শনি — সাইনাস ও নাসিকার যত্ন", "लग्न शनि — साइनस व नाक की संवेदनशीलता"),
+            (
+                "Protect against chronic sinus congestion, allergies, and cold dust; morning pranayama and cleanliness clear vitality.",
+                "নাক বন্ধ হওয়া, সাইনাস বা ধুলোবালির অ্যালার্জি থেকে সুরক্ষায় সকালে প্রাণায়াম ও পরিচ্ছন্নতা বজায় রাখুন।",
+                "साइनस, सर्दी व धूल एलर्जी से बचाव हेतु नियमित प्राणायाम व नासिका स्वच्छता विशेष लाभकारी है।",
+            ),
+        ),
+    ),
+    ("Saturn", 2): (
+        (
+            "sutra_sat_2_post_marriage_test",
+            "Siddh Sutra #98",
+            ("Saturn in 2nd — Wealth Discipline After Marriage", "দ্বিতীয়ে শনি — বিবাহের পর অর্থ ও পারিবারিক পরীক্ষা", "द्वितीय शनि — विवाह के बाद धन व वाणी अनुशासन"),
+            (
+                "Post-marriage savings discipline and measured family speech transform initial responsibility into durable family wealth.",
+                "বিবাহের পর সঞ্চয়ে শৃঙ্খলা ও পরিবারে সংযত বাক্যালাপ বজায় রাখলে ধনসম্পত্তি দৃঢ়ভাবে গড়ে ওঠে।",
+                "विवाह के बाद आर्थिक अनुशासन व संयमित पारिवारिक वाणी रखने से स्थायी धन संचय संभव होता है।",
+            ),
+        ),
+    ),
+    ("Saturn", 3): (
+        (
+            "sutra_sat_3_dry_hands",
+            "Siddh Sutra #94",
+            ("Saturn in 3rd — Palm Hydration & Patient Effort", "তৃতীয়ে শনি — হাতের রুক্ষতা ও ধৈর্যশীল পরাক্রম", "तृतीय शनि — हाथों की रूक्षता व धैर्यशील प्रयास"),
+            (
+                "Palms and skin can run dry; steady persistence beats impatience in sibling and career outreach.",
+                "হাতের তালু শুষ্ক থাকতে পারে; ভাই-বোন ও কর্মপ্রচেষ্টায় তাড়াহুড়োর বদলে ধারাবাহিক পরিশ্রম ফল দেয়।",
+                "हाथों व त्वचा में रूखापन रह सकता है; कार्य व संबंधों में निरंतर धैर्य ही सफलता दिलाता है।",
+            ),
+        ),
+    ),
+    ("Saturn", 4): (
+        (
+            "sutra_sat_4_mother_birth_care",
+            "Siddh Sutra #100",
+            ("Saturn in 4th — Maternal Care & Slow Property Growth", "চতুর্থে শনি — মাতার স্বাস্থ্য যত্ন ও ধীর গৃহসুখ", "चतुर्थ शनि — माता के स्वास्थ्य व गृह सुख की देखभाल"),
+            (
+                "Honor your mother's health consistently; immovable assets appreciate steadily in mid-to-late life.",
+                "মায়ের স্বাস্থ্যের নিয়মিত খোঁজ নিন; স্থাবর সম্পত্তি জীবনে ধীরগতিতে অথচ মজবুতভাবে গড়ে ওঠে।",
+                "माता के स्वास्थ्य का विशेष ध्यान रखें; अचल संपत्ति जीवन के मध्य व उत्तरार्ध में स्थायी लाभ देती है।",
+            ),
+        ),
+    ),
+    ("Saturn", 6): (
+        (
+            "sutra_sat_6_service_peace",
+            "Siddh Sutra #95",
+            ("Saturn in 6th — Structured Career Beats Solo Risk", "ষষ্ঠে শনি — চাকরি বা সুসংগঠিত কর্মে শান্তি", "षष्ठ शनि — संगठित सेवा में शांति व विजय"),
+            (
+                "Salaried executive leadership or disciplined institutional systems bring far steadier rewards than speculative ventures.",
+                "অনুমাননির্ভর ব্যবসার চেয়ে সুসংগঠিত চাকরি বা সিস্টেম-ভিত্তিক কাজে মানসিক শান্তি ও উন্নতি বেশি হয়।",
+                "सट्टे या जोखिम वाले व्यापार की अपेक्षा सुव्यवस्थित सेवा या सिस्टम आधारित कार्य में अधिक शांति व सफलता मिलती है।",
+            ),
+        ),
+    ),
+    ("Saturn", 12): (
+        (
+            "sutra_sat_12_seva_peace",
+            "Siddh Sutra #211",
+            ("Saturn in 12th — Charity & Seva Ease Later Years", "দ্বাদশে শনি — সেবা ও দানে বার্ধক্য সুখ", "द्वादश शनि — सेवा व दान से उत्तरार्ध सुख"),
+            (
+                "The more generously you mentor, share, and serve elders or workers, the smoother your later decades become.",
+                "যত বেশি নিঃস্বার্থ সেবা, দান ও অসহায় মানুষের পাশে দাঁড়াবেন, জীবনের পরবর্তী অধ্যায় ততই প্রশান্ত হবে।",
+                "आप जितनी सेवा, दान व सहयोग करेंगे, जीवन का उत्तरार्ध उतना ही सुखमय व शांत रहेगा।",
+            ),
+        ),
+    ),
+    ("Rahu", 3): (
+        (
+            "sutra_rahu_3_premonition",
+            "Siddh Sutra #11, #186",
+            ("Rahu in 3rd — Sharp Intuition & Dream Signals", "তৃতীয়ে রাহু — প্রবল ষষ্ঠেন্দ্রিয় ও পূর্বানুমান", "तृतीय राहु — तीव्र पूर्वाभास व स्वप्न संकेत"),
+            (
+                "Strong gut instincts and vivid dreams alert you ahead of major turns; trust measured intuition alongside facts.",
+                "স্বপ্ন ও অবচেতন মনে আসন্ন ঘটনার প্রবল আভাস পান; বাস্তব বিচারের সাথে অন্তর্দৃষ্টিকেও গুরুত্ব দিন।",
+                "सपनों व अंतर्ज्ञान के माध्यम से आने वाली घटनाओं का पूर्वाभास होता है; विवेक के साथ इस संकेत को समझें।",
+            ),
+        ),
+    ),
+    ("Rahu", 5): (
+        (
+            "sutra_rahu_5_unconventional_romance",
+            "Siddh Sutra #226",
+            ("Rahu in 5th — Cross-Cultural Romance & Bold Thought", "পঞ্চমে রাহু — প্রথাভাঙা প্রেম ও ব্যতিক্রমী বুদ্ধি", "पंचम राहु — सीमाओं से परे प्रेम व स्वतंत्र बुद्धि"),
+            (
+                "Attracts cross-cultural or unconventional bonds and creative flair; guard speculation and document promises clearly.",
+                "ভিন্ন সংস্কৃতি বা প্রথাভাঙা সম্পর্কের টান তৈরি হয়; সৃজনশীলতা বাড়ে তবে অনুমাননির্ভর বিনিয়োগে সতর্ক থাকুন।",
+                "भिन्न पृष्ठभूमि या अनूठे प्रेम संबंधों का योग बनता है; सृजनात्मक बुद्धि तेज होती है पर सट्टे से बचें।",
+            ),
+        ),
+    ),
+    ("Ketu", 5): (
+        (
+            "sutra_ketu_5_keep_counsel",
+            "Siddh Sutra #202",
+            ("Ketu in 5th — Safeguard Creative & Personal Plans", "পঞ্চমে কেতু — নিজস্ব পরিকল্পনা গোপন রাখুন", "पंचम केतु — अपनी योजनाएँ गोपनीय रखें"),
+            (
+                "Avoid broadcasting ideas, study plans, or love matters prematurely; quiet execution brings higher yield.",
+                "নিজের গুরুত্বপূর্ণ পরিকল্পনা, প্রেম বা পরীক্ষার প্রস্তুতি আগেভাগে সবার কাছে প্রকাশ করবেন না।",
+                "अपनी योजनाओं, शिक्षा व व्यक्तिगत विचारों को समय से पहले सार्वजनिक न करें; मौन कर्म श्रेष्ठ फल देता है।",
+            ),
+        ),
+    ),
+    ("Ketu", 7): (
+        (
+            "sutra_ketu_7_detachment_test",
+            "Siddh Sutra #3, #233",
+            ("Ketu in 7th — Intentional Warmth Sustains Marriage", "সপ্তমে কেতু — সম্পর্কে বিচ্ছিন্নতা কাটাতে সচেতন উষ্ণতা", "सप्तम केतु — दांपत्य में संवाद व आत्मीयता की साधना"),
+            (
+                "Marriage often arrives smoothly, yet quiet detachment can creep in afterward—scheduled quality time and open warmth bridge the gap.",
+                "বিবাহ সহজে সম্পন্ন হলেও পরবর্তী জীবনে মানসিক দূরত্ব এড়াতে নিয়মিত খোলামেলা সময় কাটানো জরুরি।",
+                "विवाह होने के बाद रिश्तों में अलगाव या मौन दूरी से बचने हेतु नियमित संवाद और समय देना आवश्यक है।",
+            ),
+        ),
+    ),
+    ("Ketu", 8): (
+        (
+            "sutra_ketu_8_sixth_sense",
+            "Siddh Sutra #217",
+            ("Ketu in 8th — Deep Sixth Sense & Occult Insight", "অষ্টমে কেতু — তীক্ষ্ণ ষষ্ঠেন্দ্রিয় ও স্বপ্ন-সংকেত", "अष्टम केतु — प्रबल छठी इंद्री व गूढ़ संकेत"),
+            (
+                "Grants acute research instinct, dream foresight, and spiritual depth; maintain grounded daily health habits.",
+                "গভীর গবেষণা শক্তি, স্বপ্ন-সংকেত ও আধ্যাত্মিক অন্তর্দৃষ্টি দেয়; নিয়মিত দৈনন্দিন স্বাস্থ্যচর্চা বজায় রাখুন।",
+                "छठी इंद्री, अनुसंधान क्षमता और पूर्व-संकेत की शक्ति प्रबल होती है; नियमित दिनचर्या से स्वास्थ्य संतुलित रखें।",
+            ),
+        ),
+    ),
+}
+
+# ---------------------------------------------------------------------------
+# Planet in Specific Sign Sutras (#1–#704)
+# ---------------------------------------------------------------------------
+PLANET_SIGN_SUTRAS: dict[tuple[str, int], tuple[str, str, TriText, TriText]] = {
+    ("Sun", 8): (
+        "sutra_sun_scorpio_resilience",
+        "Siddh Sutra #453",
+        ("Sun in Scorpio — Deep Healing Shield", "বৃশ্চিকে সূর্য — সংকটে অদম্য প্রাণশক্তি", "वृश्चिक में सूर्य — गंभीर संकट में रक्षा कवच"),
+        (
+            "Imparts fierce crisis resilience and protective vitality around acute health or family emergencies.",
+            "চরম সংকট বা জটিল অসুস্থতার সময়েও এক অদ্ভুত প্রাণশক্তি ও সুরক্ষা-বলয় কাজ করে।",
+            "वृश्चिक का सूर्य कठिन परिस्थितियों व गंभीर स्वास्थ्य संकट में अद्भुत रक्षा शक्ति प्रदान करता है।",
+        ),
+    ),
+    ("Moon", 2): (
+        "sutra_exalted_moon_emotional_travel",
+        "Siddh Sutra #463, #682",
+        ("Exalted Moon in Taurus — Intense Maternal Sensitivity", "বৃষে উচ্চ চন্দ্র — গভীর আবেগ ও মাতৃ-সংবেদনশীলতা", "वृषभ में उच्च चंद्र — भावुक यात्रा व मातृ संवेदनशीलता"),
+        (
+            "Heightens emotional sensitivity during journeys and family duties; conscious mindfulness converts depth into calm grace.",
+            "ভ্রমণ বা পারিবারিক দায়িত্বে আবেগ অত্যন্ত গভীর হয়; মানসিক স্থিরতা অনুশীলন করলে প্রশান্তি মেলে।",
+            "यात्राओं व पारिवारिक दायित्वों में संवेदनशीलता अत्यधिक रहती है; मानसिक स्थिरता का अभ्यास लाभकारी है।",
+        ),
+    ),
+    ("Moon", 8): (
+        "sutra_moon_scorpio_eating_guard",
+        "Siddh Sutra #103",
+        ("Moon in Scorpio — Food Hygiene Vigilance", "বৃশ্চিকে চন্দ্র — আহার ও পরিচ্ছন্নতা সতর্কতা", "वृश्चिक में चंद्र — भोजन स्वच्छता व पाचन सावधानी"),
+        (
+            "Always inspect fresh food and water carefully; mindful digestion protects mental clarity too.",
+            "খাবার ও পানীয়ের শুদ্ধতা সবসময় যাচাই করে গ্রহণ করুন; হজমের যত্ন মনকেও সতেজ রাখে।",
+            "भोजन और जल की स्वच्छता का विशेष ध्यान रखें; पाचन संतुलित रहने से मन भी प्रसन्न रहता है।",
+        ),
+    ),
+    ("Venus", 1): (
+        "sutra_venus_aries_roots",
+        "Siddh Sutra #456",
+        ("Venus in Aries — Ancestral Town or Village Roots", "মেষে শুক্র — পৈতৃক গ্রাম বা শিকড়ের টান", "मेष में शुक्र — पैतृक स्थान या ग्रामीण जड़ों से जुड़ाव"),
+        (
+            "Maintains heartfelt ties, land connections, or periodic affection toward your ancestral hometown or countryside.",
+            "জীবনে যতই উন্নতি হোক, পৈতৃক ভিটে বা গ্রাম্য পরিবেশের প্রতি এক গভীর টান ও সংযোগ থেকে যায়।",
+            "पैतृक ग्राम, मूल निवास या प्राकृतिक परिवेश से जीवन भर विशेष जुड़ाव और सुख बना रहता है।",
+        ),
+    ),
+    ("Mars", 7): (
+        "sutra_mars_libra_childbirth_care",
+        "Siddh Sutra #627",
+        ("Mars in Libra — Surgical / Pelvis & C-Section Care", "তুলায় মঙ্গল — শল্যচিকিৎসা ও প্রসূতি সতর্কতা", "तुला में मंगल — शल्य चिकित्सा व प्रसूति सावधानी"),
+        (
+            "Linked with surgical precision or C-section childbirth patterns; consult skilled specialists proactively for pelvic health.",
+            "চিকিৎসা বা সন্তান প্রসবের ক্ষেত্রে শল্যচিকিৎসা (C-section) প্রবণতা দেখা যায়; নিয়মিত স্বাস্থ্যপরীক্ষা রাখুন।",
+            "प्रसूति व चिकित्सा के समय शल्य (C-section) की संभावना बन सकती है; समय पर विशेषज्ञ सलाह लाभकारी है।",
+        ),
+    ),
+    ("Rahu", 7): (
+        "sutra_rahu_libra_hormonal_care",
+        "Siddh Sutra #628",
+        ("Rahu in Libra — Endocrine & Fertility Balance", "তুলায় রাহু — হরমোন ও প্রজনন স্বাস্থ্য যত্ন", "तुला में राहु — हार्मोन व प्रजनन संतुलन"),
+        (
+            "Requires proactive hormonal, kidney hydration, and reproductive lifestyle care rather than ignoring minor signs.",
+            "হরমোন, কিডনি বা প্রজনন স্বাস্থ্যের ছোট সংকেতগুলো অবহেলা না করে সুশৃঙ্খল জীবনযাপন করুন।",
+            "हार्मोन, किडनी व प्रजनन स्वास्थ्य के प्रति सजग रहें और संतुलित दिनचर्या अपनाएँ।",
+        ),
+    ),
+}
+
+# ---------------------------------------------------------------------------
+# Saturn Distance From Jupiter (Guru–Shani Axis, #105–#114, #227)
+# Distance = ((Saturn_house - Jupiter_house) % 12) + 1
+# ---------------------------------------------------------------------------
+GURU_SHANI_DISTANCE_SUTRAS: dict[int, tuple[str, str, TriText, TriText]] = {
+    3: (
+        "sutra_sat_3_from_jup_speculation",
+        "Siddh Sutra #105, #106",
+        ("Saturn 3rd From Jupiter — Finish Works & Guard Speculation", "বৃহস্পতি থেকে তৃতীয়ে শনি — অসম্পূর্ণ কাজ ও ফটকা সতর্কতা", "गुरु से तृतीय शनि — कार्य पूर्णता व शेयर बाजार सावधानी"),
+        (
+            "Almost-finished projects can stall at the last step, and impulsive stock speculation carries loss risk—finish steadily with safeguards.",
+            "প্রায় শেষ হওয়া কাজ শেষ মুহূর্তে আটকাতে পারে এবং ফটকা বিনিয়োগে ক্ষতির ঝুঁকি থাকে—সতর্ক ও ধারাবাহিক থাকুন।",
+            "बनता हुआ काम अंतिम चरण में अटक सकता है व शेयर/सट्टे में जोखिम रहता है; धैर्यपूर्वक पूर्ण योजना से चलें।",
+        ),
+    ),
+    4: (
+        "sutra_sat_4_from_jup_event_dress",
+        "Siddh Sutra #108",
+        ("Saturn 4th From Jupiter — Bright Attire in Ceremonies", "বৃহস্পতি থেকে চতুর্থে শনি — শুভ অনুষ্ঠানে উজ্জ্বল পোশাক", "गुरु से चतुर्थ शनि — मांगलिक कार्य में शुभ वस्त्र"),
+        (
+            "During auspicious ceremonies, puja, or family milestones, prefer bright/yellow/white tones over black attire (#108).",
+            "শুভ অনুষ্ঠান বা পূজায় কালো রঙের পোশাক এড়িয়ে সাদা, হলুদ বা উজ্জ্বল রঙ ব্যবহার করলে শুভফল বাড়ে (#১০৮)।",
+            "मांगलिक उत्सव या पूजा में काले वस्त्रों से बचकर पीले, श्वेत या उज्ज्वल वस्त्र पहनना अत्यंत शुभ होता है (#108)।",
+        ),
+    ),
+    5: (
+        "sutra_sat_5_from_jup_routine_attachment",
+        "Siddh Sutra #109, #227",
+        ("Saturn 5th From Jupiter — Routine & Objective Decisions", "বৃহস্পতি থেকে পঞ্চমে শনি — রুটিন ও মোহমুক্ত সিদ্ধান্ত", "गुरु से पंचम शनि — दिनचर्या अनुशासन व विवेक"),
+        (
+            "Daily schedules can turn erratic and blind emotional attachment can cloud judgment—anchor mornings with discipline.",
+            "দৈনন্দিন রুটিন এলোমেলো হতে পারে এবং মোহবশত ভুল সিদ্ধান্তের ঝুঁকি থাকে—সকালের নিয়মানুবর্তিতা রক্ষা করুন।",
+            "दैनिक दिनचर्या अस्त-व्यस्त रह सकती है व मोह के कारण निर्णय भटक सकते हैं; अनुशासन व विवेक से कार्य करें।",
+        ),
+    ),
+    6: (
+        "sutra_sat_6_from_jup_maternal_uncle",
+        "Siddh Sutra #111",
+        ("Saturn 6th From Jupiter — Service Ethic & Maternal Family", "বৃহস্পতি থেকে ষষ্ঠে শনি — শ্রমসাধ্য সাফল্য ও মাতুলপক্ষ", "गुरु से षष्ठ शनि — संघर्ष से सफलता व मामा पक्ष"),
+        (
+            "Maternal uncles or close relatives often earn breakthroughs through sustained grit rather than shortcuts (#111).",
+            "মামাবাড়ির পক্ষ বা ঘনিষ্ঠ আত্মীয়রা পরিশ্রম ও অধ্যবসায়ের পর সাফল্য অর্জন করেন (#১১১)।",
+            "मामा पक्ष में सफलता कड़े संघर्ष के बाद मिलती है; निरंतर परिश्रम ही आपकी भी विजय की कुंजी है (#111)।",
+        ),
+    ),
+    7: (
+        "sutra_sat_7_from_jup_lineage_grit",
+        "Siddh Sutra #112",
+        ("Saturn 7th From Jupiter — Lineage Hard Work & Endurance", "বৃহস্পতি থেকে সপ্তমে শনি — পিতামহ-পরম্পরার শ্রমশীলতা", "गुरु से सप्तम शनि — दादाजी व कुल की कर्मठता"),
+        (
+            "Paternal grandfather and family elders modeled heavy responsibility and earned respect through persistent work.",
+            "পিতামহ ও পূর্বপুরুষদের জীবনে প্রবল কর্মঠতা ও দায়িত্বশীলতার ছাপ আপনার চরিত্রেও প্রতিফলিত হয়।",
+            "दादाजी व परिवार के वरिष्ठों का जीवन परिश्रम व जिम्मेदारियों से भरा रहा; यही कर्म-निष्ठा आपको बल देती है।",
+        ),
+    ),
+    10: (
+        "sutra_sat_10_from_jup_knees",
+        "Siddh Sutra #113",
+        ("Saturn 10th From Jupiter — Knee & Joint Protection", "বৃহস্পতি থেকে দশমে শনি — হাঁটু ও অস্থিসন্ধির যত্ন", "गुरु से दशम शनि — घुटनों व जोड़ों की सुरक्षा"),
+        (
+            "Knee comfort and lower-limb joint lubrication deserve lifelong care through low-impact strength training (#113).",
+            "জীবনের বিভিন্ন পর্বে হাঁটুর যত্ন ও নিয়মিত হালকা ব্যায়াম করা অত্যন্ত জরুরি (#১১৩)।",
+            "जीवन में घुटनों व जोड़ों के स्वास्थ्य की रक्षा हेतु नियमित हल्का व्यायाम व तेल मालिश लाभकारी है (#113)।",
+        ),
+    ),
+    11: (
+        "sutra_sat_11_from_jup_firstborn",
+        "Siddh Sutra #114",
+        ("Saturn 11th From Jupiter — Patient Mentoring of Firstborn", "বৃহস্পতি থেকে একাদশে শনি — প্রথম সন্তানের প্রতি ধৈর্যশীল যত্ন", "गुरु से एकादश शनि — प्रथम संतान के प्रति धैर्य"),
+        (
+            "The first child may inspire heightened parental concern or slower early milestones; calm encouragement yields steady pride (#114).",
+            "প্রথম সন্তানকে নিয়ে অতিরিক্ত দুশ্চিন্তা না করে ধৈর্যশীল ও স্নেহময় অভিভাবকত্ব বজায় রাখুন (#১১৪)।",
+            "प्रथम संतान को लेकर अतिरिक्त चिंता न करें; धैर्य, प्रेम व सही मार्गदर्शन से वे उत्तम प्रगति करते हैं (#114)।",
+        ),
+    ),
+}

@@ -1544,6 +1544,12 @@ class KundliTopicReportItem(BaseModel):
     timing_window: str = ""
     remedy_note: str = ""
     sources: list[str] = Field(default_factory=list)
+    is_locked: bool = False
+    unlock_coins: int = 0
+
+
+class KundliTopicUnlockRequest(KundliCalculateRequest):
+    topic_key: str = Field(min_length=2, max_length=64)
 
 
 class KundliNumerologySync(BaseModel):
@@ -1682,6 +1688,20 @@ class KundliCalculateResponse(BaseModel):
     tajika_annual: dict[str, Any] | None = None
     unified_event_timing: list[UnifiedEventTimingItem] = Field(default_factory=list)
     bnn_natal_analysis: dict[str, Any] | None = None
+
+    # Complete Horosoft / BPHS Vedic Dossier Modules (Web <-> PDF 100% Parity)
+    shodashvarga: dict[str, Any] | None = None
+    vimsopaka_bala: list[dict[str, Any]] = Field(default_factory=list)
+    shadbala: dict[str, Any] | None = None
+    panchadha_maitri: dict[str, Any] | None = None
+    upagrahas: dict[str, Any] | None = None
+    ghat_chakra: dict[str, Any] | None = None
+    arudha_charts: dict[str, Any] | None = None
+    prastarashtakavarga: dict[str, Any] | None = None
+    tarabala_chakra: dict[str, Any] | None = None
+    sudarshan_chakra: dict[str, Any] | None = None
+    kalachakra_dasha: dict[str, Any] | None = None
+    ashtottari_dasha: dict[str, Any] | None = None
 
     selected_language: str = "en"
     translations: dict[str, Any] = Field(default_factory=dict)

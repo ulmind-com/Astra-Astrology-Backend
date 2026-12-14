@@ -2506,6 +2506,12 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
         remedies=remedies,
         current_dasha=current_dasha,
         siddh_data=siddh_data,
+        jd_ut=locals().get("jd_dob"),
+        lat=lat,
+        lon=lon,
+        birth_dt=birth_dt,
+        birth_weekday_py=weekday_idx,
+        ayanamsa=getattr(payload, "ayanamsa", "lahiri"),
     )
     av_d = enriched["avakhada"]
     planetary_info.varna = av_d["varna"]
@@ -2589,5 +2595,17 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
         tajika_annual=enriched["tajika_annual"],
         unified_event_timing=kp_unified_timing,
         bnn_natal_analysis=enriched.get("bnn_natal_analysis"),
+        shodashvarga=enriched.get("shodashvarga"),
+        vimsopaka_bala=enriched.get("vimsopaka_bala", []),
+        shadbala=enriched.get("shadbala"),
+        panchadha_maitri=enriched.get("panchadha_maitri"),
+        upagrahas=enriched.get("upagrahas"),
+        ghat_chakra=enriched.get("ghat_chakra"),
+        arudha_charts=enriched.get("arudha_charts"),
+        prastarashtakavarga=enriched.get("prastarashtakavarga"),
+        tarabala_chakra=enriched.get("tarabala_chakra"),
+        sudarshan_chakra=enriched.get("sudarshan_chakra"),
+        kalachakra_dasha=enriched.get("kalachakra_dasha"),
+        ashtottari_dasha=enriched.get("ashtottari_dasha"),
         selected_language=payload.language,
     )

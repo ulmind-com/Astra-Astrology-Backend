@@ -34,6 +34,11 @@ FEATURE_CATALOG: tuple[tuple[str, str, str], ...] = (
         "113-Page Horosoft Model 7 Comprehensive Kundli PDF Dossier with Shodashvarga, "
         "Vimshottari/Yogini Dashas, Ashtakavarga, Shadbala, Lal Kitab & KP Analysis",
     ),
+    (
+        "kundli_topic",
+        "Kundli Life Topic Deep Dossier",
+        "Melooha-Style Deep Career, Marriage, Wealth, Health, Home & Foreign Life Dossier Unlock",
+    ),
     ("kundli_matching", "Kundli Matching", "36 Gunas Ashtakoot Milan & Dosha Check"),
     ("kp_calculator", "KP Astrology", "Placidus Cusps, Ruling Planets & Sub-Lords"),
     ("dasha_calculator", "Dasha Calculator", "Complete Vimshottari Mahadasha/Antardasha Tree"),

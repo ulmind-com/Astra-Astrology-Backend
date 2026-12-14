@@ -201,15 +201,261 @@ def uccha_bala(planet: str, lon: float) -> float:
     return 20.0 * (180.0 - distance) / 180.0
 
 
+def pancha_vargiya_components(planet: str, lon: float) -> dict[str, float]:
+    kshetra = round(30.0 * RELATION_FACTOR[relation(planet, SIGN_LORDS[sign_index(lon)])], 2)
+    uccha = round(uccha_bala(planet, lon), 2)
+    hadda = round(15.0 * RELATION_FACTOR[relation(planet, hadda_lord(lon))], 2)
+    drekkana = round(10.0 * RELATION_FACTOR[relation(planet, drekkana_lord(lon))], 2)
+    navamsa = round(5.0 * RELATION_FACTOR[relation(planet, navamsa_lord(lon))], 2)
+    total = round(kshetra + uccha + hadda + drekkana + navamsa, 2)
+    return {
+        "kshetra": kshetra,
+        "uccha": uccha,
+        "hadda": hadda,
+        "drekkana": drekkana,
+        "navamsa": navamsa,
+        "total": total,
+        "bala": round(total / 4.0, 2),
+    }
+
+
 def pancha_vargiya_bala(planet: str, lon: float) -> float:
-    total = (
-        30.0 * RELATION_FACTOR[relation(planet, SIGN_LORDS[sign_index(lon)])]
-        + uccha_bala(planet, lon)
-        + 15.0 * RELATION_FACTOR[relation(planet, hadda_lord(lon))]
-        + 10.0 * RELATION_FACTOR[relation(planet, drekkana_lord(lon))]
-        + 5.0 * RELATION_FACTOR[relation(planet, navamsa_lord(lon))]
+    return pancha_vargiya_components(planet, lon)["bala"]
+
+
+# Exaltation signs (0-based) & Harsha sthana houses (Tajika Neelakanthi)
+_EXALT_SIGNS = {
+    "Sun": 0, "Moon": 1, "Mars": 9, "Mercury": 5, "Jupiter": 3, "Venus": 11, "Saturn": 6
+}
+_HARSHA_HOUSES = {
+    "Sun": 9, "Moon": 3, "Mars": 6, "Mercury": 1, "Jupiter": 11, "Venus": 5, "Saturn": 12
+}
+_OWN_SIGNS = {
+    "Sun": {4}, "Moon": {3}, "Mars": {0, 7}, "Mercury": {2, 5}, "Jupiter": {8, 11}, "Venus": {1, 6}, "Saturn": {9, 10}
+}
+
+
+def calculate_harsha_bala(
+    varsha_asc: float,
+    positions: dict[str, float],
+    is_day: bool,
+) -> list[dict[str, Any]]:
+    """Compute Tajika 4-part Harsha Bala (Sthana, Uccha, Stri-Purusha, Dina-Ratri; max 20)."""
+    v_lagna = sign_index(varsha_asc)
+    female_planets = {"Moon", "Venus"}
+    night_planets = {"Moon", "Mars", "Venus"}
+    rows: list[dict[str, Any]] = []
+    for p in SEVEN:
+        lon = float(positions.get(p, 0.0))
+        s_idx = sign_index(lon)
+        house = house_from(v_lagna, s_idx)
+        sthana = 5.0 if house == _HARSHA_HOUSES[p] else 0.0
+        uccha = 5.0 if (s_idx in _OWN_SIGNS[p] or s_idx == _EXALT_SIGNS[p]) else 0.0
+        is_odd_sign = (s_idx % 2) == 0  # 0=Aries(odd), 1=Taurus(even)
+        stri_purusha = 5.0 if ((p not in female_planets and is_odd_sign) or (p in female_planets and not is_odd_sign)) else 0.0
+        dina_ratri = 5.0 if ((is_day and p not in night_planets) or (not is_day and p in night_planets)) else 0.0
+        total = sthana + uccha + stri_purusha + dina_ratri
+        status = "Full" if total >= 15 else ("Medium" if total >= 10 else "Weak")
+        rows.append({
+            "planet": p,
+            "sthana": int(sthana),
+            "uccha": int(uccha),
+            "stri_purusha": int(stri_purusha),
+            "dina_ratri": int(dina_ratri),
+            "total": int(total),
+            "status": status,
+        })
+    return rows
+
+
+def _saham_calc(a: float, b: float, c: float) -> float:
+    """Classical Tajika A - B + C rule: add 30 deg if C does not lie forward from B to A."""
+    val = (a - b + c) % 360.0
+    if not ((c - b) % 360.0 <= (a - b) % 360.0):
+        val = (val + 30.0) % 360.0
+    return val
+
+
+def calculate_40_sahams(
+    asc: float,
+    positions: dict[str, float],
+    is_day: bool,
+    *,
+    muntha_sign: int = 0,
+) -> list[dict[str, Any]]:
+    """Compute classical 40 Tajika Sahams (Tajika Neelakanthi) with exact cusp/sign/lord."""
+    sun = float(positions.get("Sun", 0.0))
+    moon = float(positions.get("Moon", 0.0))
+    mars = float(positions.get("Mars", 0.0))
+    merc = float(positions.get("Mercury", 0.0))
+    jup = float(positions.get("Jupiter", 0.0))
+    ven = float(positions.get("Venus", 0.0))
+    sat = float(positions.get("Saturn", 0.0))
+    rahu = float(positions.get("Rahu", 0.0))
+
+    c8 = (asc + 210.0) % 360.0
+    c9 = (asc + 240.0) % 360.0
+    c10 = (asc + 270.0) % 360.0
+    c4 = (asc + 90.0) % 360.0
+    c6 = (asc + 150.0) % 360.0
+    c11 = (asc + 300.0) % 360.0
+    c12 = (asc + 330.0) % 360.0
+    c2 = (asc + 30.0) % 360.0
+
+    l_asc = float(positions.get(SIGN_LORDS[sign_index(asc)], asc))
+    l_9 = float(positions.get(SIGN_LORDS[sign_index(c9)], c9))
+    l_10 = float(positions.get(SIGN_LORDS[sign_index(c10)], c10))
+    l_2 = float(positions.get(SIGN_LORDS[sign_index(c2)], c2))
+    l_4 = float(positions.get(SIGN_LORDS[sign_index(c4)], c4))
+    l_11 = float(positions.get(SIGN_LORDS[sign_index(c11)], c11))
+    l_12 = float(positions.get(SIGN_LORDS[sign_index(c12)], c12))
+    m_deg = (muntha_sign * 30.0 + 15.0) % 360.0
+
+    # (Key, Name, Day(A, B, C), Night(A, B, C), Significance)
+    specs: tuple[tuple[str, str, tuple[float, float, float], tuple[float, float, float], str], ...] = (
+        ("punya", "Punya Saham", (moon, sun, asc), (sun, moon, asc), "Fortune, merit & overall auspiciousness"),
+        ("vidya", "Vidya Saham", (sun, moon, asc), (moon, sun, asc), "Learning, wisdom & academic mastery"),
+        ("yashas", "Yashas Saham", (jup, punya_saham(asc, sun, moon, is_day), asc), (punya_saham(asc, sun, moon, is_day), jup, asc), "Fame, public honour & recognition"),
+        ("mitra", "Mitra Saham", (jup, punya_saham(asc, sun, moon, is_day), ven), (punya_saham(asc, sun, moon, is_day), jup, ven), "Allies, supportive friends & social circle"),
+        ("mahatmya", "Mahatmya Saham", (punya_saham(asc, sun, moon, is_day), mars, asc), (mars, punya_saham(asc, sun, moon, is_day), asc), "Eminence, dignity & magnanimity"),
+        ("asha", "Asha Saham", (sat, mars, asc), (mars, sat, asc), "Fulfillment of hopes & ambitions"),
+        ("samartha", "Samartha Saham", (mars, l_asc, asc), (l_asc, mars, asc), "Capacity, enterprise & execution skill"),
+        ("bhratri", "Bhratri Saham", (jup, sat, asc), (jup, sat, asc), "Siblings, courage & collaborative support"),
+        ("gaurava", "Gaurava Saham", (jup, moon, sun), (moon, jup, sun), "Respect, prestige & elder blessings"),
+        ("pitri", "Pitri Saham", (sat, sun, asc), (sun, sat, asc), "Father, paternal heritage & authority"),
+        ("rajya", "Rajya Saham", (sat, sun, asc), (sun, sat, asc), "Government favour, leadership & status"),
+        ("matri", "Matri Saham", (moon, ven, asc), (ven, moon, asc), "Mother, comfort & domestic nurturing"),
+        ("putra", "Putra Saham", (jup, moon, asc), (jup, moon, asc), "Children, creativity & progeny fortune"),
+        ("jeeva", "Jeeva Saham", (sat, jup, asc), (jup, sat, asc), "Vitality, longevity & life resilience"),
+        ("karma", "Karma Saham", (mars, merc, asc), (merc, mars, asc), "Career action, work & profession"),
+        ("roga", "Roga Saham", (asc, moon, asc), (moon, asc, asc), "Health vulnerabilities & recovery"),
+        ("kali", "Kali Saham", (jup, mars, asc), (mars, jup, asc), "Strife, crisis or bold breakthroughs"),
+        ("shastra", "Shastra Saham", (jup, sat, merc), (sat, jup, merc), "Scriptural mastery & technical depth"),
+        ("bandhu", "Bandhu Saham", (merc, moon, asc), (moon, merc, asc), "Relatives, family warmth & assets"),
+        ("mrityu", "Mrityu Saham", (c8, moon, asc), (c8, moon, asc), "Critical transitions & crisis caution"),
+        ("paradesha", "Paradesha Saham", (c9, l_9, asc), (c9, l_9, asc), "Foreign travel, migration & long journeys"),
+        ("artha", "Artha Saham", (c2, l_2, asc), (c2, l_2, asc), "Financial accumulation & liquid wealth"),
+        ("paradar", "Paradar Saham", (ven, sun, asc), (ven, sun, asc), "Romantic attraction & relationships"),
+        ("vanik", "Vanik Saham", (moon, merc, asc), (merc, moon, asc), "Trade, commerce & negotiation"),
+        ("karya_siddhi", "Karya Siddhi Saham", (sat, sun, l_asc), (sat, moon, l_asc), "Project completion & success rate"),
+        ("vivaha", "Vivaha Saham", (ven, sat, asc), (ven, sat, asc), "Marriage, partnership & union"),
+        ("santap", "Santap Saham", (sat, moon, c6), (moon, sat, c6), "Mental worry, stress & endurance"),
+        ("shraddha", "Shraddha Saham", (ven, mars, asc), (mars, ven, asc), "Devotion, faith & inner conviction"),
+        ("preeti", "Preeti Saham", (sh := punya_saham(asc, sun, moon, is_day), asc, c11), (asc, sh, c11), "Affection, joy & goodwill"),
+        ("jadya", "Jadya Saham", (mars, sat, merc), (sat, mars, merc), "Inertia, chronic fatigue & slowness"),
+        ("vyapara", "Vyapara Saham", (mars, sat, asc), (mars, sat, asc), "Business expansion & partnerships"),
+        ("shatru", "Shatru Saham", (mars, sat, c6), (sat, mars, c6), "Competitors, rivals & litigation"),
+        ("jalpath", "Jalpath Saham", (c4, sat, asc), (sat, c4, asc), "Sea/water journeys & real estate flows"),
+        ("bandhana", "Bandhana Saham", (sh, sat, asc), (sat, sh, asc), "Restrictions, confinement & obligations"),
+        ("apamrityu", "Apamrityu Saham", (c8, mars, asc), (mars, c8, asc), "Sudden hazards & accident vigilance"),
+        ("labha", "Labha Saham", (c11, l_11, asc), (c11, l_11, asc), "Windfalls, gains & realized rewards"),
+        ("guru", "Guru Saham", (jup, c9, asc), (c9, jup, asc), "Mentor guidance & dharmic elevation"),
+        ("sukh", "Sukha Saham", (c4, l_4, asc), (c4, l_4, asc), "Home, vehicles & emotional peace"),
+        ("mana", "Mana Saham", (c10, l_10, asc), (c10, l_10, asc), "Authority, public stature & rank"),
+        ("vyaya", "Vyaya Saham", (c12, l_12, rahu), (c12, l_12, m_deg), "Expenditure, charity & foreign outflow"),
     )
-    return round(total / 4.0, 2)
+
+    out: list[dict[str, Any]] = []
+    for key, name, d_abc, n_abc, meaning in specs:
+        a, b, c = d_abc if is_day else n_abc
+        lon = punya_saham(asc, sun, moon, is_day) if key == "punya" else _saham_calc(a, b, c)
+        s_idx = sign_index(lon)
+        deg_in = lon % 30.0
+        out.append({
+            "key": key,
+            "name": name,
+            "longitude": round(lon, 4),
+            "position": format_lon(lon),
+            "sign": SIGNS[s_idx],
+            "sign_num": s_idx + 1,
+            "deg_in_sign": round(deg_in, 2),
+            "lord": SIGN_LORDS[s_idx],
+            "significance": meaning,
+        })
+    return out
+
+
+def calculate_tripataki_chakra(
+    *,
+    varsha_asc: float,
+    positions: dict[str, float],
+) -> dict[str, Any]:
+    """Build Tajika Tripataki Chakra: 4-arm directional house placement & Vedha onto Moon/Asc."""
+    v_lagna = sign_index(varsha_asc)
+    moon_sign = sign_index(float(positions.get("Moon", 0.0)))
+    # Classical Tripataki arms map houses into cardinal directional rays around Moon/Asc
+    # 4-sign/6-sign Vedha pairs on the 3-step Tripataki wheel (12 houses mapped onto 3x4 arms)
+    arms = {
+        "East (Purva)": [1, 5, 9],
+        "South (Dakshina)": [4, 8, 12],
+        "West (Paschima)": [7, 11, 3],
+        "North (Uttara)": [10, 2, 6],
+    }
+    benefics = {"Jupiter", "Venus", "Mercury", "Moon"}
+    vedhas: list[dict[str, Any]] = []
+    lagna_vedha: list[str] = []
+    for p in (*SEVEN, "Rahu", "Ketu"):
+        if p not in positions:
+            continue
+        p_sign = sign_index(float(positions[p]))
+        h = house_from(v_lagna, p_sign)
+        h_from_moon = house_from(moon_sign, p_sign)
+        is_vedha_asc = h in (1, 4, 7, 10, 5, 9)
+        nature = "Benefic" if p in benefics else "Malefic"
+        if is_vedha_asc:
+            lagna_vedha.append(f"{p} ({nature})")
+        vedhas.append({
+            "planet": p,
+            "house_from_varsha_lagna": h,
+            "house_from_moon": h_from_moon,
+            "sign": SIGNS[p_sign],
+            "nature": nature,
+            "strikes_varsha_lagna": is_vedha_asc,
+            "arm": next((k for k, hs in arms.items() if h in hs), "East (Purva)"),
+        })
+    benefic_count = sum(1 for v in vedhas if v["strikes_varsha_lagna"] and v["nature"] == "Benefic")
+    malefic_count = sum(1 for v in vedhas if v["strikes_varsha_lagna"] and v["nature"] == "Malefic")
+    summary = (
+        f"Tripataki Vedha shows {benefic_count} benefic vs {malefic_count} malefic rays striking Varsha Lagna; "
+        + ("year sustains constructive growth." if benefic_count >= malefic_count else "cautious pacing advised under Saturn/Rahu/Mars pressure.")
+    )
+    return {
+        "arms": arms,
+        "planet_vedhas": vedhas,
+        "benefic_vedha_count": benefic_count,
+        "malefic_vedha_count": malefic_count,
+        "summary": summary,
+    }
+
+
+def _varsha_navamsa_sign(lon: float) -> int:
+    return int((lon % 360.0) * 3.0 // 10.0) % 12
+
+
+def varsha_division_charts(varsha_asc: float, positions: dict[str, float]) -> dict[str, Any]:
+    """Compute Varsha Lagna, Varsha Moon (Chandra), and Varsha Navamsa (D9) placements."""
+    v_lagna = sign_index(varsha_asc)
+    moon_lon = float(positions.get("Moon", varsha_asc))
+    v_moon_lagna = sign_index(moon_lon)
+    v_d9_lagna = _varsha_navamsa_sign(varsha_asc)
+
+    lagna_list: list[dict[str, Any]] = []
+    moon_list: list[dict[str, Any]] = []
+    navamsa_list: list[dict[str, Any]] = []
+    for p in (*SEVEN, "Rahu", "Ketu"):
+        if p not in positions:
+            continue
+        lon = float(positions[p])
+        s_idx = sign_index(lon)
+        d9_idx = _varsha_navamsa_sign(lon)
+        lagna_list.append({"planet": p, "sign": SIGNS[s_idx], "sign_num": s_idx + 1, "house": house_from(v_lagna, s_idx)})
+        moon_list.append({"planet": p, "sign": SIGNS[s_idx], "sign_num": s_idx + 1, "house": house_from(v_moon_lagna, s_idx)})
+        navamsa_list.append({"planet": p, "sign": SIGNS[d9_idx], "sign_num": d9_idx + 1, "house": house_from(v_d9_lagna, d9_idx)})
+    return {
+        "varsha_lagna": {"asc_sign": SIGNS[v_lagna], "asc_sign_num": v_lagna + 1, "planets": lagna_list},
+        "varsha_chandra": {"asc_sign": SIGNS[v_moon_lagna], "asc_sign_num": v_moon_lagna + 1, "planets": moon_list},
+        "varsha_navamsa": {"asc_sign": SIGNS[v_d9_lagna], "asc_sign_num": v_d9_lagna + 1, "planets": navamsa_list},
+    }
 
 
 def house_from(lagna_sign: int, sign: int) -> int:
@@ -298,6 +544,16 @@ def compose_varshaphala(
         for p in (*SEVEN, "Rahu", "Ketu")
         if p in positions
     ]
+    panchavargiya_table = [
+        {"planet": p, **pancha_vargiya_components(p, float(positions.get(p, 0.0)))}
+        for p in SEVEN
+        if p in positions
+    ]
+    harsha_bala = calculate_harsha_bala(varsha_asc, positions, is_day)
+    sahams = calculate_40_sahams(varsha_asc, positions, is_day, muntha_sign=muntha_sign)
+    tripataki_chakra = calculate_tripataki_chakra(varsha_asc=varsha_asc, positions=positions)
+    varsha_charts = varsha_division_charts(varsha_asc, positions)
+
     return {
         "varsha_lagna_sign": SIGNS[v_lagna],
         "varsha_lagna": format_lon(varsha_asc),
@@ -313,6 +569,11 @@ def compose_varshaphala(
         "punya_saham": format_lon(saham),
         "punya_saham_longitude": saham,
         "planets": planets,
+        "panchavargiya_table": panchavargiya_table,
+        "harsha_bala": harsha_bala,
+        "sahams": sahams,
+        "tripataki_chakra": tripataki_chakra,
+        "varsha_charts": varsha_charts,
         "method": METHOD_NOTE,
     }
 

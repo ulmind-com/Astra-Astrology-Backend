@@ -33,6 +33,8 @@ from app.schemas.astrology import (
     KundliCalculateRequest,
     KundliPdfJobStatus,
     KundliCalculateResponse,
+    KundliTopicReportItem,
+    KundliTopicUnlockRequest,
     KundliMatchingRequest,
     KundliMatchingResponse,
     LalKitabRequest,
@@ -180,6 +182,73 @@ async def get_features_pricing(response: Response) -> ApiResponse[dict[str, Feat
     return ApiResponse(message="Feature pricing fetched.", data=pricing)
 
 
+def kundli_topic_billing_key(
+    user_id: Any,
+    payload: KundliCalculateRequest,
+    topic_key: str,
+) -> str:
+    """Idempotent key per user + birth details + life topic (paid once per chart+topic)."""
+    import hashlib
+
+    raw = (
+        f"{payload.year}-{payload.month}-{payload.day}|{payload.hour}:{payload.minute}:{payload.second}|"
+        f"{payload.period}|{float(payload.latitude or 22.5726):.4f},{float(payload.longitude or 88.3639):.4f}|"
+        f"{float(payload.timezone)}|{payload.timezone_name or ''}|{topic_key}"
+    )
+    sig = hashlib.sha256(raw.encode()).hexdigest()[:20]
+    return f"feature:kundli_topic:{user_id}:{sig}"
+
+
+async def _apply_topic_gating(
+    result: KundliCalculateResponse,
+    payload: KundliCalculateRequest,
+    user: User | None,
+) -> None:
+    """Apply Melooha-style coin gate preview on `topic_reports` when `kundli_topic_coins > 0`."""
+    from app.services import feature_pricing
+    from app.services import settings as settings_service
+    from app.services import wallet as wallet_service
+
+    if not result.topic_reports:
+        return
+    platform = await settings_service.get_settings()
+    if not feature_pricing.feature_enabled(platform, "kundli_topic"):
+        return
+    topic_cost = feature_pricing.feature_coins(platform, "kundli_topic")
+    if topic_cost <= 0:
+        return
+
+    gated: list[KundliTopicReportItem] = []
+    for item in result.topic_reports:
+        paid_before = False
+        if user is not None:
+            key = kundli_topic_billing_key(user.id, payload, item.topic_key)
+            paid_before = await wallet_service._existing_transaction(key) is not None
+        if paid_before:
+            gated.append(item.model_copy(update={"is_locked": False, "unlock_coins": 0}))
+        else:
+            first_sentence = item.summary.split(". ")[0].strip()
+            preview = (
+                f"{first_sentence}."
+                if first_sentence and not first_sentence.endswith(".")
+                else (first_sentence or item.summary[:110])
+            )
+            gated.append(
+                item.model_copy(
+                    update={
+                        "summary": preview,
+                        "highlights": item.highlights[:1],
+                        "watchouts": [],
+                        "timing_window": "",
+                        "remedy_note": "",
+                        "is_locked": True,
+                        "unlock_coins": topic_cost,
+                    }
+                )
+            )
+    result.topic_reports = gated
+
+
 @router.post(
     "/kundli",
     response_model=ApiResponse[KundliCalculateResponse],
@@ -195,10 +264,62 @@ async def get_kundli(
     """
     charged, balance = await _charge_feature("kundli", "Kundli (Birth Chart)", user)
     result = _guard(calculate_kundli, payload, "kundli")
+    await _apply_topic_gating(result, payload, user)
     msg = f"Calculated Kundli for {result.personal_details.name}: Asc {result.astro_positions.asc}, Rasi {result.planetary_info.rasi}"
     if charged > 0:
         msg += f" · {charged} coins deducted (Balance: {balance})"
     return ApiResponse(message=msg, data=result)
+
+
+@router.post(
+    "/kundli/topic-unlock",
+    response_model=ApiResponse[KundliTopicReportItem],
+    summary="Unlock full Melooha-style Kundli life topic dossier (idempotent per birth chart & topic)",
+)
+async def unlock_kundli_topic(
+    payload: KundliTopicUnlockRequest,
+    user: OptionalUser = None,
+) -> ApiResponse[KundliTopicReportItem]:
+    from app.services import feature_pricing
+    from app.services import settings as settings_service
+    from app.services import wallet as wallet_service
+    from app.services.feature_billing import check_feature_access, debit_feature
+
+    topic_key = payload.topic_key.strip()
+    feature_name = f"Kundli Topic Dossier ({topic_key})"
+    key: str | None = kundli_topic_billing_key(user.id, payload, topic_key) if user is not None else None
+    paid_before = key is not None and await wallet_service._existing_transaction(key) is not None
+
+    if paid_before:
+        platform = await settings_service.get_settings()
+        if not feature_pricing.feature_enabled(platform, "kundli_topic"):
+            raise ServiceUnavailableError(
+                "Kundli topic reports are currently unavailable.", error_code="feature_disabled"
+            )
+        cost = 0
+    else:
+        cost = await check_feature_access("kundli_topic", feature_name, user)
+
+    result = _guard(calculate_kundli, payload, "kundli")
+    matched = next((t for t in result.topic_reports if t.topic_key == topic_key), None)
+    if matched is None:
+        raise BadRequestError(f"Unknown life topic: {topic_key}")
+
+    balance: int | None = None
+    if cost > 0:
+        assert user is not None and key is not None
+        balance = await debit_feature(
+            feature_name=feature_name,
+            user_id=user.id,
+            cost=cost,
+            idempotency_key=key,
+        )
+
+    unlocked = matched.model_copy(update={"is_locked": False, "unlock_coins": 0})
+    msg = f"Unlocked '{unlocked.title}'"
+    if cost > 0 and balance is not None:
+        msg += f" · {cost} coins deducted (Balance: {balance})"
+    return ApiResponse(message=msg, data=unlocked)
 
 
 # ------------------------------------------------------------------ Kundli PDF

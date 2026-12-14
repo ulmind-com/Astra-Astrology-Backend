@@ -750,6 +750,114 @@ TECHNIQUES: list[dict[str, Any]] = [
 ]
 
 
+# Classical BPHS / Brihat Jataka fallback canon for Nakshatras 19–27 (Mula to Revati)
+# Held separate from `TECHNIQUES` / `BOOK_REFERENCE` so Part 1–2 client sourcing stays 100% transparent.
+CLASSICAL_BOOK_REFERENCE_19_27: dict[int, dict[str, Any]] = {
+    18: {"lord": "Ketu",    "deity": "Nirriti",          "symbol": "Tied bundle of roots",       "padas": "4 padas in Sagittarius",             "source": "Classical BPHS / Brihat Jataka"},
+    19: {"lord": "Venus",   "deity": "Apah (Water)",     "symbol": "Elephant tusk / Winnowing fan", "padas": "4 padas in Sagittarius",          "source": "Classical BPHS / Brihat Jataka"},
+    20: {"lord": "Sun",     "deity": "Vishvedevas",      "symbol": "Elephant tusk / Small bed",  "padas": "1 pada in Sagittarius, 3 in Capricorn", "source": "Classical BPHS / Brihat Jataka"},
+    21: {"lord": "Moon",    "deity": "Vishnu",           "symbol": "Ear / Three footprints",     "padas": "4 padas in Capricorn",               "source": "Classical BPHS / Brihat Jataka"},
+    22: {"lord": "Mars",    "deity": "Ashta Vasus",      "symbol": "Drum / Flute",               "padas": "2 padas in Capricorn, 2 in Aquarius", "source": "Classical BPHS / Brihat Jataka"},
+    23: {"lord": "Rahu",    "deity": "Varuna",           "symbol": "Empty circle / 100 stars",   "padas": "4 padas in Aquarius",                "source": "Classical BPHS / Brihat Jataka"},
+    24: {"lord": "Jupiter", "deity": "Aja Ekapada",      "symbol": "Sword / Front of funeral cot", "padas": "3 padas in Aquarius, 1 in Pisces", "source": "Classical BPHS / Brihat Jataka"},
+    25: {"lord": "Saturn",  "deity": "Ahir Budhnya",     "symbol": "Twins / Back of funeral cot", "padas": "4 padas in Pisces",                  "source": "Classical BPHS / Brihat Jataka"},
+    26: {"lord": "Mercury", "deity": "Pushan",           "symbol": "Fish / Timekeeper drum",     "padas": "4 padas in Pisces",                  "source": "Classical BPHS / Brihat Jataka"},
+}
+
+CLASSICAL_TECHNIQUES_19_27: list[dict[str, Any]] = [
+    {"nak": 18, "no": 1, "when": {"occupant": True}, "theme": "research",
+     "rule": _t("Planets in Mula pursue root causes relentlessly; philosophical inquiry, medicine, or deep investigative work unlocks fortune.",
+                "মূলা নক্ষত্রে গ্রহ থাকলে প্রতিটি বিষয়ের মূল শিকড় অনুসন্ধান করেন; গবেষণা, চিকিৎসা বা গভীর বিশ্লেষণে সাফল্য আসে।",
+                "मूल नक्षत्र में स्थित ग्रह जड़ तक जाने की प्रवृत्ति देते हैं; शोध, चिकित्सा व गहन अन्वेषण से सफलता मिलती है।"),
+     "source": "Classical BPHS / Brihat Jataka (Mula)"},
+    {"nak": 18, "no": 2, "when": {"afflicted": True}, "theme": "transformation",
+     "rule": _t("When Mula is afflicted, sudden resets rebuild life on firmer foundations; chanting Ganesha/Nirriti calm restless transitions.",
+                "মূলা নক্ষত্র পীড়িত হলে আকস্মিক পরিবর্তনের মধ্য দিয়ে জীবন নতুন ভিত্তি পায়; গণেশ পূজায় স্থিরতা আসে।",
+                "मूल नक्षत्र पीड़ित होने पर अचानक बदलावों के बाद जीवन मजबूत आधार पर बनता है; गणेश उपासना शांति देती है।"),
+     "source": "Classical BPHS / Brihat Jataka (Mula)"},
+    {"nak": 19, "no": 1, "when": {"occupant": True}, "theme": "victory",
+     "rule": _t("Purva Ashadha ('Unconquered') imparts persuasive conviction and steady eventual triumph when emotions stay balanced.",
+                "পূর্বাষাঢ়া ('অপরাজিতা') নক্ষত্রে গ্রহ দৃঢ় আত্মবিশ্বাস ও ধারাবাহিক বিজয়শক্তি দেয়।",
+                "पूर्वाषाढ़ा ('अपराजिता') नक्षत्र में ग्रह दृढ़ संकल्प व अंततः अजेय सफलता प्रदान करते हैं।"),
+     "source": "Classical BPHS / Brihat Jataka (Purva Ashadha)"},
+    {"nak": 19, "no": 2, "when": {"key_planet": True}, "theme": "career",
+     "rule": _t("Strong water/fluid symbolism favors maritime trade, hospitality, legal advocacy, coaching, and liquid/chemical ventures.",
+                "জলতত্ত্বের প্রভাবে পরামর্শদান, আইন, ভ্রমণ, আতিথেয়তা ও বাণিজ্যিক ক্ষেত্রে উজ্জ্বল সাফল্য মেলে।",
+                "जल तत्व प्रधान होने से परामर्श, कानून, आतिथ्य, जल-व्यापार व शिक्षण में विशेष उत्कर्ष मिलता है।"),
+     "source": "Classical BPHS / Brihat Jataka (Purva Ashadha)"},
+    {"nak": 20, "no": 1, "when": {"occupant": True}, "theme": "authority",
+     "rule": _t("Uttara Ashadha grants unshakeable dharma, late-but-permanent institutional rise, and integrity-driven respect.",
+                "উত্তরাষাঢ়া নক্ষত্রে গ্রহ নৈতিক দৃঢ়তা, বিলম্বিত কিন্তু স্থায়ী পদোন্নতি এবং সামাজিক সম্মান এনে দেয়।",
+                "उत्तराषाढ़ा में ग्रह नैतिक बल, विलंबित पर अटल पदोन्नति और सर्वत्र सम्मान प्रदान करते हैं।"),
+     "source": "Classical BPHS / Brihat Jataka (Uttara Ashadha)"},
+    {"nak": 20, "no": 2, "when": {"afflicted": True}, "theme": "relationships",
+     "rule": _t("Avoid carrying sole burdens in silence; delegating and shared vulnerability sustain partnerships smoothly.",
+                "সব দায়িত্ব একা নীরবে বহন না করে সঙ্গী ও সহকর্মীদের সাথে ভাগ করে নিলে সম্পর্ক সহজ হয়।",
+                "हर जिम्मेदारी अकेले न उठाकर जीवनसाथी व सहयोगियों से साझा करना रिश्तों को मधुर रखता है।"),
+     "source": "Classical BPHS / Brihat Jataka (Uttara Ashadha)"},
+    {"nak": 21, "no": 1, "when": {"occupant": True}, "theme": "wisdom",
+     "rule": _t("Shravana ('Listening') bestows acute discernment through hearing, music, languages, consulting, and continuous learning.",
+                "শ্রবণা নক্ষত্রে গ্রহ তীক্ষ্ণ শ্রবণশক্তি, ভাষা, সংগীত, পরামর্শ ও আজীবন শিক্ষায় দক্ষতা দেয়।",
+                "श्रवण नक्षत्र में ग्रह तीव्र श्रवण-विवेक, भाषा कौशल, संगीत, परामर्श और निरंतर ज्ञान अर्जन देते हैं।"),
+     "source": "Classical BPHS / Brihat Jataka (Shravana)"},
+    {"nak": 21, "no": 2, "when": {"house_lord": [10, 11]}, "theme": "career",
+     "rule": _t("Career or 11th lord in Shravana brings wealth via media, broadcasting, teaching, counseling, or institutional trust.",
+                "কর্ম বা একাদশপতি শ্রবণায় থাকলে মিডিয়া, শিক্ষাদান বা উপদেষ্টা পদ থেকে স্থায়ী অর্থলাভ হয়।",
+                "दशम या एकादश स्वामी श्रवण में होने से मीडिया, शिक्षण व परामर्श से स्थायी धन प्राप्त होता है।"),
+     "source": "Classical BPHS / Brihat Jataka (Shravana)"},
+    {"nak": 22, "no": 1, "when": {"occupant": True}, "theme": "prosperity",
+     "rule": _t("Dhanishta ('Wealthiest') favors rhythmic timing, real estate, musical harmony, defense, and peak rise after age 32.",
+                "ধনিষ্ঠা নক্ষত্রে গ্রহ ছন্দময় সময়জ্ঞান, সম্পত্তি লাভ ও ৩২ বছর বয়সের পর বিশেষ সমৃদ্ধি দেয়।",
+                "धनिष्ठा में ग्रह समय-संतुलन, संगीत/तकनीक, भूमि संपत्ति व 32 वर्ष के बाद विशेष समृद्धि देते हैं।"),
+     "source": "Classical BPHS / Brihat Jataka (Dhanishta)"},
+    {"nak": 22, "no": 2, "when": {"afflicted": True}, "theme": "relationships",
+     "rule": _t("Guard against workaholic aloofness at home; conscious warmth preserves marital harmony.",
+                "কর্মব্যস্ততার কারণে পরিবারে মানসিক দূরত্ব এড়াতে সচেতনভাবে প্রিয়জনদের সময় দিন।",
+                "कार्य व्यस्तता से दांपत्य में दूरी न आने दें; घर में आत्मीयता व समय बनाए रखें।"),
+     "source": "Classical BPHS / Brihat Jataka (Dhanishta)"},
+    {"nak": 23, "no": 1, "when": {"occupant": True}, "theme": "healing",
+     "rule": _t("Shatabhisha ('100 Physicians') signals diagnostic brilliance, pharmacology, software architecture, and solitary mastery.",
+                "শতভিষা নক্ষত্রে গ্রহ রোগনির্ণয়, গবেষণা, প্রযুক্তি বা একান্তে গভীর সমস্যার সমাধানে অসাধারণ দক্ষতা দেয়।",
+                "शतभिषा ('सौ वैद्य') में ग्रह चिकित्सा निदान, तकनीक, शोध और एकांत में जटिल समस्या हल करने की शक्ति देते हैं।"),
+     "source": "Classical BPHS / Brihat Jataka (Shatabhisha)"},
+    {"nak": 23, "no": 2, "when": {"afflicted": True}, "theme": "health",
+     "rule": _t("Regular sleep cycles and nervous-system calm offset Rahu-linked overstimulation and irregular hours.",
+                "নিয়মিত ঘুম ও মানসিক প্রশান্তি রাহু-জনিত স্নায়বিক অস্থিরতা নিয়ন্ত্রণে রাখে।",
+                "नियमित निद्रा व ध्यान राहु जनित मानसिक चंचलता को शांत कर स्वास्थ्य की रक्षा करते हैं।"),
+     "source": "Classical BPHS / Brihat Jataka (Shatabhisha)"},
+    {"nak": 24, "no": 1, "when": {"occupant": True}, "theme": "spiritual",
+     "rule": _t("Purva Bhadrapada blends intense idealism with dual worldly-spiritual intuition; disciplined speech magnifies influence.",
+                "পূর্বভাদ্রপদ নক্ষত্র তীব্র আদর্শবাদ ও গভীর অন্তর্দৃষ্টি দেয়; সংযত বাক্য প্রভাব বহুগুণ বাড়ায়।",
+                "पूर्व भाद्रपद में ग्रह तीव्र आदर्शवाद व आध्यात्मिक अंतर्दृष्टि देते हैं; संयमित वाणी प्रभाव बढ़ाती है।"),
+     "source": "Classical BPHS / Brihat Jataka (Purva Bhadrapada)"},
+    {"nak": 24, "no": 2, "when": {"key_planet": True}, "theme": "wisdom",
+     "rule": _t("Teaching, finance risk analysis, crisis turnaround, and spiritual philosophy are favored avenues.",
+                "শিক্ষাদান, আর্থিক ঝুঁকি বিশ্লেষণ, সংকট উত্তরণ ও দর্শনচর্চায় বিশেষ পারদর্শিতা আসে।",
+                "शिक्षण, वित्तीय विश्लेषण, संकट प्रबंधन व दर्शनशास्त्र में विशेष सिद्धि प्राप्त होती है।"),
+     "source": "Classical BPHS / Brihat Jataka (Purva Bhadrapada)"},
+    {"nak": 25, "no": 1, "when": {"occupant": True}, "theme": "protection",
+     "rule": _t("Uttara Bhadrapada confers deep composure in adversity, charitable wisdom, and quiet wealth accumulation across decades.",
+                "উত্তরভাদ্রপদ নক্ষত্রে গ্রহ সংকটে স্থির বুদ্ধি, দানশীলতা ও দীর্ঘমেয়াদী সম্পদ সঞ্চয়ের ক্ষমতা দেয়।",
+                "उत्तर भाद्रपद में ग्रह विपत्ति में धैर्य, परोपकार व दीर्घकालिक शांत धन संचय का वरदान देते हैं।"),
+     "source": "Classical BPHS / Brihat Jataka (Uttara Bhadrapada)"},
+    {"nak": 25, "no": 2, "when": {"house_lord": [1, 4, 9]}, "theme": "home",
+     "rule": _t("Favorable for peaceful coastal/river-side dwellings, inheritance protection, and tranquil elder years.",
+                "শান্ত গৃহপরিবেশ, পৈতৃক সম্পদ সুরক্ষা এবং প্রশান্ত বার্ধক্যের শুভ সংকেত বহন করে।",
+                "शांत निवास, पैतृक संपत्ति की रक्षा और सुखद उत्तरार्ध का प्रबल योग बनता है।"),
+     "source": "Classical BPHS / Brihat Jataka (Uttara Bhadrapada)"},
+    {"nak": 26, "no": 1, "when": {"occupant": True}, "theme": "nurturing",
+     "rule": _t("Revati ('Wealthy & Nurturing') bestows empathy, safe travels, refined communication, and charitable grace.",
+                "রেবতী নক্ষত্রে গ্রহ সহানুভূতি, নিরাপদ ভ্রমণ, মার্জিত বাণী ও সৃজনশীল সমৃদ্ধি প্রদান করে।",
+                "रेवती नक्षत्र में ग्रह करुणा, सुरक्षित यात्राएँ, मधुर संवाद और समग्र समृद्धि प्रदान करते हैं।"),
+     "source": "Classical BPHS / Brihat Jataka (Revati)"},
+    {"nak": 26, "no": 2, "when": {"key_planet": True}, "theme": "career",
+     "rule": _t("Well suited to publishing, wellness, animal/child welfare, diplomacy, logistics, and ethical commerce.",
+                "প্রকাশনা, স্বাস্থ্যসেবা, কূটনীতি, লজিস্টিকস ও নৈতিক বাণিজ্যে স্থায়ী সাফল্য নির্দেশ করে।",
+                "प्रकाशन, स्वास्थ्य सेवा, कूटनीति, लॉजिस्टिक्स व नैतिक व्यवसाय में उत्तम सफलता देता है।"),
+     "source": "Classical BPHS / Brihat Jataka (Revati)"},
+]
+
+
 # --------------------------------------------------------------------------------------
 # Chart evaluation
 # --------------------------------------------------------------------------------------
@@ -928,6 +1036,28 @@ def evaluate_techniques(
         else NAKSHATRA_NAMES[nak_index]
     )
 
+    classical_matched: list[dict[str, Any]] = []
+    if not has_source:
+        for technique in CLASSICAL_TECHNIQUES_19_27:
+            if technique["nak"] != nak_index:
+                continue
+            ok, why = _matches(technique, nak_index, facts)
+            raw_theme = technique["theme"]
+            th_tri = THEME_LABELS_TRI.get(raw_theme)
+            theme_local = (
+                (th_tri[1] if lang == "bn" else th_tri[2] if lang == "hi" else th_tri[0])
+                if th_tri
+                else raw_theme.title()
+            )
+            classical_matched.append({
+                "technique_no": technique["no"],
+                "theme": raw_theme,
+                "theme_local": theme_local,
+                "rule": technique["rule"].get(lang) or technique["rule"]["en"],
+                "source": technique["source"],
+                "because": why if ok else [f"Nakshatra {NAKSHATRA_NAMES[nak_index]} classical placement"],
+            })
+
     return {
         "nakshatra_index": nak_index,
         "nakshatra_name": NAKSHATRA_NAMES[nak_index],
@@ -938,7 +1068,8 @@ def evaluate_techniques(
         "total_available": len(available),
         "is_afflicted": afflicted,
         "affliction_reasons": affliction_reasons,
-        "book_reference": BOOK_REFERENCE.get(nak_index),
+        "book_reference": BOOK_REFERENCE.get(nak_index) or CLASSICAL_BOOK_REFERENCE_19_27.get(nak_index),
+        "classical_techniques": classical_matched,
         "unavailable_note": None
         if has_source
         else (
