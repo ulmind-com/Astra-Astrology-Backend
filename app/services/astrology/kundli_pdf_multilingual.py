@@ -1637,6 +1637,65 @@ def build_multilingual_kundli_pdf(
                   {''.join(ing_chunk)}
                 </table>
                 """)
+        bnn_yearly = gochar.get("bnn_yearly_timeline", [])
+        if bnn_yearly:
+            yr_rows_html = []
+            for y_it in bnn_yearly:
+                j_s = ", ".join(y_it.get("jupiter_signs", [])) or "-"
+                s_s = ", ".join(y_it.get("saturn_signs", [])) or "-"
+                dt_h = "; ".join(y_it.get("double_transit_houses", [])[:3]) or (
+                    "ব্যক্তিগত নক্ষত্র-গোচর" if is_bn else "व्यक्तिगत गोचर सक्रिय"
+                )
+                d_r = y_it.get("dasha_running", "")
+                yr_rows_html.append(
+                    f"<tr><td><b>{_esc(y_it.get('year', ''))}</b></td>"
+                    f"<td class='left'>{_tr_planet('Jupiter', lang)}: {_esc(j_s)}<br/>{_tr_planet('Saturn', lang)}: {_esc(s_s)}</td>"
+                    f"<td class='left'>{_esc(dt_h)}" + (f"<br/><small>{_esc(d_r)}</small>" if d_r else "") + "</td>"
+                    f"<td class='left'>{_esc(y_it.get('year_summary', ''))}</td></tr>"
+                )
+            _queue_html(f"""
+            <h2 class="ph">{'আগামী ৫ বছরের বর্ষভিত্তিক BNN ও ডাবল-ট্রানজিট রোডম্যাপ' if is_bn else 'आगामी ५ वर्षों की वर्ष-वार BNN एवं डबल-ट्रांजिट तालिका'}</h2>
+            <table>
+              <tr><th>{'বর্ষ' if is_bn else 'वर्ष'}</th>
+                  <th>{'বৃহস্পতি ও শনি' if is_bn else 'गुरु व शनि'}</th>
+                  <th>{'ডাবল-ট্রানজিট ও দশা' if is_bn else 'डबल-ट्रांजिट व दशा'}</th>
+                  <th>{'বার্ষিক ফল' if is_bn else 'वार्षिक फल'}</th></tr>
+              {''.join(yr_rows_html)}
+            </table>
+            """)
+        bnn_windows = gochar.get("bnn_event_windows", [])
+        if bnn_windows:
+            bw_rows_html = []
+            for bw in bnn_windows[:24]:
+                tag_lbl = (
+                    ("পিক ডাবল-ট্রানজিট + BNN" if is_bn else "पीक डबल-ट्रांजिट + BNN")
+                    if bw.get("method") == "double_transit_plus_bnn"
+                    else (("ডাবল-ট্রানজিট" if is_bn else "डबल-ट्रांजिट") if bw.get("double_transit") else ("BNN গোচর" if is_bn else "BNN गोचर"))
+                )
+                d_ctx = bw.get("dasha_context", "")
+                bw_rows_html.append(
+                    f"<tr><td><b>{_esc(bw.get('category_label', ''))}</b><br/><small>{_esc(tag_lbl)}</small></td>"
+                    f"<td><b>{_esc(bw.get('start_date', ''))}</b><br/>→ {_esc(bw.get('end_date', ''))}" + (f"<br/><small>{_esc(d_ctx)}</small>" if d_ctx else "") + "</td>"
+                    f"<td class='left'>{_esc(bw.get('trigger', ''))}</td>"
+                    f"<td class='left'>{_esc(bw.get('description', ''))}</td></tr>"
+                )
+            for ch_i in range(0, len(bw_rows_html), 8):
+                bw_chunk = bw_rows_html[ch_i : ch_i + 8]
+                bw_hdr = (
+                    ("৫-বর্ষীয় BNN ও ডাবল-ট্রানজিট জীবন-ঘটনা টাইমলাইন" if is_bn else "५-वर्षीय BNN एवं डबल-ट्रांजिट जीवन-घटना टाइमलाइन")
+                    if ch_i == 0
+                    else ("৫-বর্ষীয় BNN টাইমলাইন (চলমান)" if is_bn else "५-वर्षीय BNN टाइमलाइन (क्रमशः)")
+                )
+                _queue_html(f"""
+                <h2 class="ph">{bw_hdr}</h2>
+                <table>
+                  <tr><th class="gold">{'বিভাগ' if is_bn else 'श्रेणी'}</th>
+                      <th class="gold">{'তারিখ ও দশা' if is_bn else 'अवधि व दशा'}</th>
+                      <th class="gold">{'যোগসূত্র' if is_bn else 'ग्रह संयोग'}</th>
+                      <th class="gold">{'ফলাফল ও নির্দেশ' if is_bn else 'फल एवं मार्गदर्शन'}</th></tr>
+                  {''.join(bw_chunk)}
+                </table>
+                """)
         for tr_blk in build_5_year_transit_and_sade_sati_story(kd=kd, gochar=gochar, lang=lang):
             _queue_html(f"""
             <h2 class="ph">{_esc(tr_blk['title'])}</h2>

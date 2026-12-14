@@ -331,3 +331,61 @@ def test_no_sade_sati_text_outside_sade_sati(saturn):
         assert ov["source"] == "bnn"
         assert ov["effect"] != SATURN_NATAL_PLANET_EFFECTS["Moon"][("en", "bn", "hi").index(lang)]
         assert "Sade Sati" not in ov["effect"] and "সাড়ে সাতি" not in ov["effect"]
+
+
+def test_double_transit_houses_aspect_math():
+    from app.services.astrology.gochar import _double_transit_houses
+
+    # Aries Lagna (1) -> 7th house is Libra (7).
+    # Jupiter in Gemini (3) aspects 5th sign Libra (7); Saturn in Aries (1) aspects 7th sign Libra (7).
+    dt = _double_transit_houses(jup_sign=3, sat_sign=1, asc_sign=1)
+    assert 7 in dt
+    # Jupiter in Taurus (2) aspects Virgo, Scorpio, Capricorn (not Libra) -> H7 not double-transited
+    dt2 = _double_transit_houses(jup_sign=2, sat_sign=1, asc_sign=1)
+    assert 7 not in dt2
+
+
+def test_bnn_5year_event_timeline_trilingual_and_no_script_leaks():
+    import re
+    from datetime import UTC, datetime
+    from app.services.astrology.gochar import bnn_5year_event_timeline
+
+    bn_re = re.compile(r"[\u0980-\u09FF]")
+    hi_re = re.compile(r"[\u0900-\u0963\u0966-\u097F]")
+    indic_re = re.compile(r"[\u0900-\u0963\u0966-\u09FF]")
+
+    sample = chart(asc=6, Sun=5, Moon=11, Mars=1, Mercury=6, Jupiter=12, Venus=7, Saturn=1, Rahu=2, Ketu=8)
+    start_dt = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
+
+    for lang in ("en", "bn", "hi"):
+        res = bnn_5year_event_timeline(
+            start_dt,
+            natal_asc_sign=6,
+            d1_planets=sample,
+            gender="male",
+            language=lang,
+            years=5,
+        )
+        assert len(res["yearly_timeline"]) >= 5
+        assert any(y["double_transit_houses"] for y in res["yearly_timeline"])
+        assert len(res["event_windows"]) > 0
+        assert any(w["double_transit"] for w in res["event_windows"])
+
+        for w in res["event_windows"]:
+            assert w["start_date"] <= w["end_date"]
+            txt = f"{w['category_label']} {w['title']} {w['trigger']} {w['dasha_context']} {w['description']}"
+            if lang == "en":
+                assert not indic_re.search(txt), txt
+            elif lang == "bn":
+                assert not hi_re.search(txt), txt
+            elif lang == "hi":
+                assert not bn_re.search(txt), txt
+
+        for y in res["yearly_timeline"]:
+            txt = " ".join([y["year_summary"], *y["jupiter_signs"], *y["saturn_signs"], *y["double_transit_houses"]])
+            if lang == "en":
+                assert not indic_re.search(txt), txt
+            elif lang == "bn":
+                assert not hi_re.search(txt), txt
+            elif lang == "hi":
+                assert not bn_re.search(txt), txt

@@ -546,6 +546,473 @@ def dasha_at(dashas_grid: list[dict[str, Any]] | None, when: datetime) -> tuple[
     return None
 
 
+_BNN_CAT_LABELS: dict[str, tuple[str, str, str]] = {
+    "marriage": ("Marriage & Relationship", "বিবাহ ও সম্পর্ক", "विवाह एवं संबंध"),
+    "career": ("Job & Promotion", "চাকরি ও পদোন্নতি", "नौकरी और पदोन्नति"),
+    "property": ("Property & Vehicle", "বাড়ি, জমি ও বাহন", "संपत्ति, घर व वाहन"),
+    "childbirth": ("Childbirth & Education", "সন্তান ও বিদ্যা", "संतान एवं शिक्षा"),
+    "wealth": ("Income & Wealth", "আয় ও ধনলাভ", "आय एवं धन लाभ"),
+    "health": ("Health & Surgery Care", "স্বাস্থ্য ও অস্ত্রোপচার সতর্কতা", "स्वास्थ्य एवं सर्जरी सावधानी"),
+}
+
+_DOUBLE_TRANSIT_HOUSES: dict[int, tuple[str, tuple[str, str, str], tuple[str, str, str]]] = {
+    7: (
+        "marriage",
+        ("7th House (Marriage)", "৭ম ভাব (বিবাহ ও সঙ্গী)", "7वाँ भाव (विवाह व साझेदारी)"),
+        (
+            "Jupiter & Saturn simultaneously activate your 7th house (Double Transit): a decisive Parashari window for marriage, engagement, or partnership stability.",
+            "বৃহস্পতি ও শনি একযোগে আপনার ৭ম ভাব সক্রিয় করছে (ডাবল-ট্রানজিট): বিবাহ, আশীর্বাদ বা দাম্পত্য স্থিতিশীলতার শক্তিশালী পরাশরী যোগ।",
+            "गुरु और शनि एक साथ आपके 7वें भाव को सक्रिय कर रहे हैं (डबल-ट्रांजिट): विवाह, सगाई या दांपत्य स्थिरता का प्रबल पाराशरी योग।",
+        ),
+    ),
+    10: (
+        "career",
+        ("10th House (Career)", "১০ম ভাব (কর্ম ও পদোন্নতি)", "10वाँ भाव (करियर व पदोन्नति)"),
+        (
+            "Jupiter & Saturn Double Transit on your 10th house: high-conviction phase for job promotion, authority, or a lasting career elevation.",
+            "১০ম কর্মভাবে বৃহস্পতি-শনির ডাবল-ট্রানজিট: পদোন্নতি, উচ্চ দায়িত্ব বা কর্মজীবনে স্থায়ী উন্নতির বিশেষ সময়।",
+            "10वें कर्म भाव पर गुरु-शनि का डबल-ट्रांजिट: पदोन्नति, उच्च पद या करियर में स्थायी उन्नति का प्रबल समय।",
+        ),
+    ),
+    4: (
+        "property",
+        ("4th House (Home & Vehicle)", "৪র্থ ভাব (গৃহ, জমি ও বাহন)", "4था भाव (गृह, भूमि व वाहन)"),
+        (
+            "Jupiter & Saturn Double Transit on your 4th house: auspicious alignment for home purchase, land registration, renovation, or a new vehicle.",
+            "৪র্থ সুখভাবে বৃহস্পতি-শনির ডাবল-ট্রানজিট: বাড়ি বা জমি কেনা, গৃহনির্মাণ বা নতুন বাহন লাভের শুভ যোগ।",
+            "4थे सुख भाव पर गुरु-शनि का डबल-ट्रांजिट: घर, भूमि, निर्माण या नए वाहन की प्राप्ति का शुभ योग।",
+        ),
+    ),
+    5: (
+        "childbirth",
+        ("5th House (Childbirth & Learning)", "৫ম ভাব (সন্তান ও বিদ্যা)", "5वाँ भाव (संतान व विद्या)"),
+        (
+            "Jupiter & Saturn Double Transit on your 5th house: strong support for childbirth blessings, higher study, or creative fruition.",
+            "৫ম ভাবে বৃহস্পতি-শনির ডাবল-ট্রানজিট: সন্তানযোগ, উচ্চশিক্ষা বা মেধাগত সাফল্যের অনুকূল কাল।",
+            "5वें भाव पर गुरु-शनि का डबल-ट्रांजिट: संतान सुख, उच्च शिक्षा या रचनात्मक सिद्धि का उत्तम समय।",
+        ),
+    ),
+    11: (
+        "wealth",
+        ("11th House (Income & Gains)", "১১শ ভাব (আয় ও ধনলাভ)", "11वाँ भाव (आय व लाभ)"),
+        (
+            "Jupiter & Saturn Double Transit on your 11th house: steady expansion of income streams, bonuses, and fulfillment of long-term financial goals.",
+            "১১শ লাভভাবে বৃহস্পতি-শনির ডাবল-ট্রানজিট: আয় বৃদ্ধি, বকেয়া লাভ ও দীর্ঘমেয়াদি আর্থিক লক্ষ্য পূরণের যোগ।",
+            "11वें लाभ भाव पर गुरु-शनि का डबल-ट्रांजिट: आय वृद्धि, लाभ और दीर्घकालिक आर्थिक लक्ष्य पूर्ति का योग।",
+        ),
+    ),
+}
+
+
+def _tri_pick(lang: str, en: str, bn: str, hi: str) -> str:
+    return bn if lang == "bn" else hi if lang == "hi" else en
+
+
+def _sign_loc(sign_num: int, lang: str) -> str:
+    idx = (sign_num - 1) % 12
+    return SIGNS_BN[idx] if lang == "bn" else SIGNS_HI[idx] if lang == "hi" else SIGNS_EN[idx]
+
+
+def _planet_loc(planet: str, lang: str) -> str:
+    li = 1 if lang == "bn" else 2 if lang == "hi" else 0
+    return PLANET_NAMES.get(planet, (planet, planet, planet))[li]
+
+
+def _localize_trigger(trig: str, lang: str) -> str:
+    if lang == "en":
+        return trig
+    out = trig
+    for p_en, p_tri in PLANET_NAMES.items():
+        repl = p_tri[1] if lang == "bn" else p_tri[2]
+        out = out.replace(f"Natal {p_en}", f"{'জন্ম' if lang == 'bn' else 'जन्म'} {repl}")
+        out = out.replace(p_en, repl)
+    if lang == "bn":
+        out = (
+            out.replace("Lagna", "লগ্ন")
+            .replace("Leo", SIGNS_BN[4])
+            .replace("5th house", "৫ম ভাব")
+            .replace("10th house", "১০ম ভাব")
+            .replace("11th house", "১১শ ভাব")
+            .replace("in transit", "গোচরে")
+        )
+    else:
+        out = (
+            out.replace("Lagna", "लग्न")
+            .replace("Leo", SIGNS_HI[4])
+            .replace("5th house", "5वाँ भाव")
+            .replace("10th house", "10वाँ भाव")
+            .replace("11th house", "11वाँ भाव")
+            .replace("in transit", "गोचर में")
+        )
+    return out
+
+
+def _double_transit_houses(jup_sign: int, sat_sign: int, asc_sign: int) -> list[int]:
+    """Houses among {7, 10, 4, 5, 11} simultaneously touched by Jupiter (1,5,7,9) & Saturn (1,3,7,10)."""
+    active: list[int] = []
+    if not (1 <= jup_sign <= 12 and 1 <= sat_sign <= 12 and 1 <= asc_sign <= 12):
+        return active
+    for h in (7, 10, 4, 5, 11):
+        h_sign = (asc_sign - 1 + (h - 1)) % 12 + 1
+        j_dist = (h_sign - jup_sign) % 12 + 1
+        s_dist = (h_sign - sat_sign) % 12 + 1
+        if j_dist in (1, 5, 7, 9) and s_dist in (1, 3, 7, 10):
+            active.append(h)
+    return active
+
+
+_EV_TITLE_TO_CAT: dict[str, str] = {}
+for _cat_k, (_en_t, _bn_t, _hi_t) in _BNN_CAT_LABELS.items():
+    _EV_TITLE_TO_CAT[_en_t] = _cat_k
+    _EV_TITLE_TO_CAT[_bn_t] = _cat_k
+    _EV_TITLE_TO_CAT[_hi_t] = _cat_k
+_EV_TITLE_TO_CAT.update({
+    "Childbirth / Family Growth": "childbirth",
+    "সন্তান ও পরিবার বৃদ্ধি": "childbirth",
+    "संतान प्राप्ति एवं परिवार": "childbirth",
+    "Sudden Wealth Gain": "wealth",
+    "আকস্মিক ধনলাভ": "wealth",
+    "अचानक धन लाभ": "wealth",
+    "Property & Vehicle": "property",
+    "সম্পত্তি ও বাহন": "property",
+    "संपत्ति एवं वाहन": "property",
+    "Blood & Hormonal Care": "health",
+    "রক্ত ও হরমোন সতর্কতা": "health",
+    "रक्त एवं हार्मोन सावधानी": "health",
+})
+
+
+def _classify_bnn_event(ev_label: str, trig: str) -> str:
+    if ev_label in _EV_TITLE_TO_CAT:
+        return _EV_TITLE_TO_CAT[ev_label]
+    low = trig.lower()
+    if "venus + rahu" in low:
+        return "wealth"
+    if "(conjunction)" in low or "(5/9)" in low or "(1/7)" in low:
+        return "marriage"
+    return "health"
+
+
+def bnn_5year_event_timeline(
+    start: datetime,
+    *,
+    natal_asc_sign: int,
+    d1_planets: list[Any],
+    dashas_grid: list[dict[str, Any]] | None = None,
+    gender: str = "male",
+    language: str = "en",
+    years: int = 5,
+    ayanamsa: str = "lahiri",
+    display_tz: str = "Asia/Kolkata",
+) -> dict[str, list[dict[str, Any]]]:
+    """5-year BNN + Parashari Double-Transit (Jupiter & Saturn) life-event windows & yearly roadmap."""
+    from app.services.astrology.siddh_sutras import (
+        SATURN_NATAL_PLANET_EFFECTS,
+        bnn_relation,
+        evaluate_lagna_gochar_overlays,
+    )
+
+    _require()
+    lang = language if language in ("en", "bn", "hi") else "en"
+    horizon_days = max(365, min(365 * max(1, years) + 2, 365 * 6))
+    end = start + timedelta(days=horizon_days)
+
+    try:
+        tz = ZoneInfo(display_tz)
+    except Exception:
+        tz = ZoneInfo("Asia/Kolkata")
+        display_tz = "Asia/Kolkata"
+
+    natal_map: dict[str, int] = {}
+    for pl in d1_planets:
+        p_nm = getattr(pl, "name", None) if not isinstance(pl, dict) else pl.get("name")
+        p_sg = getattr(pl, "sign_num", None) if not isinstance(pl, dict) else pl.get("sign_num")
+        try:
+            s_i = int(p_sg or 0)
+        except (TypeError, ValueError):
+            s_i = 0
+        if p_nm and 1 <= s_i <= 12 and p_nm != "Asc":
+            natal_map[str(p_nm)] = s_i
+
+    # Collect piecewise-constant slow-planet boundaries across the 5-year window
+    change_dts: list[datetime] = [start]
+    try:
+        _set_ayanamsa(ayanamsa)
+        for p in ("Jupiter", "Saturn", "Rahu"):
+            for ch in sign_changes(p, start, end, ayanamsa=ayanamsa, step_days=10.0):
+                dt_ch = ch["at"]
+                if start < dt_ch < end:
+                    change_dts.append(dt_ch)
+        change_dts.append(end)
+        change_dts = sorted({dt for dt in change_dts})
+
+        intervals: list[dict[str, Any]] = []
+        _set_ayanamsa(ayanamsa)
+        for idx in range(len(change_dts) - 1):
+            t_a, t_b = change_dts[idx], change_dts[idx + 1]
+            if (t_b - t_a).total_seconds() < 86400:
+                continue
+            mid = t_a + (t_b - t_a) / 2
+            jd_mid = _jd(mid)
+            signs = {
+                "Jupiter": _sign_on(jd_mid, "Jupiter"),
+                "Saturn": _sign_on(jd_mid, "Saturn"),
+                "Rahu": _sign_on(jd_mid, "Rahu"),
+            }
+            signs["Ketu"] = (signs["Rahu"] + 5) % 12 + 1
+            intervals.append({"start": t_a, "end": t_b, "mid": mid, "signs": signs})
+    finally:
+        if (ayanamsa or "lahiri").lower() != "lahiri":
+            with contextlib.suppress(Exception):
+                swe.set_sid_mode(swe.SIDM_LAHIRI)
+
+    # Evaluate per-interval BNN client canon triggers + Double Transit + Saturn canon hits
+    # Keep per-interval records grouped by (category, trigger_key) so adjacent spans merge cleanly.
+    raw_hits: list[dict[str, Any]] = []
+    li = 1 if lang == "bn" else 2 if lang == "hi" else 0
+    for iv in intervals:
+        signs = iv["signs"]
+        transit_pos = {p: {"sign_num": s} for p, s in signs.items()}
+        ov = evaluate_lagna_gochar_overlays(
+            d1_planets=d1_planets,
+            transit_positions=transit_pos,
+            gender=gender,
+            language=lang,
+        )
+        dt_houses = _double_transit_houses(signs["Jupiter"], signs["Saturn"], natal_asc_sign)
+
+        # Group hits inside this interval by category so Double Transit + BNN elevate to "peak"
+        cat_bucket: dict[str, list[dict[str, Any]]] = {}
+
+        for ev in ov.get("event_triggers", []):
+            trig_raw = str(ev.get("trigger", ""))
+            ev_lbl = str(ev.get("event", ""))
+            cat = _classify_bnn_event(ev_lbl, trig_raw)
+            cat_bucket.setdefault(cat, []).append({
+                "key": f"bnn:{trig_raw}",
+                "trigger": _localize_trigger(trig_raw, lang),
+                "desc": str(ev.get("description", "")),
+                "is_dt": False,
+            })
+
+        # Also include client canon Saturn 1/5/7/9 strong links for Career (Natal Jupiter/Sun) & Property/Marriage (Natal Venus)
+        for nat_p, cat, key_tag in (
+            ("Jupiter", "career", "sat_jup"),
+            ("Sun", "career", "sat_sun"),
+            ("Venus", "property", "sat_ven"),
+        ):
+            if nat_p in natal_map:
+                dist = bnn_relation(signs["Saturn"], natal_map[nat_p])
+                if dist in (1, 5, 7, 9):
+                    raw_eff = SATURN_NATAL_PLANET_EFFECTS[nat_p][li]
+                    cat_bucket.setdefault(cat, []).append({
+                        "key": f"bnn_sat:{key_tag}",
+                        "trigger": f"{_planet_loc('Saturn', lang)} -> {'জন্ম ' if lang == 'bn' else 'जन्म ' if lang == 'hi' else 'Natal '}{_planet_loc(nat_p, lang)}",
+                        "desc": raw_eff,
+                        "is_dt": False,
+                    })
+
+        # Double-Transit House Activations (Jupiter & Saturn together)
+        for h in dt_houses:
+            cat, h_lbl_tri, h_desc_tri = _DOUBLE_TRANSIT_HOUSES[h]
+            h_sign = (natal_asc_sign - 1 + (h - 1)) % 12 + 1
+            trig_s = (
+                f"{_planet_loc('Jupiter', lang)} ({_sign_loc(signs['Jupiter'], lang)}) + "
+                f"{_planet_loc('Saturn', lang)} ({_sign_loc(signs['Saturn'], lang)}) -> "
+                f"H{h} {_sign_loc(h_sign, lang)}"
+            )
+            cat_bucket.setdefault(cat, []).append({
+                "key": f"dt:H{h}:J{signs['Jupiter']}:S{signs['Saturn']}",
+                "trigger": trig_s,
+                "desc": _tri_pick(lang, *h_desc_tri),
+                "is_dt": True,
+                "house": h,
+                "house_label": _tri_pick(lang, *h_lbl_tri),
+            })
+
+        for cat, hits in cat_bucket.items():
+            has_dt = any(h["is_dt"] for h in hits)
+            has_bnn = any(not h["is_dt"] for h in hits)
+            method = (
+                "double_transit_plus_bnn"
+                if (has_dt and has_bnn)
+                else ("double_transit" if has_dt else "bnn_transit")
+            )
+            strength = "peak" if (has_dt and has_bnn) else ("strong" if has_dt or cat in ("marriage", "career", "health") else "moderate")
+            # Merge-key tracks exact house + primary trigger signature so continuous phases merge across months
+            m_key = (cat, method, "|".join(sorted(h["key"] for h in hits)))
+            trigs_joined = " + ".join(dict.fromkeys(h["trigger"] for h in hits))
+            descs_joined = " ".join(dict.fromkeys(h["desc"] for h in hits if h["desc"]))
+            cat_lbl = _tri_pick(lang, *_BNN_CAT_LABELS[cat])
+            title_s = (
+                f"{cat_lbl} ({_tri_pick(lang, 'Peak Double-Transit + BNN', 'পিক ডাবল-ট্রানজিট + BNN', 'पीक डबल-ट्रांजिट + BNN')})"
+                if method == "double_transit_plus_bnn"
+                else f"{cat_lbl} ({_tri_pick(lang, 'Double-Transit', 'ডাবল-ট্রানজিট', 'डबल-ट्रांजिट')})"
+                if method == "double_transit"
+                else cat_lbl
+            )
+            raw_hits.append({
+                "merge_key": m_key,
+                "category": cat,
+                "category_label": cat_lbl,
+                "title": title_s,
+                "start_dt": iv["start"],
+                "end_dt": iv["end"],
+                "method": method,
+                "double_transit": has_dt,
+                "strength": strength,
+                "trigger": trigs_joined,
+                "description": descs_joined,
+                "dt_houses": dt_houses,
+            })
+
+    # Merge contiguous hits with the exact same merge_key
+    merged_windows: list[dict[str, Any]] = []
+    by_key: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+    for item in raw_hits:
+        by_key.setdefault(item["merge_key"], []).append(item)
+
+    for items in by_key.values():
+        items.sort(key=lambda x: x["start_dt"])
+        cur = dict(items[0])
+        for nxt in items[1:]:
+            if (nxt["start_dt"] - cur["end_dt"]).total_seconds() <= 2 * 86400:
+                cur["end_dt"] = nxt["end_dt"]
+            else:
+                merged_windows.append(cur)
+                cur = dict(nxt)
+        merged_windows.append(cur)
+
+    merged_windows.sort(key=lambda w: (w["start_dt"], 0 if w["strength"] == "peak" else 1 if w["double_transit"] else 2))
+
+    event_windows_out: list[dict[str, Any]] = []
+    for w in merged_windows:
+        mid_dt = w["start_dt"] + (w["end_dt"] - w["start_dt"]) / 2
+        running = dasha_at(dashas_grid, mid_dt)
+        dasha_ctx = (
+            f"{_planet_loc(running[0], lang)} / {_planet_loc(running[1], lang)}"
+            if running and running[0]
+            else ""
+        )
+        event_windows_out.append({
+            "category": w["category"],
+            "category_label": w["category_label"],
+            "title": w["title"],
+            "start_date": w["start_dt"].astimezone(tz).strftime("%Y-%m-%d"),
+            "end_date": w["end_dt"].astimezone(tz).strftime("%Y-%m-%d"),
+            "method": w["method"],
+            "double_transit": w["double_transit"],
+            "strength": w["strength"],
+            "trigger": w["trigger"],
+            "dasha_context": dasha_ctx,
+            "description": w["description"],
+        })
+
+    # Build Year-by-Year Roadmap across the spanned calendar years (5+ years horizon)
+    start_yr = start.astimezone(tz).year
+    end_yr = end.astimezone(tz).year
+    yearly_out: list[dict[str, Any]] = []
+    for yr in range(start_yr, end_yr + 1):
+        y_start = max(start, datetime(yr, 1, 1, 0, 0, tzinfo=tz).astimezone(UTC))
+        y_end = min(end, datetime(yr, 12, 31, 23, 59, tzinfo=tz).astimezone(UTC))
+        if y_end <= y_start:
+            continue
+
+        j_signs: list[str] = []
+        s_signs: list[str] = []
+        rk_axes: list[str] = []
+        dt_labels: list[str] = []
+        for iv in intervals:
+            if iv["end"] <= y_start or iv["start"] >= y_end:
+                continue
+            sg = iv["signs"]
+            j_s = _sign_loc(sg["Jupiter"], lang)
+            s_s = _sign_loc(sg["Saturn"], lang)
+            rk_s = f"{_planet_loc('Rahu', lang)}: {_sign_loc(sg['Rahu'], lang)} / {_planet_loc('Ketu', lang)}: {_sign_loc(sg['Ketu'], lang)}"
+            if j_s not in j_signs:
+                j_signs.append(j_s)
+            if s_s not in s_signs:
+                s_signs.append(s_s)
+            if rk_s not in rk_axes:
+                rk_axes.append(rk_s)
+            for h in _double_transit_houses(sg["Jupiter"], sg["Saturn"], natal_asc_sign):
+                _, h_lbl_tri, _ = _DOUBLE_TRANSIT_HOUSES[h]
+                h_sign = (natal_asc_sign - 1 + (h - 1)) % 12 + 1
+                lbl = f"{_tri_pick(lang, *h_lbl_tri)} · {_sign_loc(h_sign, lang)}"
+                if lbl not in dt_labels:
+                    dt_labels.append(lbl)
+
+        yr_highlights: list[dict[str, Any]] = []
+        yr_cats: list[str] = []
+        for w, ew_dict in zip(merged_windows, event_windows_out, strict=True):
+            if w["end_dt"] <= y_start or w["start_dt"] >= y_end:
+                continue
+            cat = ew_dict["category"]
+            if cat not in yr_cats:
+                yr_cats.append(cat)
+            yr_highlights.append({
+                "category": cat,
+                "category_label": ew_dict["category_label"],
+                "window_dates": f"{ew_dict['start_date']} → {ew_dict['end_date']}",
+                "trigger": ew_dict["trigger"],
+                "double_transit": ew_dict["double_transit"],
+                "strength": ew_dict["strength"],
+                "summary": ew_dict["description"],
+            })
+
+        mid_yr_dt = y_start + (y_end - y_start) / 2
+        running_yr = dasha_at(dashas_grid, mid_yr_dt)
+        dasha_yr = (
+            f"{_planet_loc(running_yr[0], lang)} / {_planet_loc(running_yr[1], lang)}"
+            if running_yr and running_yr[0]
+            else ""
+        )
+
+        j_txt = ", ".join(j_signs) or "-"
+        s_txt = ", ".join(s_signs) or "-"
+        hl_names = ", ".join(dict.fromkeys(h["category_label"] for h in yr_highlights[:4]))
+        dt_txt = "; ".join(dt_labels[:3])
+        if lang == "bn":
+            y_sum = f"{yr} সালে বৃহস্পতি ({j_txt}) এবং শনি ({s_txt}) গোচর করছে।"
+            if dt_txt:
+                y_sum += f" ডাবল-ট্রানজিট সক্রিয়: {dt_txt}।"
+            if hl_names:
+                y_sum += f" প্রধান সক্রিয় যোগ: {hl_names}।"
+            if dasha_yr:
+                y_sum += f" মধ্য-বর্ষে চলমান দশা: {dasha_yr}।"
+        elif lang == "hi":
+            y_sum = f"वर्ष {yr} में गुरु ({j_txt}) और शनि ({s_txt}) का गोचर रहेगा।"
+            if dt_txt:
+                y_sum += f" सक्रिय डबल-ट्रांजिट भाव: {dt_txt}।"
+            if hl_names:
+                y_sum += f" प्रमुख सक्रिय योग: {hl_names}।"
+            if dasha_yr:
+                y_sum += f" वर्ष-मध्य सक्रिय दशा: {dasha_yr}।"
+        else:
+            y_sum = f"In {yr}, Jupiter transits {j_txt} while Saturn moves through {s_txt}."
+            if dt_txt:
+                y_sum += f" Double-Transit houses activated: {dt_txt}."
+            if hl_names:
+                y_sum += f" Active life windows: {hl_names}."
+            if dasha_yr:
+                y_sum += f" Running Dasha: {dasha_yr}."
+
+        yearly_out.append({
+            "year": yr,
+            "period_label": f"{y_start.astimezone(tz).strftime('%b %Y')} – {y_end.astimezone(tz).strftime('%b %Y')}",
+            "jupiter_signs": j_signs,
+            "saturn_signs": s_signs,
+            "rahu_ketu_axis": rk_axes[0] if rk_axes else "",
+            "double_transit_houses": dt_labels,
+            "active_categories": yr_cats,
+            "highlight_events": yr_highlights[:8],
+            "dasha_running": dasha_yr,
+            "year_summary": y_sum,
+        })
+
+    return {"event_windows": event_windows_out, "yearly_timeline": yearly_out}
+
+
 def transit_timeline(
     start: datetime,
     *,
@@ -627,6 +1094,7 @@ def _resolve_transit_instant(payload: Any, fallback_tz: str) -> tuple[datetime, 
 def calculate_gochar_report(payload: Any) -> Any:
     """Computes complete live Gochar (Planetary Transit) report aligned with natal Kundli."""
     from app.schemas.astrology import (
+        GocharBnnEventWindow,
         GocharCalculateResponse,
         GocharEventTriggerItem,
         GocharIngressItem,
@@ -635,6 +1103,7 @@ def calculate_gochar_report(payload: Any) -> Any:
         GocharSaturnPeriodPhase,
         GocharSaturnPeriodSpan,
         GocharSaturnStatus,
+        GocharYearlyTimelineItem,
         KundliCalculateRequest,
         KundliChartPlanet,
     )
@@ -836,6 +1305,29 @@ def calculate_gochar_report(payload: Any) -> Any:
     lagna_overlays = [GocharLagnaOverlayItem(**ov) for ov in overlay_data["all_overlays"]]
     event_triggers = [GocharEventTriggerItem(**ev) for ev in overlay_data["event_triggers"]]
 
+    # 5-year BNN + Parashari Double-Transit Year-by-Year Life-Event Timeline
+    natal_dashas_raw = [
+        d.model_dump() if hasattr(d, "model_dump") else dict(d)
+        for d in (getattr(natal, "dashas_grid", None) or [])
+    ]
+    try:
+        bnn_5y = bnn_5year_event_timeline(
+            at_utc,
+            natal_asc_sign=natal_asc_sign,
+            d1_planets=natal.d1_planets,
+            dashas_grid=natal_dashas_raw,
+            gender=payload.gender,
+            language=payload.language,
+            years=5,
+            ayanamsa=payload.ayanamsa,
+            display_tz=display_tz,
+        )
+    except Exception:
+        bnn_5y = {"event_windows": [], "yearly_timeline": []}
+
+    bnn_event_windows = [GocharBnnEventWindow(**w) for w in bnn_5y["event_windows"]]
+    bnn_yearly_timeline = [GocharYearlyTimelineItem(**y) for y in bnn_5y["yearly_timeline"]]
+
     return GocharCalculateResponse(
         at=chart["at"],
         local_at=local_date(chart["at"], display_tz),
@@ -858,6 +1350,8 @@ def calculate_gochar_report(payload: Any) -> Any:
         ingresses=ingress_items,
         lagna_overlays=lagna_overlays,
         event_triggers=event_triggers,
+        bnn_event_windows=bnn_event_windows,
+        bnn_yearly_timeline=bnn_yearly_timeline,
         favourable_count=fav_count,
         obstructed_count=obs_count,
         unfavourable_count=unfav_count,

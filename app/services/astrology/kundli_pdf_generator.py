@@ -2446,6 +2446,73 @@ def generate_comprehensive_kundli_pdf(
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
             ]))
             story.append(t_ing)
+        bnn_yearly = gochar_d.get("bnn_yearly_timeline", [])
+        if bnn_yearly:
+            story.append(Spacer(1, 8))
+            story.append(Paragraph(
+                "5-YEAR YEAR-BY-YEAR BNN &amp; DOUBLE-TRANSIT ROADMAP",
+                ParagraphStyle("Bnn5YH", parent=body_text, fontName="Helvetica-Bold", fontSize=9.5, textColor=NAVY_PRIMARY, spaceAfter=4),
+            ))
+            yr_rows = [[
+                Paragraph("Year", table_header),
+                Paragraph("Jupiter &amp; Saturn", table_header),
+                Paragraph("Double-Transit Houses", table_header),
+                Paragraph("Year-by-Year Forecast", table_header),
+            ]]
+            for y_item in bnn_yearly:
+                j_s = ", ".join(y_item.get("jupiter_signs", [])) or "-"
+                s_s = ", ".join(y_item.get("saturn_signs", [])) or "-"
+                dt_h = "; ".join(y_item.get("double_transit_houses", [])[:3]) or "Personal BNN cycles active"
+                d_run = y_item.get("dasha_running", "")
+                yr_rows.append([
+                    Paragraph(f"<b>{_xml_escape(str(y_item.get('year', '')))}</b>", table_cell_bold),
+                    Paragraph(f"Ju: {_xml_escape(j_s)}<br/>Sa: {_xml_escape(s_s)}", table_cell_left),
+                    Paragraph(_xml_escape(dt_h) + (f"<br/><i>Dasha: {_xml_escape(d_run)}</i>" if d_run else ""), table_cell_left),
+                    Paragraph(_xml_escape(str(y_item.get("year_summary", ""))), table_cell_left),
+                ])
+            t_5yr = Table(yr_rows, colWidths=[42, 110, 145, 223], repeatRows=1)
+            t_5yr.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
+                ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]))
+            story.append(t_5yr)
+
+        bnn_windows = gochar_d.get("bnn_event_windows", [])
+        if bnn_windows:
+            story.append(Spacer(1, 8))
+            story.append(Paragraph(
+                "5-YEAR BNN LIFE-EVENT WINDOWS (MARRIAGE, CAREER, PROPERTY, CHILDBIRTH &amp; HEALTH)",
+                ParagraphStyle("BnnWinH", parent=body_text, fontName="Helvetica-Bold", fontSize=9.5, textColor=NAVY_PRIMARY, spaceAfter=4),
+            ))
+            bw_rows = [[
+                Paragraph("Event &amp; Priority", table_header),
+                Paragraph("Date Window &amp; Dasha", table_header),
+                Paragraph("BNN / Double-Transit Alignment", table_header),
+                Paragraph("Result &amp; Guidance", table_header),
+            ]]
+            for bw in bnn_windows[:24]:
+                st_tag = "PEAK · Double-Transit" if bw.get("method") == "double_transit_plus_bnn" else ("Double-Transit" if bw.get("double_transit") else "BNN Transit")
+                d_ctx = bw.get("dasha_context", "")
+                bw_rows.append([
+                    Paragraph(f"<b>{_xml_escape(str(bw.get('category_label', '')))}</b><br/><i>{_xml_escape(st_tag)}</i>", table_cell_bold if bw.get("double_transit") else table_cell),
+                    Paragraph(f"<b>{_xml_escape(str(bw.get('start_date', '')))}</b><br/>to {_xml_escape(str(bw.get('end_date', '')))}" + (f"<br/><i>{_xml_escape(d_ctx)}</i>" if d_ctx else ""), table_cell),
+                    Paragraph(_xml_escape(str(bw.get("trigger", ""))), table_cell_left),
+                    Paragraph(_xml_escape(str(bw.get("description", ""))), table_cell_left),
+                ])
+            t_bw = Table(bw_rows, colWidths=[105, 95, 130, 190], repeatRows=1)
+            t_bw.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), GOLD_PRIMARY),
+                ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]))
+            story.append(t_bw)
         for tr_blk in build_5_year_transit_and_sade_sati_story(kd=kd, gochar=gochar_d, lang="en"):
             story.append(Spacer(1, 6))
             story.append(Paragraph(f"<b>{_xml_escape(tr_blk['title'])}</b>", ParagraphStyle("TrH", parent=body_text, fontName="Helvetica-Bold", fontSize=9.4, textColor=NAVY_PRIMARY, spaceAfter=2)))

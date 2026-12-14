@@ -1545,6 +1545,43 @@ class GocharEventTriggerItem(BaseModel):
     description: str
 
 
+class GocharBnnEventWindow(BaseModel):
+    category: str  # marriage | career | property | childbirth | wealth | health
+    category_label: str
+    title: str
+    start_date: str
+    end_date: str
+    method: str  # bnn_transit | double_transit | double_transit_plus_bnn
+    double_transit: bool = False
+    strength: str = "strong"  # peak | strong | moderate
+    trigger: str
+    dasha_context: str = ""
+    description: str
+
+
+class GocharYearlyTimelineHighlight(BaseModel):
+    category: str
+    category_label: str
+    window_dates: str
+    trigger: str
+    double_transit: bool = False
+    strength: str = "strong"
+    summary: str
+
+
+class GocharYearlyTimelineItem(BaseModel):
+    year: int
+    period_label: str
+    jupiter_signs: list[str] = Field(default_factory=list)
+    saturn_signs: list[str] = Field(default_factory=list)
+    rahu_ketu_axis: str = ""
+    double_transit_houses: list[str] = Field(default_factory=list)
+    active_categories: list[str] = Field(default_factory=list)
+    highlight_events: list[GocharYearlyTimelineHighlight] = Field(default_factory=list)
+    dasha_running: str = ""
+    year_summary: str = ""
+
+
 class KundliCalculateResponse(BaseModel):
     personal_details: KundliPersonalDetails
     astronomical_info: KundliAstronomicalInfo
@@ -2406,6 +2443,8 @@ class GocharCalculateResponse(BaseModel):
     ingresses: list[GocharIngressItem] = Field(default_factory=list)
     lagna_overlays: list[GocharLagnaOverlayItem] = Field(default_factory=list)
     event_triggers: list[GocharEventTriggerItem] = Field(default_factory=list)
+    bnn_event_windows: list[GocharBnnEventWindow] = Field(default_factory=list)
+    bnn_yearly_timeline: list[GocharYearlyTimelineItem] = Field(default_factory=list)
     favourable_count: int
     obstructed_count: int
     unfavourable_count: int
