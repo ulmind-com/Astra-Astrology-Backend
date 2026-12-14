@@ -2776,6 +2776,31 @@ def build_multilingual_kundli_pdf(
         """)
     for blk in kp_blocks:
         _queue_html(blk)
+    kp_unified = kpd.get("unified_event_timing") or []
+    if kp_unified:
+        u_rows_html = []
+        for u in kp_unified:
+            win_lines = "<br/>".join(
+                f"{_esc(w.get('md_lord_local') or w.get('md_lord'))}/{_esc(w.get('ad_lord_local') or w.get('ad_lord'))}: {_esc(w.get('start_date'))} → {_esc(w.get('end_date'))}"
+                for w in (u.get("timing_windows") or [])[:2]
+            ) or _esc(u.get("primary_date_range", ""))
+            u_rows_html.append(
+                f"<tr><td class='left'><b>{_esc(u.get('question_title', ''))}</b><br/><small>{_esc(u.get('recommendation_tag', ''))}</small></td>"
+                f"<td><b>{_esc(u.get('answer_badge', ''))}</b> ({_esc(u.get('promise_score', 0))}%)<br/><small>CSL: {_esc(u.get('cuspal_sub_lord_local') or u.get('cuspal_sub_lord', ''))}</small></td>"
+                f"<td class='left'>{win_lines}<br/><small>SAV H{_esc(u.get('primary_cusp', ''))}: {_esc(u.get('sav_bindus', ''))}</small></td>"
+                f"<td class='left'>{_esc(u.get('summary', ''))} {_esc(u.get('timing_verdict', ''))}</td></tr>"
+            )
+        _queue_html(f"""
+        <h2 class="ph">{'একীভূত KP + অষ্টকবর্গ + দশা — জীবন প্রশ্নের প্রমিস ও সময়সীমা' if is_bn else 'एकीकृत KP + अष्टकवर्ग + दशा — प्रमुख जीवन प्रश्नों के उत्तर व समय-सीमा'}</h2>
+        <p class="psub">{'কাস্পাল সাব-লর্ড, অষ্টকবর্গ বিন্দু, দশা ও ডাবল-ট্রানজিট সমন্বয়ে বিবাহ, সরকারি চাকরি/ব্যবসা, বিদেশ যাত্রা ও সম্পত্তি নির্ণয়।' if is_bn else 'कस्पल उपस्वामी, अष्टकवर्ग बिंदु, दशा और डबल-ट्रांजिट से विवाह, सरकारी नौकरी/व्यापार, विदेश यात्रा व संपत्ति का निर्णय।'}</p>
+        <table>
+          <tr><th class="gold">{'মূল প্রশ্ন' if is_bn else 'मुख्य प्रश्न'}</th>
+              <th class="gold">{'সিদ্ধান্ত ও CSL' if is_bn else 'निर्णय एवं CSL'}</th>
+              <th class="gold">{'সম্ভাব্য সময় ও SAV' if is_bn else 'संभावित समय व SAV'}</th>
+              <th class="gold">{'বিশ্লেষণ' if is_bn else 'विश्लेषण'}</th></tr>
+          {''.join(u_rows_html)}
+        </table>
+        """)
     _flush_flow()
 
     # =========================================================================

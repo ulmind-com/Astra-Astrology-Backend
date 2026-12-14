@@ -42,6 +42,7 @@ from app.schemas.astrology import (
     AshtakavargaHouseSummary,
     KaalPurushaInsight,
     NakshatraPredictiveInsight,
+    UnifiedEventTimingItem,
 )
 from app.services.astrology.house_utils import sidereal_houses
 from app.services.astrology.doshas import assess_manglik
@@ -2516,6 +2517,35 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
     planetary_info.tatwa = av_d["tatwa"]
     planetary_info.name_alphabet = av_d["name_alphabet"]
 
+    kp_unified_timing: list[UnifiedEventTimingItem] = []
+    try:
+        from app.schemas.astrology import KPCalculateRequest
+        from app.services.astrology.kp_calculator import calculate_kp
+
+        kp_calc_res = calculate_kp(
+            KPCalculateRequest(
+                name=payload.name,
+                gender=payload.gender,
+                day=payload.day,
+                month=payload.month,
+                year=payload.year,
+                hour=payload.hour,
+                minute=payload.minute,
+                second=payload.second,
+                period=payload.period,
+                place=payload.place,
+                latitude=payload.latitude,
+                longitude=payload.longitude,
+                timezone=payload.timezone,
+                timezone_name=getattr(payload, "timezone_name", None),
+                ayanamsa="krishnamurti",
+                language=payload.language,
+            )
+        )
+        kp_unified_timing = kp_calc_res.unified_event_timing
+    except Exception:
+        kp_unified_timing = []
+
     return KundliCalculateResponse(
         personal_details=personal_details,
         astronomical_info=astronomical_info,
@@ -2557,5 +2587,6 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
         topic_reports=enriched["topic_reports"],
         numerology_name_sync=enriched["numerology_name_sync"],
         tajika_annual=enriched["tajika_annual"],
+        unified_event_timing=kp_unified_timing,
         selected_language=payload.language,
     )

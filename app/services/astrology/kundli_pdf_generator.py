@@ -990,17 +990,23 @@ def generate_comprehensive_kundli_pdf(
         logger.warning("Gochar calculation skipped in PDF generation: {}", exc)
         gochar_d = None
 
-    # 2. Execute KP Engine
+    # 2. Execute KP Engine (pass period, gender, place & timezone accurately)
     kp_req = KPCalculateRequest(
+        name=payload.name or "",
+        gender=payload.gender,
         year=payload.year,
         month=payload.month,
         day=payload.day,
         hour=payload.hour or 12,
         minute=payload.minute or 0,
         second=payload.second or 0,
+        period=payload.period,
+        place=payload.place or "",
         latitude=payload.latitude or 22.5726,
         longitude=payload.longitude or 88.3639,
-        timezone_offset=payload.timezone,
+        timezone=payload.timezone,
+        timezone_name=getattr(payload, "timezone_name", None),
+        ayanamsa="krishnamurti",
         language=lang,
     )
     kp_res = calculate_kp(kp_req)
@@ -3545,7 +3551,42 @@ def generate_comprehensive_kundli_pdf(
             ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]))
         story.append(kp_detail_tbl)
-        story.append(Spacer(1, 12))
+        story.append(Spacer(1, 10))
+
+    # Unified KP + Ashtakavarga + Vimshottari Dasha Event Promise & Timing Calculator
+    kp_unified = kpd.get("unified_event_timing") or []
+    if kp_unified:
+        story.append(Paragraph("UNIFIED KP + ASHTAKAVARGA + DASHA EVENT PROMISE &amp; TIMING", page_header))
+        story.append(Paragraph("Definitive Yes/No promises, Govt Job vs Business, Marriage &amp; Foreign dates combining Cuspal Sub-Lords, 337-Bindu SAV, Dasha &amp; Double Transit.", page_subhead))
+        u_rows = [[
+            Paragraph("Life Question", table_header),
+            Paragraph("Verdict &amp; CSL", table_header),
+            Paragraph("Timing Window &amp; SAV", table_header),
+            Paragraph("Synthesis &amp; Guidance", table_header),
+        ]]
+        for u in kp_unified:
+            win_lines = [
+                f"{w.get('md_lord_local') or w.get('md_lord')}/{w.get('ad_lord_local') or w.get('ad_lord')}: {w.get('start_date')} to {w.get('end_date')}"
+                for w in (u.get("timing_windows") or [])[:2]
+            ]
+            win_str = "<br/>".join(_xml_escape(wl) for wl in win_lines) or _xml_escape(str(u.get("primary_date_range", "")))
+            u_rows.append([
+                Paragraph(f"<b>{_xml_escape(str(u.get('question_title', '')))}</b><br/><i>{_xml_escape(str(u.get('recommendation_tag', '')))}</i>", table_cell_bold),
+                Paragraph(f"<b>{_xml_escape(str(u.get('answer_badge', '')))}</b> ({u.get('promise_score', 0)}%)<br/>CSL: {_xml_escape(str(u.get('cuspal_sub_lord', '')))}", table_cell),
+                Paragraph(f"{win_str}<br/><i>SAV H{u.get('primary_cusp', '')}: {u.get('sav_bindus', '')}</i>", table_cell_left),
+                Paragraph(_xml_escape(f"{u.get('summary', '')} {u.get('timing_verdict', '')}"), table_cell_left),
+            ])
+        t_u = Table(u_rows, colWidths=[115, 100, 125, 180], repeatRows=1)
+        t_u.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
+            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        story.append(t_u)
+        story.append(Spacer(1, 10))
 
     
     # =========================================================================

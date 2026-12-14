@@ -316,3 +316,68 @@ def test_kp_csl_negation_rule_denies_unfavorable_promise():
     marriage = next(e for e in events if e.category == "marriage")
     assert marriage.promise_score <= 35
     assert "Denied" in marriage.verdict or "Negated" in marriage.verdict
+
+
+def test_unified_kp_ashtakavarga_dasha_calculator_trilingual():
+    """Verify Unified Event Promise & Timing works cleanly in KP & Kundli across en/bn/hi."""
+    import re
+    from app.schemas.astrology import KPCalculateRequest, KundliCalculateRequest
+    from app.services.astrology.kp_calculator import calculate_kp
+    from app.services.astrology.kundli_service import calculate_kundli
+    from app.services.astrology.ephemeris import swe, current_sid_mode
+
+    bn_re = re.compile(r"[\u0980-\u09FF]")
+    hi_re = re.compile(r"[\u0900-\u0963\u0966-\u097F]")
+    indic_re = re.compile(r"[\u0900-\u0963\u0966-\u09FF]")
+
+    expected_keys = ["marriage", "career_vs_business", "foreign", "property_wealth"]
+    for lang in ("en", "bn", "hi"):
+        kp_res = calculate_kp(
+            KPCalculateRequest(
+                name="Samiran Samanta",
+                gender="male",
+                day=30,
+                month=4,
+                year=2004,
+                hour=10,
+                minute=30,
+                period="AM",
+                place="Kolaghat, West Bengal, India",
+                latitude=22.43,
+                longitude=87.87,
+                timezone=5.5,
+                ayanamsa="krishnamurti",
+                language=lang,
+            )
+        )
+        assert current_sid_mode()[0] == swe.SIDM_LAHIRI
+        assert [u.question_key for u in kp_res.unified_event_timing] == expected_keys
+        for u in kp_res.unified_event_timing:
+            assert u.promise_status in ("yes", "conditional", "no")
+            assert 0 < u.sav_bindus <= 60
+            txt = f"{u.question_title} {u.answer_badge} {u.recommendation_tag} {u.sav_strength} {u.summary} {u.timing_verdict}"
+            if lang == "en":
+                assert not indic_re.search(txt), txt
+            elif lang == "bn":
+                assert not hi_re.search(txt), txt
+            elif lang == "hi":
+                assert not bn_re.search(txt), txt
+
+    k_res = calculate_kundli(
+        KundliCalculateRequest(
+            name="Samiran Samanta",
+            day=30,
+            month=4,
+            year=2004,
+            hour=10,
+            minute=30,
+            period="AM",
+            place="Kolaghat, West Bengal, India",
+            latitude=22.43,
+            longitude=87.87,
+            timezone=5.5,
+            language="en",
+        )
+    )
+    assert current_sid_mode()[0] == swe.SIDM_LAHIRI
+    assert [u.question_key for u in k_res.unified_event_timing] == expected_keys

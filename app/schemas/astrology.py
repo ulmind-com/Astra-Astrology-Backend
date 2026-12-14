@@ -996,6 +996,45 @@ class DashaTimelineSegment(BaseModel):
     is_current: bool = False
 
 
+class UnifiedEventDashaWindow(BaseModel):
+    md_lord: str
+    ad_lord: str
+    pd_lord: str = ""
+    md_lord_local: str = ""
+    ad_lord_local: str = ""
+    pd_lord_local: str = ""
+    start_date: str
+    end_date: str
+    matched_houses: list[int] = Field(default_factory=list)
+    double_transit_overlap: bool = False
+    is_current: bool = False
+
+
+class UnifiedEventTimingItem(BaseModel):
+    question_key: str  # "marriage" | "career_vs_business" | "foreign" | "property_wealth"
+    question_title: str
+    promise_status: Literal["yes", "conditional", "no"]
+    answer_badge: str
+    recommendation_tag: str = ""
+    primary_cusp: int
+    cuspal_sub_lord: str
+    cuspal_sub_lord_local: str = ""
+    csl_star_lord: str = ""
+    csl_star_lord_local: str = ""
+    golden_rule_house: int | None = None
+    favorable_houses: list[int] = Field(default_factory=list)
+    negating_houses: list[int] = Field(default_factory=list)
+    signified_houses: list[int] = Field(default_factory=list)
+    promise_score: int
+    sav_bindus: int = 28
+    sav_strength: str = ""
+    primary_date_range: str = ""
+    timing_windows: list[UnifiedEventDashaWindow] = Field(default_factory=list)
+    double_transit_active: bool = False
+    summary: str
+    timing_verdict: str
+
+
 class KPCalculateResponse(BaseModel):
     name: str
     gender: str
@@ -1019,6 +1058,7 @@ class KPCalculateResponse(BaseModel):
     planet_significators: list[KPPlanetSignificator] = Field(default_factory=list)
     house_significators: list[KPHouseSignificator] = Field(default_factory=list)
     life_events: list[KPEventAnalysisItem] = Field(default_factory=list)
+    unified_event_timing: list[UnifiedEventTimingItem] = Field(default_factory=list)
     aspects: list[KPAspectItem] = Field(default_factory=list)
     badhaka_maraka: KPBadhakaMarakaInfo | None = None
     horary_details: KPHoraryInfo | None = None
@@ -1640,6 +1680,7 @@ class KundliCalculateResponse(BaseModel):
     topic_reports: list[KundliTopicReportItem] = Field(default_factory=list)
     numerology_name_sync: KundliNumerologySync | None = None
     tajika_annual: dict[str, Any] | None = None
+    unified_event_timing: list[UnifiedEventTimingItem] = Field(default_factory=list)
 
     selected_language: str = "en"
     translations: dict[str, Any] = Field(default_factory=dict)

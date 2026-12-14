@@ -28,6 +28,8 @@ from app.schemas.astrology import (
     KPPlanetSignificator,
     KPRemedyItem,
     KPRulingPlanets,
+    UnifiedEventDashaWindow,
+    UnifiedEventTimingItem,
 )
 from app.services.astrology.house_utils import sidereal_houses
 from app.services.astrology.timezone_resolver import resolve as resolve_timezone
@@ -1104,6 +1106,482 @@ def _calculate_kp_life_events(
     return results
 
 
+_KP_PLANET_TRI: dict[str, tuple[str, str, str]] = {
+    "Sun": ("Sun", "সূর্য", "सूर्य"),
+    "Moon": ("Moon", "চন্দ্র", "चंद्र"),
+    "Mars": ("Mars", "মঙ্গল", "मंगल"),
+    "Mercury": ("Mercury", "বুধ", "बुध"),
+    "Jupiter": ("Jupiter", "বৃহস্পতি", "बृहस्पति"),
+    "Venus": ("Venus", "শুক্র", "शुक्र"),
+    "Saturn": ("Saturn", "শনি", "शनि"),
+    "Rahu": ("Rahu", "রাহু", "राहु"),
+    "Ketu": ("Ketu", "কেতু", "केतु"),
+}
+
+_GOLDEN_RULE_DOMAIN: dict[int, tuple[str, str, str]] = {
+    1: ("self-brand, independent consulting & personal leadership", "স্বাধীন ব্র্যান্ড, পরামর্শদাতা ও নিজস্ব নেতৃত্ব", "स्वतंत्र पहचान, परामर्श व आत्म-नेतृत्व"),
+    2: ("finance, banking, family business, speech & jewelry", "অর্থ, ব্যাংকিং, পারিবারিক ব্যবসা ও বাণী-ক্ষেত্রে", "वित्त, बैंकिंग, पारिवारिक व्यापार व वाणी"),
+    3: ("media, IT/comms, marketing, agency & travel deals", "মিডিয়া, যোগাযোগ, মার্কেটিং ও ভ্রমণ-বাণিজ্য", "मीडिया, संचार, मार्केटिंग व सेल्स"),
+    4: ("real estate, automobiles, infrastructure & academics", "ভূমি, গৃহনির্মাণ, বাহন ও শিক্ষাক্ষেত্র", "रियल एस्टेट, वाहन, निर्माण व शिक्षा"),
+    5: ("advisory, analytics, product design, teaching & creative arts", "উপদেষ্টা, প্রোডাক্ট ডিজাইন, শিক্ষা ও সৃজনশীলতা", "सलाहकार, प्रोडक्ट डिजाइन, शिक्षण व कला"),
+    6: ("salaried service, healthcare, law, compliance & client operations", "চাকরি/সেবা, চিকিৎসা, আইন ও দৈনন্দিন পরিচালনা", "नौकरी, चिकित्सा, कानून व सेवा क्षेत्र"),
+    7: ("partnerships, retail trade, brokerage & international clients", "অংশীদারিত্ব, ব্যবসা, ক্লায়েন্ট ডিল ও বাণিজ্য", "साझेदारी, व्यापार, ग्राहक डील व वाणिज्य"),
+    8: ("research, insurance, audit, data science & deep investigation", "গবেষণা, বিমা, অডিট ও গভীর বিশ্লেষণ", "अनुसंधान, बीमा, ऑडिट व गहन विश्लेषण"),
+    9: ("government administration, judiciary, higher learning & overseas commerce", "সরকারি প্রশাসন, উচ্চশিক্ষা ও বৈদেশিক বাণিজ্য", "सरकारी प्रशासन, उच्च शिक्षा व विदेश व्यापार"),
+    10: ("executive authority, government posts, management & corporate rise", "উচ্চ প্রশাসনিক পদ, সরকারি/কর্পোরেট নেতৃত্ব", "उच्च प्रशासनिक पद, सरकारी कार्य व नेतृत्व"),
+    11: ("large enterprise networks, tech platforms & high-gain syndicates", "বৃহৎ নেটওয়ার্ক, টেক প্ল্যাটফর্ম ও আয়ের উৎস", "बड़े नेटवर्क, टेक प्लेटफॉर्म व लाभकारी उद्यम"),
+    12: ("MNCs, hospitals, foreign collaborations & back-end global systems", "বহুজাতিক সংস্থা, হাসপাতাল ও বিদেশ-সংযোগ", "बहुराष्ट्रीय कंपनी, अस्पताल व विदेश कार्य"),
+}
+
+
+def _kp_pl(name: str, lang: str) -> str:
+    li = 1 if lang == "bn" else 2 if lang == "hi" else 0
+    return _KP_PLANET_TRI.get(name, (name, name, name))[li]
+
+
+def _kp_pick(lang: str, en: str, bn: str, hi: str) -> str:
+    return bn if lang == "bn" else hi if lang == "hi" else en
+
+
+def _parse_kp_dmy(s: str) -> datetime | None:
+    try:
+        return datetime.strptime(s.strip(), "%d-%m-%Y")
+    except Exception:
+        return None
+
+
+def _parse_iso_dt(s: str) -> datetime | None:
+    try:
+        return datetime.strptime(s.strip()[:10], "%Y-%m-%d")
+    except Exception:
+        return None
+
+
+def evaluate_unified_event_timing(
+    *,
+    cusps: list[KPCuspDetail],
+    planet_sigs: list[KPPlanetSignificator],
+    planets: list[KPPlanetDetail],
+    dashas_list: list[KPDashaPeriod],
+    sav_houses: list[int] | None = None,
+    bnn_windows: list[dict[str, Any]] | None = None,
+    reference_dt: datetime | None = None,
+    language: str = "en",
+) -> list[UnifiedEventTimingItem]:
+    """Unified KP CSL Promise + Ashtakavarga SAV + Vimshottari Dasha + BNN Double-Transit calculator.
+
+    Answers the 4 core native questions cleanly with Yes/No + dated windows:
+    1. marriage ("When will I marry?")
+    2. career_vs_business ("Govt Job / Service vs Business?")
+    3. foreign ("Will I travel or settle abroad?")
+    4. property_wealth ("Real estate, vehicle & wealth timing?")
+    """
+    lang = language if language in ("en", "bn", "hi") else "en"
+    sig_map = {ps.planet: list(ps.all_signified_houses) for ps in planet_sigs}
+    planet_map = {p.name: p for p in planets}
+    sav = list(sav_houses) if sav_houses and len(sav_houses) == 12 else [28] * 12
+    now_dt = (reference_dt or datetime.now(UTC).replace(tzinfo=None)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    horizon_end = now_dt + timedelta(days=365 * 8)
+
+    def _sigs_with_star(pl_name: str) -> list[int]:
+        own = sig_map.get(pl_name, [])
+        pl = planet_map.get(pl_name)
+        st = sig_map.get(pl.star_lord, []) if pl and pl.star_lord else []
+        return sorted(set(own + st))
+
+    def _sub_sigs(pl_name: str) -> list[int]:
+        pl = planet_map.get(pl_name)
+        return sig_map.get(pl.sub_lord, []) if pl and pl.sub_lord else []
+
+    def _dt_intervals(categories: tuple[str, ...]) -> list[tuple[datetime, datetime, bool]]:
+        out: list[tuple[datetime, datetime, bool]] = []
+        for w in bnn_windows or []:
+            if not isinstance(w, dict) or w.get("category") not in categories:
+                continue
+            sd = _parse_iso_dt(str(w.get("start_date", "")))
+            ed = _parse_iso_dt(str(w.get("end_date", "")))
+            if sd and ed and ed >= sd:
+                out.append((sd, ed, bool(w.get("double_transit", False))))
+        return out
+
+    def _sav_grade(pts: int) -> str:
+        if pts >= 30:
+            return _kp_pick(lang, f"Very Strong ({pts} bindus)", f"অত্যন্ত বলবান ({pts} বিন্দু)", f"अत्यंत प्रबल ({pts} बिंदु)")
+        if pts >= 25:
+            return _kp_pick(lang, f"Balanced ({pts} bindus)", f"সুষম ({pts} বিন্দু)", f"संतुलित ({pts} बिंदु)")
+        return _kp_pick(lang, f"Moderate / Effort ({pts} bindus)", f"পরিমিত ({pts} বিন্দু)", f"मध्यम ({pts} बिंदु)")
+
+    def _scan_dasha_windows(
+        fav: list[int],
+        neg: list[int],
+        bnn_cats: tuple[str, ...],
+        limit: int = 3,
+    ) -> tuple[list[UnifiedEventDashaWindow], bool]:
+        dt_spans = _dt_intervals(bnn_cats)
+        scored: list[tuple[int, datetime, UnifiedEventDashaWindow]] = []
+        fav_set = set(fav)
+        neg_set = set(neg)
+
+        for md in dashas_list:
+            md_end = _parse_kp_dmy(md.end_date)
+            md_start = _parse_kp_dmy(md.start_date)
+            if not md_end or not md_start or md_end < now_dt or md_start > horizon_end:
+                continue
+            md_s = set(_sigs_with_star(md.lord))
+            md_fav = sorted(fav_set & md_s)
+            if not md_fav:
+                continue
+            md_only_neg = len(md_fav) == 1 and len(neg_set & md_s) >= 2
+
+            for ad in md.sub_periods:
+                ad_end = _parse_kp_dmy(ad.end_date)
+                ad_start = _parse_kp_dmy(ad.start_date)
+                if not ad_end or not ad_start or ad_end < now_dt or ad_start > horizon_end:
+                    continue
+                ad_s = set(_sigs_with_star(ad.lord))
+                ad_fav = sorted(fav_set & ad_s)
+                if not ad_fav:
+                    continue
+                combined_fav = sorted(set(md_fav) | set(ad_fav))
+                if len(combined_fav) < 2 and md_only_neg:
+                    continue
+
+                # Find sharpest Pratyantardasha inside this AD overlapping [now_dt .. horizon_end]
+                best_pd = ""
+                best_pd_start = ad_start
+                best_pd_end = ad_end
+                best_pd_hits = -1
+                for pd in ad.sub_periods:
+                    pd_end = _parse_kp_dmy(pd.end_date)
+                    pd_start = _parse_kp_dmy(pd.start_date)
+                    if not pd_end or not pd_start or pd_end < now_dt or pd_start > horizon_end:
+                        continue
+                    pd_hits = len(fav_set & set(_sigs_with_star(pd.lord)))
+                    if pd_hits > best_pd_hits:
+                        best_pd_hits = pd_hits
+                        best_pd = pd.lord
+                        best_pd_start = pd_start
+                        best_pd_end = pd_end
+
+                win_start = best_pd_start if best_pd_hits > 0 else ad_start
+                win_end = best_pd_end if best_pd_hits > 0 else ad_end
+
+                # Check Double-Transit / BNN overlap across the AD window
+                dt_overlap = False
+                for b_sd, b_ed, is_dt in dt_spans:
+                    if b_ed >= win_start and b_sd <= win_end and is_dt:
+                        dt_overlap = True
+                        break
+
+                is_cur = ad_start <= now_dt <= ad_end
+                rank_pts = (
+                    (3 if dt_overlap else 0)
+                    + len(combined_fav) * 2
+                    + (1 if is_cur else 0)
+                    - len(neg_set & ad_s)
+                )
+                scored.append((
+                    -rank_pts,
+                    win_start,
+                    UnifiedEventDashaWindow(
+                        md_lord=md.lord,
+                        ad_lord=ad.lord,
+                        pd_lord=best_pd,
+                        md_lord_local=_kp_pl(md.lord, lang),
+                        ad_lord_local=_kp_pl(ad.lord, lang),
+                        pd_lord_local=_kp_pl(best_pd, lang) if best_pd else "",
+                        start_date=max(win_start, now_dt).strftime("%d-%m-%Y"),
+                        end_date=win_end.strftime("%d-%m-%Y"),
+                        matched_houses=combined_fav,
+                        double_transit_overlap=dt_overlap,
+                        is_current=is_cur,
+                    ),
+                ))
+
+        # Keep chronological/priority balance: pick highest rank windows then sort ascending by date
+        scored.sort(key=lambda x: (x[0], x[1]))
+        top_items = [x[2] for x in scored[:limit]]
+        top_items.sort(key=lambda w: _parse_kp_dmy(w.start_date) or now_dt)
+        any_dt = any(w.double_transit_overlap for w in top_items)
+        return top_items, any_dt
+
+    items: list[UnifiedEventTimingItem] = []
+
+    # ------------------------------------------------------------------ 1. MARRIAGE
+    c7 = cusps[6]
+    c5 = cusps[4]
+    csl7 = c7.sub_lord
+    csl7_pl = planet_map.get(csl7)
+    csl7_star = csl7_pl.star_lord if csl7_pl else ""
+    all7 = _sigs_with_star(csl7)
+    sub7 = _sub_sigs(csl7)
+    m_fav = [h for h in (2, 7, 11) if h in all7]
+    m_neg = [h for h in (6, 10, 12) if h in all7]
+    m_delay = [h for h in (4, 6, 10) if h in all7]
+    sav7 = sav[6]
+    c5_all = _sigs_with_star(c5.sub_lord)
+    is_love_link = (5 in all7) or (7 in c5_all and 11 in c5_all)
+
+    m_denied = (len(m_fav) == 0 and len(m_neg) > 0) or (
+        len(set(sub7) & {2, 7, 11}) == 0 and len(set(sub7) & {6, 10, 12}) > 0 and len(m_fav) <= len(m_neg)
+    )
+    if m_denied:
+        m_status = "no"
+        m_score = max(20, 38 - len(m_neg) * 5)
+        m_badge = _kp_pick(lang, "CHALLENGING · Negated", "প্রতিবন্ধক যোগ (প্রতিকারযোগ্য)", "बाधित योग (उपाय आवश्यक)")
+    elif m_delay and len(m_fav) <= 2:
+        m_status = "conditional"
+        m_score = min(74, 48 + len(m_fav) * 10 - len(m_neg) * 4 + (4 if sav7 >= 28 else 0))
+        m_badge = _kp_pick(lang, "YES (Delayed / Effort)", "হ্যাঁ (বিলম্বে / প্রচেষ্টায়)", "हाँ (विलंब / प्रयास से)")
+    else:
+        m_status = "yes"
+        m_score = max(60, min(96, 56 + len(m_fav) * 12 - len(m_neg) * 5 + (5 if sav7 >= 28 else 0)))
+        m_badge = _kp_pick(lang, "YES · Marriage Promised", "হ্যাঁ · বিবাহ নিশ্চিত", "हाँ · विवाह प्रबल योग")
+
+    m_tag = (
+        _kp_pick(lang, "Love / Choice Marriage Affinity (5+7+11)", "প্রেম বা পছন্দের বিবাহ যোগ (৫+৭+১১)", "प्रेम विवाह का प्रबल संकेत (5+7+11)")
+        if is_love_link and m_status != "no"
+        else _kp_pick(lang, "Classical / Family Alliance (2+7+11)", "পারিবারিক ও সুশৃঙ্খল বিবাহ যোগ", "पारिवारिक एवं पारंपरिक विवाह योग")
+    )
+    m_wins, m_dt = _scan_dasha_windows([2, 7, 11], [6, 10, 12], ("marriage",))
+    m_rng = f"{m_wins[0].start_date} → {m_wins[0].end_date}" if m_wins else _kp_pick(lang, "Await next 2/7/11 Dasha cycle", "পরবর্তী ২/৭/১১ দশা চক্রে", "आगामी 2/7/11 दशा चक्र में")
+    items.append(UnifiedEventTimingItem(
+        question_key="marriage",
+        question_title=_kp_pick(lang, "When Will I Marry? (Promise & Timing)", "আমার বিয়ে কবে হবে? (সময়সীমা ও যোগ)", "मेरा विवाह कब होगा? (योग व समय)"),
+        promise_status=m_status,  # type: ignore[arg-type]
+        answer_badge=m_badge,
+        recommendation_tag=m_tag,
+        primary_cusp=7,
+        cuspal_sub_lord=csl7,
+        cuspal_sub_lord_local=_kp_pl(csl7, lang),
+        csl_star_lord=csl7_star,
+        csl_star_lord_local=_kp_pl(csl7_star, lang) if csl7_star else "",
+        favorable_houses=[2, 7, 11],
+        negating_houses=[6, 10, 12],
+        signified_houses=all7,
+        promise_score=m_score,
+        sav_bindus=sav7,
+        sav_strength=_sav_grade(sav7),
+        primary_date_range=m_rng,
+        timing_windows=m_wins,
+        double_transit_active=m_dt,
+        summary=_kp_pick(
+            lang,
+            f"7th CSL {_kp_pl(csl7, lang)} signifies {m_fav or all7}; 7th house Ashtakavarga holds {sav7} bindus. {m_tag}.",
+            f"৭ম কাস্পাল সাব-লর্ড {_kp_pl(csl7, lang)} {m_fav or all7} ভাব নির্দেশ করছে ও ৭ম ভাবে অষ্টকবর্গ শক্তি {sav7} বিন্দু। {m_tag}।",
+            f"7वें भाव के CSL {_kp_pl(csl7, lang)} भाव {m_fav or all7} को दर्शा रहे हैं व अष्टकवर्ग बल {sav7} बिंदु है। {m_tag}।",
+        ),
+        timing_verdict=_kp_pick(
+            lang,
+            f"Peak window: {m_rng}." + (" Double-Transit on 7th house confirms this span." if m_dt else ""),
+            f"সম্ভাব্য শুভ সময়: {m_rng}।" + (" গুরু-শনির ডাবল-ট্রানজিট এই সময়কে নিশ্চিত করছে।" if m_dt else ""),
+            f"संभावित शुभ अवधि: {m_rng}।" + (" गुरु-शनि डबल-ट्रांजिट इस समय की पुष्टि करता है।" if m_dt else ""),
+        ),
+    ))
+
+    # ------------------------------------------------------------------ 2. GOVT JOB / SERVICE VS BUSINESS
+    c10 = cusps[9]
+    c6 = cusps[5]
+    csl10 = c10.sub_lord
+    csl10_pl = planet_map.get(csl10)
+    csl10_star = csl10_pl.star_lord if csl10_pl else ""
+    golden_h = planet_map[csl10_star].bhav_house if csl10_star in planet_map else None
+    all10 = _sigs_with_star(csl10)
+    all6 = _sigs_with_star(c6.sub_lord)
+    sav10 = sav[9]
+    sun_all = _sigs_with_star("Sun")
+
+    # Client Book P.25-27 scoring: 6th by 10th CSL = Job; 7th by 10th CSL & 10th by 7th CSL = Business; Sun authority = Govt/Admin
+    job_pts = (22 if 6 in all10 else 0) + len(set(all10) & {2, 6, 10, 11}) * 12 + len(set(all6) & {2, 6, 10, 11}) * 6
+    biz_pts = (22 if 7 in all10 else 0) + (14 if 10 in all7 else 0) + len(set(all10) & {2, 7, 10, 11}) * 12
+    govt_bonus = (18 if (csl10 == "Sun" or csl10_star == "Sun" or "Sun" in {c10.sign_lord, c10.star_lord}) else 0) + (
+        12 if len(set(sun_all) & {6, 10, 11}) >= 2 else 0
+    )
+
+    is_biz = biz_pts >= job_pts + 8
+    is_govt = (not is_biz) and (job_pts >= biz_pts or govt_bonus >= 18) and (govt_bonus >= 12 or sav10 >= 28)
+    if is_govt:
+        c_tag = _kp_pick(lang, "Government / Authority Service (2+6+10+11 + Sun)", "সরকারি / উচ্চ প্রশাসনিক চাকরি যোগ", "सरकारी नौकरी / उच्च प्रशासनिक सेवा")
+        c_fav = [2, 6, 10, 11]
+    elif not is_biz and job_pts >= biz_pts + 6:
+        c_tag = _kp_pick(lang, "Salaried Job / Corporate Career (2+6+10+11)", "স্থায়ী চাকরি ও পদোন্নতি (২+৬+১০+১১)", "स्थायी नौकरी एवं पदोन्नति (2+6+10+11)")
+        c_fav = [2, 6, 10, 11]
+    elif is_biz:
+        c_tag = _kp_pick(lang, "Independent Business & Enterprise (2+7+10+11)", "স্বাধীন ব্যবসা ও বাণিজ্য (২+৭+১০+১১)", "स्वतंत्र व्यापार एवं व्यवसाय (2+7+10+11)")
+        c_fav = [2, 7, 10, 11]
+    else:
+        c_tag = _kp_pick(lang, "Balanced Dual Path (Service + Side Venture)", "চাকরি ও ব্যবসা উভয়ের সমন্বিত যোগ", "नौकरी व व्यापार दोनों का संतुलित योग")
+        c_fav = [2, 6, 10, 11]
+
+    c_fav_hits = [h for h in c_fav if h in all10]
+    c_neg_hits = [h for h in (5, 8, 12) if h in all10]
+    c_status = "no" if (len(c_fav_hits) == 0 and len(c_neg_hits) > 0) else ("conditional" if 8 in c_neg_hits else "yes")
+    c_score = max(25, min(96, 52 + len(c_fav_hits) * 10 + (6 if sav10 >= 28 else 0) - len(c_neg_hits) * 6))
+    c_badge = (
+        _kp_pick(lang, "YES · Strong Rise", "হ্যাঁ · শক্তিশালী কর্মযোগ", "हाँ · प्रबल कार्ययोग")
+        if c_status == "yes"
+        else _kp_pick(lang, "STEADY · Guard 8th Risk", "মধ্যম · পরিবর্তনে সতর্কতা", "मध्यम · सतर्कता आवश्यक")
+    )
+    gr_txt = _kp_pick(lang, *_GOLDEN_RULE_DOMAIN[golden_h]) if golden_h in _GOLDEN_RULE_DOMAIN else ""
+    c_wins, c_dt = _scan_dasha_windows(c_fav, [5, 8, 12], ("career", "property"))
+    c_rng = f"{c_wins[0].start_date} → {c_wins[0].end_date}" if c_wins else _kp_pick(lang, "Next 10th-signifying Dasha", "পরবর্তী ১০ম-কারক দশা", "आगामी 10वें भाव की दशा")
+    items.append(UnifiedEventTimingItem(
+        question_key="career_vs_business",
+        question_title=_kp_pick(lang, "Govt Job / Service vs Business?", "সরকারি চাকরি নাকি ব্যবসা?", "सरकारी नौकरी या व्यापार?"),
+        promise_status=c_status,  # type: ignore[arg-type]
+        answer_badge=c_badge,
+        recommendation_tag=c_tag,
+        primary_cusp=10,
+        cuspal_sub_lord=csl10,
+        cuspal_sub_lord_local=_kp_pl(csl10, lang),
+        csl_star_lord=csl10_star,
+        csl_star_lord_local=_kp_pl(csl10_star, lang) if csl10_star else "",
+        golden_rule_house=golden_h,
+        favorable_houses=c_fav,
+        negating_houses=[5, 8, 12],
+        signified_houses=all10,
+        promise_score=c_score,
+        sav_bindus=sav10,
+        sav_strength=_sav_grade(sav10),
+        primary_date_range=c_rng,
+        timing_windows=c_wins,
+        double_transit_active=c_dt,
+        summary=_kp_pick(
+            lang,
+            f"Verdict: {c_tag}. 10th CSL {_kp_pl(csl10, lang)} signifies {all10} (10th SAV: {sav10} bindus)." + (f" Golden Rule (Star Lord in H{golden_h}): excel in {gr_txt}." if golden_h and gr_txt else ""),
+            f"সিদ্ধান্ত: {c_tag}। ১০ম CSL {_kp_pl(csl10, lang)} {all10} নির্দেশ করছে (১০ম অষ্টকবর্গ: {sav10} বিন্দু)।" + (f" গোল্ডেন রুল (নক্ষত্র স্বামী H{golden_h}): {gr_txt} ক্ষেত্রে সাফল্য।" if golden_h and gr_txt else ""),
+            f"निर्णय: {c_tag}। 10वें CSL {_kp_pl(csl10, lang)} भाव {all10} दर्शाते हैं (अष्टकवर्ग: {sav10} बिंदु)।" + (f" स्वर्णिम नियम (नक्षत्र स्वामी H{golden_h}): {gr_txt} में सफलता।" if golden_h and gr_txt else ""),
+        ),
+        timing_verdict=_kp_pick(
+            lang,
+            f"Breakthrough / promotion window: {c_rng}.",
+            f"পদোন্নতি বা নতুন শুরু: {c_rng}।",
+            f"पदोन्नति या नई शुरुआत: {c_rng}।",
+        ),
+    ))
+
+    # ------------------------------------------------------------------ 3. FOREIGN TRAVEL & SETTLEMENT
+    c12 = cusps[11]
+    c9 = cusps[8]
+    csl12 = c12.sub_lord
+    csl12_pl = planet_map.get(csl12)
+    csl12_star = csl12_pl.star_lord if csl12_pl else ""
+    all12 = _sigs_with_star(csl12)
+    sub12 = _sub_sigs(csl12)
+    f_fav = [h for h in (3, 9, 12) if h in all12]
+    f_neg = [h for h in (4, 11) if h in all12]
+    sav12 = sav[11]
+    f_denied = len(f_fav) == 0 and len(f_neg) > 0
+    if f_denied:
+        f_status = "no"
+        f_score = max(20, 40 - len(f_neg) * 6)
+        f_badge = _kp_pick(lang, "DOMESTIC · Stay Rooted", "স্বদেশেই স্থিতি প্রবল", "स्वदेश में ही स्थिरता")
+    elif f_neg and len(f_fav) <= 2:
+        f_status = "conditional"
+        f_score = min(75, 50 + len(f_fav) * 10 - len(f_neg) * 3)
+        f_badge = _kp_pick(lang, "CONDITIONAL · Work/Study Trips", "শর্তসাপেক্ষ বিদেশ ভ্রমণ", "अल्पकालिक विदेश यात्रा संभव")
+    else:
+        f_status = "yes"
+        f_score = max(62, min(95, 55 + len(f_fav) * 12 + (5 if 9 in _sigs_with_star(c9.sub_lord) else 0)))
+        f_badge = _kp_pick(lang, "YES · Foreign Yoga Active", "হ্যাঁ · বিদেশ যাত্রা/নিবাস যোগ", "हाँ · प्रबल विदेश योग")
+    f_wins, f_dt = _scan_dasha_windows([3, 9, 12], [4], ("wealth", "career"))
+    f_rng = f"{f_wins[0].start_date} → {f_wins[0].end_date}" if f_wins else _kp_pick(lang, "During 3/9/12 Dasha sub-period", "৩/৯/১২ দশা অন্তর্দশায়", "3/9/12 भाव की दशा में")
+    items.append(UnifiedEventTimingItem(
+        question_key="foreign",
+        question_title=_kp_pick(lang, "Will I Travel or Settle Abroad?", "বিদেশ যাত্রা ও প্রবাস হবে কি?", "क्या विदेश यात्रा या निवास होगा?"),
+        promise_status=f_status,  # type: ignore[arg-type]
+        answer_badge=f_badge,
+        recommendation_tag=_kp_pick(
+            lang,
+            "Long-Term Overseas / MNC Link" if f_status == "yes" else ("Short International Travel" if f_status == "conditional" else "Homeland Prosperity"),
+            "দীর্ঘমেয়াদি প্রবাস / বিদেশ যোগ" if f_status == "yes" else ("সংক্ষিপ্ত বিদেশ ভ্রমণ" if f_status == "conditional" else "স্বদেশে উন্নতি"),
+            "दीर्घकालिक विदेश निवास" if f_status == "yes" else ("अल्पकालिक विदेश भ्रमण" if f_status == "conditional" else "स्वदेश में उन्नति"),
+        ),
+        primary_cusp=12,
+        cuspal_sub_lord=csl12,
+        cuspal_sub_lord_local=_kp_pl(csl12, lang),
+        csl_star_lord=csl12_star,
+        csl_star_lord_local=_kp_pl(csl12_star, lang) if csl12_star else "",
+        favorable_houses=[3, 9, 12],
+        negating_houses=[4, 11],
+        signified_houses=all12,
+        promise_score=f_score,
+        sav_bindus=sav12,
+        sav_strength=_sav_grade(sav12),
+        primary_date_range=f_rng,
+        timing_windows=f_wins,
+        double_transit_active=f_dt,
+        summary=_kp_pick(
+            lang,
+            f"12th CSL {_kp_pl(csl12, lang)} signifies {all12} (Sub-Lord: {sub12}; 12th SAV: {sav12}).",
+            f"১২শ CSL {_kp_pl(csl12, lang)} {all12} নির্দেশ করছে (সাব: {sub12}, ১২শ অষ্টকবর্গ: {sav12})।",
+            f"12वें CSL {_kp_pl(csl12, lang)} भाव {all12} दर्शा रहे हैं (उपस्वामी: {sub12}, अष्टकवर्ग: {sav12})।",
+        ),
+        timing_verdict=_kp_pick(
+            lang,
+            f"Visa / overseas travel timing: {f_rng}.",
+            f"ভিসা ও বিদেশ যাত্রার সময়: {f_rng}।",
+            f"वीजा एवं विदेश यात्रा समय: {f_rng}।",
+        ),
+    ))
+
+    # ------------------------------------------------------------------ 4. PROPERTY, VEHICLE & WEALTH
+    c4 = cusps[3]
+    csl4 = c4.sub_lord
+    csl4_pl = planet_map.get(csl4)
+    csl4_star = csl4_pl.star_lord if csl4_pl else ""
+    all4 = _sigs_with_star(csl4)
+    p_fav = [h for h in (4, 11, 12) if h in all4]
+    p_neg = [h for h in (3, 5, 8) if h in all4]
+    sav4 = sav[3]
+    p_status = "no" if (len(p_fav) == 0 and len(p_neg) > 0) else ("conditional" if len(p_neg) > len(p_fav) else "yes")
+    p_score = max(25, min(95, 52 + len(p_fav) * 12 + (5 if sav4 >= 28 else 0) - len(p_neg) * 5))
+    p_badge = (
+        _kp_pick(lang, "YES · Asset Acquisition", "হ্যাঁ · গৃহ ও বাহন যোগ", "हाँ · भवन एवं वाहन योग")
+        if p_status == "yes"
+        else _kp_pick(lang, "CONDITIONAL · Caution Deeds", "দলিল যাচাই করে ক্রয়", "दस्तावेज़ जाँचकर निर्णय लें")
+    )
+    p_wins, p_dt = _scan_dasha_windows([4, 11, 12, 2], [3, 5, 8], ("property", "wealth"))
+    p_rng = f"{p_wins[0].start_date} → {p_wins[0].end_date}" if p_wins else _kp_pick(lang, "Next 4/11 Dasha cycle", "পরবর্তী ৪/১১ দশা চক্রে", "आगामी 4/11 दशा चक्र में")
+    items.append(UnifiedEventTimingItem(
+        question_key="property_wealth",
+        question_title=_kp_pick(lang, "Own House, Land & Vehicle?", "বাড়ি, জমি ও বাহন সুখ?", "मकान, भूमि व वाहन सुख?"),
+        promise_status=p_status,  # type: ignore[arg-type]
+        answer_badge=p_badge,
+        recommendation_tag=_kp_pick(lang, "4th CSL (4+11+12) + SAV Check", "৪র্থ CSL ও অষ্টকবর্গ সমন্বয়", "4था CSL एवं अष्टकवर्ग संयोग"),
+        primary_cusp=4,
+        cuspal_sub_lord=csl4,
+        cuspal_sub_lord_local=_kp_pl(csl4, lang),
+        csl_star_lord=csl4_star,
+        csl_star_lord_local=_kp_pl(csl4_star, lang) if csl4_star else "",
+        favorable_houses=[4, 11, 12],
+        negating_houses=[3, 5, 8],
+        signified_houses=all4,
+        promise_score=p_score,
+        sav_bindus=sav4,
+        sav_strength=_sav_grade(sav4),
+        primary_date_range=p_rng,
+        timing_windows=p_wins,
+        double_transit_active=p_dt,
+        summary=_kp_pick(
+            lang,
+            f"4th CSL {_kp_pl(csl4, lang)} signifies {all4} (4th SAV: {sav4} bindus; H11 gains SAV: {sav[10]}).",
+            f"৪র্থ CSL {_kp_pl(csl4, lang)} {all4} নির্দেশ করছে (৪র্থ অষ্টকবর্গ: {sav4}, ১১শ লাভ: {sav[10]} বিন্দু)।",
+            f"4थे CSL {_kp_pl(csl4, lang)} भाव {all4} दर्शाते हैं (4था अष्टकवर्ग: {sav4}, 11वाँ लाभ: {sav[10]} बिंदु)।",
+        ),
+        timing_verdict=_kp_pick(
+            lang,
+            f"Registry / purchase window: {p_rng}." + (" Double-Transit on 4th/11th strengthens it." if p_dt else ""),
+            f"ক্রয় ও রেজিস্ট্রির শুভ সময়: {p_rng}।" + (" ৪র্থ/১১শ ভাবে ডাবল-ট্রানজিট সহায়ক।" if p_dt else ""),
+            f"खरीद व रजिस्ट्री की अवधि: {p_rng}।" + (" 4थे/11वें पर डबल-ट्रांजिट सहायक है।" if p_dt else ""),
+        ),
+    ))
+
+    return items
+
+
 def _calculate_kp_aspects(
     planets: list[KPPlanetDetail], language: str = "en"
 ) -> list[KPAspectItem]:
@@ -2100,6 +2578,54 @@ def _calculate_kp_inner(
         badhaka_house=badhaka_maraka.badhaka_house,
         language=payload.language,
     )
+    sav_houses_kp: list[int] | None = None
+    bnn_wins_kp: list[dict[str, Any]] | None = None
+    try:
+        from types import SimpleNamespace as _KPNS
+        from app.services.astrology.gochar import ashtakavarga as _calc_av, bnn_5year_event_timeline as _calc_bnn_5y
+
+        natal_signs_kp = {"Asc": asc_sign_idx + 1}
+        for pl in planets_table:
+            if pl.name in ("Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn"):
+                natal_signs_kp[pl.name] = pl.sign_index + 1
+        if len(natal_signs_kp) >= 8:
+            sav_houses_kp = _calc_av(natal_signs_kp).get("sarvashtakavarga")
+        if horary_details is None and HAS_SWISSEPH and swe is not None:
+            d1_ns = [_KPNS(name="Asc", sign_num=asc_sign_idx + 1)] + [
+                _KPNS(name=pl.name, sign_num=pl.sign_index + 1) for pl in planets_table
+            ]
+            # Convert KPDashaPeriod sub-periods into gochar.dasha_at shape
+            dasha_dicts = [
+                {
+                    "lord": md.lord,
+                    "antardashas": [{"lord": ad.lord, "end_date": ad.end_date} for ad in md.sub_periods],
+                }
+                for md in dashas_list
+            ]
+            bnn_res = _calc_bnn_5y(
+                datetime.now(UTC),
+                natal_asc_sign=asc_sign_idx + 1,
+                d1_planets=d1_ns,
+                dashas_grid=dasha_dicts,
+                gender=payload.gender,
+                language=payload.language,
+                years=5,
+                ayanamsa=getattr(payload, "ayanamsa", "lahiri") or "lahiri",
+            )
+            bnn_wins_kp = bnn_res.get("event_windows")
+    except Exception:
+        pass
+
+    unified_event_timing = evaluate_unified_event_timing(
+        cusps=cusps_table,
+        planet_sigs=planet_sigs,
+        planets=planets_table,
+        dashas_list=dashas_list,
+        sav_houses=sav_houses_kp,
+        bnn_windows=bnn_wins_kp,
+        reference_dt=now_local_dt,
+        language=payload.language,
+    )
     aspects = _calculate_kp_aspects(planets_table, language=payload.language)
     remedies = _calculate_kp_remedies(
         planets=planets_table,
@@ -2175,6 +2701,7 @@ def _calculate_kp_inner(
         planet_significators=planet_sigs,
         house_significators=house_sigs,
         life_events=life_events,
+        unified_event_timing=unified_event_timing,
         aspects=aspects,
         badhaka_maraka=badhaka_maraka,
         horary_details=horary_details,
