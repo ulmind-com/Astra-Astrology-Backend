@@ -1149,6 +1149,19 @@ def enrich_kundli_response_data(
         lang=lang,
     )
 
+    try:
+        from app.services.astrology.bnn_natal_engine import evaluate_bnn_natal_analysis
+
+        bnn_natal_analysis = evaluate_bnn_natal_analysis(
+            d1_planets=d1_chart_planets,
+            d1_asc_sign=asc_sign_idx + 1,
+            raw_planets=raw_planets,
+            gender=getattr(payload, "gender", "male") or "male",
+            language=lang,
+        )
+    except Exception:
+        bnn_natal_analysis = None
+
     return {
         "chalit_planets": chalit_planets,
         "chalit_asc_sign": asc_sign_idx + 1,
@@ -1165,4 +1178,5 @@ def enrich_kundli_response_data(
         "topic_reports": topic_reports,
         "numerology_name_sync": numerology_sync,
         "tajika_annual": tajika_annual,
+        "bnn_natal_analysis": bnn_natal_analysis,
     }

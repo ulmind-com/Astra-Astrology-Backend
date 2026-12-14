@@ -1681,6 +1681,7 @@ class KundliCalculateResponse(BaseModel):
     numerology_name_sync: KundliNumerologySync | None = None
     tajika_annual: dict[str, Any] | None = None
     unified_event_timing: list[UnifiedEventTimingItem] = Field(default_factory=list)
+    bnn_natal_analysis: dict[str, Any] | None = None
 
     selected_language: str = "en"
     translations: dict[str, Any] = Field(default_factory=dict)

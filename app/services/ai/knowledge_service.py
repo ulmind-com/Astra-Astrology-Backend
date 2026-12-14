@@ -158,8 +158,11 @@ async def seed_initial_knowledge_from_resources(force_reseed: bool = False) -> i
     lal_kitab_count = await AIKnowledgeDoc.find(
         AIKnowledgeDoc.category == "lal_kitab", AIKnowledgeDoc.is_active == True
     ).count()
+    bnn_count = await AIKnowledgeDoc.find(
+        AIKnowledgeDoc.category == "bnn_nadi", AIKnowledgeDoc.is_active == True
+    ).count()
 
-    needs_upgrade = existing_count < 150 or tarot_count == 0 or lal_kitab_count == 0
+    needs_upgrade = existing_count < 150 or tarot_count == 0 or lal_kitab_count == 0 or bnn_count == 0
     if not force_reseed and not needs_upgrade:
         await _seed_default_custom_rules(force_reseed=False)
         return existing_count
@@ -210,6 +213,7 @@ async def seed_initial_knowledge_from_resources(force_reseed: bool = False) -> i
 
     # Categorization mapping based on directory / filename
     category_map = {
+        "bnn": "bnn_nadi",
         "kundli": "kundli",
         "kaal-purusha": "kundli",
         "nakshatra": "nakshatra",
@@ -474,7 +478,7 @@ async def _seed_default_custom_rules(force_reseed: bool = False) -> None:
     non_learned_count = await AICustomRule.find(
         AICustomRule.category != "learned", AICustomRule.is_active == True
     ).count()
-    if non_learned_count >= 29 and not force_reseed:
+    if non_learned_count >= 35 and not force_reseed:
         return
 
     # Always preserve admin-approved feedback rules (`category == "learned"`)
@@ -806,6 +810,85 @@ async def _seed_default_custom_rules(force_reseed: bool = False) -> None:
             remedy_en="Verify accurate birth time and Ruling Planets (Lagna lord/starlord, Moon lord/starlord, Day lord) for precision timing.",
             remedy_hi="सटीक केपी फलकथन के लिए सही जन्म समय और रूलिंग प्लैनेट्स का मिलान आवश्यक है।",
             priority=9,
+            is_active=True,
+        ),
+        # --- BHRIGU NANDI NADI (BNN) & MEDICAL ASTROLOGY MASTER RULES ---
+        AICustomRule(
+            rule_title="ভৃগু নন্দী নাড়ী (BNN): বিবাহ, প্রেম, পুনর্মিলন ও বিশ্বস্ততা সূত্র",
+            trigger_keywords=["bnn", "nadi", "ভৃগু নন্দী", "নন্দী নাড়ী", "ex return", "প্রাক্তন", "পুনর্মিলন", "reconciliation", "loyalty", "ভালোবাসা"],
+            category="bnn_nadi",
+            response_bn="ভৃগু নন্দী নাড়ী (BNN) মতে পুরুষের জন্য শুক্র এবং নারীর জন্য মঙ্গল বিবাহ ও সম্পর্কের মূল কারক। গোচরের বৃহস্পতি যখন জন্মকালীন শুক্র/মঙ্গলের ১-৫-৭-৯ ত্রিকোণে আসে, তখন বিবাহ বা গভীর সম্পর্কের যোগ সক্রিয় হয়। শুক্র+বুধ (১-৫-৯ বা ২য়ে) আকর্ষণ, শুক্র+মঙ্গল+রাহু/বুধ প্রেমজ/আন্তঃসাংস্কৃতিক বিবাহ এবং জন্মছকে বক্রী শুক্র/মঙ্গল বা গোচর বক্রী গ্রহ প্রাক্তন সঙ্গীর ফিরে আসা (Patch-up) নির্দেশ করে। কারকের সাথে বৃহস্পতি+সূর্য থাকলে ১০০% বিশ্বস্ততা ও রাহু+বুধ থাকলে গোপন/দ্বৈত আকর্ষণ সতর্কতা দেখা যায়।",
+            response_en="In BNN, Venus is the wife/relationship Karaka for men and Mars is the husband Karaka for women. Marriage triggers when transit Jupiter connects 1/5/7/9 with the Karaka (primary cycle ages 25–36; early 13–24). Venus+Mars+Mercury/Rahu shows love/inter-cultural bonds; natal/transit retrograde Venus/Mars sparks Ex-partner patch-up; Jupiter+Sun with Karaka ensures loyalty while Ketu causes sudden breakup unless Jupiter intervenes.",
+            response_hi="भृगु नंदी नाड़ी (BNN) के अनुसार पुरुष में शुक्र और महिला में मंगल विवाह कारक हैं। गोचर गुरु जब कारक से 1-5-7-9 संबंध बनाता है तब विवाह होता है। शुक्र+बुध आकर्षण, शुक्र+मंगल+राहु/बुध प्रेम विवाह, वक्री शुक्र/मंगल एक्स-पार्टनर की वापसी, तथा गुरु+सूर्य संबंध पूर्ण निष्ठा दर्शाता है।",
+            remedy_bn="গোচর বৃহস্পতির শুভ সংযোগ পর্যন্ত সম্পর্কের ক্ষেত্রে ধৈর্য ও স্বচ্ছ কথোপকথন বজায় রাখুন; বৃহস্পতি ও বিবাহ-কারকের উপাসনা সম্পর্ক স্থায়ী করে।",
+            remedy_en="Practice transparent communication and wait for transit Jupiter blessings over natal Venus/Mars before major relationship shifts.",
+            remedy_hi="गोचर गुरु के कारक से जुड़ने तक धैर्य व स्पष्ट संवाद रखें; बृहस्पतिवार के उपाय वैवाहिक स्थिरता देते हैं।",
+            priority=10,
+            is_active=True,
+        ),
+        AICustomRule(
+            rule_title="BNN দাম্পত্য বিরোধ, বিবাহবিচ্ছেদ, ভরণপোষণ ও আইনি মীমাংসা",
+            trigger_keywords=["divorce", "বিবাহবিচ্ছেদ", "alimony", "ভরণপোষণ", "custody", "মামলা", "settlement", "out of court", "মীমাংসা", "तलाक", "एलिमनी"],
+            category="bnn_nadi",
+            response_bn="BNN বিবাহ-বিবাদ শাস্ত্র মতে শুক্র/মঙ্গলের ২য় ভাবে কেতু 'ভাব-বিচ্ছেদ' তৈরি করে এবং পাপ-কর্তরী যোগ দাম্পত্য দূরত্ব বাড়ায়। তবে কেতুর পর বৃহস্পতি বা বুধ থাকলে আলোচনায় মীমাংসা হয়ে বিবাহ টিকে যায়। শনি ও মঙ্গলের মাঝে বুধ থাকলে আদালতের বাইরে (Out-of-court) সমঝোতা হয়; শুক্র+রাহু+শনি (পুরুষ) বা মঙ্গল+রাহু (নারী) আর্থিক নিষ্পত্তি/ভরণপোষণ নির্দেশ করে। সন্তানের কাস্টডি বৃহস্পতি থেকে বুধ ও কেতুর নিকটতম ডিগ্রি অনুযায়ী বিচার হয়।",
+            response_en="BNN Marriage Dispute Rules: Ketu in 2nd (Bhava-Viccheda) or 1-5-9 from Venus/Mars without Jupiter signals separation, whereas Ketu followed by Jupiter/Mercury brings mediation & saves the marriage. Mercury between Saturn & Mars produces out-of-court settlement; transit Jupiter crossing Mars/Saturn/Rahu ends litigation; Venus+Rahu+Saturn (male) / Mars+Rahu (female) signal alimony settlement; child custody aligns with closest degree of Mercury/Ketu to Jupiter.",
+            response_hi="BNN विवाद व कानूनी नियम: कारक से दूसरे या त्रिकोण में केतु अलगाव देता है, पर केतु के आगे गुरु या बुध हो तो मध्यस्थता से विवाह बच जाता है। शनि-मंगल के मध्य बुध कोर्ट के बाहर समझौता कराता है। गुरु का गोचर मंगल/शनि/राहु को पार करते ही मुकदमा समाप्त होता है; संतान कस्टडी गुरु से बुध/केतु के निकटतम अंश से देखी जाती है।",
+            remedy_bn="আইনি জটিলতা চলাকালীন সমস্ত আর্থিক নথি স্বচ্ছ রাখুন এবং গুরুজনদের (বৃহস্পতি+সূর্য+শনি) মধ্যস্থতা গ্রহণ করুন।",
+            remedy_en="Keep joint financial records clean and favor mediated elders' settlement whenever Mercury bridges Saturn and Mars.",
+            remedy_hi="वित्तीय अभिलेख स्पष्ट रखें और बुजुर्गों व मध्यस्थता के माध्यम से शांत समाधान को प्राथमिकता दें।",
+            priority=10,
+            is_active=True,
+        ),
+        AICustomRule(
+            rule_title="BNN বিদেশ যাত্রা, উচ্চশিক্ষা, দেশ-দিক, ভিসা ও PR (স্থায়ী বসবাস)",
+            trigger_keywords=["foreign", "বিদেশ", "abroad", "visa", "ভিসা", "green card", "pr", "অভিবাসন", "study abroad", "onsite", "mnc", "विदेश", "वीजा"],
+            category="bnn_nadi",
+            response_bn="BNN মতে বৃহস্পতি+চন্দ্র মূল ভ্রমণ যোগ; রাহু দীর্ঘ দূরত্ব/বিদেশ এবং কেতু স্বল্প/তীর্থযাত্রা দেয়। মকরে বৃহস্পতি, ধনুতে চন্দ্র, রাহু-কেতু অক্ষের বাইরে শনি এবং ৪র্থ ভাবে পাপগ্রহ প্রবাস ও বিদেশ-আয় নিশ্চিত করে। শনি+রাহু+বুধ (IT/ইঞ্জিনিয়ারিং), শনি+রাহু+শুক্র (হোটেল/লাক্সারি), শনি+সূর্য+রাহু (MNC ট্রান্সফার), এবং বুধ+বৃহস্পতি+রাহু বিদেশে উচ্চশিক্ষা ও বৃত্তি দেয়। দিক নির্ণয়: পূর্ব/অস্ট্রেলিয়া-জাপান (১,৫,৯ রাশি), পশ্চিম/USA-UK-কানাডা (৩,৭,১১ রাশি), উত্তর/ইউরোপ-রাশিয়া (৪,৮,১২ রাশি)। সূর্য+রাহু ২২-২৪ ও ২৭-৩০ বয়সে PR/ভিসা সাফল্য আনে।",
+            response_en="BNN Foreign Travel Canon: Jupiter+Moon gives travel (Rahu=overseas, Ketu=short). Jupiter in Capricorn, Moon in Sagittarius, Saturn outside Rahu-Ketu axis, and malefics in 4th favor living/earning abroad. Saturn+Rahu+Mercury=IT/Engg, +Venus=Hotel, +Sun=MNC transfer. Study abroad=Mercury+Jupiter+Rahu. Country Directions: East signs (1,5,9)=Australia/Japan/East Asia; West (3,7,11)=USA/UK/Canada; North (4,8,12)=N.Europe/Russia. Un-afflicted Sun+Rahu grants PR around ages 22–24 & 27–30; Moon conjunction/2nd shows travel companions.",
+            response_hi="BNN विदेश यात्रा नियम: गुरु+चंद्र यात्रा कराते हैं (राहु=विदेश, केतु=छोटी यात्रा)। मकर में गुरु, धनु में चंद्र, राहु-केतु अक्ष से बाहर शनि विदेश निवास पक्का करते हैं। शनि+राहु+बुध=IT, +शुक्र=होटल, +सूर्य=MNC। शिक्षा दिशाएं: 1,5,9=पूर्व (ऑस्ट्रेलिया/जापान), 3,7,11=पश्चिम (USA/UK/कनाडा), 4,8,12=उत्तर (उत्तरी यूरोप)। सूर्य+राहु 22-24 व 27-30 उम्र में PR दिलाता है।",
+            remedy_bn="ভিসা ও PR অনুমোদনের আগে জন্মকালীন সূর্য-বুধের ওপর বৃহস্পতি বা রাহু গোচরের সময় আবেদন করা অত্যন্ত ফলদায়ক।",
+            remedy_en="Apply for key visas/PR when transit Jupiter or Rahu aspects natal Mercury+Sun; verify compliance carefully if Mars/Ketu afflicts Sun+Rahu.",
+            remedy_hi="वीजा व PR आवेदन तब करें जब गोचर गुरु या राहु जन्म के बुध+सूर्य से शुभ संबंध बनाए।",
+            priority=10,
+            is_active=True,
+        ),
+        AICustomRule(
+            rule_title="BNN সন্তান প্রাপ্তি, সময়, গর্ভপাত প্রতিরোধ, IVF ও যমজ যোগ",
+            trigger_keywords=["childbirth", "progeny", "সন্তান", "পুত্ৰ", "কন্যা", "ivf", "twins", "যমজ", "miscarriage", "adoption", "দত্তক", "संतान", "जुड़वां"],
+            category="bnn_nadi",
+            response_bn="BNN সন্তান সূত্র (নারীর ছক প্রধান) মতে সূর্য প্রথম পুত্র (মঙ্গল ২য় পুত্র) এবং শুক্র প্রথম কন্যা (বুধ ২য় কন্যা ও ৩য় সন্তান) নির্দেশ করে; জীবকারক বৃহস্পতি থেকে ১, ২, ৩, ৫, ৭, ৯ বা ১১শ ভাবে সূর্য/শুক্র থাকলে সন্তান নিশ্চিত। শনি সংযোগ বা সূর্য-শনি-বৃহস্পতির সংযোগহীনতায় ৯–১২ বছর বিলম্ব হতে পারে। বৃহস্পতি-মঙ্গল সরাসরি সংযোগে সিজারিয়ান, বৃহস্পতির ৫মে চন্দ্র/কর্কটে দত্তক, মঙ্গল+চন্দ্রে IVF, এবং সূর্য+রাহু/কেতু গ্রহণে প্রসবকালীন বিশেষ চিকিৎসা-যত্ন আবশ্যক।",
+            response_en="BNN Childbirth Rules: Sun (1st son), Venus (1st daughter), Mars (2nd son), Mercury (2nd daughter / 3rd child) in houses 1,2,3,5,7,9,11 from Jupiter promise progeny. Absent Sun–Saturn–Jupiter connection delays childbirth by 9–12 years. Moon/Cancer 5th from Jupiter = Adoption; Moon+Mars 5th from Jupiter = IVF; direct Jupiter–Mars link = C-section delivery; Sun+Rahu = twins/medical care; Sun+Ketu or 5th/7th malefics require prenatal vigilance.",
+            response_hi="BNN संतान सूत्र: गुरु से 1,2,3,5,7,9,11वें भाव में सूर्य (पुत्र) या शुक्र (पुत्री) होने पर संतान सुनिश्चित है; दूसरा पुत्र मंगल व दूसरी पुत्री/तीसरी संतान बुध से देखी जाती है। सूर्य-शनि-गुरु संबंध न हो तो 9-12 वर्ष विलंब संभव है। गुरु से 5वें चंद्र/कर्क में गोद लेने का योग, मंगल+चंद्र से IVF, गुरु+मंगल से सी-सेक्शन व सूर्य+राहु से जुड़वां संतान योग बनता है।",
+            remedy_bn="গর্ভাবস্থার প্রথম ৩ মাসে গোচর বৃহস্পতির অবস্থান ও সূর্য-চন্দ্র-বৃহস্পতির শান্তি এবং নিয়মিত স্ত্রীরোগ বিশেষজ্ঞের পরামর্শ মেনে চলুন।",
+            remedy_en="Combine regular medical prenatal monitoring with Jupiter/Sun vitality support whenever Sun+Rahu/Ketu or Jupiter Paap-Kartari appears.",
+            remedy_hi="नियमित चिकित्सीय देखरेख के साथ बृहस्पति और सूर्य की शांति हेतु उपाय करें।",
+            priority=10,
+            is_active=True,
+        ),
+        AICustomRule(
+            rule_title="BNN সম্পত্তি, নিজস্ব গৃহ, রেন্টাল ইনকাম, লোন ও দলিল সুরক্ষা",
+            trigger_keywords=["property", "real estate", "সম্পত্তি", "বাড়ি", "জমি", "flat", "rental", "ভাড়া", "emi", "home loan", "संपत्ति", "मकान", "किराया"],
+            category="bnn_nadi",
+            response_bn="BNN সম্পত্তি জ্যোতিষ মতে মঙ্গল (জমি/প্লট), শুক্র (রেডি ফ্ল্যাট/বাংলো), শনি (পুরনো বাড়ি/নির্মাণ/কৃষিজমি), বুধ (দোকান/একাধিক সম্পত্তি), রাহু (কর্নার/বিদেশি জমি) ও কেতু (সঙ্কীর্ণ গলি/বিবাদ) মূল কারক। জীবকারক বৃহস্পতির সাথে মঙ্গল/শুক্র যুক্ত হলে নিজস্ব গৃহ নিশ্চিত। মঙ্গল+শুক্র+রাহু বিলাসবহুল বাড়ি, মঙ্গল+বুধ+শুক্র আজীবন রেন্টাল ইনকাম এবং শনি+মঙ্গল+বৃহস্পতি শুভ ঋণ/EMI-তে বাড়ি দেয়। রাশি দিক: ১/৫/৯=পূর্ব, ২/৬/১০=দক্ষিণ, ৩/৭/১১=পশ্চিম, ৪/৮/১২=উত্তর। দুর্বল মঙ্গলে স্ত্রী/সন্তানের নামে নিবন্ধন শুভ।",
+            response_en="BNN Property Canon: Jupiter connected to Mars (land) or Venus (flat/home) assures own house; transit Jupiter over Mars/Venus times first purchase while transit Saturn over Mars starts construction. Mars+Venus+Rahu = luxury bungalow; Mars+Mercury+Venus = steady rental income; Saturn+Mars+Jupiter = safe EMI/home loan; Mars+Mercury = commercial/multiple properties; Mars+Saturn/Moon = village/agri land. Directions by Mars/trine sign: 1,5,9=East; 2,6,10=South; 3,7,11=West; 4,8,12=North.",
+            response_hi="BNN संपत्ति सूत्र: गुरु का मंगल (भूमि) या शुक्र (फ्लैट/मकान) से संबंध अपना घर पक्का करता है। मंगल+शुक्र+राहु=आलीशान बंगला, मंगल+बुध+शुक्र=नियमित रेंटल आय, शनि+मंगल+गुरु=शुभ होम लोन, मंगल+केतु/राहु पीड़ित होने पर कानूनी दस्तावेजों की जांच जरूरी। कमजोर मंगल में जीवनसाथी/संतान के नाम संपत्ति शुभ होती है।",
+            remedy_bn="মঙ্গল-রাহু বা মঙ্গল-কেতুর সংযোগ থাকলে জমি/ফ্ল্যাট কেনার আগে টাইটেল ডিড, সরকারি কাগজ ও পারিবারিক সম্মতি যাচাই করুন।",
+            remedy_en="Verify title deeds & sibling clarity thoroughly before closing deals when Mars connects closely with Ketu or Rahu.",
+            remedy_hi="मंगल-राहु या मंगल-केतु योग में रजिस्ट्री से पहले सभी टाइटल दस्तावेज भली-भांति जांचें।",
+            priority=10,
+            is_active=True,
+        ),
+        AICustomRule(
+            rule_title="BNN মেডিকেল জ্যোতিষ (নবগ্রহ ও ১২ রাশি) এবং বক্রী গ্রহের পূর্বকর্ম",
+            trigger_keywords=["medical astrology", "মেডিকেল জ্যোতিষ", "vakri", "বক্রী গ্রহ", "retrograde karma", "রোগ নির্ণয়", "वक्री ग्रह", "मेडिकल ज्योतिष"],
+            category="bnn_nadi",
+            response_bn="BNN মেডিকেল জ্যোতিষ অনুসারে সূর্য (৬/৭/৮ — হজম, চোখ, বিপি, অ্যাসিডিটি), চন্দ্র (৬/৮/৯/১২ — বুক, ফুসফুস, কফ, ঘুম), মঙ্গল (৪/৬/৮ — রক্ত, ফোঁড়া, চোট, কিডনি স্টোন, PCOD), বুধ (৬/৮/১২ — স্নায়ু, চুল পড়া, দাঁত, আলসার), বৃহস্পতি (১/৬/৮ — শ্বাস, লিভার, পিঠ/ঘাড়), শুক্র (৬/৮ — কিডনি, গলব্লাডার স্টোন, প্রজনন), শনি (একা ব্যথা, ৬/৮-এ অন্য গ্রহের সাথে যুক্ত হলে সেই রোগ দীর্ঘায়িত করে), রাহু (অ্যালার্জি/অবসাদ) ও কেতু (ব্লকেজ/স্নায়ু/হার্নিয়া) নির্দেশ করে। বক্রী মঙ্গল (ছোট ভাই/জমি), বক্রী শনি (বড় ভাই/বিলম্বিত কর্মফল), বক্রী বৃহস্পতি (গুরু/পিতা/পুত্র), বক্রী শুক্র (প্রাক্তন/স্ত্রী) ও বক্রী বুধ (পড়াশোনার থেকে আলাদা পেশা) এর অসমাপ্ত কর্ম জাগ্রত করে।",
+            response_en="BNN Medical Astrology maps ailments across houses & Malefics: Sun(6,7,8: digestion/BP/eyes/acidity), Moon(6,8,9,12: lungs/phlegm/sleep), Mars(4,6,8: blood/BP/boils/stones/PCOD), Mercury(6,8,12: nerves/hair/ulcers), Jupiter(1,6,8: liver/asthma/back), Venus(6,8: kidney/GB stone/reproductive), Saturn(pain alone; prolongs conjunct planet's illness in 6/8), Rahu(allergies/anxiety), Ketu(blockages/nerves/hernia), plus 12 Rashi body zones. Retrograde planets (Vakri) trigger pending past karma: Mars(brother/land), Saturn(elder brother/delayed work reward), Jupiter(guru/father), Venus(past love/spouse), Mercury(education vs profession shift).",
+            response_hi="BNN मेडिकल ज्योतिष: सूर्य (6,7,8: पाचन/बीपी/नेत्र), चंद्र (6,8,9,12: फेफड़े/कफ/नींद), मंगल (4,6,8: रक्त/चोट/स्टोन/PCOD), बुध (6,8,12: नसें/बाल/अल्सर), गुरु (1,6,8: लिवर/श्वास), शुक्र (6,8: किडनी/स्टोन), शनि (अकेले दर्द, 6/8 में साथ बैठे ग्रह के रोग को लंबा करता है), राहु (एलर्जी/नींद) व केतु (ब्लॉकेज/नसें)। वक्री ग्रह लंबित पूर्वकर्म सक्रिय करते हैं।",
+            remedy_bn="মেডিকেল যোগ কেবল প্রতিরোধমূলক সতর্কতা; উপসর্গ দেখা দিলে সর্বদা যোগ্য চিকিৎসকের পরামর্শের পাশাপাশি সংশ্লিষ্ট গ্রহের উপায় পালন করুন।",
+            remedy_en="Treat BNN medical flags as preventive awareness alongside qualified medical diagnosis and balanced planetary discipline.",
+            remedy_hi="मेडिकल ज्योतिष को निवारक जागरूकता मानें और लक्षण होने पर योग्य चिकित्सक की सलाह अवश्य लें।",
+            priority=10,
             is_active=True,
         ),
     ]

@@ -812,6 +812,54 @@ def bnn_5year_event_timeline(
                         "is_dt": False,
                     })
 
+        # Additional client `rules.docx` BNN Transit Rules (Lagna/5th Promotion, Cancer/Moon Home Change, Aquarius/Pisces Saturn)
+        jup_h = ((signs["Jupiter"] - natal_asc_sign) % 12) + 1
+        if jup_h in (1, 5):
+            cat_bucket.setdefault("career", []).append({
+                "key": f"rules_docx:jup_h{jup_h}",
+                "trigger": f"{_planet_loc('Jupiter', lang)} -> H{jup_h} ({_sign_loc(signs['Jupiter'], lang)})",
+                "desc": _tri_pick(
+                    lang,
+                    f"BNN Rule: Jupiter transiting Lagna/5th (H{jup_h}) expands career growth, promotion, authority & new responsibilities.",
+                    f"বিএনএন সূত্র: লগ্ন বা ৫মে (H{jup_h}) বৃহস্পতির গোচর কর্মোন্নতি, পদোন্নতি, মান-সম্মান ও নতুন দায়িত্ব এনে দেয়।",
+                    f"BNN सूत्र: लग्न या पंचम भाव (H{jup_h}) में गुरु गोचर करियर उन्नति, पदोन्नति और सम्मान बढ़ाता है।",
+                ),
+                "is_dt": False,
+            })
+        if signs["Jupiter"] == 4 or (natal_map.get("Moon") and signs["Jupiter"] == natal_map["Moon"]):
+            cat_bucket.setdefault("property", []).append({
+                "key": f"rules_docx:jup_home_{signs['Jupiter']}",
+                "trigger": f"{_planet_loc('Jupiter', lang)} -> {_sign_loc(signs['Jupiter'], lang)}",
+                "desc": _tri_pick(
+                    lang,
+                    "BNN Rule: Jupiter crossing Cancer or natal Moon activates shifting residence, home purchase/entry, or relocation.",
+                    "বিএনএন সূত্র: কর্কট রাশি বা জন্ম চন্দ্রের ওপর বৃহস্পতির গোচর গৃহ পরিবর্তন, নতুন গৃহে প্রবেশ বা আবাস স্থানান্তরের যোগ আনে।",
+                    "BNN सूत्र: कर्क राशि या जन्म चंद्र पर गुरु गोचर घर बदलने, नए मकान में प्रवेश या निवास परिवर्तन का योग बनाता है।",
+                ),
+                "is_dt": False,
+            })
+        if signs["Saturn"] in (11, 12):
+            sat_sig = _sign_loc(signs["Saturn"], lang)
+            sat_txt = (
+                (
+                    "BNN Rule: Saturn in Aquarius highlights leg and ankle care.",
+                    "বিএনএন সূত্র: কুম্ভে শনি গোচরে পা ও গোড়ালির যত্ন প্রয়োজন।",
+                    "BNN सूत्र: कुंभ में शनि गोचर से पैरों व टखनों की देखभाल करें।",
+                )
+                if signs["Saturn"] == 11
+                else (
+                    "BNN Rule: Saturn in Pisces advises foot sole & heel relaxation care.",
+                    "বিএনএন সূত্র: মীনে শনি গোচরে পায়ের পাতা ও তলার যত্ন নেওয়া উচিত।",
+                    "BNN सूत्र: मीन में शनि गोचर से पैरों के तलवों की विशेष देखभाल करें।",
+                )
+            )
+            cat_bucket.setdefault("health", []).append({
+                "key": f"rules_docx:sat_sign_{signs['Saturn']}",
+                "trigger": f"{_planet_loc('Saturn', lang)} -> {sat_sig}",
+                "desc": _tri_pick(lang, *sat_txt),
+                "is_dt": False,
+            })
+
         # Double-Transit House Activations (Jupiter & Saturn together)
         for h in dt_houses:
             cat, h_lbl_tri, h_desc_tri = _DOUBLE_TRANSIT_HOUSES[h]

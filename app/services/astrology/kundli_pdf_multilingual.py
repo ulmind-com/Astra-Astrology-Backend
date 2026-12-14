@@ -2723,6 +2723,58 @@ def build_multilingual_kundli_pdf(
     </table>
     """)
 
+    # Bhrigu Nandi Nadi (BNN) Complete 8-Domain Natal Blueprint (localized)
+    bnn_natal_loc = kd.get("bnn_natal_analysis") if kd.get("selected_language") == lang else None
+    if not isinstance(bnn_natal_loc, dict) or not bnn_natal_loc.get("domains"):
+        from types import SimpleNamespace as _BNN_NS
+        from app.services.astrology.bnn_natal_engine import evaluate_bnn_natal_analysis
+
+        _bnn_pl = [
+            _BNN_NS(
+                name=p.get("name", ""),
+                sign_num=int(p.get("sign_num", 1) or 1),
+                house_num=int(p.get("house_num", 1) or 1),
+                is_retrograde=bool(p.get("is_retrograde", False)),
+            )
+            for p in kd.get("d1_planets", [])
+            if isinstance(p, dict)
+        ]
+        bnn_natal_loc = evaluate_bnn_natal_analysis(
+            d1_planets=_bnn_pl,
+            d1_asc_sign=d1_asc_sign,
+            raw_planets=None,
+            gender=payload.gender,
+            language=lang,
+        )
+    bnn_doms = bnn_natal_loc.get("domains") or []
+    if bnn_doms:
+        bnn_rows_html = []
+        for dom in bnn_doms:
+            d_ttl = dom.get("title", "")
+            for ins in dom.get("insights", []):
+                bnn_rows_html.append(
+                    f"<tr><td class='left'><b>{_esc(d_ttl)}</b><br/><small>{_esc(ins.get('badge', ''))}</small></td>"
+                    f"<td class='left'><b>{_esc(ins.get('headline', ''))}</b></td>"
+                    f"<td class='left'>{_esc(ins.get('detail', ''))}</td></tr>"
+                )
+        for ch_i in range(0, len(bnn_rows_html), 8):
+            chunk = bnn_rows_html[ch_i : ch_i + 8]
+            hdr = (
+                ("ভৃগু নন্দী নাড়ী (BNN) ৮-বিভাগ জন্মছক ও মেডিকেল বিশ্লেষণ" if is_bn else "भृगु नंदी नाड़ी (BNN) 8-विभाग जन्म कुंडली एवं मेडिकल विश्लेषण")
+                if ch_i == 0
+                else ("ভৃগু নন্দী নাড়ী (BNN) বিশ্লেষণ (চলমান)" if is_bn else "भृगु नंदी नाड़ी (BNN) विश्लेषण (क्रमशः)")
+            )
+            _queue_html(f"""
+            <h2 class="ph">{hdr}</h2>
+            <p class="psub">{'১-৫-৯ ত্রিকোণ, বক্রী কর্ম, প্রেম-বিবাহ, আইনি সুরক্ষা, বিদেশ/PR, সন্তান, সম্পত্তি ও মেডিকেল জ্যোতিষ।' if is_bn else '1-5-9 त्रिकोण, वक्री कर्म, प्रेम-विवाह, कानूनी सुरक्षा, विदेश/PR, संतान, संपत्ति एवं मेडिकल ज्योतिष।'}</p>
+            <table>
+              <tr><th class="gold">{'বিভাগ ও সূত্র' if is_bn else 'विभाग व सूत्र'}</th>
+                  <th class="gold">{'মূল সংযোগ' if is_bn else 'मुख्य संयोग'}</th>
+                  <th class="gold">{'ফলাফল ও নির্দেশ' if is_bn else 'फल एवं मार्गदर्शन'}</th></tr>
+              {''.join(chunk)}
+            </table>
+            """)
+
     # =========================================================================
     # PAGES 107-112: KRISHNAMURTI PADDHATI (KP SYSTEM - 6 PAGES)
     # =========================================================================

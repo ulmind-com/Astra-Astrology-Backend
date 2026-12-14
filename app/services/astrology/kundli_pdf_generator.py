@@ -3478,6 +3478,47 @@ def generate_comprehensive_kundli_pdf(
     story.append(siddh_tbl)
     story.append(Spacer(1, 12))
 
+    # Bhrigu Nandi Nadi (BNN) Complete 8-Domain Natal Combinations & Medical Map
+    bnn_natal_pdf = kd.get("bnn_natal_analysis")
+    if not isinstance(bnn_natal_pdf, dict) or not bnn_natal_pdf.get("domains"):
+        from app.services.astrology.bnn_natal_engine import evaluate_bnn_natal_analysis
+
+        bnn_natal_pdf = evaluate_bnn_natal_analysis(
+            d1_planets=kd_res.d1_planets,
+            d1_asc_sign=kd_res.d1_asc_sign,
+            raw_planets=None,
+            gender=payload.gender,
+            language="en",
+        )
+    bnn_domains = bnn_natal_pdf.get("domains") or []
+    if bnn_domains:
+        story.append(_chapter_header("bnn_natal", "BHRIGU NANDI NADI (BNN) 8-DOMAIN NATAL BLUEPRINT"))
+        story.append(Paragraph("Directional 1-5-9 trines, 2nd/12th sequences, Vakri karma, Foreign PR, Progeny, Property &amp; Medical Astrology.", page_subhead))
+        bnn_rows = [[
+            Paragraph("Domain &amp; Rule", table_header),
+            Paragraph("Chart Finding", table_header),
+            Paragraph("Interpretation &amp; Guidance", table_header),
+        ]]
+        for dom in bnn_domains:
+            dom_title = str(dom.get("title", ""))
+            for ins in dom.get("insights", []):
+                bnn_rows.append([
+                    Paragraph(f"<b>{_xml_escape(dom_title)}</b><br/><i>{_xml_escape(str(ins.get('badge', '')))}</i>", table_cell_bold),
+                    Paragraph(_xml_escape(str(ins.get("headline", ""))), table_cell_left),
+                    Paragraph(_xml_escape(str(ins.get("detail", ""))), table_cell_left),
+                ])
+        t_bnn_nat = Table(bnn_rows, colWidths=[115, 145, 260], repeatRows=1)
+        t_bnn_nat.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), GOLD_PRIMARY),
+            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        story.append(t_bnn_nat)
+        story.append(Spacer(1, 12))
+
     # =========================================================================
     # PAGES 107-112: KRISHNAMURTI PADDHATI (KP SYSTEM - 6 PAGES)
     # =========================================================================

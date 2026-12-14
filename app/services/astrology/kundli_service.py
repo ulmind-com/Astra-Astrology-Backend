@@ -2588,5 +2588,6 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
         numerology_name_sync=enriched["numerology_name_sync"],
         tajika_annual=enriched["tajika_annual"],
         unified_event_timing=kp_unified_timing,
+        bnn_natal_analysis=enriched.get("bnn_natal_analysis"),
         selected_language=payload.language,
     )

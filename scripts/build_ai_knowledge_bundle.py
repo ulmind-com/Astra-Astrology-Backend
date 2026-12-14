@@ -58,7 +58,6 @@ from app.services.astrology.rashi_rules import (  # noqa: E402
 )
 from app.services.tarot.cards_data import ALL_TAROT_CARDS  # noqa: E402
 
-BUNDLE_VERSION = 2
 BUNDLE_PATH = BACKEND_ROOT / "app" / "data" / "ai_knowledge_bundle.json.gz"
 
 MAX_CHUNK_CHARS = 900
@@ -85,11 +84,27 @@ EXCLUDED_EXTRACTED_FILES: frozenset[str] = frozenset(
         "mobile-number.txt",
         "kundli/Nakshatra-Predictive-Techniques-Part-2.txt",
         "kundli/Predictive-Techniques-of-Nakshatras.txt",
+        "bnn/BNN_Complete_Marriage_FAQ_Guide.txt",
+        "bnn/BNN_Jyotish_Love_Guide_Astro_Rahul.txt",
+        "bnn/BNN_Marriage_Disputes_And_Legal_Guide (1).txt",
+        "bnn/Bhrigu_Nandi_Nadi_Foreign_Travel_Guide.txt",
+        "bnn/MEDICAL ASTRO 1.txt",
+        "bnn/bnn_childbirth_notes.txt",
+        "bnn/bnn_property_astrology_guide_v2.txt",
     }
 )
 
+BUNDLE_VERSION = 3
+
 _PAGE_BANNER_RE = re.compile(r"=+\s*(?:PAGE|RIJF)\s*\d+\s*=+", re.IGNORECASE)
 _URL_RE = re.compile(r"https?://\S+")
+_PROMO_RE = re.compile(
+    r"(?:(?:Astro\s*Consultant|Expert\s*Bhrigu[^\n]*|Astro\s*Rahul\s*Sharma)[^\n]*|"
+    r"(?:\+?91[\s-]*)?87278[\s-]*03533|"
+    r"(?:WhatsApp(?:\s*(?:Number|Support|for[^\n]*))?|📱)[:\s]*[\d\s\-+()]{7,}|"
+    r"पृष्ठ\s*\d+\s*(?:का|/)\s*\d+|Page\s*\d+\s*(?:of|/)\s*\d+)",
+    re.IGNORECASE,
+)
 _CTRL_SPACE_RE = re.compile(r"[\x00-\x08\x0B\x0C\x0E-\x1F]+")
 _PUA_RE = re.compile(r"[\uE000-\uF8FF\uFFFD]")
 _KRUTI_NOISE_RE = re.compile(r"(?:\b[a-z]*[@\[\]`^][a-z]*\b|[ljy]{2}\s+lkeq)", re.IGNORECASE)
@@ -102,6 +117,7 @@ def clean_source_text(text: str) -> str:
     text = _PUA_RE.sub("", text)
     text = _PAGE_BANNER_RE.sub("\n", text)
     text = _URL_RE.sub("", text)
+    text = _PROMO_RE.sub(" ", text)
     text = text.replace("#N/A", " ")
     text = re.sub(r"\r\n|\r", "\n", text)
     text = re.sub(r"[ \t]+", " ", text)
@@ -240,6 +256,7 @@ def _split_markdown_by_heading(
 def _infer_extracted_category(rel_str: str) -> str:
     low = rel_str.lower()
     category_map = [
+        ("bnn", "bnn_nadi"),
         ("kp", "kundli"),
         ("kaal-purusha", "kundli"),
         ("nakshatra", "nakshatra"),
@@ -620,6 +637,28 @@ def build_bundle() -> tuple[list[dict[str, Any]], dict[str, int]]:
             tags=["siddh_sutra", "lal_kitab", "medical_astrology", "astro_vastu", "gochar", "remedies"],
             source_file="Resource Documents/SIDDH-JYOTISH-SUTRA-CANON.md",
         )
+
+    # 11. Bhrigu Nandi Nadi (BNN) & Medical Astrology Master Canon (all 8 files)
+    bnn_canon_path = REPO_ROOT / "Resource Documents" / "BNN-NAADI-CANON.md"
+    if bnn_canon_path.exists():
+        bnn_md = bnn_canon_path.read_text(encoding="utf-8", errors="ignore")
+        for heading, body in _split_markdown_by_heading(bnn_md, heading_prefix="## "):
+            if "Source Inventory" in heading:
+                continue
+            # Clean markdown formatting that might trigger OCR noise heuristics or collapse bullets
+            clean_body = re.sub(r"`([^`]+)`", r"\1", body)
+            clean_body = re.sub(r"\*\*([^*]+)\*\*", r"\1", clean_body)
+            clean_body = re.sub(r"\n(?=- |1\. |\d+\. |### )", "\n\n", clean_body)
+            clean_body = clean_body.replace("|", " · ").replace("---", "")
+            b.add_chunked(
+                base_title=f"Bhrigu Nandi Nadi (BNN): {heading or 'Core Rules'}",
+                category="bnn_nadi",
+                text=clean_body,
+                tags=["bnn", "bnn_nadi", "bhrigu_nandi_nadi", "marriage", "foreign_travel", "childbirth", "property", "medical_astrology", "retrograde"],
+                source_file="Resource Documents/BNN-NAADI-CANON.md",
+                chunk_size=750,
+                overlap=80,
+            )
 
     # Save gzipped bundle cleanly
     counts: dict[str, int] = {}
