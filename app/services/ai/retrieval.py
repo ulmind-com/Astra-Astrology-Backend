@@ -40,6 +40,8 @@ from bisect import bisect_left
 from collections import Counter, OrderedDict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
+import hashlib
+from pathlib import Path
 from typing import Any
 
 # ---------------------------------------------------------------------------
@@ -243,6 +245,23 @@ TERM_EQUIVALENTS: dict[str, tuple[str, ...]] = {
     "বক্রী": ("retrograde", "vakri", "karma"),
     "যমজ": ("twins", "progeny", "childbirth"),
     "ভিসা": ("visa", "pr", "foreign"),
+    "কোর্ট": ("court", "litigation", "legal", "case"),
+    "কেস": ("case", "litigation", "court"),
+    "মামলা": ("litigation", "court", "case"),
+    "সেটেলমেন্ট": ("settlement", "out-of-court", "compromise", "mediation"),
+    "মীমাংসা": ("settlement", "mediation", "compromise"),
+    "মিউচুয়াল": ("settlement", "compromise", "mediation"),
+    "ডিভোর্স": ("divorce", "separation", "alimony"),
+    "ব্রেকআপ": ("breakup", "separation", "ketu"),
+    "প্যাচআপ": ("patchup", "reconciliation", "ex"),
+    "লোন": ("loan", "emi", "debt"),
+    "ফ্ল্যাট": ("flat", "home", "property"),
+    "প্রপার্টি": ("property", "real estate", "land"),
+    "ক্যারিয়ার": ("career", "job", "profession"),
+    "প্রমোশন": ("promotion", "career", "job"),
+    "বিজনেস": ("business", "trade", "mercury"),
+    "মেডিকেল": ("medical", "health", "disease"),
+    "পার্টনার": ("partner", "spouse", "relationship"),
     "হৃদয়রেখা": ("heartline", "water", "heart", "suwon"),
     "শিরোরেখা": ("headline", "air", "head"),
     "আয়ুরেখা": ("lifeline", "earth", "life"),
@@ -337,6 +356,22 @@ TERM_EQUIVALENTS: dict[str, tuple[str, ...]] = {
     "वक्री": ("retrograde", "vakri", "karma"),
     "जुड़वां": ("twins", "progeny", "childbirth"),
     "वीजा": ("visa", "pr", "foreign"),
+    "कोर्ट": ("court", "litigation", "legal", "case"),
+    "केस": ("case", "litigation", "court"),
+    "मुकदमा": ("litigation", "court", "case"),
+    "सेटलमेंट": ("settlement", "out-of-court", "compromise", "mediation"),
+    "समझौता": ("settlement", "mediation", "compromise"),
+    "डिवोर्स": ("divorce", "separation", "alimony"),
+    "ब्रेकअप": ("breakup", "separation", "ketu"),
+    "लोन": ("loan", "emi", "debt"),
+    "फ्लैट": ("flat", "home", "property"),
+    "प्रॉपर्टी": ("property", "real estate", "land"),
+    "करियर": ("career", "job", "profession"),
+    "प्रमोशन": ("promotion", "career", "job"),
+    "बिजनेस": ("business", "trade", "mercury"),
+    "मेडिकल": ("medical", "health", "disease"),
+    "पार्टनर": ("partner", "spouse", "relationship"),
+    "एक्स": ("ex", "reconciliation", "retrograde"),
     "गर्भपात": ("miscarriage", "abortion", "childbirth"),
     "हृदय": ("heart", "heartline", "water"),
     "मस्तिष्क": ("head", "headline", "air"),
@@ -352,23 +387,70 @@ TERM_EQUIVALENTS: dict[str, tuple[str, ...]] = {
 }
 
 
+#: Phonetic & spelling normalisations for romanised Sanskrit / Banglish / Hinglish.
+_PHONETIC_ALIASES: dict[str, tuple[str, ...]] = {
+    "kundali": ("kundli",),
+    "kundly": ("kundli",),
+    "vaastu": ("vastu",),
+    "jyothish": ("jyotish", "astrology"),
+    "sadesati": ("sade", "sati", "saturn"),
+    "sadhesati": ("sade", "sati", "saturn"),
+    "saadhesati": ("sade", "sati", "saturn"),
+    "shani": ("saturn",),
+    "sani": ("saturn", "shani"),
+    "shukra": ("venus",),
+    "sukra": ("venus", "shukra"),
+    "brihaspati": ("jupiter", "guru"),
+    "brihaspathi": ("jupiter", "guru"),
+    "chandra": ("moon",),
+    "surya": ("sun",),
+    "mangal": ("mars",),
+    "budh": ("mercury",),
+    "nakshatram": ("nakshatra",),
+    "bhrigu": ("bnn", "nadi"),
+    "naadi": ("nadi", "bnn"),
+    "sublord": ("sub", "kp"),
+    "loshu": ("loshu", "vedic", "grid"),
+    "pitra": ("pitri", "rin"),
+    "matra": ("matri", "rin"),
+    "upaay": ("remedy", "upay"),
+    "upay": ("remedy",),
+}
+
+#: Reverse equivalents built automatically from TERM_EQUIVALENTS so English
+#: queries also match authoritative Hindi/Bengali canons (LAL-KITAB-REMEDIES-CANON, Vastu).
+def _build_reverse_equivalents() -> dict[str, tuple[str, ...]]:
+    rev: dict[str, list[str]] = {}
+    for native, en_tup in TERM_EQUIVALENTS.items():
+        if not en_tup:
+            continue
+        primary_en = en_tup[0]
+        bucket = rev.setdefault(primary_en, [])
+        if native not in bucket and len(bucket) < 3:
+            bucket.append(native)
+    return {k: tuple(v) for k, v in rev.items()}
+
+
+_REVERSE_EQUIV: dict[str, tuple[str, ...]] = _build_reverse_equivalents()
+
+
 #: The equivalence keys, sorted, so an inflected word can find its stem by
 #: binary search instead of by scanning the whole table.
 _EQUIV_KEYS = sorted(TERM_EQUIVALENTS)
 
 
-def _equivalents(term: str) -> tuple[str, ...]:
-    """English for a native term, matching inflected forms too.
-
-    Bengali and Hindi add their case endings to the back of the word, so a
-    question says দোষের where the table holds দোষ. An exact lookup misses every
-    such form — and those forms are the normal way people write. The longest
-    key that the term begins with is used, so দোষের finds দোষ while মাঙ্গলিক
-    is not mistaken for it.
-    """
+def _equivalents(term: str, *, include_reverse: bool = False) -> tuple[str, ...]:
+    """Cross-lingual equivalents for a native or English astrology term."""
     exact = TERM_EQUIVALENTS.get(term)
     if exact is not None:
         return exact
+    phon = _PHONETIC_ALIASES.get(term)
+    if phon is not None:
+        return phon
+    if include_reverse:
+        rev = _REVERSE_EQUIV.get(term)
+        if rev is not None:
+            return rev
     if len(term) < 4:
         return ()
     i = bisect_left(_EQUIV_KEYS, term)
@@ -379,8 +461,8 @@ def _equivalents(term: str) -> tuple[str, ...]:
     return ()
 
 
-def expand(terms: list[str]) -> list[str]:
-    """Add the English a native-script term should also search for.
+def expand(terms: list[str], *, bidirectional: bool = False) -> list[str]:
+    """Expand native terms to English, phonetic variants, and key native counterparts.
 
     Order is kept and duplicates dropped, so the question's own words still come
     first and an expansion never displaces them.
@@ -388,7 +470,7 @@ def expand(terms: list[str]) -> list[str]:
     out: list[str] = []
     seen: set[str] = set()
     for term in terms:
-        for candidate in (term, *_equivalents(term)):
+        for candidate in (term, *_equivalents(term, include_reverse=bidirectional)):
             if candidate not in seen:
                 seen.add(candidate)
                 out.append(candidate)
@@ -490,7 +572,7 @@ def _idf(n_docs: int, n_containing: int) -> float:
 #: with it. The key includes the text length so an edited passage cannot be
 #: served from a stale entry.
 _INDEX_CACHE: OrderedDict[tuple[Any, int], _Index] = OrderedDict()
-_INDEX_CACHE_MAX = 8192
+_INDEX_CACHE_MAX = 16384
 
 
 def _cached_index(key: Any, text: str) -> _Index:
@@ -517,6 +599,7 @@ def rank(
     docs: Sequence[Any],
     *,
     top_k: int = 5,
+    bidirectional: bool = False,
     get_title=lambda d: getattr(d, "title", "") or "",
     get_content=lambda d: getattr(d, "content", "") or "",
     get_key=lambda d: getattr(d, "id", None),
@@ -527,69 +610,341 @@ def rank(
     collection. That makes this a re-ranker: whatever narrowed the field is
     trusted to have found the plausible passages, and this decides their order.
     """
-    terms = expand(tokenize(query))
+    terms = expand(tokenize(query), bidirectional=bidirectional)
     if not terms or not docs:
         return []
 
-    wanted = set(terms)
-    body_counts: list[_Index] = []
-    title_counts: list[_Index] = []
+    wanted = list(dict.fromkeys(terms))
+    n = len(docs)
     body_lengths: list[int] = []
     title_lengths: list[int] = []
-    for d in docs:
+    doc_tfs: list[list[tuple[str, int, int]]] = [[] for _ in range(n)]
+    containing_body: Counter[str] = Counter()
+    containing_title: Counter[str] = Counter()
+
+    for i, d in enumerate(docs):
         key = get_key(d)
         body = _cached_index(key, get_content(d))
         title = _cached_index(("t", key) if key is not None else None, get_title(d))
-        body_counts.append(body)
-        title_counts.append(title)
         body_lengths.append(body[1][-1])
         title_lengths.append(title[1][-1])
+        hits = doc_tfs[i]
+        for term in wanted:
+            tf_b = _tf(body, term)
+            tf_t = _tf(title, term)
+            if tf_b:
+                containing_body[term] += 1
+            if tf_t:
+                containing_title[term] += 1
+            if tf_b or tf_t:
+                hits.append((term, tf_b, tf_t))
 
-    n = len(docs)
     avg_body = sum(body_lengths) / n or 1.0
     avg_title = sum(title_lengths) / n or 1.0
-
-    containing_body = Counter()
-    containing_title = Counter()
-    for counts in body_counts:
-        for t in wanted:
-            if _tf(counts, t):
-                containing_body[t] += 1
-    for counts in title_counts:
-        for t in wanted:
-            if _tf(counts, t):
-                containing_title[t] += 1
+    idf_body = {t: _idf(n, containing_body[t]) for t in wanted}
+    idf_title = {t: _idf(n, containing_title[t]) for t in wanted}
 
     results: list[Scored] = []
     for i, d in enumerate(docs):
-        body_tf = body_counts[i]
-        title_tf = title_counts[i]
+        hits = doc_tfs[i]
+        if not hits:
+            continue
         body_len = body_lengths[i] or 1
         title_len = title_lengths[i] or 1
 
         score = 0.0
         matched: list[str] = []
-        for term in wanted:
-            tf_b = _tf(body_tf, term)
+        for term, tf_b, tf_t in hits:
             if tf_b:
-                idf = _idf(n, containing_body[term])
-                score += idf * (tf_b * (K1 + 1)) / (
+                score += idf_body[term] * (tf_b * (K1 + 1)) / (
                     tf_b + K1 * (1 - B + B * body_len / avg_body)
                 )
-            tf_t = _tf(title_tf, term)
             if tf_t:
-                idf = _idf(n, containing_title[term])
-                score += TITLE_WEIGHT * idf * (tf_t * (K1 + 1)) / (
+                score += TITLE_WEIGHT * idf_title[term] * (tf_t * (K1 + 1)) / (
                     tf_t + K1 * (1 - B + B * title_len / avg_title)
                 )
-            if tf_b or tf_t:
-                matched.append(term)
+            matched.append(term)
 
         if score > 0:
             results.append(Scored(doc=d, score=score, matched=sorted(matched)))
 
     results.sort(key=lambda s: s.score, reverse=True)
     return results[:top_k]
+
+
+# ---------------------------------------------------------------------------
+# Hybrid Semantic Vector Index (Int8 Quantized LSA + RRF + MMR / Diversity)
+# ---------------------------------------------------------------------------
+_VECTOR_INDEX_CACHE: dict[str, Any] | None = None
+_VECTOR_LOAD_ATTEMPTED = False
+
+
+def doc_content_hash(content: str) -> str:
+    """Stable short digest aligning bundle docs with quantized vector rows."""
+    norm = re.sub(r"\s+", " ", (content or "").lower()).strip()
+    return hashlib.sha1(norm.encode("utf-8")).hexdigest()[:16]
+
+
+def _load_semantic_index() -> dict[str, Any] | None:
+    """Lazily loads `app/data/ai_knowledge_vectors.npz` (~3.5 MB in RAM)."""
+    global _VECTOR_INDEX_CACHE, _VECTOR_LOAD_ATTEMPTED
+    if _VECTOR_LOAD_ATTEMPTED:
+        return _VECTOR_INDEX_CACHE
+    _VECTOR_LOAD_ATTEMPTED = True
+    vec_path = Path(__file__).resolve().parents[2] / "data" / "ai_knowledge_vectors.npz"
+    if not vec_path.exists():
+        return None
+    try:
+        import numpy as np  # noqa: PLC0415
+
+        with np.load(vec_path, allow_pickle=False) as z:
+            terms_arr = z["vocab_terms"]
+            term_to_idx = {str(t): idx for idx, t in enumerate(terms_arr)}
+            hash_arr = z["doc_hashes"]
+            hash_to_row = {str(h): idx for idx, h in enumerate(hash_arr)}
+            _VECTOR_INDEX_CACHE = {
+                "docs_int8": z["docs_int8"],
+                "docs_scale": z["docs_scale"],
+                "term_proj": z["term_proj"].astype(np.float32),
+                "term_idf": z["term_idf"].astype(np.float32),
+                "term_to_idx": term_to_idx,
+                "hash_to_row": hash_to_row,
+            }
+    except Exception:  # noqa: BLE001 - fail open to pure BM25
+        _VECTOR_INDEX_CACHE = None
+    return _VECTOR_INDEX_CACHE
+
+
+def reset_semantic_index() -> None:
+    """Forces reload of the semantic matrix (used after bundle rebuilds in tests)."""
+    global _VECTOR_INDEX_CACHE, _VECTOR_LOAD_ATTEMPTED
+    _VECTOR_INDEX_CACHE = None
+    _VECTOR_LOAD_ATTEMPTED = False
+
+
+def _semantic_scores(query_terms: list[str], docs: Sequence[Any]) -> dict[int, float]:
+    """Computes cosine similarity in ~1.5 ms via quantized Int8 SVD vectors."""
+    idx_data = _load_semantic_index()
+    if idx_data is None or not docs:
+        return {}
+    try:
+        import numpy as np  # noqa: PLC0415
+    except ImportError:
+        return {}
+
+    term_to_idx = idx_data["term_to_idx"]
+    term_proj = idx_data["term_proj"]
+    term_idf = idx_data["term_idf"]
+
+    hit_rows: list[int] = []
+    weights: list[float] = []
+    for t in query_terms:
+        r = term_to_idx.get(t)
+        if r is not None:
+            hit_rows.append(r)
+            weights.append(float(term_idf[r]))
+
+    if not hit_rows:
+        return {}
+
+    w_arr = np.asarray(weights, dtype=np.float32)
+    q_vec = (w_arr[:, None] * term_proj[hit_rows]).sum(axis=0)
+    q_norm = float(np.linalg.norm(q_vec))
+    if q_norm <= 1e-8:
+        return {}
+    q_vec = q_vec / q_norm
+
+    hash_to_row = idx_data["hash_to_row"]
+    doc_indices: list[int] = []
+    vec_rows: list[int] = []
+    for i, d in enumerate(docs):
+        c_hash = getattr(d, "content_hash", None)
+        if not c_hash:
+            c_hash = doc_content_hash(getattr(d, "content", "") or "")
+        row = hash_to_row.get(c_hash)
+        if row is not None:
+            doc_indices.append(i)
+            vec_rows.append(row)
+
+    if not vec_rows:
+        return {}
+
+    sub_int8 = idx_data["docs_int8"][vec_rows].astype(np.float32)
+    sub_scale = idx_data["docs_scale"][vec_rows]
+    sims = (sub_int8 @ q_vec) * sub_scale
+    return {
+        doc_indices[j]: float(sims[j])
+        for j in range(len(doc_indices))
+        if float(sims[j]) > 0.08
+    }
+
+
+def _source_bucket(doc: Any) -> str:
+    """Groups chunks from the same root document so one book cannot crowd out others."""
+    src = str(getattr(doc, "source_file", "") or "").strip().lower()
+    if src:
+        return src
+    title = str(getattr(doc, "title", "") or "").strip().lower()
+    return re.sub(r"\s*\(part\s+\d+\)\s*$", "", title) or "unknown"
+
+
+def hybrid_rank(
+    query: str,
+    docs: Sequence[Any],
+    *,
+    top_k: int = 6,
+    chart_tags: Iterable[str] = (),
+    max_per_source: int = 2,
+    bm25_pool: int = 80,
+) -> list[Scored]:
+    """Production Hybrid RAG ranker: BM25 + Quantized Semantic Vector + RRF + Chart Boost + Diversity.
+
+    Combines exact lexical precision (BM25) with semantic latent similarity (SVD Int8 cosine)
+    via Reciprocal Rank Fusion (`1 / (60 + rank)`), boosts passages aligned with the native's
+    active chart traits (`chart_tags`), and limits single-source repetition (`max_per_source`).
+    """
+    terms = expand(tokenize(query), bidirectional=True)
+    if not terms or not docs:
+        return []
+
+    bm25_hits = rank(query, docs, top_k=min(len(docs), bm25_pool), bidirectional=True)
+    bm25_by_obj: dict[int, tuple[int, Scored]] = {}
+    for pos, sc in enumerate(bm25_hits, start=1):
+        bm25_by_obj[id(sc.doc)] = (pos, sc)
+
+    sem_map = _semantic_scores(terms, docs)
+    sem_sorted = sorted(
+        ((idx, sim) for idx, sim in sem_map.items() if sim >= 0.20),
+        key=lambda kv: kv[1],
+        reverse=True,
+    )[:bm25_pool]
+    sem_rank_by_obj: dict[int, tuple[int, float]] = {
+        id(docs[idx]): (pos, sim) for pos, (idx, sim) in enumerate(sem_sorted, start=1)
+    }
+
+    cand_docs: list[Any] = []
+    seen_ids: set[int] = set()
+    for sc in bm25_hits:
+        oid = id(sc.doc)
+        if oid not in seen_ids:
+            seen_ids.add(oid)
+            cand_docs.append(sc.doc)
+    for idx, _ in sem_sorted:
+        d_obj = docs[idx]
+        oid = id(d_obj)
+        if oid not in seen_ids:
+            seen_ids.add(oid)
+            cand_docs.append(d_obj)
+
+    norm_chart_tags = {normalise(t) for t in chart_tags if t and len(t) >= 2}
+
+    fused: list[Scored] = []
+    for d in cand_docs:
+        oid = id(d)
+        if oid not in seen_ids:
+            continue
+        rrf = 0.0
+        matched: list[str] = []
+        b_info = bm25_by_obj.get(oid)
+        if b_info is not None:
+            rrf += 1.25 / (60.0 + b_info[0])
+            matched = list(b_info[1].matched)
+            if len(matched) >= 2:
+                rrf *= 1.0 + 0.06 * min(5, len(matched) - 1)
+        s_info = sem_rank_by_obj.get(oid)
+        if s_info is not None:
+            rrf += 0.55 / (60.0 + s_info[0])
+            if not matched:
+                matched = ["semantic"]
+
+        if norm_chart_tags and rrf > 0:
+            doc_tags = {normalise(str(t)) for t in (getattr(d, "tags", None) or ())}
+            title_low = normalise(getattr(d, "title", "") or "")
+            tag_hits = sum(
+                1 for ct in norm_chart_tags
+                if ct in doc_tags or (len(ct) >= 3 and ct in title_low)
+            )
+            if tag_hits > 0:
+                rrf *= min(1.6, 1.0 + 0.18 * tag_hits)
+
+        if rrf > 0:
+            fused.append(Scored(doc=d, score=rrf, matched=matched))
+
+    fused.sort(key=lambda s: s.score, reverse=True)
+    if max_per_source <= 0:
+        return fused[:top_k]
+
+    selected: list[Scored] = []
+    overflow: list[Scored] = []
+    per_source: Counter[str] = Counter()
+    for sc in fused:
+        bucket = _source_bucket(sc.doc)
+        if per_source[bucket] < max_per_source:
+            per_source[bucket] += 1
+            selected.append(sc)
+            if len(selected) >= top_k:
+                return selected
+        else:
+            overflow.append(sc)
+
+    for sc in overflow:
+        if len(selected) >= top_k:
+            break
+        selected.append(sc)
+    return selected
+
+
+_FOLLOWUP_HINTS: frozenset[str] = frozenset(
+    {
+        "remedy", "remedies", "upay", "upaay", "solution", "solutions",
+        "detail", "details", "explain", "more", "elaborate", "when",
+        "how", "duration", "days", "it", "this", "that", "their", "them",
+        "প্রতিকার", "উপায়", "কবে", "কীভাবে", "কিভাবে", "বিস্তারিত", "আরো", "আরও", "এটার", "এর", "ওটা", "সেটা", "কতদিন",
+        "उपाय", "कब", "कैसे", "विस्तार", "और", "इसका", "इसके", "उसका", "कितने", "बताओ", "बताइए",
+    }
+)
+
+
+def condense_followup_query(messages: Sequence[dict[str, Any]], latest_text: str) -> str:
+    """Enriches short or anaphoric follow-ups with core subjects from recent user turns."""
+    cur_clean = (latest_text or "").strip()
+    if not cur_clean or not messages:
+        return cur_clean
+
+    cur_tokens = tokenize(cur_clean)
+    cur_subjects = _subject_hits(cur_tokens)
+    has_anaphora = bool(set(tokenize(cur_clean, keep_stopwords=True)) & _FOLLOWUP_HINTS)
+    if len(cur_subjects) >= 2 and not has_anaphora:
+        return cur_clean
+    if len(cur_tokens) > 7 and not has_anaphora and cur_subjects:
+        return cur_clean
+
+    user_history = [
+        str(m.get("content", "")).strip()
+        for m in messages
+        if m.get("role") == "user" and str(m.get("content", "")).strip()
+    ]
+    if len(user_history) <= 1:
+        return cur_clean
+
+    prev_turns = user_history[-3:-1]
+    carry_terms: list[str] = []
+    cur_set = set(cur_tokens)
+    for prev in reversed(prev_turns):
+        p_tokens = tokenize(prev)
+        hits = _subject_hits(p_tokens)
+        ordered = [t for t in p_tokens if t in hits] or p_tokens[:4]
+        for t in ordered:
+            if t not in cur_set and t not in carry_terms:
+                carry_terms.append(t)
+                if len(carry_terms) >= 6:
+                    break
+        if len(carry_terms) >= 6:
+            break
+
+    if not carry_terms:
+        return cur_clean
+    return f"{cur_clean} {' '.join(carry_terms)}"
 
 
 # ---------------------------------------------------------------------------

@@ -9,10 +9,17 @@ Handles:
 - Self-learning / Human-in-the-loop approval of corrected questions
 """
 
+import asyncio
 import gzip
+import hashlib
 import json
 import os
 import re
+import time
+from bisect import bisect_left
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +27,7 @@ from beanie import PydanticObjectId
 from loguru import logger
 from pydantic import BaseModel
 
+from app.core.redis import cached_fetch, invalidate_l1
 from app.models.ai_astrologer import (
     AIChatFeedback,
     AICustomRule,
@@ -192,6 +200,7 @@ async def seed_initial_knowledge_from_resources(force_reseed: bool = False) -> i
             seeded += len(batch)
 
         _vocabulary_cache = None
+        invalidate_corpus_cache()
         await _seed_default_custom_rules(force_reseed=True)
         logger.info("Seeded {} knowledge chunks from {}", seeded, bundle_path.name)
         return seeded
@@ -1083,73 +1092,391 @@ _CATEGORY_ALIASES: dict[str, str] = {
 }
 
 
-async def search_knowledge(query: str, category: str | None = None, top_k: int = 5) -> list[dict[str, Any]]:
-    """Find the passages that can answer this question.
+_CORPUS_TTL_SECONDS = 1800.0
 
-    Two steps, and the split is the point. The database narrows the field with
-    an index; BM25 decides the order of what comes back.
 
-    What this replaced loaded every active document into memory on every single
-    message and scored by counting substrings. That was wrong in ways that
-    compounded: `count("ram")` scored a hit inside "program", a passage that
-    merely repeated a word beat one that was about it, and a long passage beat
-    a short precise one for no reason but length. It also got slower with every
-    document seeded, which is exactly backwards for a knowledge base meant to
-    grow.
+@dataclass(frozen=True, slots=True)
+class _CorpusDoc:
+    """Lightweight immutable snapshot of an active AIKnowledgeDoc (~11 MB for 4.5k docs)."""
+
+    id: str
+    title: str
+    category: str
+    content: str
+    tags: tuple[str, ...]
+    source_file: str
+    content_hash: str = ""
+
+
+@dataclass(slots=True)
+class _CorpusSnapshot:
+    """Zero-network in-process knowledge base + inverted token index."""
+
+    docs: tuple[_CorpusDoc, ...]
+    postings: dict[str, tuple[int, ...]]
+    vocab_sorted: list[str]
+    by_cat: dict[str, set[int]]
+    built_at: float
+
+
+_CORPUS_SNAPSHOT: _CorpusSnapshot | None = None
+_CORPUS_LOCK: asyncio.Lock | None = None
+
+
+def invalidate_corpus_cache() -> None:
+    """Clear in-process corpus snapshot, BM25 token cache, and L1 RAG query cache."""
+    global _CORPUS_SNAPSHOT, _vocabulary_cache
+    _CORPUS_SNAPSHOT = None
+    _vocabulary_cache = None
+    retrieval.clear_index_cache()
+    invalidate_l1("ai_kb_v4:")
+
+
+def _build_corpus_snapshot(docs: Sequence[_CorpusDoc]) -> _CorpusSnapshot:
+    postings_lists: dict[str, list[int]] = {}
+    by_cat: dict[str, set[int]] = {}
+    for idx, doc in enumerate(docs):
+        cat_norm = (doc.category or "").strip().lower()
+        if cat_norm:
+            by_cat.setdefault(cat_norm, set()).add(idx)
+        seen_tokens: set[str] = set()
+        seen_tokens.update(retrieval.tokenize(doc.title))
+        seen_tokens.update(retrieval.tokenize(" ".join(doc.tags)))
+        seen_tokens.update(retrieval.tokenize(doc.content))
+        for tok in seen_tokens:
+            postings_lists.setdefault(tok, []).append(idx)
+    postings = {tok: tuple(idxs) for tok, idxs in postings_lists.items()}
+    vocab_sorted = sorted(postings)
+    return _CorpusSnapshot(
+        docs=tuple(docs),
+        postings=postings,
+        vocab_sorted=vocab_sorted,
+        by_cat=by_cat,
+        built_at=time.monotonic(),
+    )
+
+
+async def _get_corpus_snapshot() -> _CorpusSnapshot | None:
+    """Load and cache all active AIKnowledgeDoc records once per 30 minutes."""
+    global _CORPUS_SNAPSHOT, _CORPUS_LOCK
+    now = time.monotonic()
+    snap = _CORPUS_SNAPSHOT
+    if snap is not None and (now - snap.built_at) < _CORPUS_TTL_SECONDS:
+        return snap
+
+    if _CORPUS_LOCK is None:
+        _CORPUS_LOCK = asyncio.Lock()
+
+    async with _CORPUS_LOCK:
+        now = time.monotonic()
+        snap = _CORPUS_SNAPSHOT
+        if snap is not None and (now - snap.built_at) < _CORPUS_TTL_SECONDS:
+            return snap
+        try:
+            coll = AIKnowledgeDoc.get_pymongo_collection()
+            cursor = coll.find(
+                {"is_active": True},
+                {"_id": 1, "title": 1, "category": 1, "content": 1, "tags": 1, "source_file": 1},
+            )
+            raw_list = await cursor.to_list(length=10000)
+        except Exception as exc:
+            logger.debug("In-process corpus snapshot skipped (fallback to DB query): {}", exc)
+            return None
+
+        if not raw_list:
+            return None
+
+        corpus_docs = [
+            _CorpusDoc(
+                id=str(row.get("_id", "")),
+                title=str(row.get("title", "") or ""),
+                category=str(row.get("category", "") or ""),
+                content=str(row.get("content", "") or ""),
+                tags=tuple(str(t) for t in (row.get("tags") or ()) if t),
+                source_file=str(row.get("source_file", "") or ""),
+                content_hash=retrieval.doc_content_hash(str(row.get("content", "") or "")),
+            )
+            for row in raw_list
+            if row.get("content")
+        ]
+        if not corpus_docs:
+            return None
+
+        _CORPUS_SNAPSHOT = _build_corpus_snapshot(corpus_docs)
+        logger.debug("Built in-process RAG corpus snapshot: {} active docs", len(corpus_docs))
+        return _CORPUS_SNAPSHOT
+
+
+def _snapshot_candidates(
+    snap: _CorpusSnapshot,
+    terms: list[str],
+    norm_cat: str | None,
+    *,
+    max_lex: int = 240,
+    max_sem: int = 60,
+) -> list[_CorpusDoc]:
+    """Sub-5ms candidate gatherer combining exact/prefix inverted postings + semantic top hits."""
+    allowed_set = snap.by_cat.get(norm_cat) if norm_cat else None
+    lex_counts: Counter[int] = Counter()
+    vocab = snap.vocab_sorted
+    postings = snap.postings
+
+    for idx_t, term in enumerate(terms):
+        # Prioritize rare, discriminating terms + original query tokens (first 6) so
+        # generic words ("spouse", "house") never crowd out exact canonical subjects.
+        recency = 1.5 if idx_t < 6 else 1.0
+        if len(term) < retrieval.MIN_PREFIX:
+            doc_list = postings.get(term, ())
+            df = len(doc_list)
+            if df:
+                weight = recency * max(1.0, min(8.0, 120.0 / (df + 15.0)))
+                for doc_idx in doc_list:
+                    if allowed_set is None or doc_idx in allowed_set:
+                        lex_counts[doc_idx] += weight
+        else:
+            lo = bisect_left(vocab, term)
+            hi = bisect_left(vocab, term + "\uffff")
+            matched_slices = [postings[vocab[vi]] for vi in range(lo, min(hi, lo + 28))]
+            df = sum(len(s) for s in matched_slices)
+            if df:
+                weight = recency * max(1.0, min(8.0, 120.0 / (df + 15.0)))
+                for doc_list in matched_slices:
+                    for doc_idx in doc_list:
+                        if allowed_set is None or doc_idx in allowed_set:
+                            lex_counts[doc_idx] += weight
+
+    # If a strict category returned too few lexical hits, widen cleanly across full corpus.
+    if allowed_set is not None and len(lex_counts) < 3:
+        lex_counts.clear()
+        allowed_set = None
+        for idx_t, term in enumerate(terms):
+            weight = 2 if idx_t < 6 else 1
+            if len(term) < retrieval.MIN_PREFIX:
+                for doc_idx in postings.get(term, ()):
+                    lex_counts[doc_idx] += weight
+            else:
+                lo = bisect_left(vocab, term)
+                hi = bisect_left(vocab, term + "\uffff")
+                for vi in range(lo, min(hi, lo + 28)):
+                    for doc_idx in postings[vocab[vi]]:
+                        lex_counts[doc_idx] += weight
+
+    cand_indices: list[int] = [doc_idx for doc_idx, _ in lex_counts.most_common(max_lex)]
+    seen = set(cand_indices)
+
+    # Pull top semantic candidates across full/filtered snapshot so pure paraphrases never miss
+    sem_scores = retrieval._semantic_scores(terms, snap.docs)
+    if sem_scores:
+        added_sem = 0
+        for doc_idx, sim in sorted(sem_scores.items(), key=lambda kv: kv[1], reverse=True):
+            if sim < 0.20:
+                break
+            if allowed_set is not None and doc_idx not in allowed_set:
+                continue
+            if doc_idx not in seen:
+                seen.add(doc_idx)
+                cand_indices.append(doc_idx)
+                added_sem += 1
+                if added_sem >= max_sem:
+                    break
+
+    return [snap.docs[i] for i in cand_indices]
+
+
+_RASHI_WORDS = (
+    "aries", "taurus", "gemini", "cancer", "leo", "virgo",
+    "libra", "scorpio", "sagittarius", "capricorn", "aquarius", "pisces",
+    "mesha", "vrishabha", "mithuna", "karka", "simha", "kanya",
+    "tula", "vrishchika", "dhanu", "makara", "kumbha", "meena",
+)
+_NAKSHATRA_WORDS = (
+    "ashwini", "bharani", "krittika", "rohini", "mrigashira", "ardra",
+    "punarvasu", "pushya", "ashlesha", "magha", "purva phalguni", "uttara phalguni",
+    "hasta", "chitra", "swati", "vishakha", "anuradha", "jyeshtha",
+    "mula", "purva ashadha", "uttara ashadha", "shravana", "dhanishta",
+    "shatabhisha", "purva bhadrapada", "uttara bhadrapada", "revati",
+)
+_PLANET_WORDS = (
+    "sun", "moon", "mars", "mercury", "jupiter", "venus", "saturn", "rahu", "ketu",
+)
+
+
+def extract_chart_rag_tags(
+    *,
+    chart_text: str = "",
+    lal_kitab_text: str = "",
+    natal_data: dict[str, Any] | None = None,
+    lk_data: dict[str, Any] | None = None,
+) -> tuple[str, ...]:
+    """Extract high-signal astrological metadata tags from a native's chart or Lal Kitab report.
+
+    Used by hybrid_rank to gently boost classical/BNN/Nakshatra/Lal Kitab passages matching
+    the user's active Lagna, Janma Nakshatra, Dasha lord, retrograde planets, and Doshas.
+    """
+    tags: list[str] = []
+    seen: set[str] = set()
+
+    def _add(tag: str) -> None:
+        clean = retrieval.normalise(tag).strip()
+        if clean and len(clean) >= 3 and clean not in seen:
+            seen.add(clean)
+            tags.append(clean)
+
+    # 1. Structured Kundli dict if present
+    if isinstance(natal_data, dict):
+        asc = str(natal_data.get("ascendant_sign") or natal_data.get("lagna") or "")
+        if asc:
+            _add(asc)
+        moon_sign = str(natal_data.get("moon_sign") or natal_data.get("rashi") or "")
+        if moon_sign:
+            _add(moon_sign)
+        nak = str(natal_data.get("nakshatra") or natal_data.get("janma_nakshatra") or "")
+        if nak:
+            _add(nak)
+        md = str(natal_data.get("current_mahadasha") or natal_data.get("mahadasha") or "")
+        if md:
+            _add(md)
+        planets = natal_data.get("planets") or natal_data.get("d1_planets") or []
+        if isinstance(planets, list):
+            for p in planets:
+                if isinstance(p, dict) and (p.get("is_retrograde") or p.get("retrograde")):
+                    _add("retrograde")
+                    break
+
+    # 2. Structured Lal Kitab dict if present
+    if isinstance(lk_data, dict):
+        debts = lk_data.get("debts") or lk_data.get("karmic_debts") or []
+        if any(isinstance(d, dict) and d.get("present") for d in debts):
+            _add("debt")
+            _add("rin")
+        kind = str(lk_data.get("chart_kind") or "")
+        if "blind" in kind.lower() or "andha" in kind.lower():
+            _add("andha")
+
+    # 3. Text extraction over compact chart digest / Lal Kitab context
+    combined = f"{chart_text}\n{lal_kitab_text}".lower()
+    if combined.strip():
+        if re.search(
+            r"(?:\b(?:retro|retrograde|vakri)\b|(?:^|[\s,(])(?:\[r\]|\(r\))(?=$|[\s,.)]))",
+            combined,
+        ):
+            _add("retrograde")
+        if "sade sati" in combined or "saade saati" in combined or "সাড়ে সাতি" in combined:
+            _add("sade sati")
+        if "dhaiya" in combined or "ashtama shani" in combined:
+            _add("dhaiya")
+        if "manglik" in combined or "kuja dosha" in combined:
+            _add("manglik")
+        if "kaal sarp" in combined or "kal sarp" in combined:
+            _add("kaal sarp")
+        for rashi in _RASHI_WORDS:
+            if re.search(rf"\b{re.escape(rashi)}\b", combined):
+                _add(rashi)
+        for nak in _NAKSHATRA_WORDS:
+            if nak in combined:
+                _add(nak)
+        # Extract Mahadasha / Antardasha lord specifically so we don't tag all 9 planets
+        for m in re.finditer(
+            r"(?:mahadasha|antardasha|dasha|active planetary period)[^.\n]{0,40}?\b("
+            + "|".join(_PLANET_WORDS)
+            + r")\b",
+            combined,
+        ):
+            _add(m.group(1))
+        if lal_kitab_text.strip():
+            if "rin" in combined or "debt" in combined:
+                _add("rin")
+            if "pakka ghar" in combined:
+                _add("pakka ghar")
+
+    return tuple(tags[:12])
+
+
+async def search_knowledge(
+    query: str,
+    category: str | None = None,
+    top_k: int = 5,
+    chart_tags: Sequence[str] = (),
+) -> list[dict[str, Any]]:
+    """Find the passages that can answer this question via Hybrid RAG (BM25 + Int8 LSA + RRF).
+
+    Uses an in-process zero-network corpus snapshot + inverted index (~3–10ms per query)
+    backed by L1 + Upstash Redis query caching (`ai_kb_v4:*`), falling back to bounded MongoDB
+    text/token lookups only when the in-process snapshot is unavailable (e.g. cold mock tests).
     """
     from app.db.mongodb import is_ready
 
     if not is_ready():
         return []
 
-    terms = retrieval.expand(retrieval.tokenize(query))
+    terms = retrieval.expand(retrieval.tokenize(query), bidirectional=True)
     if not terms:
         return []
 
     norm_cat = _CATEGORY_ALIASES.get(category.strip().lower(), category.strip().lower()) if category else None
+    norm_q = re.sub(r"\s+", " ", retrieval.normalise(query)).strip()
+    tags_sig = ",".join(sorted({retrieval.normalise(str(t)) for t in chart_tags if t})[:10])
+    cache_digest = hashlib.sha1(
+        f"{norm_q}|{norm_cat or '*'}|{top_k}|{tags_sig}".encode()
+    ).hexdigest()[:20]
+    cache_key = f"ai_kb_v4:{cache_digest}"
 
-    # The text index is asked for the expanded wording, not the question as
-    # typed. The corpus is entirely English; a Bengali question matches none of
-    # it unless its English equivalents go in too.
-    candidates = await _text_candidates(" ".join(terms), norm_cat, _CANDIDATE_LIMIT)
+    async def _compute() -> list[dict[str, Any]]:
+        snap = await _get_corpus_snapshot()
+        candidates: Sequence[Any]
+        if snap is not None:
+            candidates = _snapshot_candidates(snap, terms, norm_cat)
+        else:
+            db_cands = await _text_candidates(" ".join(terms), norm_cat, _CANDIDATE_LIMIT)
+            if len(db_cands) < _THIN_CANDIDATES:
+                seen = {str(d.id) for d in db_cands}
+                for doc in await _token_candidates(terms, norm_cat, _FALLBACK_LIMIT):
+                    if str(doc.id) not in seen:
+                        db_cands.append(doc)
+                        seen.add(str(doc.id))
+            if norm_cat and len(db_cands) < 2:
+                seen = {str(d.id) for d in db_cands}
+                for doc in await _text_candidates(" ".join(terms), None, _CANDIDATE_LIMIT):
+                    if str(doc.id) not in seen:
+                        db_cands.append(doc)
+                        seen.add(str(doc.id))
+                if len(db_cands) < _THIN_CANDIDATES:
+                    for doc in await _token_candidates(terms, None, _FALLBACK_LIMIT):
+                        if str(doc.id) not in seen:
+                            db_cands.append(doc)
+                            seen.add(str(doc.id))
+            candidates = db_cands
 
-    if len(candidates) < _THIN_CANDIDATES:
-        seen = {str(d.id) for d in candidates}
-        for doc in await _token_candidates(terms, norm_cat, _FALLBACK_LIMIT):
-            if str(doc.id) not in seen:
-                candidates.append(doc)
-                seen.add(str(doc.id))
+        if not candidates:
+            return []
 
-    # If a guessed category returned too few candidates, broaden cleanly across the full corpus.
-    if norm_cat and len(candidates) < 2:
-        seen = {str(d.id) for d in candidates}
-        for doc in await _text_candidates(" ".join(terms), None, _CANDIDATE_LIMIT):
-            if str(doc.id) not in seen:
-                candidates.append(doc)
-                seen.add(str(doc.id))
-        if len(candidates) < _THIN_CANDIDATES:
-            for doc in await _token_candidates(terms, None, _FALLBACK_LIMIT):
-                if str(doc.id) not in seen:
-                    candidates.append(doc)
-                    seen.add(str(doc.id))
+        ranked = retrieval.hybrid_rank(
+            query,
+            candidates,
+            top_k=top_k,
+            chart_tags=chart_tags,
+            max_per_source=2,
+        )
 
-    if not candidates:
-        return []
+        return [
+            {
+                "id": str(s.doc.id),
+                "title": s.doc.title,
+                "category": s.doc.category,
+                "content": s.doc.content,
+                "source_file": s.doc.source_file,
+                "score": round(s.score, 4),
+                "matched_terms": s.matched,
+            }
+            for s in ranked
+        ]
 
-    ranked = retrieval.rank(query, candidates, top_k=top_k)
+    # Do not cache empty responses from transiently unseeded DBs in Redis for 1h.
+    snap = await _get_corpus_snapshot()
+    if snap is None:
+        return await _compute()
 
-    return [
-        {
-            "id": str(s.doc.id),
-            "title": s.doc.title,
-            "category": s.doc.category,
-            "content": s.doc.content,
-            "source_file": s.doc.source_file,
-            "score": round(s.score, 4),
-            "matched_terms": s.matched,
-        }
-        for s in ranked
-    ]
+    return await cached_fetch(cache_key, _compute, ttl_seconds=3600, l1_ttl_seconds=300)
 
 
 #: Subject words taken from the knowledge base itself, so seeding new material

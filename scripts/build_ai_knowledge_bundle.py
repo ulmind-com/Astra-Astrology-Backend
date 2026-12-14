@@ -22,10 +22,14 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import math
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 from typing import Any
+
+import numpy as np
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = BACKEND_ROOT.parent
@@ -35,6 +39,7 @@ if str(BACKEND_ROOT) not in sys.path:
 from app.data.face_rules_seed import RULES as FACE_RULES_SEED  # noqa: E402
 from app.data.palm_rules_seed import PALM_RULES_SEED  # noqa: E402
 from app.services.ai.knowledge_service import _chunk_text, _split_long  # noqa: E402
+from app.services.ai.retrieval import doc_content_hash, expand, tokenize  # noqa: E402
 from app.services.astrology.client_nakshatra_rules import (  # noqa: E402
     NAKSHATRA_NAMES,
     TECHNIQUES as NAK_TECHNIQUES,
@@ -124,7 +129,9 @@ from app.services.astrology.vedic_numerology import (  # noqa: E402
 )
 from app.services.tarot.cards_data import ALL_TAROT_CARDS  # noqa: E402
 
+BUNDLE_VERSION = 4
 BUNDLE_PATH = BACKEND_ROOT / "app" / "data" / "ai_knowledge_bundle.json.gz"
+VECTORS_PATH = BACKEND_ROOT / "app" / "data" / "ai_knowledge_vectors.npz"
 
 MAX_CHUNK_CHARS = 900
 MIN_CHUNK_CHARS = 75
@@ -359,6 +366,97 @@ def _infer_extracted_category(rel_str: str) -> str:
         if key in low:
             return cat
     return "general"
+
+
+def _build_semantic_vectors(
+    docs: list[dict[str, Any]],
+    *,
+    dim: int = 256,
+    max_vocab: int = 6000,
+) -> Path:
+    """Computes Int8-quantized 256-dim Randomized SVD semantic index via pure NumPy."""
+    n_docs = len(docs)
+    tokenized_docs: list[Counter[str]] = []
+    df_counts: Counter[str] = Counter()
+
+    for d in docs:
+        raw_text = f"{d.get('title', '')} {' '.join(d.get('tags') or [])} {d.get('content', '')}"
+        terms = expand(tokenize(raw_text))
+        counts = Counter(terms)
+        tokenized_docs.append(counts)
+        for t in counts:
+            df_counts[t] += 1
+
+    max_df = max(10, int(n_docs * 0.45))
+    scored_vocab: list[tuple[float, str]] = []
+    for term, df in df_counts.items():
+        if df < 2 or df > max_df:
+            continue
+        idf = math.log((1.0 + n_docs) / (1.0 + df)) + 1.0
+        scored_vocab.append((idf * math.log1p(df), term))
+
+    scored_vocab.sort(reverse=True)
+    vocab_terms = [t for _, t in scored_vocab[:max_vocab]]
+    term_to_idx = {t: i for i, t in enumerate(vocab_terms)}
+    term_idf = np.asarray(
+        [math.log((1.0 + n_docs) / (1.0 + df_counts[t])) + 1.0 for t in vocab_terms],
+        dtype=np.float32,
+    )
+
+    n_vocab = len(vocab_terms)
+    mat = np.zeros((n_docs, n_vocab), dtype=np.float32)
+    for row_i, counts in enumerate(tokenized_docs):
+        for term, cnt in counts.items():
+            col_j = term_to_idx.get(term)
+            if col_j is not None:
+                mat[row_i, col_j] = (1.0 + math.log(cnt)) * term_idf[col_j]
+
+    row_norms = np.linalg.norm(mat, axis=1, keepdims=True)
+    row_norms[row_norms == 0] = 1.0
+    mat /= row_norms
+
+    # Fast Randomized SVD with 1 power iteration (sub-second on ~4500 x 6000)
+    target_k = min(dim, n_docs - 1, n_vocab - 1)
+    oversample = min(target_k + 32, n_vocab)
+    rng = np.random.default_rng(42)
+    omega = rng.standard_normal((n_vocab, oversample), dtype=np.float32)
+    y_proj = mat @ omega
+    q_mat, _ = np.linalg.qr(y_proj, mode="reduced")
+    # Power iteration for cleaner singular subspace separation
+    z_proj = mat.T @ q_mat
+    qz, _ = np.linalg.qr(z_proj, mode="reduced")
+    y2 = mat @ qz
+    q_mat, _ = np.linalg.qr(y2, mode="reduced")
+
+    b_mat = q_mat.T @ mat
+    u_hat, s_vals, vt = np.linalg.svd(b_mat, full_matrices=False)
+    u_k = q_mat @ u_hat[:, :target_k]
+    d_dense = u_k * s_vals[:target_k]
+
+    d_norms = np.linalg.norm(d_dense, axis=1, keepdims=True)
+    d_norms[d_norms == 0] = 1.0
+    d_dense /= d_norms
+
+    # Scalar Int8 quantization per row -> ~1.1 MB total on disk/RAM
+    max_abs = np.max(np.abs(d_dense), axis=1)
+    max_abs[max_abs == 0] = 1.0
+    scales = (max_abs / 127.0).astype(np.float32)
+    docs_int8 = np.clip(np.rint(d_dense / scales[:, None]), -127, 127).astype(np.int8)
+
+    term_proj = vt[:target_k, :].T.astype(np.float16)
+    doc_hashes = np.asarray([doc_content_hash(d["content"]) for d in docs])
+
+    VECTORS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(
+        VECTORS_PATH,
+        docs_int8=docs_int8,
+        docs_scale=scales,
+        term_proj=term_proj,
+        term_idf=term_idf,
+        vocab_terms=np.asarray(vocab_terms),
+        doc_hashes=doc_hashes,
+    )
+    return VECTORS_PATH
 
 
 def build_bundle() -> tuple[list[dict[str, Any]], dict[str, int]]:
@@ -1065,6 +1163,8 @@ def build_bundle() -> tuple[list[dict[str, Any]], dict[str, int]]:
     with gzip.open(BUNDLE_PATH, "wt", encoding="utf-8") as fh:
         json.dump(payload, fh, ensure_ascii=False, separators=(",", ":"))
 
+    _build_semantic_vectors(b.docs)
+
     return b.docs, counts
 
 
@@ -1073,6 +1173,7 @@ if __name__ == "__main__":
     max_len = max((len(d["content"]) for d in docs), default=0)
     min_len = min((len(d["content"]) for d in docs), default=0)
     size_kb = BUNDLE_PATH.stat().st_size / 1024.0
-    print(f"Built {BUNDLE_PATH.name} v{BUNDLE_VERSION}: total={len(docs)} docs, size={size_kb:.1f} KB")
+    vec_kb = VECTORS_PATH.stat().st_size / 1024.0 if VECTORS_PATH.exists() else 0.0
+    print(f"Built {BUNDLE_PATH.name} v{BUNDLE_VERSION}: total={len(docs)} docs, size={size_kb:.1f} KB, vectors={vec_kb:.1f} KB")
     print(f"Length range: {min_len}..{max_len} chars")
     print("By category:", dict(sorted(counts.items(), key=lambda x: -x[1])))
