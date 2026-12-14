@@ -221,3 +221,17 @@ def test_unified_kundli_enrichment_and_siddh_rule38():
         assert res.siddh_sutras is not None
         assert res.siddh_sutras.birth_time_sun_check is not None
         assert 1 <= res.siddh_sutras.birth_time_sun_check.actual_sun_house <= 12
+        # Verify localized Jaimini, Graha Drishti, Nakshatra Techniques & Tajika Annual
+        first_karaka = next(iter(res.jaimini_summary["chara_karakas"].values()))
+        assert first_karaka.get("planet_local")
+        assert first_karaka.get("sign_local")
+        first_house_drishti = res.graha_drishti["houses"][0]
+        assert first_house_drishti.get("verdict_local")
+        assert res.client_nakshatra_techniques.get("nakshatra_name_local")
+        for m in res.client_nakshatra_techniques.get("matched", []):
+            assert m.get("theme_local")
+        assert res.tajika_annual is not None
+        assert res.tajika_annual.get("year_lord_local")
+        assert res.tajika_annual.get("muntha_sign_local")
+        assert len(res.tajika_annual.get("office_bearers", [])) == 5
+        assert len(res.tajika_annual.get("planets", [])) == 9

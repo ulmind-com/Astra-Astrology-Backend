@@ -25,6 +25,27 @@ ASPECT_HOUSES: dict[str, tuple[int, ...]] = {
 }
 SPECIAL = {"Mars": (4, 8), "Jupiter": (5, 9), "Saturn": (3, 10)}
 
+_PLANET_I18N: dict[str, dict[str, str]] = {
+    "en": {
+        "Sun": "Sun", "Moon": "Moon", "Mars": "Mars", "Mercury": "Mercury",
+        "Jupiter": "Jupiter", "Venus": "Venus", "Saturn": "Saturn", "Rahu": "Rahu", "Ketu": "Ketu",
+    },
+    "bn": {
+        "Sun": "সূর্য", "Moon": "চন্দ্র", "Mars": "মঙ্গল", "Mercury": "বুধ",
+        "Jupiter": "বৃহস্পতি", "Venus": "শুক্র", "Saturn": "শনি", "Rahu": "রাহু", "Ketu": "কেতু",
+    },
+    "hi": {
+        "Sun": "सूर्य", "Moon": "चंद्र", "Mars": "मंगल", "Mercury": "बुध",
+        "Jupiter": "बृहस्पति", "Venus": "शुक्र", "Saturn": "शनि", "Rahu": "राहु", "Ketu": "केतु",
+    },
+}
+
+_NATURE_I18N: dict[str, dict[str, str]] = {
+    "en": {"benefic": "benefic", "malefic": "malefic"},
+    "bn": {"benefic": "শুভ", "malefic": "পাপী / ক্রূর"},
+    "hi": {"benefic": "शुभ", "malefic": "पाप / क्रूर"},
+}
+
 
 def _sign(lon: float) -> int:
     return int((lon % 360.0) // 30) + 1
@@ -50,8 +71,11 @@ def planet_natures(positions: dict[str, float]) -> dict[str, str]:
     return nature
 
 
-def aspect_tables(positions: dict[str, float], asc_sign: int) -> dict[str, Any]:
+def aspect_tables(positions: dict[str, float], asc_sign: int, lang: str = "en") -> dict[str, Any]:
     """Per-planet aspects and per-house aspecting planets (houses counted from asc_sign)."""
+    l_code = lang if lang in ("en", "bn", "hi") else "en"
+    p_map = _PLANET_I18N[l_code]
+    n_map = _NATURE_I18N[l_code]
     nature = planet_natures(positions)
     planets: list[dict[str, Any]] = []
     houses: dict[int, dict[str, list[str]]] = {
@@ -65,8 +89,10 @@ def aspect_tables(positions: dict[str, float], asc_sign: int) -> dict[str, Any]:
         planets.append(
             {
                 "planet": p,
+                "planet_local": p_map.get(p, p),
                 "house": house,
                 "nature": nature[p],
+                "nature_local": n_map.get(nature[p], nature[p]),
                 "seventh": (house + 5) % 12 + 1,
                 "special": [(house + n - 2) % 12 + 1 for n in SPECIAL.get(p, ())],
             }
@@ -74,13 +100,53 @@ def aspect_tables(positions: dict[str, float], asc_sign: int) -> dict[str, Any]:
     rows = []
     for h in range(1, 13):
         ben, mal = houses[h]["benefic"], houses[h]["malefic"]
+        ben_loc = [p_map.get(x, x) for x in ben]
+        mal_loc = [p_map.get(x, x) for x in mal]
         if ben and not mal:
             verdict = "Benefic aspects only"
+            verdict_loc = (
+                "শুধুমাত্র শুভ দৃষ্টি"
+                if l_code == "bn"
+                else "केवल शुभ दृष्टि"
+                if l_code == "hi"
+                else verdict
+            )
         elif mal and not ben:
             verdict = "Malefic aspects only"
+            verdict_loc = (
+                "শুধুমাত্র অশুভ দৃষ্টি"
+                if l_code == "bn"
+                else "केवल अशुभ दृष्टि"
+                if l_code == "hi"
+                else verdict
+            )
         elif ben and mal:
             verdict = f"Mixed ({len(ben)} benefic, {len(mal)} malefic)"
+            verdict_loc = (
+                f"মিশ্র ({len(ben)} শুভ, {len(mal)} অশুভ)"
+                if l_code == "bn"
+                else f"मिश्रित ({len(ben)} शुभ, {len(mal)} अशुभ)"
+                if l_code == "hi"
+                else verdict
+            )
         else:
             verdict = "No planetary aspect"
-        rows.append({"house": h, "benefic": ben, "malefic": mal, "verdict": verdict})
+            verdict_loc = (
+                "কোনো গ্রহের দৃষ্টি নেই"
+                if l_code == "bn"
+                else "कोई ग्रह दृष्टि नहीं"
+                if l_code == "hi"
+                else verdict
+            )
+        rows.append(
+            {
+                "house": h,
+                "benefic": ben,
+                "malefic": mal,
+                "verdict": verdict,
+                "benefic_local": ben_loc,
+                "malefic_local": mal_loc,
+                "verdict_local": verdict_loc,
+            }
+        )
     return {"planets": planets, "houses": rows}

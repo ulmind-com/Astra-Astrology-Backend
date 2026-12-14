@@ -840,6 +840,159 @@ def build_topic_life_reports(
     return [love_item, career_item, wealth_item, health_item, prop_item, edu_item]
 
 
+def _loc_planet(planet_en: str, lang: str) -> str:
+    if lang == "bn":
+        return PLANET_EN_TO_BN.get(planet_en, planet_en)
+    if lang == "hi":
+        return PLANET_EN_TO_HI.get(planet_en, planet_en)
+    return planet_en
+
+
+def _loc_sign(sign_en: str, lang: str) -> str:
+    try:
+        idx = SIGNS_EN.index(sign_en)
+    except ValueError:
+        return sign_en
+    if lang == "bn":
+        return SIGNS_BN[idx]
+    if lang == "hi":
+        return SIGNS_HI[idx]
+    return SIGNS_EN[idx]
+
+
+def _build_localized_tajika_annual(
+    *,
+    payload: Any,
+    natal_sun: float,
+    natal_asc_sign: int,
+    lang: str,
+) -> dict[str, Any] | None:
+    """Compute current running-year Tajika Varshaphala with localized EN/BN/HI labels."""
+    from datetime import datetime
+
+    from app.services.astrology.tajika import calculate_varshaphala
+    from app.services.astrology.timezone_resolver import resolve as resolve_timezone
+
+    now_dt = datetime.now()
+    if (now_dt.month, now_dt.day) >= (payload.month, payload.day):
+        target_year = now_dt.year
+    else:
+        target_year = now_dt.year - 1
+    target_year = max(int(payload.year), target_year)
+
+    lat = payload.latitude if payload.latitude is not None else 22.5726
+    lon = payload.longitude if payload.longitude is not None else 88.3639
+    resolved = resolve_timezone(
+        year=payload.year,
+        month=payload.month,
+        day=payload.day,
+        hour=12,
+        minute=0,
+        second=0,
+        latitude=lat,
+        longitude=lon,
+        zone_name=getattr(payload, "timezone_name", None),
+        fallback_offset_hours=payload.timezone,
+    )
+    tajika = calculate_varshaphala(
+        natal_sun=natal_sun,
+        natal_asc_sign=natal_asc_sign,
+        birth_year=payload.year,
+        birth_month=payload.month,
+        birth_day=payload.day,
+        target_year=target_year,
+        latitude=lat,
+        longitude=lon,
+        tz_offset=resolved.offset_hours,
+        ayanamsa=getattr(payload, "ayanamsa", "lahiri"),
+    )
+    if not tajika:
+        return None
+
+    role_i18n = {
+        "Janma Lagna lord": ("Janma Lagna Lord", "জন্ম লগ্নপতি", "जन्म लग्नेश"),
+        "Varsha Lagna lord": ("Varsha Lagna Lord", "বর্ষ লগ্নপতি", "वर्ष लग्नेश"),
+        "Muntha lord": ("Muntha Lord", "মুন্থা পতি", "मुंथा स्वामी"),
+        "Tri-rashi pati": ("Tri-rashi Pati", "ত্রিরাশি পতি", "त्रिराशि पति"),
+        "Dina-ratri pati": ("Dina-Ratri Pati", "দিন-রাত্রি পতি", "दिन-रात्रि पति"),
+    }
+    aspect_i18n = {
+        "friendly": ("Friendly Aspect", "মিত্র দৃষ্টি", "मित्र दृष्टि"),
+        "inimical": ("Inimical Aspect", "শত্রু দৃষ্টি", "शत्रु दृष्टि"),
+        "none": ("No Aspect", "দৃষ্টিহীন", "दृष्टिहीन"),
+    }
+    is_fav = bool(tajika.get("muntha_favourable"))
+    is_day = bool(tajika.get("is_day"))
+    yl_reason_en = str(tajika.get("year_lord_reason", ""))
+    yl_reason_local = _pick(
+        lang,
+        "Strongest office-bearer holding Tajika aspect on Varsha Lagna."
+        if "strongest" in yl_reason_en and "no office-bearer" not in yl_reason_en
+        else "Most offices held & Pancha-vargiya strength among the 5 Pancha-adhikari lords.",
+        "বর্ষ লগ্নে তাজিক দৃষ্টিদানকারী পঞ্চ-অধিকারীর মধ্যে সর্বোচ্চ পঞ্চবর্গীয় বলশালী গ্রহ।"
+        if "no office-bearer" not in yl_reason_en
+        else "পঞ্চ-অধিকারীতে সর্বাধিক দায়িত্ব ও পঞ্চবর্গীয় বল অনুযায়ী নির্ধারিত বর্ষেশ।",
+        "वर्ष लग्न पर ताजिक दृष्टि रखने वाले पंच-अधिकारी ग्रहों में सर्वाधिक बलशाली ग्रह।"
+        if "no office-bearer" not in yl_reason_en
+        else "पंच-अधिकारियों में सर्वाधिक दायित्व व पंचवर्गीय बल से निर्धारित वर्षेश।",
+    )
+
+    bearers_loc = []
+    for ob in tajika.get("office_bearers") or []:
+        ob_copy = dict(ob)
+        r_tri = role_i18n.get(ob.get("role", ""))
+        ob_copy["role_local"] = _pick(lang, *r_tri) if r_tri else str(ob.get("role", ""))
+        ob_copy["planet_local"] = _loc_planet(str(ob.get("planet", "")), lang)
+        asp_raw = str(ob.get("aspect") or "none")
+        a_tri = aspect_i18n.get(asp_raw, aspect_i18n["none"])
+        ob_copy["aspect_local"] = _pick(lang, *a_tri)
+        bearers_loc.append(ob_copy)
+
+    planets_loc = []
+    for pl in tajika.get("planets") or []:
+        pl_copy = dict(pl)
+        pl_copy["planet_local"] = _loc_planet(str(pl.get("planet", "")), lang)
+        pos_str = str(pl.get("position", ""))
+        for s_en in SIGNS_EN:
+            if s_en in pos_str:
+                pos_str = pos_str.replace(s_en, _loc_sign(s_en, lang))
+                break
+        pl_copy["position_local"] = pos_str
+        planets_loc.append(pl_copy)
+
+    out = dict(tajika)
+    v_lag_str = str(tajika.get("varsha_lagna", ""))
+    p_shm_str = str(tajika.get("punya_saham", ""))
+    for s_en in SIGNS_EN:
+        s_loc = _loc_sign(s_en, lang)
+        if s_en in v_lag_str:
+            v_lag_str = v_lag_str.replace(s_en, s_loc)
+        if s_en in p_shm_str:
+            p_shm_str = p_shm_str.replace(s_en, s_loc)
+    out["varsha_lagna_local"] = v_lag_str
+    out["punya_saham_local"] = p_shm_str
+    out["varsha_lagna_sign_local"] = _loc_sign(str(tajika.get("varsha_lagna_sign", "")), lang)
+    out["muntha_sign_local"] = _loc_sign(str(tajika.get("muntha_sign", "")), lang)
+    out["muntha_lord_local"] = _loc_planet(str(tajika.get("muntha_lord", "")), lang)
+    out["muntha_verdict_local"] = _pick(
+        lang,
+        "Favorable Muntha Placement (Growth & Support)" if is_fav else "Testing Muntha Placement (Patience & Remedies Advised)",
+        "শুভ মুন্থা অবস্থান (উন্নতি ও সহায়ক বছর)" if is_fav else "পরীক্ষামূলক মুন্থা অবস্থান (সংযম ও প্রতিকার শুভ)",
+        "शुभ मुंथा स्थिति (प्रगति व सहयोगी वर्ष)" if is_fav else "चुनौतीपूर्ण मुंथा स्थिति (धैर्य व उपाय आवश्यक)",
+    )
+    out["year_lord_local"] = _loc_planet(str(tajika.get("year_lord", "")), lang)
+    out["year_lord_reason_local"] = yl_reason_local
+    out["is_day_label"] = _pick(
+        lang,
+        "Day Solar Return" if is_day else "Night Solar Return",
+        "দিবা সৌর প্রত্যাবর্তন" if is_day else "রাত্রি সৌর প্রত্যাবর্তন",
+        "दिवा सौर वर्ष प्रवेश" if is_day else "रात्रि सौर वर्ष प्रवेश",
+    )
+    out["office_bearers"] = bearers_loc
+    out["planets"] = planets_loc
+    return out
+
+
 def enrich_kundli_response_data(
     *,
     payload: Any,
@@ -901,12 +1054,26 @@ def enrich_kundli_response_data(
     }
 
     try:
-        graha_drishti = aspect_tables(planet_positions, asc_sign_idx + 1)
+        graha_drishti = aspect_tables(planet_positions, asc_sign_idx + 1, lang=lang)
     except Exception:
         graha_drishti = {"planets": [], "houses": []}
 
-    rashi_profile_lagna = client_rules.get_sign_profile(asc_sign_idx, lang)  # type: ignore[arg-type]
-    rashi_profile_moon = client_rules.get_sign_profile(moon_sign_idx, lang)  # type: ignore[arg-type]
+    rashi_profile_lagna = dict(client_rules.get_sign_profile(asc_sign_idx, lang) or {})  # type: ignore[arg-type]
+    if rashi_profile_lagna.get("lord"):
+        rashi_profile_lagna["lord_local"] = _loc_planet(str(rashi_profile_lagna["lord"]), lang)
+    rashi_profile_moon = dict(client_rules.get_sign_profile(moon_sign_idx, lang) or {})  # type: ignore[arg-type]
+    if rashi_profile_moon.get("lord"):
+        rashi_profile_moon["lord_local"] = _loc_planet(str(rashi_profile_moon["lord"]), lang)
+
+    try:
+        tajika_annual = _build_localized_tajika_annual(
+            payload=payload,
+            natal_sun=float(raw_planets["Sun"]["lon"]),
+            natal_asc_sign=asc_sign_idx + 1,
+            lang=lang,
+        )
+    except Exception:
+        tajika_annual = None
 
     # Nakshatra techniques JSON bundle (exact planetary longitudes)
     moon_nak_idx = avakhada["nakshatra_idx"]
@@ -955,4 +1122,5 @@ def enrich_kundli_response_data(
         "client_nakshatra_techniques": client_nak_tech,
         "topic_reports": topic_reports,
         "numerology_name_sync": numerology_sync,
+        "tajika_annual": tajika_annual,
     }

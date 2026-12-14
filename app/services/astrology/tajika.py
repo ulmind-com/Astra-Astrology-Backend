@@ -354,23 +354,26 @@ def calculate_varshaphala(
     """Varshaphala for the solar year starting in target_year, or None without ephemeris."""
     if not HAS_SWISSEPH or swe is None or target_year < birth_year:
         return None
-    _set_ayanamsa(ayanamsa)
-    jd = solar_return_jd(natal_sun, target_year, birth_month, birth_day)
-    _, ascmc = sidereal_houses(jd, latitude, longitude, b"P")
-    varsha_asc = ascmc[0] % 360.0
+    try:
+        _set_ayanamsa(ayanamsa)
+        jd = solar_return_jd(natal_sun, target_year, birth_month, birth_day)
+        _, ascmc = sidereal_houses(jd, latitude, longitude, b"P")
+        varsha_asc = ascmc[0] % 360.0
 
-    codes = {
-        "Sun": swe.SUN,
-        "Moon": swe.MOON,
-        "Mars": swe.MARS,
-        "Mercury": swe.MERCURY,
-        "Jupiter": swe.JUPITER,
-        "Venus": swe.VENUS,
-        "Saturn": swe.SATURN,
-        "Rahu": swe.MEAN_NODE,
-    }
-    positions = {p: swe.calc_ut(jd, c, swe.FLG_SIDEREAL)[0][0] % 360.0 for p, c in codes.items()}
-    positions["Ketu"] = (positions["Rahu"] + 180.0) % 360.0
+        codes = {
+            "Sun": swe.SUN,
+            "Moon": swe.MOON,
+            "Mars": swe.MARS,
+            "Mercury": swe.MERCURY,
+            "Jupiter": swe.JUPITER,
+            "Venus": swe.VENUS,
+            "Saturn": swe.SATURN,
+            "Rahu": swe.MEAN_NODE,
+        }
+        positions = {p: swe.calc_ut(jd, c, swe.FLG_SIDEREAL)[0][0] % 360.0 for p, c in codes.items()}
+        positions["Ketu"] = (positions["Rahu"] + 180.0) % 360.0
+    finally:
+        swe.set_sid_mode(swe.SIDM_LAHIRI)
 
     y, m, d, hours = swe.revjul(jd, swe.GREG_CAL)
     pravesh_utc = datetime(y, m, d, tzinfo=UTC) + timedelta(hours=hours)

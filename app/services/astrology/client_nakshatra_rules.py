@@ -49,6 +49,85 @@ NAKSHATRA_NAMES = [
     "Dhanishta", "Shatabhisha", "Purva Bhadrapada", "Uttara Bhadrapada", "Revati",
 ]
 
+NAKSHATRA_NAMES_BN = [
+    "অশ্বিনী", "ভরণী", "কৃত্তিকা", "রোহিণী", "মৃগশিরা", "আর্দ্রা",
+    "পুনর্বসু", "পুষ্যা", "অশ্লেষা", "মঘা", "পূর্ব ফাল্গুনী",
+    "উত্তর ফাল্গুনী", "হস্তা", "চিত্রা", "স্বাতী", "বিশাখা", "অনুরাধা",
+    "জ্যেষ্ঠা", "মূলা", "পূর্বাষাঢ়া", "উত্তরাষাঢ়া", "শ্রবণা",
+    "ধনিষ্ঠা", "শতভিষা", "পূর্বভাদ্রপদ", "উত্তরভাদ্রপদ", "রেবতী",
+]
+
+NAKSHATRA_NAMES_HI = [
+    "अश्विनी", "भरणी", "कृत्तिका", "रोहिणी", "मृगशिरा", "आर्द्रा",
+    "पुनर्वसु", "पुष्य", "आश्लेषा", "मघा", "पूर्वा फाल्गुनी",
+    "उत्तरा फाल्गुनी", "हस्त", "चित्रा", "स्वाति", "विशाखा", "अनुराधा",
+    "ज्येष्ठा", "मूल", "पूर्वाषाढ़ा", "उत्तराषाढ़ा", "श्रवण",
+    "धनिष्ठा", "शतभिषा", "पूर्व भाद्रपद", "उत्तर भाद्रपद", "रेवती",
+]
+
+THEME_LABELS_TRI: dict[str, tuple[str, str, str]] = {
+    "age event": ("Age Milestone", "বয়সভিত্তিক গুরুত্বপূর্ণ মোড়", "आयु-विशेष मोड़"),
+    "ambition": ("Ambition", "উচ্চাকাঙ্ক্ষা", "महत्वाकांक्षा"),
+    "animals": ("Animals & Compassionate Care", "পশুপ্রেম ও সেবা", "पशु प्रेम एवं सेवा"),
+    "authority": ("Authority", "কর্তৃত্ব ও পদমর্যাদা", "अधिकार एवं पद"),
+    "belief": ("Belief & Faith", "বিশ্বাস ও মূল্যবোধ", "आस्था एवं विश्वास"),
+    "body": ("Physical Vitality", "শারীরিক প্রকৃতি", "शारीरिक प्रकृति"),
+    "breathing": ("Breath & Prana", "শ্বাসপ্রশ্বাস ও প্রাণবায়ু", "श्वास एवं प्राण"),
+    "care": ("Care & Healing", "যত্ন ও আরোগ্য", "देखभाल एवं उपचार"),
+    "career": ("Career", "কর্মজীবন", "करियर व आजीविका"),
+    "children": ("Children", "সন্তানসুখ", "संतान सुख"),
+    "creativity": ("Creativity", "সৃজনশীলতা", "रचनात्मकता"),
+    "direction sense": ("Direction Sense", "দিকনির্ণয় ও অন্তর্দৃষ্টি", "दिशा ज्ञान"),
+    "disclosure": ("Disclosure & Secrets", "সত্য প্রকাশ", "सत्य प्रकटीकरण"),
+    "display": ("Expression & Display", "আত্মপ্রকাশ", "आत्म-प्रकाशन"),
+    "division": ("Allocation & Separation", "বিভাজন ও দায়িত্ব", "विभाजन व संतुलन"),
+    "eyes": ("Vision & Eyes", "দৃষ্টিশক্তি ও চক্ষু", "नेत्र व दृष्टि"),
+    "father": ("Father", "পিতৃকারক", "पिता एवं पितृ सुख"),
+    "father and child": ("Father & Progeny", "পিতা ও সন্তান সম্পর্ক", "पिता व संतान संबंध"),
+    "finance": ("Finance", "অর্থব্যবস্থা", "वित्तीय स्थिति"),
+    "food": ("Food & Nourishment", "আহার ও পুষ্টি", "आहार व पोषण"),
+    "fostering": ("Fostering & Mentorship", "লালন ও পথপ্রদর্শন", "पालन व मार्गदर्शन"),
+    "grudges": ("Emotional Holding", "মানসিক অভিমান ও সংযম", "भावनात्मक गांठ व क्षमा"),
+    "health": ("Health", "স্বাস্থ্য ও রোগসতর্কতা", "स्वास्थ्य व सावधानी"),
+    "home": ("Home & Residence", "গৃহ ও বাসস্থান", "गृह व निवास"),
+    "illusion": ("Illusion & Clarity", "মোহ ও স্পষ্টতা", "भ्रम व स्पष्टता"),
+    "incompleteness": ("Unfinished Karmas", "অসম্পূর্ণ কর্মফল", "अपूर्ण कर्म व धैर्य"),
+    "lesson": ("Life Lesson", "জীবনের শিক্ষা", "जीवन का पाठ"),
+    "lineage": ("Lineage", "বংশধারা ও কুল", "वंश परंपरा"),
+    "mediation": ("Mediation", "মধ্যস্থতা ও মীমাংসা", "मध्यस्थता व सुलह"),
+    "mother": ("Mother", "মাতৃকারক", "माता सुख"),
+    "mother figure": ("Mother Figure", "মাতৃসম অভিভাবক", "मातृतुल्य संरक्षक"),
+    "occult": ("Occult & Mysticism", "গুহ্যবিদ্যা ও তত্ত্ব", "गूढ़ विद्या व रहस्य"),
+    "order": ("Order & Discipline", "শৃঙ্খলা ও নিয়মানুবর্তিতা", "अनुशासन व व्यवस्था"),
+    "originality": ("Originality", "মৌলিকতা ও উদ্ভাবন", "मौलिकता व नवाचार"),
+    "paperwork": ("Documentation", "দলিল ও নথিপত্র", "दस्तावेज़ व अनुबंध"),
+    "politics": ("Diplomacy & Politics", "কূটনীতি ও রাজনীতি", "कूटनीति व राजनीति"),
+    "precision": ("Precision", "সূক্ষ্মতা ও নিখুঁত কাজ", "सूक्ष्मता व सटीकता"),
+    "pride": ("Self-Respect & Pride", "আত্মসম্মান ও গর্ব", "आत्मसम्मान व गौरव"),
+    "property": ("Property & Land", "ভূমি ও স্থাবর সম্পত্তি", "भूमि व अचल संपत्ति"),
+    "psychic": ("Intuition", "অন্তর্জ্ঞান", "अंतर्ज्ञान व सूक्ष्म दृष्टि"),
+    "relationships": ("Relationships", "সম্পর্ক ও দাম্পত্য", "संबंध व दांपत्य"),
+    "relatives": ("Relatives & Kin", "আত্মীয়স্বজন", "रिश्तेदार व कुटुंब"),
+    "remedy": ("Remedy", "প্রতিকার ও উপায়", "उपाय व समाधान"),
+    "reputation": ("Reputation", "সুনাম ও প্রতিষ্ঠা", "प्रतिष्ठा व यश"),
+    "sacrifice": ("Service & Sacrifice", "ত্যাগ ও নিঃস্বার্থ সেবা", "त्याग व सेवा"),
+    "secrets": ("Hidden Matters", "গোপনীয়তা", "गोपनीय विषय"),
+    "setbacks": ("Setbacks & Resilience", "বাধা উত্তরণ", "अवरोध व धैर्य"),
+    "skill": ("Skill Mastery", "হস্তশিল্প ও দক্ষতা", "कौशल व निपुणता"),
+    "speech": ("Speech & Voice", "বাণী ও কথাবার্তা", "वाणी व संवाद"),
+    "spirituality": ("Spirituality", "আধ্যাত্মিকতা", "आध्यात्मिकता"),
+    "sport": ("Sports & Athletics", "ক্রীড়া ও শারীরিক কসরত", "खेल व ऊर्जा"),
+    "stability": ("Stability", "স্থায়িত্ব", "स्थिरता"),
+    "suddenness": ("Sudden Shifts", "অপ্রত্যাশিত পরিবর্তন", "आकस्मिक परिवर्तन"),
+    "technology": ("Technology", "প্রযুক্তি ও আধুনিকতা", "तकनीक व आधुनिकता"),
+    "timing": ("Timing & Punctuality", "সময়ানুবর্তিতা ও কাল", "समय पालन व काल"),
+    "transformation": ("Transformation", "গভীর রূপান্তর", "रूपांतरण व बदलाव"),
+    "travel": ("Travel & Journeys", "ভ্রমণ ও যাত্রা", "यात्रा व प्रवास"),
+    "turning point": ("Turning Point", "জীবনের সন্ধিক্ষণ", "जीवन का निर्णायक मोड़"),
+    "vehicles": ("Vehicles & Transport", "যানবাহন ও যাতায়াত", "वाहन व आवागमन"),
+    "wealth": ("Wealth", "ধনসম্পদ ও সঞ্চয়", "धन एवं समृद्धि"),
+}
+
 # --------------------------------------------------------------------------------------
 # Chapter-opener reference blocks, transcribed from [P1] and [P2].
 # Only nakshatras 1-18 are present, because Part 3 was not supplied. These are kept
@@ -744,9 +823,17 @@ def evaluate_techniques(
 
     for technique in available:
         ok, why = _matches(technique, nak_index, facts)
+        raw_theme = technique["theme"]
+        th_tri = THEME_LABELS_TRI.get(raw_theme)
+        theme_local = (
+            (th_tri[1] if lang == "bn" else th_tri[2] if lang == "hi" else th_tri[0])
+            if th_tri
+            else raw_theme.title()
+        )
         entry = {
             "technique_no": technique["no"],
-            "theme": technique["theme"],
+            "theme": raw_theme,
+            "theme_local": theme_local,
             "rule": technique["rule"].get(lang) or technique["rule"]["en"],
             "source": technique["source"],
         }
@@ -758,10 +845,18 @@ def evaluate_techniques(
 
     afflicted, affliction_reasons = _is_afflicted(nak_index, facts)
     has_source = nak_index < 18
+    nak_local = (
+        NAKSHATRA_NAMES_BN[nak_index]
+        if lang == "bn"
+        else NAKSHATRA_NAMES_HI[nak_index]
+        if lang == "hi"
+        else NAKSHATRA_NAMES[nak_index]
+    )
 
     return {
         "nakshatra_index": nak_index,
         "nakshatra_name": NAKSHATRA_NAMES[nak_index],
+        "nakshatra_name_local": nak_local,
         "has_client_source": has_source,
         "matched": matched,
         "not_matched": not_matched,

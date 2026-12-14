@@ -1602,6 +1602,7 @@ class KundliCalculateResponse(BaseModel):
     client_nakshatra_techniques: dict[str, Any] | None = None
     topic_reports: list[KundliTopicReportItem] = Field(default_factory=list)
     numerology_name_sync: KundliNumerologySync | None = None
+    tajika_annual: dict[str, Any] | None = None
 
     selected_language: str = "en"
     translations: dict[str, Any] = Field(default_factory=dict)

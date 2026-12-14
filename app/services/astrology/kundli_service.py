@@ -2556,5 +2556,6 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
         client_nakshatra_techniques=enriched["client_nakshatra_techniques"],
         topic_reports=enriched["topic_reports"],
         numerology_name_sync=enriched["numerology_name_sync"],
+        tajika_annual=enriched["tajika_annual"],
         selected_language=payload.language,
     )

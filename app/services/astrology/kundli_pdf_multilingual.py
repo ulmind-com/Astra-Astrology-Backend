@@ -2348,13 +2348,13 @@ def build_multilingual_kundli_pdf(
     nt_data = lk_nak_bundle.get("nakshatra_techniques") or {}
     if nt_data.get("matched"):
         nt_rows = [
-            f"<tr><td><b>#{nt.get('technique_no', '')}</b></td><td>{_esc(nt.get('theme', ''))}</td>"
+            f"<tr><td><b>#{nt.get('technique_no', '')}</b></td><td>{_esc(nt.get('theme_local', '') or nt.get('theme', ''))}</td>"
             f"<td class='left'>{_esc(nt.get('rule', ''))}</td></tr>"
             for nt in nt_data.get("matched", [])
         ]
         _queue_html(f"""
         <h2 class="ph">{'জন্ম নক্ষত্রের বিশেষ পরীক্ষিত কৌশল (৮০-সূত্র সংগ্রহ)' if is_bn else 'जन्म नक्षत्र की प्रमाणित विधियाँ (८०-सूत्र संग्रह)'}</h2>
-        <p class="psub">{_esc(nt_data.get('nakshatra_name', ''))}</p>
+        <p class="psub">{_esc(nt_data.get('nakshatra_name_local', '') or nt_data.get('nakshatra_name', ''))}</p>
         <table>
           <tr><th>{'সূত্র' if is_bn else 'क्र.'}</th><th>{'বিষয়' if is_bn else 'विषय'}</th><th>{'শাস্ত্রীয় ফল' if is_bn else 'शास्त्रीय फल'}</th></tr>
           {''.join(nt_rows)}

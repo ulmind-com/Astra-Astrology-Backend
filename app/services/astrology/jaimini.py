@@ -40,6 +40,21 @@ from typing import Any
 
 from app.services.astrology.gochar import SIGNS_BN, SIGNS_EN, SIGNS_HI, _set_ayanamsa
 
+_PLANET_LOCAL: dict[str, dict[str, str]] = {
+    "en": {
+        "Sun": "Sun", "Moon": "Moon", "Mars": "Mars", "Mercury": "Mercury",
+        "Jupiter": "Jupiter", "Venus": "Venus", "Saturn": "Saturn", "Rahu": "Rahu", "Ketu": "Ketu",
+    },
+    "bn": {
+        "Sun": "সূর্য", "Moon": "চন্দ্র", "Mars": "মঙ্গল", "Mercury": "বুধ",
+        "Jupiter": "বৃহস্পতি", "Venus": "শুক্র", "Saturn": "শনি", "Rahu": "রাহু", "Ketu": "কেতু",
+    },
+    "hi": {
+        "Sun": "सूर्य", "Moon": "चंद्र", "Mars": "मंगल", "Mercury": "बुध",
+        "Jupiter": "बृहस्पति", "Venus": "शुक्र", "Saturn": "शनि", "Rahu": "राहु", "Ketu": "केतु",
+    },
+}
+
 try:
     from app.services.astrology.ephemeris import swe
 except ImportError:  # pragma: no cover
@@ -325,6 +340,7 @@ def compute_jaimini_chara_karakas(
     p_degs.sort(key=lambda x: x[1], reverse=True)
     l_code = lang if lang in ("en", "bn", "hi") else "en"
     signs_tbl = SIGNS_BN if l_code == "bn" else SIGNS_HI if l_code == "hi" else SIGNS_EN
+    planets_tbl = _PLANET_LOCAL[l_code]
 
     karakas: dict[str, dict[str, Any]] = {}
     for idx, (abbr, names_tri, role_tri) in enumerate(_KARAKA_TITLES):
@@ -337,6 +353,7 @@ def compute_jaimini_chara_karakas(
         s_idx = int(lon / 30.0) % 12
         karakas[abbr] = {
             "planet": p,
+            "planet_local": planets_tbl.get(p, p),
             "karaka_name": name_loc,
             "role": role_loc,
             "degree_str": f"{deg_int}°{min_int:02d}'{sec_int:02d}\"",
