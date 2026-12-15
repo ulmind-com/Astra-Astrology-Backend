@@ -22,6 +22,8 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 from loguru import logger
 
+from app.core.config import settings as app_settings
+
 from app.services.astrology.house_utils import sidereal_houses
 from app.services.astrology.calculator import (
     HAS_SWISSEPH,
@@ -311,16 +313,18 @@ def generate_annual_lal_kitab_report(
         "report_id": report_id,
         "consecration_date": consecration_time,
         "seal_title": (
-            "আস্ট্রা দিব্য লাল কিতাব বার্ষিক রাশিফল সনদ"
+            "আস্ট্রা বার্ষিক রাশিফল (সোলার রিটার্ন) সনদ"
             if lang == "bn"
-            else "अस्ट्रा दिव्य लाल किताब वर्षफल प्रमाणपत्र"
+            else "अस्ट्रा वार्षिक राशिफल (सोलर रिटर्न) प्रमाणपत्र"
             if lang == "hi"
-            else "Astra Consecrated Lal Kitab Varshphal Certificate"
+            else "Astra Annual Horoscope (Solar Return) Certificate"
         ),
         "seal_motto": "धर्मो रक्षति रक्षितः • ग्रहाधीनं जगत्सर्वम्",
         "chief_astrologer": "Pt. Acharya Rahul Sharma (Vedic Jyotishacharya)",
         "authenticity_hash": f"SHA256-{seal_digest}",
-        "verification_url": f"https://astra-astrology-web.vercel.app/verify/annual-report/{report_id}",
+        "verification_url": (
+            f"{app_settings.FRONTEND_URL.rstrip('/')}/verify/annual-report/{report_id}"
+        ),
     }
 
     # Annual Summary

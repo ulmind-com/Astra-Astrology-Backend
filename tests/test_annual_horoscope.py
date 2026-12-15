@@ -143,3 +143,31 @@ async def test_annual_horoscope_api_endpoint():
         assert len(data["pillars"]) == 6
         assert len(data["gomti_chakra_remedies"]) == 8
 
+
+
+@pytest.mark.parametrize("language", ["en", "bn", "hi"])
+def test_annual_certificate_is_solar_return_on_the_live_site(language, monkeypatch):
+    """The certificate is a Tajika Solar Return, not the 1952 Lal Kitab Varshphal,
+    and its QR code must open the live site, not the retired Vercel domain."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "FRONTEND_URL", "https://divinlink.com/")
+    report = generate_annual_lal_kitab_report(
+        date_of_birth="1995-05-15",
+        time_of_birth="14:30",
+        latitude=22.5726,
+        longitude=88.3639,
+        timezone_offset=5.5,
+        city_name="Kolkata",
+        client_name="Test Seeker",
+        target_year=2026,
+        language=language,
+        primary_focus="finance",
+    )
+    seal = report["digital_seal"]
+    assert seal["verification_url"] == (
+        f"https://divinlink.com/verify/annual-report/{seal['report_id']}"
+    )
+    assert "vercel.app" not in seal["verification_url"]
+    for lal_kitab in ("Lal Kitab", "लाल किताब", "লাল কিতাব"):
+        assert lal_kitab not in seal["seal_title"]

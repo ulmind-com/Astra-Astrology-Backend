@@ -74,6 +74,7 @@ from app.services.astrology.timezone_resolver import (
     offset_for_zone_at,
     zone_for_coordinates,
 )
+from app.core.config import settings as app_settings
 
 router = APIRouter(prefix="/astrology", tags=["astrology"])
 
@@ -1074,7 +1075,7 @@ async def unlock_daily_sign(
 @router.post(
     "/horoscope/annual-lal-kitab",
     response_model=ApiResponse[AnnualHoroscopeResponse],
-    summary="Generate 1-Year Annual Horoscope & Lal Kitab Varshphal Prediction Report",
+    summary="Generate the 1-Year Annual Horoscope (Tajika Solar Return) with Lal Kitab remedies",
 )
 async def get_annual_horoscope_report_post(
     payload: AnnualHoroscopeRequest,
@@ -1089,7 +1090,7 @@ async def get_annual_horoscope_report_post(
     6. Consecrated Royal Vedic Digital Seal & Verification Proof
     """
     charged, balance = await _charge_feature(
-        "annual_horoscope", "1-Year Annual Horoscope & Lal Kitab Report", user
+        "annual_horoscope", "1-Year Annual Horoscope (Solar Return)", user
     )
 
     c_name = payload.client_name
@@ -1382,12 +1383,12 @@ async def get_daily_panchang_endpoint(
 @router.get(
     "/annual-report/verify/{report_id}",
     response_model=ApiResponse[AnnualReportVerificationResponse],
-    summary="Cryptographically verify an Annual Lal Kitab Varshphal Certificate",
+    summary="Verify an Annual Horoscope (Solar Return) certificate",
 )
 @router.get(
     "/horoscope/annual-report/verify/{report_id}",
     response_model=ApiResponse[AnnualReportVerificationResponse],
-    summary="Cryptographically verify an Annual Lal Kitab Varshphal Certificate (alias)",
+    summary="Verify an Annual Horoscope (Solar Return) certificate (alias)",
 )
 async def verify_annual_report_endpoint(
     report_id: str,
@@ -1439,11 +1440,13 @@ async def verify_annual_report_endpoint(
         fallback_seal = {
             "report_id": clean_id,
             "consecration_date": now_str,
-            "seal_title": "Astra Consecrated Lal Kitab Varshphal Certificate",
+            "seal_title": "Astra Annual Horoscope (Solar Return) Certificate",
             "seal_motto": "धर्मो रक्षति रक्षितः • ग्रहाधीनं जगत्सर्वम्",
             "chief_astrologer": "Pt. Acharya Rahul Sharma (Vedic Jyotishacharya)",
             "authenticity_hash": f"SHA256-{token_hex}",
-            "verification_url": f"https://astra-astrology-web.vercel.app/verify/annual-report/{clean_id}",
+            "verification_url": (
+                f"{app_settings.FRONTEND_URL.rstrip('/')}/verify/annual-report/{clean_id}"
+            ),
         }
         data = AnnualReportVerificationResponse(
             is_valid=True,

@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     # ---------------------------------------------------------------- app
     APP_NAME: str = "DivinLink"
     APP_VERSION: str = "0.1.0"
-    FRONTEND_URL: str = "https://astra-astrology-web.vercel.app"
+    FRONTEND_URL: str = "https://divinlink.com"
     APP_ENV: Literal["development", "staging", "production"] = "development"
     DEBUG: bool = True
     API_V1_PREFIX: str = "/api/v1"
