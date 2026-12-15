@@ -123,6 +123,12 @@ class ReportOrderOut(BaseModel):
     refunded_at: datetime | None
     can_download: bool
     filename: str | None
+    report_bytes: int = 0
+
+
+class ReportOrderDataOut(BaseModel):
+    order: ReportOrderOut
+    report_data: dict[str, Any]
 
 
 class ReportCheckoutOut(BaseModel):

@@ -17,11 +17,15 @@ without doing anything twice:
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import ctypes
+import gc
 import hashlib
 import hmac
 import json
 import secrets
 import string
+import sys
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -67,6 +71,27 @@ CLAIM_FOR = timedelta(minutes=2)
 SWEEP_SECONDS = 20
 SWEEP_BATCH = 25
 _CLAIMED = "claimed:"  # job_id while a failed attempt is being retried or refunded
+
+
+_BUILD_TASKS: dict[str, asyncio.Task[None]] = {}
+_BUILD_SEMS: dict[int, asyncio.Semaphore] = {}
+_PDF_SEMS: dict[int, asyncio.Semaphore] = {}
+
+
+def _loop_sem(pool: dict[int, asyncio.Semaphore]) -> asyncio.Semaphore:
+    lid = id(asyncio.get_running_loop())
+    sem = pool.get(lid)
+    if sem is None:
+        sem = asyncio.Semaphore(1)
+        pool[lid] = sem
+    return sem
+
+
+def _release_memory() -> None:
+    gc.collect()
+    if sys.platform.startswith("linux"):
+        with contextlib.suppress(Exception):
+            ctypes.CDLL("libc.so.6").malloc_trim(0)
 
 
 def _now() -> datetime:
@@ -146,8 +171,10 @@ def order_out(order: ReportOrder, *, queue_position: int | None = None) -> Repor
         paid_at=order.paid_at,
         ready_at=order.ready_at,
         refunded_at=order.refunded_at,
-        can_download=order.status == S.READY and bool(order.file_public_id),
+        can_download=order.status == S.READY
+        and (order.report_data is not None or bool(order.file_public_id)),
         filename=order.filename,
+        report_bytes=order.report_bytes,
     )
 
 
@@ -164,7 +191,7 @@ def admin_order_out(order: ReportOrder) -> AdminReportOrderOut:
         job_id=order.job_id,
         error_code=order.error_code,
         failure_reason=order.failure_reason,
-        file_bytes=order.file_bytes,
+        file_bytes=order.file_bytes or order.report_bytes,
         email_sent_at=order.email_sent_at,
         downloads=order.downloads,
         refund_id=order.refund_id,
@@ -532,71 +559,87 @@ async def reconcile(order: ReportOrder) -> ReportOrder:
 # -------------------------------------------------------------- generation
 
 
+async def _run_json_build(order_id: str, expected_job_id: str) -> None:
+    from app.services.report_store import builders
+
+    async with _loop_sem(_BUILD_SEMS):
+        order = await ReportOrder.get(PydanticObjectId(order_id))
+        if order is None or order.status != S.GENERATING or order.job_id != expected_job_id:
+            return
+        user = await User.get(order.user_id)
+        try:
+            data = await asyncio.to_thread(builders.build_data, order, user)
+        except Exception as exc:  # noqa: BLE001
+            logger.opt(exception=exc).warning(
+                "Report order {} JSON generation attempt {} failed",
+                order.order_number,
+                order.attempts,
+            )
+            fresh = await ReportOrder.get(order.id)
+            if fresh is not None and fresh.status == S.GENERATING and fresh.job_id == expected_job_id:
+                await _retry_or_refund(fresh, "generation_failed")
+            return
+        await deliver_json(order, data)
+
+
 async def queue_generation(order: ReportOrder, *, force: bool = False) -> ReportOrder:
-    """Queues (another) PDF build. `force` lets an admin rebuild a delivered report."""
+    """Queues pure-JSON report generation (stored in MongoDB; no PDF binary stored)."""
     allowed: tuple[S, ...] = (S.PAID, S.GENERATING) + ((S.READY,) if force else ())
     if order.status not in allowed:
         return order
-    from app.services import kundli_pdf_jobs
 
     attempt = order.attempts + 1
-    job = await kundli_pdf_jobs.submit_report(
-        order_id=str(order.id),
-        user_id=str(order.user_id),
-        language=order.language,
-        filename=order.filename or "DivinLink_Report.pdf",
-        attempt=attempt,
-    )
-    await _set(
+    job_id = f"json:{uuid.uuid4().hex}"
+    updated = await _set(
         order,
         allowed,
         {
             "status": S.GENERATING.value,
-            "job_id": job.job_id,
+            "job_id": job_id,
             "attempts": attempt,
             "generating_since": _now(),
             "error_code": None,
         },
     )
-    return await _reload(order.id)
+    fresh = await _reload(order.id)
+    if updated:
+        oid = str(fresh.id)
+        task = asyncio.create_task(_run_json_build(oid, job_id))
+        _BUILD_TASKS[oid] = task
+        task.add_done_callback(lambda t, k=oid: _BUILD_TASKS.pop(k, None) if _BUILD_TASKS.get(k) is t else None)
+    return fresh
 
 
 async def on_job_finished(job_id: str) -> None:
-    """Hook from the PDF runner; the sweep does the same if this is missed."""
+    """Legacy hook kept as a no-op/advance helper."""
     order = await ReportOrder.find_one(ReportOrder.job_id == job_id)
     if order is not None and order.status == S.GENERATING:
         await advance(order)
 
 
 async def advance(order: ReportOrder) -> ReportOrder:
-    """Moves a generating order on according to its job."""
+    """Checks an in-progress generating order; recovers if its worker died on restart."""
     if order.status != S.GENERATING:
         return order
-    from app.services import kundli_pdf_jobs
 
     if order.job_id and order.job_id.startswith(_CLAIMED):
-        # Another worker is retrying or refunding this order; take over only
-        # if it died part-way.
         if (_aware(order.updated_at) or _now()) > _now() - CLAIM_FOR:
             return order
         return await _retry_or_refund(order, order.error_code or "retry_interrupted")
-    job = await kundli_pdf_jobs.peek_job(order.job_id) if order.job_id else None
-    if job is None or (
-        job.status == kundli_pdf_jobs.DONE and await kundli_pdf_jobs.read_file(job) is None
-    ):
-        # The job or its file is gone (expired while storage was down): build again.
-        return await _retry_or_refund(order, "job_missing")
-    if job.status == kundli_pdf_jobs.DONE:
-        return await deliver(order, job)
-    if job.status == kundli_pdf_jobs.FAILED:
-        return await _retry_or_refund(order, job.error_code or "generation_failed")
-    return order  # queued or running
+
+    task = _BUILD_TASKS.get(str(order.id))
+    if task is not None and not task.done():
+        return order
+
+    # Wait briefly if the task started very recently; otherwise recover a stale build.
+    if (_aware(order.generating_since) or _now()) > _now() - timedelta(seconds=15):
+        return order
+    return await _retry_or_refund(order, "job_missing")
 
 
 async def _retry_or_refund(order: ReportOrder, reason: str) -> ReportOrder:
-    # Claim this failed attempt. The job hook and the sweep can both see the
-    # same failure; only one may act on it, or the second would read the
-    # attempt count the first just raised and refund a build still running.
+    # Claim this failed attempt. The task error handler and the sweep can both see the
+    # same failure; only one may act on it.
     claimed = await _coll().update_one(
         {
             "_id": order.id,
@@ -632,26 +675,18 @@ async def _retry_or_refund(order: ReportOrder, reason: str) -> ReportOrder:
     return await start_refund(order, reason=f"The report could not be generated ({reason}).")
 
 
-async def deliver(order: ReportOrder, job: Any) -> ReportOrder:
-    from app.services import kundli_pdf_jobs, storage
-
-    pdf = await kundli_pdf_jobs.read_file(job)
-    if pdf is None:
-        return await _retry_or_refund(order, "file_missing")
-    try:
-        uploaded = await storage.upload_private_pdf(
-            pdf, public_id=f"report-store/{order.user_id}/{order.order_number}"
-        )
-    except Exception as exc:  # noqa: BLE001 - the file waits in the job store; the sweep retries
-        logger.warning("Report order {}: storing the PDF failed: {!r}", order.order_number, exc)
-        return order
+async def deliver_json(order: ReportOrder, data: dict[str, Any]) -> ReportOrder:
+    raw = json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     changed = await _set(
         order,
         S.GENERATING,
         {
             "status": S.READY.value,
-            "file_public_id": uploaded.public_id,
-            "file_bytes": len(pdf),
+            "report_data": data,
+            "report_schema_version": int(data.get("schema_version") or 1),
+            "report_bytes": len(raw),
+            "file_public_id": None,
+            "file_bytes": 0,
             "ready_at": _now(),
             "error_code": None,
         },
@@ -659,9 +694,9 @@ async def deliver(order: ReportOrder, job: Any) -> ReportOrder:
     fresh = await _reload(order.id)
     if not changed:
         return fresh
-    logger.info("Report order {} ready ({} KB)", fresh.order_number, len(pdf) // 1024)
+    logger.info("Report order {} saved as JSON ({} KB)", fresh.order_number, len(raw) // 1024)
     _publish(fresh)
-    await send_ready_email(fresh, pdf)
+    await send_ready_email(fresh, None)
     return await _reload(order.id)
 
 
@@ -780,25 +815,63 @@ async def attempt_refund(order: ReportOrder) -> ReportOrder:
 # --------------------------------------------------------------- download
 
 
-async def download(order: ReportOrder) -> tuple[bytes, str]:
-    if order.status != S.READY or not order.file_public_id:
+async def get_data(order: ReportOrder) -> dict[str, Any]:
+    """Returns the saved JSON report for a ready order (backfills legacy pre-JSON orders)."""
+    if order.status != S.READY:
         raise NotFoundError("This report is not ready yet.", error_code="report_not_ready")
-    from app.services import storage
+    if order.report_data is not None:
+        return order.report_data
+    from app.services.report_store import builders
 
-    data = await storage.fetch_private_file(order.file_public_id)
+    user = await User.get(order.user_id)
+    async with _loop_sem(_BUILD_SEMS):
+        data = await asyncio.to_thread(builders.build_data, order, user)
+    raw = json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    await _set(
+        order,
+        S.READY,
+        {
+            "report_data": data,
+            "report_schema_version": int(data.get("schema_version") or 1),
+            "report_bytes": len(raw),
+        },
+    )
+    return data
+
+
+async def download(order: ReportOrder) -> tuple[bytes, str]:
+    """Renders the PDF on demand in memory from saved JSON (zero PDF stored in DB/cloud)."""
+    if order.status != S.READY or (order.report_data is None and not order.file_public_id):
+        raise NotFoundError("This report is not ready yet.", error_code="report_not_ready")
+    if order.report_data is None and order.file_public_id:
+        from app.services import storage
+
+        data_bytes = await storage.fetch_private_file(order.file_public_id)
+        await _coll().update_one({"_id": order.id}, {"$inc": {"downloads": 1}})
+        return data_bytes, order.filename or f"{order.order_number}.pdf"
+
+    from app.services.report_store import builders
+
+    user = await User.get(order.user_id)
+    async with _loop_sem(_PDF_SEMS):
+        try:
+            pdf_bytes = await asyncio.to_thread(
+                builders.build, order, user, precomputed=order.report_data
+            )
+        finally:
+            _release_memory()
     await _coll().update_one({"_id": order.id}, {"$inc": {"downloads": 1}})
-    return data, order.filename or f"{order.order_number}.pdf"
+    return pdf_bytes, order.filename or f"{order.order_number}.pdf"
 
 
 async def queue_position(order: ReportOrder) -> int | None:
-    if order.status != S.GENERATING or not order.job_id:
+    if order.status != S.GENERATING:
         return None
-    from app.services import kundli_pdf_jobs
-
-    job = await kundli_pdf_jobs.peek_job(order.job_id)
-    if job is None or job.status != kundli_pdf_jobs.QUEUED:
-        return None
-    return await kundli_pdf_jobs.queue_position(job)
+    ahead = await ReportOrder.find(
+        ReportOrder.status == S.GENERATING,
+        {"created_at": {"$lt": order.created_at}},
+    ).count()
+    return ahead + 1
 
 
 # ------------------------------------------------------------------- sweep

@@ -18,7 +18,7 @@ from typing import Any
 import pymupdf
 
 from app.models.report_store import ReportPerson
-from app.schemas.astrology import KundliMatchingRequest
+from app.schemas.astrology import KundliMatchingRequest, KundliMatchingResponse
 from app.services.astrology import bnn_natal_engine
 from app.services.astrology.kundli_matching_service import calculate_kundli_matching
 from app.services.astrology.lal_kitab_data import get_special_remedy
@@ -351,7 +351,14 @@ def _charts_page(pdf: ReportPdf, r: Any) -> None:
     batch.flush()
 
 
-def _story_html(r: Any, groom: ReportPerson, bride: ReportPerson, lang: str) -> str:
+def _story_html(
+    r: Any,
+    groom: ReportPerson,
+    bride: ReportPerson,
+    lang: str,
+    bnn_groom: list[dict[str, Any]] | None = None,
+    bnn_bride: list[dict[str, Any]] | None = None,
+) -> str:
     T = lambda en, bn, hi: _t(lang, en, bn, hi)  # noqa: E731
     g_name, b_name = esc(r.groom.name), esc(r.bride.name)
     parts: list[str] = []
@@ -750,11 +757,11 @@ def _story_html(r: Any, groom: ReportPerson, bride: ReportPerson, lang: str) -> 
             f"<p>{esc(fc.auspicious_marriage_years_text)}</p>"
             f"<p>{g_name}: {esc(fc.ideal_marriage_age_groom)}<br/>{b_name}: {esc(fc.ideal_marriage_age_bride)}</p></div>"
         )
-    for name, charts, gender, person in (
-        (r.groom.name, r.groom_charts, "male", groom),
-        (r.bride.name, r.bride_charts, "female", bride),
+    for name, charts, gender, person, pre_insights in (
+        (r.groom.name, r.groom_charts, "male", groom, bnn_groom),
+        (r.bride.name, r.bride_charts, "female", bride, bnn_bride),
     ):
-        insights = _bnn_marriage(charts, gender, lang, _age(person))
+        insights = pre_insights if pre_insights is not None else _bnn_marriage(charts, gender, lang, _age(person))
         if insights:
             parts.append(
                 f"<h3>{esc(name)}: {esc(T('Bhrigu Nandi Nadi marriage reading', 'ভৃগু নন্দী নাড়ী বিবাহ বিচার', 'भृगु नंदी नाड़ी विवाह विचार'))}</h3>"
@@ -813,16 +820,42 @@ def _story_html(r: Any, groom: ReportPerson, bride: ReportPerson, lang: str) -> 
     return "".join(parts)
 
 
-def generate_milan_pdf(groom: ReportPerson, bride: ReportPerson, lang: str) -> bytes:
-    """The full Kundli Milan report for this couple, as PDF bytes."""
+def build_milan_data(groom: ReportPerson, bride: ReportPerson, lang: str) -> dict[str, Any]:
+    """Compute pure JSON Kundli Milan report snapshot for MongoDB storage."""
     request = KundliMatchingRequest(
         groom=_person_payload(groom), bride=_person_payload(bride), language=lang
     )
     result = calculate_kundli_matching(request)
+    bnn_groom = _bnn_marriage(result.groom_charts, "male", lang, _age(groom))
+    bnn_bride = _bnn_marriage(result.bride_charts, "female", lang, _age(bride))
+    return {
+        "schema_version": 1,
+        "template": "milan",
+        "language": lang,
+        "matching": result.model_dump(mode="json"),
+        "bnn_groom": bnn_groom,
+        "bnn_bride": bnn_bride,
+    }
+
+
+def render_milan_pdf_from_data(
+    groom: ReportPerson, bride: ReportPerson, lang: str, data: dict[str, Any]
+) -> bytes:
+    """Render Kundli Milan PDF on-demand directly from saved JSON snapshot."""
+    result = KundliMatchingResponse.model_validate(data["matching"])
     pdf = ReportPdf(lang)
     _cover(pdf, result, groom, bride)
     _charts_page(pdf, result)
-    pdf.story(_story_html(result, groom, bride, pdf.lang))
+    pdf.story(
+        _story_html(
+            result,
+            groom,
+            bride,
+            pdf.lang,
+            bnn_groom=data.get("bnn_groom"),
+            bnn_bride=data.get("bnn_bride"),
+        )
+    )
     footer = _t(
         lang,
         f"DivinLink Kundli Milan | {result.groom.name} & {result.bride.name} | made by the DivinLink Vedic engine",
@@ -830,3 +863,9 @@ def generate_milan_pdf(groom: ReportPerson, bride: ReportPerson, lang: str) -> b
         f"DivinLink कुंडली मिलान | {result.groom.name} और {result.bride.name} | DivinLink वैदिक इंजन द्वारा निर्मित",
     )
     return pdf.finish(footer)
+
+
+def generate_milan_pdf(groom: ReportPerson, bride: ReportPerson, lang: str) -> bytes:
+    """The full Kundli Milan report for this couple, as PDF bytes."""
+    data = build_milan_data(groom, bride, lang)
+    return render_milan_pdf_from_data(groom, bride, lang, data)

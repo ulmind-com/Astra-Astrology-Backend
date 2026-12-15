@@ -95,14 +95,26 @@ def stored(monkeypatch: pytest.MonkeyPatch) -> dict[str, bytes]:
 
 @pytest.fixture
 def builds(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Replaces the real PDF engines; append "fail" to make the next build fail."""
+    """Replaces the real report engines; append "fail" to make the next build fail."""
     plan: list[str] = []
 
-    def build(order: ReportOrder, user: Any = None) -> bytes:
+    def build_data(order: ReportOrder, user: Any = None) -> dict[str, Any]:
         if plan and plan.pop(0) == "fail":
             raise RuntimeError("engine exploded")
-        return _pdf(order.order_number)
+        return {
+            "schema_version": 1,
+            "template": order.template.value,
+            "language": order.language,
+            "order_number": order.order_number,
+        }
 
+    def build(
+        order: ReportOrder, user: Any = None, *, precomputed: dict[str, Any] | None = None
+    ) -> bytes:
+        tag = (precomputed or {}).get("order_number") or order.order_number
+        return _pdf(str(tag))
+
+    monkeypatch.setattr("app.services.report_store.builders.build_data", build_data)
     monkeypatch.setattr("app.services.report_store.builders.build", build)
     return plan
 
@@ -300,8 +312,16 @@ async def test_paid_order_is_built_stored_and_downloadable(
     order = await _wait_for(checkout["order"]["id"], {S.READY})
     assert order.razorpay_payment_id == "pay_rs_1"
     assert order.verified_via == "callback"
-    assert order.file_public_id in stored
+    assert order.file_public_id is None  # no PDF binary saved in DB or cloud storage
+    assert stored == {}
+    assert isinstance(order.report_data, dict)
+    assert order.report_data["order_number"] == order.order_number
+    assert order.report_bytes > 0
     assert order.email_sent_at is not None  # Resend is off in tests, so "sent"
+
+    got_data = await client.get(f"{P}/reports/orders/{order.id}/data", headers=headers)
+    assert got_data.status_code == 200
+    assert got_data.json()["data"]["report_data"]["order_number"] == order.order_number
 
     got = await client.get(f"{P}/reports/orders/{order.id}/download", headers=headers)
     assert got.status_code == 200
@@ -488,7 +508,11 @@ async def test_nobody_else_can_see_or_download_an_order(
     order = await _wait_for(checkout["order"]["id"], {S.READY})
 
     stranger = await signed_in(client, "rs_stranger@test.dev")
-    for url in (f"/reports/orders/{order.id}", f"/reports/orders/{order.id}/download"):
+    for url in (
+        f"/reports/orders/{order.id}",
+        f"/reports/orders/{order.id}/data",
+        f"/reports/orders/{order.id}/download",
+    ):
         resp = await client.get(f"{P}{url}", headers=stranger)
         assert resp.status_code == 404, url
     verify = await _pay(client, stranger, checkout, "pay_rs_priv")

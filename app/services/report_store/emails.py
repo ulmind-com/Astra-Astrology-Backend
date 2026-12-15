@@ -18,9 +18,9 @@ _READY = {
         "subject": "Your {title} is ready — Order {number}",
         "headline": "Your report is ready",
         "lead": "Namaste {name}, your <b>{title}</b> has been prepared from your birth details.",
-        "attached": "The PDF is attached to this email. You can also download it any time from My Reports.",
-        "not_attached": "Download it any time from My Reports.",
-        "button": "Open My Reports",
+        "attached": "Your saved report is available inside your DivinLink profile under Saved Reports, where you can read it anytime or download the PDF.",
+        "not_attached": "Open Saved Reports in your profile anytime to view the report and download the PDF.",
+        "button": "Open Saved Reports",
         "order": "Order",
         "paid": "Amount paid",
         "note": "This report is prepared by DivinLink's Vedic engine from your exact birth chart.",
@@ -29,9 +29,9 @@ _READY = {
         "subject": "আপনার {title} তৈরি — অর্ডার {number}",
         "headline": "আপনার রিপোর্ট তৈরি",
         "lead": "নমস্কার {name}, আপনার জন্মের তথ্য থেকে <b>{title}</b> তৈরি হয়ে গেছে।",
-        "attached": "PDF এই ইমেলের সঙ্গে দেওয়া আছে। 'আমার রিপোর্ট' থেকেও যেকোনো সময় ডাউনলোড করতে পারবেন।",
-        "not_attached": "'আমার রিপোর্ট' থেকে যেকোনো সময় ডাউনলোড করুন।",
-        "button": "আমার রিপোর্ট খুলুন",
+        "attached": "আপনার প্রোফাইলের 'Saved Reports'-এ রিপোর্টটি সেভ করা আছে — যেকোনো সময় দেখতে ও PDF ডাউনলোড করতে পারবেন।",
+        "not_attached": "প্রোফাইলের 'Saved Reports' থেকে যেকোনো সময় রিপোর্ট দেখুন ও PDF ডাউনলোড করুন।",
+        "button": "Saved Reports খুলুন",
         "order": "অর্ডার",
         "paid": "প্রদত্ত মূল্য",
         "note": "এই রিপোর্ট DivinLink-এর বৈদিক ইঞ্জিন আপনার সঠিক জন্মছক থেকে তৈরি করেছে।",
@@ -40,9 +40,9 @@ _READY = {
         "subject": "आपकी {title} तैयार है — ऑर्डर {number}",
         "headline": "आपकी रिपोर्ट तैयार है",
         "lead": "नमस्ते {name}, आपके जन्म विवरण से <b>{title}</b> तैयार हो गई है।",
-        "attached": "PDF इस ईमेल के साथ संलग्न है। 'मेरी रिपोर्ट' से भी कभी भी डाउनलोड कर सकते हैं।",
-        "not_attached": "'मेरी रिपोर्ट' से कभी भी डाउनलोड करें।",
-        "button": "मेरी रिपोर्ट खोलें",
+        "attached": "आपकी रिपोर्ट आपकी DivinLink प्रोफ़ाइल के 'Saved Reports' में सहेजी गई है — कभी भी देखें और PDF डाउनलोड करें।",
+        "not_attached": "प्रोफ़ाइल के 'Saved Reports' से कभी भी रिपोर्ट देखें और PDF डाउनलोड करें।",
+        "button": "Saved Reports खोलें",
         "order": "ऑर्डर",
         "paid": "भुगतान राशि",
         "note": "यह रिपोर्ट DivinLink के वैदिक इंजन ने आपकी सटीक जन्मकुंडली से तैयार की है।",
@@ -82,7 +82,7 @@ _REFUND = {
 
 
 def _reports_url() -> str:
-    return f"{(settings.FRONTEND_URL or 'https://divinlink.com').rstrip('/')}/reports/my"
+    return f"{(settings.FRONTEND_URL or 'https://divinlink.com').rstrip('/')}/account/reports"
 
 
 def _rupees(paise: int) -> str:

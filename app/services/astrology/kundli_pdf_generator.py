@@ -839,9 +839,98 @@ def _tajika_story_blocks(
     blocks += [(t, d, quarter_text(i), []) for i, (t, d) in enumerate(quarter_titles)]
     return blocks
 
+def compute_kundli_pdf_data(
+    payload: KundliCalculateRequest,
+    user: User | None = None,
+) -> dict[str, Any]:
+    """Computes pure JSON report data (saved in DB with zero stored PDF binary)."""
+    lang = (getattr(payload, "language", "en") or "en").lower()
+    if lang not in ("en", "bn", "hi"):
+        lang = "en"
+
+    kd_res = calculate_kundli(payload)
+    kd = kd_res.model_dump(mode="json") if hasattr(kd_res, "model_dump") else kd_res
+
+    gochar_d: dict[str, Any] | None = None
+    try:
+        from app.schemas.astrology import GocharCalculateRequest
+        from app.services.astrology.gochar import calculate_gochar_report
+
+        gochar_res = calculate_gochar_report(GocharCalculateRequest(**payload.model_dump()))
+        gochar_d = gochar_res.model_dump(mode="json") if hasattr(gochar_res, "model_dump") else gochar_res
+    except Exception as exc:
+        from loguru import logger
+
+        logger.warning("Gochar calculation skipped in PDF data build: {}", exc)
+        gochar_d = None
+
+    kp_req = KPCalculateRequest(
+        name=payload.name or "",
+        gender=payload.gender,
+        year=payload.year,
+        month=payload.month,
+        day=payload.day,
+        hour=payload.hour or 12,
+        minute=payload.minute or 0,
+        second=payload.second or 0,
+        period=payload.period,
+        place=payload.place or "",
+        latitude=payload.latitude or 22.5726,
+        longitude=payload.longitude or 88.3639,
+        timezone=payload.timezone,
+        timezone_name=getattr(payload, "timezone_name", None),
+        ayanamsa="krishnamurti",
+        language=lang,
+    )
+    kp_res = calculate_kp(kp_req)
+    kpd = kp_res.model_dump(mode="json")
+
+    dasha_res = calculate_advanced_dasha(kp_req)
+    dashad = dasha_res.model_dump(mode="json")
+
+    birth_dt_str = f"{payload.year:04d}-{payload.month:02d}-{payload.day:02d}"
+    birth_tm_str = f"{(payload.hour or 12):02d}:{(payload.minute or 0):02d}"
+    c_name = payload.name or (user.full_name if user and user.full_name else "Honored Client")
+
+    annual_rep = generate_annual_lal_kitab_report(
+        date_of_birth=birth_dt_str,
+        time_of_birth=birth_tm_str,
+        latitude=payload.latitude or 22.5726,
+        longitude=payload.longitude or 88.3639,
+        timezone_offset=payload.timezone,
+        client_name=c_name,
+        target_year=datetime.now().year,
+        language=lang,
+    )
+
+    try:
+        num_res = calculate_full_numerology(
+            full_name=c_name,
+            birth_date_str=birth_dt_str,
+            gender=payload.gender or "male",
+        )
+        nd = num_res.model_dump(mode="json")
+    except Exception:
+        nd = {}
+
+    return {
+        "schema_version": 1,
+        "template": "kundli",
+        "language": lang,
+        "kundli": kd,
+        "gochar": gochar_d,
+        "kp": kpd,
+        "dasha": dashad,
+        "annual": annual_rep,
+        "numerology": nd,
+    }
+
+
 def generate_comprehensive_kundli_pdf(
     payload: KundliCalculateRequest,
     user: User | None = None,
+    *,
+    precomputed: dict[str, Any] | None = None,
 ) -> bytes:
     """Compiles the full 57-section / 113-topic DivinLink Horosoft Model 7 PDF."""
     buffer = io.BytesIO()
@@ -938,79 +1027,22 @@ def generate_comprehensive_kundli_pdf(
         alignment=0,
     )
 
-    # 1. Execute Core Astrological Calculations
+    # 1. Execute Core Astrological Calculations (or reuse saved JSON snapshot)
     lang = (getattr(payload, "language", "en") or "en").lower()
     if lang not in ("en", "bn", "hi"):
         lang = "en"
 
-    kd_res = calculate_kundli(payload)
-    kd = kd_res.model_dump() if hasattr(kd_res, "model_dump") else kd_res
+    data_bundle = precomputed if precomputed is not None else compute_kundli_pdf_data(payload, user)
+    kd = dict(data_bundle.get("kundli") or {})
+    gochar_d = data_bundle.get("gochar")
+    kpd = dict(data_bundle.get("kp") or {})
+    dashad = dict(data_bundle.get("dasha") or {})
+    annual_rep = dict(data_bundle.get("annual") or {})
+    nd = dict(data_bundle.get("numerology") or {})
 
-    gochar_d: dict[str, Any] | None = None
-    try:
-        from app.schemas.astrology import GocharCalculateRequest
-        from app.services.astrology.gochar import calculate_gochar_report
-
-        gochar_res = calculate_gochar_report(GocharCalculateRequest(**payload.model_dump()))
-        gochar_d = gochar_res.model_dump() if hasattr(gochar_res, "model_dump") else gochar_res
-    except Exception as exc:
-        from loguru import logger
-
-        logger.warning("Gochar calculation skipped in PDF generation: {}", exc)
-        gochar_d = None
-
-    # 2. Execute KP Engine (pass period, gender, place & timezone accurately)
-    kp_req = KPCalculateRequest(
-        name=payload.name or "",
-        gender=payload.gender,
-        year=payload.year,
-        month=payload.month,
-        day=payload.day,
-        hour=payload.hour or 12,
-        minute=payload.minute or 0,
-        second=payload.second or 0,
-        period=payload.period,
-        place=payload.place or "",
-        latitude=payload.latitude or 22.5726,
-        longitude=payload.longitude or 88.3639,
-        timezone=payload.timezone,
-        timezone_name=getattr(payload, "timezone_name", None),
-        ayanamsa="krishnamurti",
-        language=lang,
-    )
-    kp_res = calculate_kp(kp_req)
-    kpd = kp_res.model_dump()
-
-    # 3. Execute Advanced Dasha Calculations
-    dasha_res = calculate_advanced_dasha(kp_req)
-    dashad = dasha_res.model_dump()
-
-    # 4. Execute Annual Lal Kitab Engine
     birth_dt_str = f"{payload.year:04d}-{payload.month:02d}-{payload.day:02d}"
     birth_tm_str = f"{(payload.hour or 12):02d}:{(payload.minute or 0):02d}"
     c_name = payload.name or (user.full_name if user and user.full_name else "Honored Client")
-
-    annual_rep = generate_annual_lal_kitab_report(
-        date_of_birth=birth_dt_str,
-        time_of_birth=birth_tm_str,
-        latitude=payload.latitude or 22.5726,
-        longitude=payload.longitude or 88.3639,
-        timezone_offset=payload.timezone,
-        client_name=c_name,
-        target_year=datetime.now().year,
-        language=lang,
-    )
-
-    # 5. Execute Numerology Engine
-    try:
-        num_res = calculate_full_numerology(
-            full_name=c_name,
-            birth_date_str=birth_dt_str,
-            gender=payload.gender or "male",
-        )
-        nd = num_res.model_dump()
-    except Exception:
-        nd = {}
 
     # 6. Extract Planetary Longitudes & House Placements
     planet_positions: dict[str, float] = {}
@@ -3745,11 +3777,13 @@ def generate_comprehensive_kundli_pdf(
     # Siddh Jyotish Sutras, Medical Care Yogas, Astro-Vastu & Classical Remedies (uncapped, 100% web parity)
     siddh_pdf = kd.get("siddh_sutras")
     if not siddh_pdf:
+        from types import SimpleNamespace as _SNS
         from app.services.astrology.siddh_sutras import evaluate_kundli_siddh_sutras
 
+        _d1_pl_objs = [_SNS(**p) if isinstance(p, dict) else p for p in (kd.get("d1_planets") or [])]
         siddh_pdf = evaluate_kundli_siddh_sutras(
-            d1_asc_sign=kd_res.d1_asc_sign,
-            d1_planets=kd_res.d1_planets,
+            d1_asc_sign=int(kd.get("d1_asc_sign") or d1_asc_sign),
+            d1_planets=_d1_pl_objs,
             gender=payload.gender,
             language="en",
             birth_hour=payload.hour,
@@ -3835,11 +3869,13 @@ def generate_comprehensive_kundli_pdf(
     # Bhrigu Nandi Nadi (BNN) Complete 8-Domain Natal Combinations & Medical Map
     bnn_natal_pdf = kd.get("bnn_natal_analysis")
     if not isinstance(bnn_natal_pdf, dict) or not bnn_natal_pdf.get("domains"):
+        from types import SimpleNamespace as _BNS
         from app.services.astrology.bnn_natal_engine import evaluate_bnn_natal_analysis
 
+        _bnn_pl_objs = [_BNS(**p) if isinstance(p, dict) else p for p in (kd.get("d1_planets") or [])]
         bnn_natal_pdf = evaluate_bnn_natal_analysis(
-            d1_planets=kd_res.d1_planets,
-            d1_asc_sign=kd_res.d1_asc_sign,
+            d1_planets=_bnn_pl_objs,
+            d1_asc_sign=int(kd.get("d1_asc_sign") or d1_asc_sign),
             raw_planets=None,
             gender=payload.gender,
             language="en",

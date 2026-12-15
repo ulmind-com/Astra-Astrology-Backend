@@ -518,9 +518,13 @@ def _build_story_html(report: dict[str, Any], payload: LalKitabRequest, lang: st
     return "".join(parts)
 
 
-def generate_lal_kitab_pdf(payload: LalKitabRequest) -> bytes:
+def generate_lal_kitab_pdf(
+    payload: LalKitabRequest,
+    *,
+    precomputed_report: dict[str, Any] | None = None,
+) -> bytes:
     """Build the Lal Kitab PDF report in English, Bengali, or Hindi."""
-    report = L.build_report(payload)
+    report = precomputed_report if precomputed_report is not None else L.build_report(payload)
     lang = report["language"]
     t = _LABELS[lang]
     archive = pymupdf.Archive(FONT_DIR) if lang in ("bn", "hi") else None

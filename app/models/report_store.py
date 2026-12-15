@@ -167,7 +167,12 @@ class ReportOrder(TimestampedDocument):
     error_code: str | None = None
     generating_since: datetime | None = None
 
-    # The delivered file (Cloudinary, private).
+    # Saved report snapshot (pure JSON in MongoDB; zero stored PDF binary).
+    report_data: dict[str, Any] | None = None
+    report_schema_version: int = 1
+    report_bytes: int = 0
+
+    # Legacy file fields (kept optional only for pre-migration orders; unused for new orders).
     file_public_id: str | None = None
     file_bytes: int = 0
     filename: str | None = None

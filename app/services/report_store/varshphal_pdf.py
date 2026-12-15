@@ -508,6 +508,11 @@ def _story_html(
     varshas: list[dict[str, Any]],
     months: list[dict[str, Any]],
     lang: str,
+    *,
+    sat_data: dict[str, Any] | None = None,
+    slow_data: list[dict[str, Any]] | None = None,
+    start_pos_data: dict[str, Any] | None = None,
+    windows_data: list[dict[str, Any]] | None = None,
 ) -> str:
     T = lambda en, bn, hi: _t(lang, en, bn, hi)  # noqa: E731
     parts: list[str] = []
@@ -749,10 +754,14 @@ def _story_html(
         f"<h2>{esc(T('5. Saturn, Jupiter, Rahu and Ketu this year', '৫. এ বছরে শনি, বৃহস্পতি, রাহু ও কেতু', '5. इस वर्ष शनि, गुरु, राहु और केतु'))}</h2>"
     )
     tz_name = person.timezone_name or "Asia/Kolkata"
-    sat = gochar.saturn_periods(
-        natal["moon_sign"],
-        datetime(year - 8, 1, 1, tzinfo=UTC),
-        datetime(year + 9, 1, 1, tzinfo=UTC),
+    sat = (
+        sat_data
+        if sat_data is not None
+        else gochar.saturn_periods(
+            natal["moon_sign"],
+            datetime(year - 8, 1, 1, tzinfo=UTC),
+            datetime(year + 9, 1, 1, tzinfo=UTC),
+        )
     )
     sat_lines = []
     labels = {
@@ -789,14 +798,22 @@ def _story_html(
             )
             + "</div>"
         )
-    slow = gochar.ingresses(
-        year_start.astimezone(UTC),
-        year_end.astimezone(UTC),
-        natal_asc_sign=natal["asc_sign"],
-        natal_moon_sign=natal["moon_sign"],
-        planets=["Jupiter", "Saturn", "Rahu", "Ketu"],
+    slow = (
+        slow_data
+        if slow_data is not None
+        else gochar.ingresses(
+            year_start.astimezone(UTC),
+            year_end.astimezone(UTC),
+            natal_asc_sign=natal["asc_sign"],
+            natal_moon_sign=natal["moon_sign"],
+            planets=["Jupiter", "Saturn", "Rahu", "Ketu"],
+        )
     )
-    start_pos = gochar.positions_at(year_start.astimezone(UTC))
+    start_pos = (
+        start_pos_data
+        if start_pos_data is not None
+        else gochar.positions_at(year_start.astimezone(UTC))
+    )
     trows = []
     for planet in ("Jupiter", "Saturn", "Rahu", "Ketu"):
         s0 = int(start_pos[planet]["sign_num"])
@@ -836,27 +853,30 @@ def _story_html(
     )
 
     # 6. Life-event windows (BNN + double transit)
-    try:
-        d1 = [_NatalPlanet("Asc", natal["asc_sign"])] + [
-            _NatalPlanet(p, int(v["sign_num"])) for p, v in natal["positions"].items()
-        ]
-        timeline = gochar.bnn_5year_event_timeline(
-            year_start.astimezone(UTC),
-            natal_asc_sign=natal["asc_sign"],
-            d1_planets=d1,
-            gender=person.gender or "male",
-            language=lang,
-            years=1,
-            display_tz=tz_name,
-        )
-        windows = [
-            w
-            for w in timeline.get("event_windows") or []
-            if str(w.get("start_date", "")) < f"{year + 1}-01-01"
-            and str(w.get("end_date", "")) >= f"{year}-01-01"
-        ]
-    except Exception:  # an extra chapter; the report stands without it
-        windows = []
+    if windows_data is not None:
+        windows = windows_data
+    else:
+        try:
+            d1 = [_NatalPlanet("Asc", natal["asc_sign"])] + [
+                _NatalPlanet(p, int(v["sign_num"])) for p, v in natal["positions"].items()
+            ]
+            timeline = gochar.bnn_5year_event_timeline(
+                year_start.astimezone(UTC),
+                natal_asc_sign=natal["asc_sign"],
+                d1_planets=d1,
+                gender=person.gender or "male",
+                language=lang,
+                years=1,
+                display_tz=tz_name,
+            )
+            windows = [
+                w
+                for w in timeline.get("event_windows") or []
+                if str(w.get("start_date", "")) < f"{year + 1}-01-01"
+                and str(w.get("end_date", "")) >= f"{year}-01-01"
+            ]
+        except Exception:  # an extra chapter; the report stands without it
+            windows = []
     if windows:
         parts.append(
             f"<h2>{esc(T('6. Important windows of the year', '৬. বছরের গুরুত্বপূর্ণ সময়', '6. वर्ष के महत्वपूर्ण समय'))}</h2>"
@@ -1052,18 +1072,133 @@ def _months(
     return out
 
 
-def generate_varshphal_pdf(person: ReportPerson, year: int, lang: str) -> bytes:
-    """The Varshphal report for calendar `year`, as PDF bytes."""
+def _serialize_varsha(v: dict[str, Any]) -> dict[str, Any]:
+    return {
+        **v,
+        "start": v["start"].isoformat(),
+        "end": v["end"].isoformat() if hasattr(v.get("end"), "isoformat") else v.get("end"),
+        "periods": [
+            {**p, "start": p["start"].isoformat(), "end": p["end"].isoformat()}
+            for p in v["periods"]
+        ],
+    }
+
+
+def _deserialize_varsha(v: dict[str, Any]) -> dict[str, Any]:
+    return {
+        **v,
+        "start": datetime.fromisoformat(v["start"]),
+        "end": datetime.fromisoformat(v["end"]) if isinstance(v.get("end"), str) else v.get("end"),
+        "periods": [
+            {
+                **p,
+                "start": datetime.fromisoformat(p["start"]),
+                "end": datetime.fromisoformat(p["end"]),
+            }
+            for p in v["periods"]
+        ],
+    }
+
+
+def build_varshphal_data(person: ReportPerson, year: int, lang: str) -> dict[str, Any]:
+    """Compute pure JSON Varshphal report snapshot for MongoDB storage."""
     natal = _natal(person)
     varshas = [v for v in (_varsha(natal, person, year - 1), _varsha(natal, person, year)) if v]
     if not varshas:
         raise ValueError("no Tajika year falls in the requested calendar year")
     months = _months(person, year, natal, varshas)
+    zone = _zone(person)
+    year_start = datetime(year, 1, 1, tzinfo=zone)
+    year_end = datetime(year + 1, 1, 1, tzinfo=zone)
+    tz_name = person.timezone_name or "Asia/Kolkata"
+    sat = gochar.saturn_periods(
+        natal["moon_sign"],
+        datetime(year - 8, 1, 1, tzinfo=UTC),
+        datetime(year + 9, 1, 1, tzinfo=UTC),
+    )
+    slow = gochar.ingresses(
+        year_start.astimezone(UTC),
+        year_end.astimezone(UTC),
+        natal_asc_sign=natal["asc_sign"],
+        natal_moon_sign=natal["moon_sign"],
+        planets=["Jupiter", "Saturn", "Rahu", "Ketu"],
+    )
+    start_pos = gochar.positions_at(year_start.astimezone(UTC))
+    try:
+        d1 = [_NatalPlanet("Asc", natal["asc_sign"])] + [
+            _NatalPlanet(p, int(v["sign_num"])) for p, v in natal["positions"].items()
+        ]
+        timeline = gochar.bnn_5year_event_timeline(
+            year_start.astimezone(UTC),
+            natal_asc_sign=natal["asc_sign"],
+            d1_planets=d1,
+            gender=person.gender or "male",
+            language=lang,
+            years=1,
+            display_tz=tz_name,
+        )
+        windows = [
+            w
+            for w in timeline.get("event_windows") or []
+            if str(w.get("start_date", "")) < f"{year + 1}-01-01"
+            and str(w.get("end_date", "")) >= f"{year}-01-01"
+        ]
+    except Exception:
+        windows = []
+
+    natal_json = {
+        **natal,
+        "utc": natal["utc"].isoformat() if hasattr(natal.get("utc"), "isoformat") else natal.get("utc"),
+    }
+
+    return {
+        "schema_version": 1,
+        "template": "varshphal",
+        "year": year,
+        "language": lang,
+        "natal": natal_json,
+        "varshas": [_serialize_varsha(v) for v in varshas],
+        "months": months,
+        "saturn_periods": sat,
+        "slow_ingresses": slow,
+        "start_positions": start_pos,
+        "bnn_windows": windows,
+    }
+
+
+def render_varshphal_pdf_from_data(
+    person: ReportPerson, year: int, lang: str, data: dict[str, Any]
+) -> bytes:
+    """Render Varshphal PDF on-demand from saved JSON snapshot."""
+    natal_raw = data["natal"]
+    natal = {
+        **natal_raw,
+        "utc": (
+            datetime.fromisoformat(natal_raw["utc"])
+            if isinstance(natal_raw.get("utc"), str)
+            else natal_raw.get("utc")
+        ),
+    }
+    varshas = [_deserialize_varsha(v) for v in data["varshas"]]
+    months = data["months"]
     pdf = ReportPdf(lang)
     current = varshas[-1]
     _cover(pdf, person, year, current, months)
     _charts_page(pdf, natal, varshas, person)
-    pdf.story(_story_html(person, year, natal, varshas, months, pdf.lang))
+    pdf.story(
+        _story_html(
+            person,
+            year,
+            natal,
+            varshas,
+            months,
+            pdf.lang,
+            sat_data=data.get("saturn_periods"),
+            slow_data=data.get("slow_ingresses"),
+            start_pos_data=data.get("start_positions"),
+            windows_data=data.get("bnn_windows"),
+        )
+    )
     footer = _t(
         lang,
         f"DivinLink Varshphal {year} | {person.name} | made by the DivinLink Vedic engine",
@@ -1071,3 +1206,9 @@ def generate_varshphal_pdf(person: ReportPerson, year: int, lang: str) -> bytes:
         f"DivinLink वर्षफल {year} | {person.name} | DivinLink वैदिक इंजन द्वारा निर्मित",
     )
     return pdf.finish(footer)
+
+
+def generate_varshphal_pdf(person: ReportPerson, year: int, lang: str) -> bytes:
+    """The Varshphal report for calendar `year`, as PDF bytes."""
+    data = build_varshphal_data(person, year, lang)
+    return render_varshphal_pdf_from_data(person, year, lang, data)

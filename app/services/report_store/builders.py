@@ -1,7 +1,8 @@
-"""Turns a paid order into PDF bytes with the right engine.
+"""Turns a paid order into pure JSON (for MongoDB) and renders PDF bytes on demand.
 
-Runs inside the PDF job runner (one PDF at a time). The heavy work happens in
-a worker thread; only loading the order touches the event loop.
+No PDF binary is stored in MongoDB or Cloudinary for Report Store orders:
+1. `build_data(order, user)` computes the deterministic JSON report snapshot saved in `ReportOrder.report_data`.
+2. `build(order, user)` / `render_from_data(order, data, user)` renders PDF bytes in memory when downloaded.
 """
 
 from __future__ import annotations
@@ -58,12 +59,11 @@ def couple_roles(order: ReportOrder) -> tuple[ReportPerson, ReportPerson]:
     return a, b
 
 
-def _kundli(order: ReportOrder, user: Any | None) -> bytes:
+def _kundli_payload(order: ReportOrder) -> Any:
     from app.schemas.astrology import KundliCalculateRequest
-    from app.services.astrology import kundli_pdf_generator
 
     p = order.person
-    payload = KundliCalculateRequest(
+    return KundliCalculateRequest(
         name=p.name,
         gender=p.gender,  # type: ignore[arg-type]
         day=p.day,
@@ -80,15 +80,13 @@ def _kundli(order: ReportOrder, user: Any | None) -> bytes:
         timezone_name=p.timezone_name,
         language=order.language,  # type: ignore[arg-type]
     )
-    return kundli_pdf_generator.generate_comprehensive_kundli_pdf(payload, user)
 
 
-def _lal_kitab(order: ReportOrder) -> bytes:
+def _lal_kitab_payload(order: ReportOrder) -> Any:
     from app.schemas.astrology import LalKitabRequest
-    from app.services.astrology import lal_kitab_pdf
 
     p = order.person
-    payload = LalKitabRequest(
+    return LalKitabRequest(
         name=p.name,
         day=p.day,
         month=p.month,
@@ -105,21 +103,39 @@ def _lal_kitab(order: ReportOrder) -> bytes:
         language=order.language,  # type: ignore[arg-type]
         sections="full",
     )
-    return lal_kitab_pdf.generate_lal_kitab_pdf(payload)
 
 
-def _milan(order: ReportOrder) -> bytes:
-    from app.services.report_store import milan_pdf
+def build_data(order: ReportOrder, user: Any | None = None) -> dict[str, Any]:
+    """Synchronous: compute the pure JSON report snapshot stored in MongoDB."""
+    if order.template == ReportTemplate.KUNDLI:
+        from app.services.astrology import kundli_pdf_generator
 
-    groom, bride = couple_roles(order)
-    return milan_pdf.generate_milan_pdf(groom, bride, order.language)
+        return kundli_pdf_generator.compute_kundli_pdf_data(_kundli_payload(order), user)
 
+    if order.template == ReportTemplate.LAL_KITAB:
+        from app.services.astrology import lal_kitab_engine
 
-def _varshphal(order: ReportOrder) -> bytes:
-    from app.services.report_store import varshphal_pdf
+        report = lal_kitab_engine.build_report(_lal_kitab_payload(order))
+        return {
+            "schema_version": 1,
+            "template": "lal_kitab",
+            "language": order.language,
+            "report": report,
+        }
 
-    year = int(order.template_options.get("year") or 0)
-    return varshphal_pdf.generate_varshphal_pdf(order.person, year, order.language)
+    if order.template == ReportTemplate.MILAN:
+        from app.services.report_store import milan_pdf
+
+        groom, bride = couple_roles(order)
+        return milan_pdf.build_milan_data(groom, bride, order.language)
+
+    if order.template == ReportTemplate.VARSHPHAL:
+        from app.services.report_store import varshphal_pdf
+
+        year = int(order.template_options.get("year") or 0)
+        return varshphal_pdf.build_varshphal_data(order.person, year, order.language)
+
+    raise ValueError(f"unknown template {order.template}")
 
 
 def stamp_notice(pdf: bytes, text: str, lang: str) -> bytes:
@@ -147,16 +163,49 @@ def stamp_notice(pdf: bytes, text: str, lang: str) -> bytes:
         return doc.tobytes(deflate=True, garbage=3)
 
 
-def build(order: ReportOrder, user: Any | None = None) -> bytes:
-    """Synchronous: call from a worker thread."""
+def build(
+    order: ReportOrder,
+    user: Any | None = None,
+    *,
+    precomputed: dict[str, Any] | None = None,
+) -> bytes:
+    """Synchronous: render PDF bytes on-demand (reusing `order.report_data` when present)."""
+    data = precomputed if precomputed is not None else order.report_data
+
     if order.template == ReportTemplate.KUNDLI:
-        pdf = _kundli(order, user)
+        from app.services.astrology import kundli_pdf_generator
+
+        pdf = kundli_pdf_generator.generate_comprehensive_kundli_pdf(
+            _kundli_payload(order),
+            user,
+            precomputed=data,
+        )
     elif order.template == ReportTemplate.LAL_KITAB:
-        pdf = _lal_kitab(order)
+        from app.services.astrology import lal_kitab_pdf
+
+        lk_report = data.get("report") if isinstance(data, dict) else None
+        pdf = lal_kitab_pdf.generate_lal_kitab_pdf(
+            _lal_kitab_payload(order),
+            precomputed_report=lk_report,
+        )
     elif order.template == ReportTemplate.MILAN:
-        pdf = _milan(order)
+        from app.services.report_store import milan_pdf
+
+        groom, bride = couple_roles(order)
+        if isinstance(data, dict) and "matching" in data:
+            pdf = milan_pdf.render_milan_pdf_from_data(groom, bride, order.language, data)
+        else:
+            pdf = milan_pdf.generate_milan_pdf(groom, bride, order.language)
     elif order.template == ReportTemplate.VARSHPHAL:
-        pdf = _varshphal(order)
+        from app.services.report_store import varshphal_pdf
+
+        year = int(order.template_options.get("year") or 0)
+        if isinstance(data, dict) and "natal" in data:
+            pdf = varshphal_pdf.render_varshphal_pdf_from_data(
+                order.person, year, order.language, data
+            )
+        else:
+            pdf = varshphal_pdf.generate_varshphal_pdf(order.person, year, order.language)
     else:  # pragma: no cover - the enum is closed
         raise ValueError(f"unknown template {order.template}")
 

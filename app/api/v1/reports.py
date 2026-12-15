@@ -18,6 +18,7 @@ from app.schemas.report_store import (
     RazorpayVerifyIn,
     ReportCheckoutIn,
     ReportCheckoutOut,
+    ReportOrderDataOut,
     ReportOrderOut,
     ReportProductOut,
 )
@@ -91,6 +92,19 @@ async def get_order(order_id: str, user: CurrentUser) -> ApiResponse[ReportOrder
         order = await orders.advance(order)
     return ApiResponse(
         data=orders.order_out(order, queue_position=await orders.queue_position(order))
+    )
+
+
+@router.get("/orders/{order_id}/data", response_model=ApiResponse[ReportOrderDataOut])
+async def get_order_data(order_id: str, user: CurrentUser) -> ApiResponse[ReportOrderDataOut]:
+    order = await orders.get_owned(order_id, user)
+    data = await orders.get_data(order)
+    order = await ReportOrder.get(order.id) or order
+    return ApiResponse(
+        data=ReportOrderDataOut(
+            order=orders.order_out(order),
+            report_data=data,
+        )
     )
 
 
