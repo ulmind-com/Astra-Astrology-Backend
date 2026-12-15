@@ -98,6 +98,15 @@ def _cors_headers(request: Request) -> dict[str, str]:
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error_handler(request: Request, exc: AppError) -> JSONResponse:
+        if exc.status_code >= 400:
+            logger.warning(
+                "Handled {} {} -> {} ({}): {}",
+                request.method,
+                request.url.path,
+                exc.status_code,
+                exc.error_code,
+                exc.message,
+            )
         return JSONResponse(
             status_code=exc.status_code,
             content=_error_body(exc.message, exc.error_code, exc.details),
