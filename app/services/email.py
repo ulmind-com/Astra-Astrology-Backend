@@ -30,8 +30,12 @@ async def send_email(
     *,
     text: str | None = None,
     reply_to: str | None = None,
+    attachments: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
-    """Sends one email. Returns the Resend response, or None when not configured."""
+    """Sends one email. Returns the Resend response, or None when not configured.
+
+    `attachments`: Resend attachment dicts, e.g. {"filename": ..., "content": <base64 str>}.
+    """
     recipients = [to] if isinstance(to, str) else to
 
     if not settings.resend_configured:
@@ -50,6 +54,8 @@ async def send_email(
         params["text"] = text
     if reply_to:
         params["reply_to"] = reply_to
+    if attachments:
+        params["attachments"] = attachments
 
     try:
         # The Resend SDK is synchronous, so keep it off the event loop.

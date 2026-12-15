@@ -22,6 +22,7 @@ import hashlib
 import json
 import sys
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
@@ -42,7 +43,11 @@ FEATURE_NAME = "Kundli Full PDF Report (DivinLink Horosoft Edition)"
 LK_FEATURE_ID = "lal_kitab"
 LK_FEATURE_NAME = "Lal Kitab Kundli & Varshphal"
 
+REPORT_KIND = "report"  # a paid Report Store order; see app/services/report_store
+
 RETENTION = timedelta(hours=2)
+# A paid report's file waits here until the Report Store has copied it to storage.
+REPORT_RETENTION = timedelta(hours=24)
 STALE_RUNNING = timedelta(minutes=15)  # a running job not finished by then died with its server
 MAX_ATTEMPTS = 2
 MAX_ACTIVE_PER_USER = 2
@@ -166,7 +171,10 @@ class MongoJobStore:
         return Job.from_doc(doc) if doc else None
 
     async def count_active(self, user_id: str) -> int:
-        return await self._jobs().count_documents({"user_id": user_id, "active": True})
+        # Paid Report Store jobs do not hold up the coin-billed PDFs.
+        return await self._jobs().count_documents(
+            {"user_id": user_id, "active": True, "kind": {"$ne": REPORT_KIND}}
+        )
 
     async def count_queued(self) -> int:
         return await self._jobs().count_documents({"status": QUEUED})
@@ -239,7 +247,11 @@ class MemoryJobStore:
         return Job.from_doc(max(found, key=lambda j: j.created_at).to_doc()) if found else None
 
     async def count_active(self, user_id: str) -> int:
-        return sum(1 for j in self.jobs.values() if j.user_id == user_id and j.active)
+        return sum(
+            1
+            for j in self.jobs.values()
+            if j.user_id == user_id and j.active and j.kind != REPORT_KIND
+        )
 
     async def count_queued(self) -> int:
         return sum(1 for j in self.jobs.values() if j.status == QUEUED)
@@ -302,6 +314,33 @@ _scheduled: set[str] = set()
 _tasks: set[asyncio.Task[None]] = set()
 # Wake-up events for waiters, per event loop (an asyncio.Event belongs to one loop).
 _events: dict[tuple[int, str], asyncio.Event] = {}
+# Called with the job id after a job of that kind finishes (done or failed).
+_finish_hooks: dict[str, Callable[[str], Awaitable[None]]] = {}
+
+
+def register_finish_hook(kind: str, hook: Callable[[str], Awaitable[None]]) -> None:
+    """Lets the owner of a job kind react as soon as one finishes.
+
+    Only a speed-up: the owner must also find finished jobs on its own,
+    because a hook is lost if the server stops at the wrong moment.
+    """
+    _finish_hooks[kind] = hook
+
+
+def _run_finish_hook(kind: str | None, job_id: str) -> None:
+    hook = _finish_hooks.get(kind or "")
+    if hook is None:
+        return
+
+    async def _call() -> None:
+        try:
+            await hook(job_id)
+        except Exception:  # noqa: BLE001 - the owner's sweep retries
+            logger.exception("Finish hook for {} job {} failed", kind, job_id)
+
+    task = asyncio.create_task(_call(), name=f"pdf-finish-{job_id}")
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
 
 
 def _get_semaphore() -> asyncio.Semaphore:
@@ -352,6 +391,15 @@ def _build_lal_kitab_pdf(payload: LalKitabRequest) -> bytes:
 
     try:
         return lal_kitab_pdf.generate_lal_kitab_pdf(payload)
+    finally:
+        _release_memory()
+
+
+async def _build_report_pdf(job: Job) -> bytes:
+    from app.services.report_store import builders
+
+    try:
+        return await builders.build_for_order(str(job.payload["order_id"]))
     finally:
         _release_memory()
 
@@ -414,11 +462,13 @@ async def _finish(job_id: str, status: str, **fields: Any) -> None:
 
 
 async def _run(job_id: str) -> None:
+    kind: str | None = None
     try:
         async with _get_semaphore():
             job = await _store.claim(job_id, _now())
             if job is None:  # already taken by another worker, or finished
                 return
+            kind = job.kind
             await _execute(job)
     except Exception:  # noqa: BLE001 - a background task must never die silently
         logger.exception("Kundli PDF job {} crashed", job_id)
@@ -434,12 +484,16 @@ async def _run(job_id: str) -> None:
     finally:
         _scheduled.discard(job_id)
         _notify(job_id)
+        if kind is not None:
+            _run_finish_hook(kind, job_id)
 
 
 async def _execute(job: Job) -> None:
     started = _now()
     try:
-        if job.kind == "lal_kitab":
+        if job.kind == REPORT_KIND:
+            pdf = await _build_report_pdf(job)
+        elif job.kind == "lal_kitab":
             lk_payload = LalKitabRequest.model_validate(job.payload)
             pdf = await asyncio.to_thread(_build_lal_kitab_pdf, lk_payload)
         else:
@@ -686,6 +740,58 @@ async def submit_lal_kitab(payload: LalKitabRequest, user: Any | None) -> tuple[
         "Lal Kitab PDF job {} queued ({}, {} coins on success)", job.job_id, job.language, cost
     )
     return job, False
+
+
+async def submit_report(
+    *, order_id: str, user_id: str, language: str, filename: str, attempt: int
+) -> Job:
+    """Queues the PDF of a paid Report Store order.
+
+    Already paid for, so none of the limits above apply: it is never refused
+    for a full queue or for the buyer's other jobs, and nothing is charged.
+    One job per order and attempt; asking again returns the same job.
+    """
+    key = f"report|{order_id}|{attempt}"
+    now = _now()
+    existing = await _store.find_reusable(key, now)
+    if existing is not None:
+        return await _heal(existing)
+    job = Job(
+        job_id=uuid.uuid4().hex,
+        job_key=key,
+        kind=REPORT_KIND,
+        user_id=user_id,
+        payload={"order_id": order_id},
+        language=language,
+        filename=filename,
+        created_at=now,
+        expires_at=now + REPORT_RETENTION,
+    )
+    try:
+        await _store.insert(job)
+    except DuplicateActiveJob:
+        existing = await _store.find_reusable(key, now)
+        if existing is None:
+            raise ServiceUnavailableError(
+                "Please try again.", error_code="pdf_queue_busy"
+            ) from None
+        return await _heal(existing)
+    _schedule(job.job_id)
+    logger.info("Report PDF job {} queued for order {} (attempt {})", job.job_id, order_id, attempt)
+    return job
+
+
+async def peek_job(job_id: str) -> Job | None:
+    """The job as stored, healed if its server died; no owner check (internal use)."""
+    job = await _store.get(job_id)
+    if job is None:
+        return None
+    return await _heal(job)
+
+
+async def read_file(job: Job) -> bytes | None:
+    """The finished file, or None if it is gone."""
+    return await _store.get_file(job.job_id) if job.status == DONE else None
 
 
 async def get_job(

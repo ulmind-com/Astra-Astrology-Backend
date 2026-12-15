@@ -31,6 +31,8 @@ ROUTE_RULES: dict[str, WindowRule] = {
     "/api/v1/purohits/applications/send-otp": WindowRule(max_requests=5, window_seconds=60),
     "/api/v1/purohits/applications/verify-otp": WindowRule(max_requests=10, window_seconds=60),
     "/api/v1/purohits/applications/upload-document": WindowRule(max_requests=5, window_seconds=60),
+    # Opens a Razorpay order each time; POST-only path so order polling is not limited.
+    "/api/v1/reports/checkout": WindowRule(max_requests=10, window_seconds=60),
 }
 
 DEFAULT_AUTH_RULE = WindowRule(max_requests=30, window_seconds=60)

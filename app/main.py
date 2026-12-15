@@ -155,6 +155,19 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     cloudinary_cleaner_task: asyncio.Task | None = None
     inventory_cleaner_task: asyncio.Task | None = None
     purohit_worker_task: asyncio.Task | None = None
+    report_store_task: asyncio.Task | None = None
+
+    # Report Store: tell it as soon as a report PDF finishes, wherever it ran.
+    try:
+        from app.services import kundli_pdf_jobs
+        from app.services.report_store import orders as report_orders
+
+        kundli_pdf_jobs.register_finish_hook(
+            kundli_pdf_jobs.REPORT_KIND, report_orders.on_job_finished
+        )
+    except Exception as e:
+        logger.warning("Could not register the Report Store hook: {}", e)
+
     if settings.RUN_BACKGROUND_JOBS:
         # Start 5-minute automated appointment reminder worker
         try:
@@ -184,6 +197,16 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         except Exception as e:
             logger.warning("Could not start live Purohit worker: {}", e)
 
+        # Report Store: default products (inactive until priced) and the order sweep
+        try:
+            from app.services.report_store import catalog as report_catalog
+            from app.services.report_store import orders as report_orders
+
+            await report_catalog.ensure_default_products()
+            report_store_task = asyncio.create_task(report_orders.sweeper_loop())
+        except Exception as e:
+            logger.warning("Could not start the Report Store sweep: {}", e)
+
         # Resume Kundli PDF jobs left queued or interrupted by a restart or deploy
         try:
             from app.services import kundli_pdf_jobs
@@ -206,7 +229,13 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await kundli_pdf_jobs.shutdown()
     except Exception as e:
         logger.warning("Could not hand back Kundli PDF jobs: {}", e)
-    for bg_task in (reminder_task, cloudinary_cleaner_task, inventory_cleaner_task, purohit_worker_task):
+    for bg_task in (
+        reminder_task,
+        cloudinary_cleaner_task,
+        inventory_cleaner_task,
+        purohit_worker_task,
+        report_store_task,
+    ):
         if bg_task and not bg_task.done():
             bg_task.cancel()
             try:

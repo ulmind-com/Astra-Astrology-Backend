@@ -58,6 +58,7 @@ from app.models.purohit_application import PurohitApplication
 from app.models.astrologer_application import AstrologerApplication
 from app.models.annual_report import AnnualReportRecord
 from app.models.kundli_pdf_job import KundliPdfFile, KundliPdfJob
+from app.models.report_store import ReportOrder, ReportProduct
 
 DOCUMENT_MODELS: list[type[Document]] = [
     User,
@@ -121,6 +122,8 @@ DOCUMENT_MODELS: list[type[Document]] = [
     AnnualReportRecord,
     KundliPdfJob,
     KundliPdfFile,
+    ReportProduct,
+    ReportOrder,
 ]
 
 __all__ = [
@@ -183,4 +186,6 @@ __all__ = [
     "CourseQuestion",
     "PurohitApplication",
     "AstrologerApplication",
+    "ReportProduct",
+    "ReportOrder",
 ]

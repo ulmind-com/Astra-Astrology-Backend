@@ -193,8 +193,8 @@ def extract_public_id_from_url(url: str | None) -> str | None:
     if not url or "cloudinary.com" not in url:
         return None
     try:
-        from urllib.parse import urlparse
         import re
+        from urllib.parse import urlparse
 
         path = urlparse(url).path
         match = re.search(r"/upload/(?:v\d+/)?(.*?)(?:\.[a-zA-Z0-9]+)?$", path)
@@ -231,3 +231,78 @@ async def upload_product_image(file: UploadFile) -> UploadResult:
         image_format="webp",
     )
 
+
+
+# ------------------------------------------------------------ private files
+#
+# Paid reports are stored as `authenticated` raw files: Cloudinary refuses any
+# URL for them that we have not signed, so a leaked or guessed link is useless.
+# They are fetched by the API (which checks the owner) with a short-lived
+# signed URL and streamed to the buyer.
+
+PRIVATE_URL_SECONDS = 120
+
+
+async def upload_private_pdf(data: bytes, *, public_id: str) -> UploadResult:
+    """Stores a PDF privately under `public_id` (overwrites, so retries are safe)."""
+    _require_config()
+    if not data.startswith(b"%PDF"):
+        raise BadRequestError("Not a PDF.", error_code="invalid_file")
+    import io
+
+    try:
+        result = await asyncio.to_thread(
+            cloudinary.uploader.upload,
+            io.BytesIO(data),
+            resource_type="raw",
+            type="authenticated",
+            public_id=public_id,
+            overwrite=True,
+            invalidate=True,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.opt(exception=exc).error("Private upload of {} failed", public_id)
+        raise ServiceUnavailableError(
+            "File storage is unavailable.", error_code="storage_unavailable"
+        ) from exc
+    return UploadResult(
+        url="",  # never public
+        public_id=result["public_id"],
+        resource_type="raw",
+        format=result.get("format"),
+        bytes=result.get("bytes"),
+        folder=public_id.rsplit("/", 1)[0] if "/" in public_id else "",
+    )
+
+
+async def fetch_private_file(public_id: str) -> bytes:
+    """Downloads a private raw file through a signed URL that expires in minutes."""
+    _require_config()
+    import time
+
+    import cloudinary.utils
+    import httpx
+
+    url = cloudinary.utils.private_download_url(
+        public_id,
+        "",
+        resource_type="raw",
+        type="authenticated",
+        expires_at=int(time.time()) + PRIVATE_URL_SECONDS,
+    )
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
+            response = await client.get(url)
+    except httpx.HTTPError as exc:
+        logger.warning("Fetching private file {} failed: {!r}", public_id, exc)
+        raise ServiceUnavailableError(
+            "The file could not be fetched right now. Please try again.",
+            error_code="storage_unavailable",
+        ) from exc
+    if response.status_code != 200:
+        logger.error("Fetching private file {} returned {}", public_id, response.status_code)
+        raise ServiceUnavailableError(
+            "The file could not be fetched right now. Please try again.",
+            error_code="storage_unavailable",
+        )
+    return response.content

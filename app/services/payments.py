@@ -443,7 +443,16 @@ async def _dispatch(event: str, body: dict[str, Any]) -> str:
                 logger.info("Puja booking {} processed from webhook: {}", puja_booking.booking_number, puja_result)
                 return f"puja_{puja_result}"
 
-            # 3. Check if it is a course purchase
+            # 3. A Report Store order
+            from app.models.report_store import ReportOrder
+
+            report_order = await ReportOrder.find_one(ReportOrder.razorpay_order_id == order_id)
+            if report_order is not None:
+                from app.services.report_store import orders as report_orders
+
+                return await report_orders.settle_from_webhook(report_order, payment)
+
+            # 4. Check if it is a course purchase
             from app.services.course_service import CourseService
 
             if payment.get("status") != "captured":
@@ -492,7 +501,16 @@ async def _dispatch(event: str, body: dict[str, Any]) -> str:
                 await purohit_service.mark_puja_payment_failed_from_webhook(booking=puja_booking)
                 return "puja_payment_marked_failed"
 
-            # 3. A course purchase that failed
+            # 3. A Report Store order whose payment failed
+            from app.models.report_store import ReportOrder
+
+            report_order = await ReportOrder.find_one(ReportOrder.razorpay_order_id == order_id)
+            if report_order is not None:
+                from app.services.report_store import orders as report_orders
+
+                return await report_orders.mark_payment_failed(report_order, payment)
+
+            # 4. A course purchase that failed
             from app.services.course_service import CourseService
 
             return await CourseService.fail_course_order(
@@ -517,6 +535,12 @@ async def _dispatch(event: str, body: dict[str, Any]) -> str:
             else None
         )
         if order is None and payment_id and amount_paise > 0:
+            from app.services.report_store import orders as report_orders
+
+            report_result = await report_orders.mark_refunded(payment_id, refund)
+            if report_result is not None:
+                return report_result
+
             from app.services.course_service import CourseService
 
             course_result = await CourseService.refund_course_order(

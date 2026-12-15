@@ -7,6 +7,7 @@ from app.api.v1 import (
     admin_astrologers,
     admin_course,
     admin_purohits,
+    admin_reports,
     admin_settings,
     admin_shop,
     admin_wallets,
@@ -27,6 +28,7 @@ from app.api.v1 import (
     palm_reading,
     passkeys,
     purohits,
+    reports,
     reviews,
     shop,
     support,
@@ -90,3 +92,5 @@ api_router.include_router(admin_course.router)
 api_router.include_router(course.router)
 api_router.include_router(admin_purohits.router)
 api_router.include_router(purohits.router)
+api_router.include_router(reports.router)
+api_router.include_router(admin_reports.router)
