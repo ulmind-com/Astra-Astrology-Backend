@@ -52,6 +52,8 @@ def _apply(product: ReportProduct, body: ReportProductUpdateIn) -> None:
         ]
     if body.price_paise is not None:
         product.price_paise = body.price_paise
+    if body.price_coins is not None:
+        product.price_coins = body.price_coins
     if body.clear_mrp:
         product.mrp_paise = None
     elif body.mrp_paise is not None:

@@ -21,7 +21,10 @@ from httpx import AsyncClient
 
 from app.core.config import settings as app_settings
 from app.core.exceptions import BadRequestError
+from app.models.enums import TransactionReason
 from app.models.report_store import ReportOrder, ReportOrderStatus, ReportProduct
+from app.models.user import User
+from app.services import wallet as wallet_service
 from app.services.report_store import orders as report_orders
 from app.services.storage import UploadResult
 from tests.test_calls import signed_in
@@ -124,6 +127,7 @@ async def _product(slug: str = "kundli-report", **extra: Any) -> ReportProduct:
     product = await ReportProduct.find_one(ReportProduct.slug == slug)
     assert product is not None, "default products should be seeded at startup"
     product.active = True
+    extra.setdefault("price_coins", 0)  # the rupee (Razorpay) flow unless a test asks for coins
     for k, v in extra.items():
         setattr(product, k, v)
     await product.save()
@@ -631,3 +635,122 @@ async def test_other_reports_still_need_a_place(client: AsyncClient, rzp: _FakeR
     )
     assert resp.status_code == 400
     assert resp.json()["error_code"] == "birth_place_required"
+
+
+# ------------------------------------------------------------ coin reports
+
+
+async def _user_with_coins(client: AsyncClient, email: str, coins: int) -> tuple[dict, User]:
+    headers = await signed_in(client, email)
+    user = await User.find_one(User.email == email)
+    assert user is not None
+    if coins:
+        await wallet_service.credit(
+            user_id=user.id,  # type: ignore[arg-type]
+            amount_coins=coins,
+            reason=TransactionReason.BONUS,
+            idempotency_key=f"test:{email}",
+        )
+    return headers, user
+
+
+async def _balance(user: User) -> int:
+    return (await wallet_service.get_or_create_wallet(user.id)).balance_coins  # type: ignore[arg-type]
+
+
+async def test_a_coin_report_takes_the_coins_once_when_ready(
+    client: AsyncClient, rzp: _FakeRazorpay, builds: list[str]
+) -> None:
+    await _product(price_paise=0, price_coins=50)
+    headers, user = await _user_with_coins(client, "rs_coin1@test.dev", 120)
+
+    checkout = await _checkout(client, headers)
+    assert checkout["already_paid"] is True
+    assert checkout["amount_coins"] == 50
+    assert rzp.created == []  # no Razorpay for a coin report
+
+    order = await _wait_for(checkout["order"]["id"], {S.READY})
+    assert order.verified_via == "coins"
+    assert order.coins_charged_at is not None
+    assert await _balance(user) == 70
+
+    # The same details again: the same order, no second charge.
+    again = await _checkout(client, headers)
+    assert again["order"]["id"] == checkout["order"]["id"]
+    assert await _balance(user) == 70
+
+    got = await client.get(f"{P}/reports/orders/{order.id}/download", headers=headers)
+    assert got.status_code == 200 and got.content.startswith(b"%PDF")
+    assert await _balance(user) == 70  # downloading again costs nothing
+
+    # Too few coins left for another (70 - 50 = 20 < 50 for a second new report).
+    second = await _checkout(client, headers, person=_person(name="Second"))
+    resp = await client.post(
+        f"{P}/reports/checkout",
+        headers=headers,
+        json={"product_slug": "kundli-report", "language": "en", "person": _person(name="Third")},
+    )
+    assert resp.status_code == 400
+    assert resp.json()["error_code"] == "insufficient_coins"
+
+    # An admin refund gives the coins back.
+    refunded = await report_orders.start_refund(order, reason="test", admin=True)
+    assert refunded.status == S.REFUNDED
+    await _wait_for(second["order"]["id"], {S.READY})
+    assert await _balance(user) == 70  # 70 - 50 (second) + 50 (refund)
+
+
+async def test_a_coin_report_needs_enough_coins_and_costs_nothing_if_it_fails(
+    client: AsyncClient, rzp: _FakeRazorpay, builds: list[str]
+) -> None:
+    await _product(price_paise=0, price_coins=50)
+    headers, user = await _user_with_coins(client, "rs_coin2@test.dev", 40)
+    resp = await client.post(
+        f"{P}/reports/checkout",
+        headers=headers,
+        json={"product_slug": "kundli-report", "language": "en", "person": _person()},
+    )
+    assert resp.status_code == 400
+    assert resp.json()["error_code"] == "insufficient_coins"
+    assert await ReportOrder.find(ReportOrder.user_id == user.id).count() == 0
+
+    await wallet_service.credit(
+        user_id=user.id,  # type: ignore[arg-type]
+        amount_coins=10,
+        reason=TransactionReason.BONUS,
+        idempotency_key="test:rs_coin2:topup",
+    )
+    builds.extend(["fail", "fail"])
+    checkout = await _checkout(client, headers)
+    order = await _wait_for(checkout["order"]["id"], {S.FAILED})
+    assert order.coins_charged_at is None
+    assert await _balance(user) == 50
+    assert rzp.refunds == []
+
+
+async def test_a_coin_report_fails_if_the_wallet_ran_dry_before_it_was_ready(
+    client: AsyncClient, builds: list[str]
+) -> None:
+    product = await _product(price_paise=0, price_coins=50)
+    _, user = await _user_with_coins(client, "rs_coin3@test.dev", 0)
+    order = ReportOrder(
+        order_number="TESTDRY1",
+        user_id=user.id,
+        product_id=product.id,
+        product_slug=product.slug,
+        template=product.template,
+        title="t",
+        person=report_orders._person(report_orders.ReportPersonIn(**_person())),
+        language="en",
+        email="rs_coin3@test.dev",
+        amount_paise=0,
+        amount_coins=50,
+        status=S.GENERATING,
+        job_id="json:test",
+    )
+    await order.insert()
+    done = await report_orders.deliver_json(order, {"schema_version": 1})
+    assert done.status == S.FAILED
+    assert done.error_code == "insufficient_coins"
+    assert done.report_data is None
+    assert await _balance(user) == 0

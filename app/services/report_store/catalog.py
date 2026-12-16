@@ -84,6 +84,10 @@ _COMMON_FAQ = [
 ]
 
 
+#: Coins a default product costs until an admin changes it (1 coin = ₹1 by default).
+DEFAULT_COINS = 50
+
+
 def _default_products() -> list[ReportProduct]:
     return [
         ReportProduct(
@@ -132,6 +136,7 @@ def _default_products() -> list[ReportProduct]:
             ),
             faq=list(_COMMON_FAQ),
             price_paise=79_900,
+            price_coins=DEFAULT_COINS,
             sort=10,
         ),
         ReportProduct(
@@ -183,6 +188,7 @@ def _default_products() -> list[ReportProduct]:
             ),
             faq=list(_COMMON_FAQ),
             price_paise=89_900,
+            price_coins=DEFAULT_COINS,
             sort=20,
         ),
         ReportProduct(
@@ -236,6 +242,7 @@ def _default_products() -> list[ReportProduct]:
             ),
             faq=list(_COMMON_FAQ),
             price_paise=89_900,
+            price_coins=DEFAULT_COINS,
             sort=30,
         ),
         ReportProduct(
@@ -285,6 +292,7 @@ def _default_products() -> list[ReportProduct]:
             ),
             faq=list(_COMMON_FAQ),
             price_paise=89_900,
+            price_coins=DEFAULT_COINS,
             sort=40,
         ),
         ReportProduct(
@@ -368,6 +376,7 @@ def _default_products() -> list[ReportProduct]:
             ],
             allow_unknown_time=True,
             price_paise=0,
+            price_coins=DEFAULT_COINS,
             sort=35,
         ),
     ]
@@ -421,6 +430,7 @@ def product_out(product: ReportProduct, lang: str) -> ReportProductOut:
         faq=[FaqOut(question=f.question.get(lang), answer=f.answer.get(lang)) for f in product.faq],
         price_paise=product.price_paise,
         mrp_paise=mrp,
+        price_coins=product.price_coins,
         languages=product.languages,
         couple=product.couple,
         allow_unknown_time=product.allow_unknown_time,
@@ -444,6 +454,7 @@ def admin_product_out(product: ReportProduct) -> AdminReportProductOut:
         faq=[f.model_dump() for f in product.faq],
         price_paise=product.price_paise,
         mrp_paise=product.mrp_paise,
+        price_coins=product.price_coins,
         languages=product.languages,
         couple=product.couple,
         allow_unknown_time=product.allow_unknown_time,

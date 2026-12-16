@@ -36,6 +36,7 @@ from pymongo.errors import DuplicateKeyError
 
 from app.core.config import settings
 from app.core.exceptions import (
+    AppError,
     BadRequestError,
     NotFoundError,
     ServiceUnavailableError,
@@ -183,6 +184,8 @@ def order_out(order: ReportOrder, *, queue_position: int | None = None) -> Repor
         and (order.report_data is not None or bool(order.file_public_id)),
         filename=order.filename,
         report_bytes=order.report_bytes,
+        amount_coins=order.amount_coins,
+        coins_charged=order.coins_charged_at is not None and order.coins_refunded_at is None,
     )
 
 
@@ -279,6 +282,7 @@ def _checkout_out(
         razorpay_order_id=None if already_paid else order.razorpay_order_id,
         razorpay_key_id=None if already_paid else settings.RAZORPAY_KEY_ID,
         amount_paise=order.amount_paise,
+        amount_coins=order.amount_coins,
         currency=order.currency,
         name=settings.APP_NAME or "DivinLink",
         description=order.title,
@@ -326,8 +330,9 @@ async def checkout(user: User, data: ReportCheckoutIn) -> ReportCheckoutOut:
             raise BadRequestError(
                 f"The year of birth is after {year}.", error_code="birth_after_report_year"
             )
-    free = product.price_paise == 0
-    if not free and not settings.razorpay_configured:
+    coins = product.price_coins > 0
+    free = not coins and product.price_paise == 0
+    if not coins and not free and not settings.razorpay_configured:
         raise ServiceUnavailableError(
             "Payments are not available right now.", error_code="payments_unavailable"
         )
@@ -340,6 +345,8 @@ async def checkout(user: User, data: ReportCheckoutIn) -> ReportCheckoutOut:
     people = [_person(p, numerology=numerology) for p in inputs]
     key = _input_key(str(user.id), product.slug, data.language, email, people)
 
+    if coins:
+        return await _coin_checkout(user, data, product, people, email, key)
     if free:
         return await _free_checkout(user, data, product, people, email, key)
 
@@ -431,41 +438,38 @@ async def checkout(user: User, data: ReportCheckoutIn) -> ReportCheckoutOut:
     return _checkout_out(order, user)
 
 
-async def _free_checkout(
+_NO_GATEWAY_STATES = [S.PAID.value, S.GENERATING.value, S.READY.value]
+
+
+async def _recent_same(user: User, key: str, extra: dict[str, Any]) -> ReportOrder | None:
+    """The last order in 24 h with the same details that is being made or is ready."""
+    same = (
+        await ReportOrder.find(
+            ReportOrder.user_id == user.id,
+            ReportOrder.input_key == key,
+            extra,
+            {"status": {"$in": _NO_GATEWAY_STATES}},
+            {"created_at": {"$gt": _now() - timedelta(days=1)}},
+        )
+        .sort("-created_at")
+        .limit(1)
+        .to_list()
+    )
+    return same[0] if same else None
+
+
+async def _open_paid_order(
     user: User,
     data: ReportCheckoutIn,
     product: Any,
     people: list[ReportPerson],
     email: str,
     key: str,
-) -> ReportCheckoutOut:
-    """A ₹0 report: no gateway. Same details again return the same order."""
-    since = _now() - timedelta(days=1)
-    same = (
-        await ReportOrder.find(
-            ReportOrder.user_id == user.id,
-            ReportOrder.input_key == key,
-            {"amount_paise": 0},
-            {"status": {"$in": [S.PAID.value, S.GENERATING.value, S.READY.value]}},
-            {"created_at": {"$gt": since}},
-        )
-        .sort("-created_at")
-        .limit(1)
-        .to_list()
-    )
-    if same:
-        return _checkout_out(same[0], user, already_paid=True)
-    today = await ReportOrder.find(
-        ReportOrder.user_id == user.id,
-        {"amount_paise": 0},
-        {"created_at": {"$gt": since}},
-    ).count()
-    if today >= FREE_DAILY_LIMIT:
-        raise BadRequestError(
-            "You have reached today's limit of free reports. Please try again tomorrow.",
-            error_code="free_report_limit",
-        )
-
+    *,
+    method: str,
+    amount_coins: int = 0,
+) -> ReportOrder:
+    """Inserts an order that needs no gateway, marks it paid and queues the build."""
     order = ReportOrder(
         order_number=_order_number(),
         user_id=user.id,
@@ -480,6 +484,7 @@ async def _free_checkout(
         email=email,
         input_key=key,
         amount_paise=0,
+        amount_coins=amount_coins,
         currency="INR",
     )
     from app.services.report_store.builders import report_filename
@@ -500,12 +505,89 @@ async def _free_checkout(
         S.CREATED,
         {
             "status": S.PAID.value,
-            "verified_via": "free",
-            "payment_method": "free",
+            "verified_via": method,
+            "payment_method": method,
             "paid_at": _now(),
         },
     )
-    order = await queue_generation(await _reload(order.id))
+    return await queue_generation(await _reload(order.id))
+
+
+async def _coin_checkout(
+    user: User,
+    data: ReportCheckoutIn,
+    product: Any,
+    people: list[ReportPerson],
+    email: str,
+    key: str,
+) -> ReportCheckoutOut:
+    """Bought with wallet coins. Nothing moves now: the coins are taken when the
+    report is ready, so a report that cannot be made costs nothing."""
+    previous = await _recent_same(user, key, {"amount_coins": {"$gt": 0}})
+    if previous is not None:
+        return _checkout_out(previous, user, already_paid=True)
+
+    from app.services import wallet as wallet_service
+
+    cost = product.price_coins
+    wallet = await wallet_service.get_or_create_wallet(user.id)
+    if wallet.is_frozen:
+        raise BadRequestError(
+            "Your wallet is on hold. Please contact support.", error_code="wallet_frozen"
+        )
+    # Coins already promised to this buyer's reports still being made.
+    pending = await ReportOrder.find(
+        ReportOrder.user_id == user.id,
+        {"amount_coins": {"$gt": 0}},
+        {"coins_charged_at": None},
+        {"status": {"$in": [S.PAID.value, S.GENERATING.value]}},
+    ).to_list()
+    promised = sum(o.amount_coins for o in pending)
+    if wallet.available_coins < cost + promised:
+        raise BadRequestError(
+            f"This report needs {cost} coins, but your wallet has "
+            f"{max(0, wallet.available_coins - promised)} coins available. "
+            "Please recharge your wallet.",
+            error_code="insufficient_coins",
+        )
+
+    order = await _open_paid_order(
+        user, data, product, people, email, key, method="coins", amount_coins=cost
+    )
+    logger.info(
+        "Coin report order {} opened: {} {} coins for user {}",
+        order.order_number,
+        product.slug,
+        cost,
+        user.id,
+    )
+    return _checkout_out(order, user, already_paid=True)
+
+
+async def _free_checkout(
+    user: User,
+    data: ReportCheckoutIn,
+    product: Any,
+    people: list[ReportPerson],
+    email: str,
+    key: str,
+) -> ReportCheckoutOut:
+    """A ₹0 report: no gateway. Same details again return the same order."""
+    previous = await _recent_same(user, key, {"amount_paise": 0, "amount_coins": 0})
+    if previous is not None:
+        return _checkout_out(previous, user, already_paid=True)
+    today = await ReportOrder.find(
+        ReportOrder.user_id == user.id,
+        {"amount_paise": 0, "amount_coins": 0},
+        {"created_at": {"$gt": _now() - timedelta(days=1)}},
+    ).count()
+    if today >= FREE_DAILY_LIMIT:
+        raise BadRequestError(
+            "You have reached today's limit of free reports. Please try again tomorrow.",
+            error_code="free_report_limit",
+        )
+
+    order = await _open_paid_order(user, data, product, people, email, key, method="free")
     logger.info(
         "Free report order {} opened: {} for user {}", order.order_number, product.slug, user.id
     )
@@ -790,10 +872,16 @@ async def _retry_or_refund(order: ReportOrder, reason: str) -> ReportOrder:
         )
         return await queue_generation(order)
     if order.amount_paise == 0:
-        # Nothing was paid, so nothing to refund: mark it failed and tell the buyer.
+        # No gateway money: mark it failed and tell the buyer. Coins are only taken
+        # when the report is ready, but give them back if that already happened.
         logger.error(
-            "Free report order {} failed {} times ({})", order.order_number, order.attempts, reason
+            "Report order {} ({} coins) failed {} times ({})",
+            order.order_number,
+            order.amount_coins,
+            order.attempts,
+            reason,
         )
+        await _refund_coins(order, reason)
         await _set(order, S.GENERATING, {"status": S.FAILED.value, "failure_reason": reason[:300]})
         fresh = await _reload(order.id)
         _publish(fresh)
@@ -807,7 +895,64 @@ async def _retry_or_refund(order: ReportOrder, reason: str) -> ReportOrder:
     return await start_refund(order, reason=f"The report could not be generated ({reason}).")
 
 
+async def _charge_coins(order: ReportOrder) -> str | None:
+    """Takes the order's coins once. Returns an error code if the wallet refused."""
+    if order.amount_coins <= 0 or order.coins_charged_at is not None:
+        return None
+    from app.models.enums import TransactionReason
+    from app.services import wallet as wallet_service
+
+    try:
+        await wallet_service.debit(
+            user_id=order.user_id,
+            amount_coins=order.amount_coins,
+            reason=TransactionReason.FEATURE_USAGE,
+            idempotency_key=f"report_store:charge:{order.id}",
+            note=f"PDF report: {order.title} ({order.order_number})",
+        )
+    except AppError as exc:  # not enough coins, or a frozen wallet: retrying won't help
+        code = exc.error_code or "coin_charge_refused"
+        return "insufficient_coins" if code == "insufficient_balance" else code
+    await _set(order, None, {"coins_charged_at": _now()})
+    return None
+
+
+async def _refund_coins(order: ReportOrder, reason: str) -> bool:
+    """Gives back coins taken for this order. Safe to call twice."""
+    if order.amount_coins <= 0 or order.coins_charged_at is None or order.coins_refunded_at:
+        return False
+    from app.models.enums import TransactionReason
+    from app.services import wallet as wallet_service
+
+    await wallet_service.credit(
+        user_id=order.user_id,
+        amount_coins=order.amount_coins,
+        reason=TransactionReason.REFUND,
+        idempotency_key=f"report_store:refund:{order.id}",
+        note=f"Refund for PDF report {order.order_number}: {reason}"[:300],
+        allow_when_frozen=True,
+    )
+    await _set(order, None, {"coins_refunded_at": _now()})
+    return True
+
+
 async def deliver_json(order: ReportOrder, data: dict[str, Any]) -> ReportOrder:
+    refused = await _charge_coins(order)
+    if refused is not None:
+        logger.warning(
+            "Report order {}: wallet refused {} coins ({})",
+            order.order_number,
+            order.amount_coins,
+            refused,
+        )
+        await _set(
+            order,
+            S.GENERATING,
+            {"status": S.FAILED.value, "error_code": refused, "failure_reason": refused},
+        )
+        fresh = await _reload(order.id)
+        _publish(fresh)
+        return fresh
     raw = json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     changed = await _set(
         order,
@@ -878,6 +1023,26 @@ async def start_refund(order: ReportOrder, *, reason: str, admin: bool = False) 
     )
     if order.status not in allowed:
         raise BadRequestError("This order cannot be refunded now.", error_code="refund_not_allowed")
+    if order.amount_coins > 0 and order.amount_paise == 0:
+        if order.coins_charged_at is None:
+            raise BadRequestError(
+                "No coins have been taken for this order yet.", error_code="coins_not_charged"
+            )
+        await _refund_coins(order, reason)
+        await _set(
+            order,
+            allowed,
+            {
+                "status": S.REFUNDED.value,
+                "refund_reason": reason[:300],
+                "refund_requested_at": _now(),
+                "refunded_at": _now(),
+            },
+        )
+        fresh = await _reload(order.id)
+        _publish(fresh)
+        logger.info("Coins refunded for report order {}", fresh.order_number)
+        return fresh
     if order.amount_paise == 0:
         raise BadRequestError(
             "A free report has nothing to refund.", error_code="free_order_no_refund"

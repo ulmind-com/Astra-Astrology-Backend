@@ -112,6 +112,8 @@ class ReportProductOut(BaseModel):
     faq: list[FaqOut]
     price_paise: int
     mrp_paise: int | None
+    #: Above 0: the report is bought with wallet coins (price_paise is then ignored).
+    price_coins: int = 0
     languages: list[str]
     couple: bool
     allow_unknown_time: bool
@@ -153,6 +155,8 @@ class ReportOrderOut(BaseModel):
     can_download: bool
     filename: str | None
     report_bytes: int = 0
+    amount_coins: int = 0
+    coins_charged: bool = False
 
 
 class ReportOrderDataOut(BaseModel):
@@ -168,6 +172,7 @@ class ReportCheckoutOut(BaseModel):
     razorpay_order_id: str | None = None
     razorpay_key_id: str | None = None
     amount_paise: int
+    amount_coins: int = 0
     currency: str = "INR"
     name: str
     description: str
@@ -205,6 +210,8 @@ class ReportProductUpdateIn(BaseModel):
     #: 0 makes the report free: no payment step, delivered straight away.
     price_paise: int | None = Field(default=None, ge=0, le=10_000_000)
     mrp_paise: int | None = Field(default=None, ge=0, le=10_000_000)
+    #: Wallet coins; above 0 the report is bought with coins instead of Razorpay.
+    price_coins: int | None = Field(default=None, ge=0, le=1_000_000)
     clear_mrp: bool = False
     languages: list[Lang] | None = Field(default=None, min_length=1)
     allow_unknown_time: bool | None = None
@@ -228,6 +235,7 @@ class AdminReportProductOut(BaseModel):
     faq: list[dict[str, Any]]
     price_paise: int
     mrp_paise: int | None
+    price_coins: int = 0
     languages: list[str]
     couple: bool
     allow_unknown_time: bool

@@ -96,6 +96,9 @@ class ReportProduct(TimestampedDocument):
 
     #: 0 = free: the order skips payment and is built straight away.
     price_paise: int = Field(ge=0)
+    #: Wallet coins taken when the report is ready. Above 0 it wins over
+    #: price_paise: the buyer pays from their wallet, not through Razorpay.
+    price_coins: int = Field(default=0, ge=0)
     #: A price the product really sold at; shown struck through only if higher.
     mrp_paise: int | None = None
     languages: list[str] = Field(default_factory=lambda: ["en", "bn", "hi"])
@@ -156,8 +159,12 @@ class ReportOrder(TimestampedDocument):
     input_key: str | None = None
 
     # Money, frozen when the order was opened.
-    amount_paise: int = Field(ge=0)  # 0 for a free report
+    amount_paise: int = Field(ge=0)  # 0 for a free or coin report
     currency: str = "INR"
+    #: Wallet coins this order costs; taken once, when the report is ready.
+    amount_coins: int = Field(default=0, ge=0)
+    coins_charged_at: datetime | None = None
+    coins_refunded_at: datetime | None = None
     razorpay_order_id: str | None = None
     razorpay_payment_id: str | None = None
     payment_method: str | None = None

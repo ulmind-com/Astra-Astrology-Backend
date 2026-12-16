@@ -97,6 +97,9 @@ def _button(label: str, url: str) -> str:
     )
 
 
+_COINS = {"en": "coins", "bn": "কয়েন", "hi": "कॉइन"}
+
+
 async def send_ready(order: ReportOrder, pdf: bytes | None) -> bool:
     from app.services.email import send_email
     from app.services.email_templates import render_email
@@ -111,6 +114,11 @@ async def send_ready(order: ReportOrder, pdf: bytes | None) -> bool:
         f"{_button(t['button'], _reports_url())}"
         f"<p style='font-size:13px;color:#6b7280;'>{t['order']}: <b>{html.escape(order.order_number)}</b>"
         + (f" · {t['paid']}: <b>{_rupees(order.amount_paise)}</b>" if order.amount_paise else "")
+        + (
+            f" · {t['paid']}: <b>{order.amount_coins} {_COINS.get(order.language, 'coins')}</b>"
+            if order.amount_coins and not order.amount_paise
+            else ""
+        )
         + "</p>"
         f"<p style='font-size:12px;color:#9ca3af;'>{t['note']}</p>"
     )
