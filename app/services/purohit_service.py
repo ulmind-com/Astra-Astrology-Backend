@@ -508,6 +508,16 @@ async def _refund_booking(booking: PujaBooking, *, reason: str) -> PujaBooking:
         return booking
 
     now = _utcnow()
+    claimed = await PujaBooking.get_pymongo_collection().find_one_and_update(
+        {
+            "_id": booking.id,
+            "payment_status": PujaPaymentStatus.PAID,
+            "refund_started_at": None,
+        },
+        {"$set": {"refund_started_at": now, "updated_at": now}},
+    )
+    if claimed is None:
+        return (await PujaBooking.get(booking.id)) or booking
     refund_id: str | None = None
 
     if booking.payment_method == "wallet":
@@ -1406,6 +1416,35 @@ async def verify_puja_payment(
     if not hmac.compare_digest(expected, payload.razorpay_signature):
         raise BadRequestError("Payment signature verification failed.", error_code="invalid_signature")
 
+    try:
+        rzp_payment = await asyncio.to_thread(
+            payments._razorpay().payment.fetch, payload.razorpay_payment_id
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise ServiceUnavailableError(
+            "Could not confirm the payment with Razorpay. Please try again shortly.",
+            error_code="payment_fetch_failed",
+        ) from exc
+
+    if not isinstance(rzp_payment, dict) or rzp_payment.get("status") != "captured":
+        raise BadRequestError(
+            "Payment has not been captured by the gateway yet.",
+            error_code="payment_not_captured",
+        )
+    rzp_order_on_payment = rzp_payment.get("order_id")
+    if rzp_order_on_payment and rzp_order_on_payment != booking.razorpay_order_id:
+        raise BadRequestError("Payment belongs to a different order.", error_code="order_mismatch")
+    rzp_currency = rzp_payment.get("currency")
+    if rzp_currency and rzp_currency != "INR":
+        raise BadRequestError("Payment currency mismatch.", error_code="currency_mismatch")
+    expected_paise = max(100, int(round(booking.amount_inr * 100)))
+    paid_paise = int(rzp_payment.get("amount") or 0)
+    if paid_paise != expected_paise:
+        raise BadRequestError(
+            "Paid amount does not match booking amount.",
+            error_code="amount_mismatch",
+        )
+
     return await _activate_paid_puja_session(
         booking,
         payment_method="razorpay",
@@ -1425,6 +1464,13 @@ async def confirm_puja_from_webhook(
         return "already_paid"
     if booking.payment_status == PujaPaymentStatus.REFUNDED:
         return "already_refunded"
+    if payment.get("status") != "captured":
+        return "not_captured"
+    expected_paise = max(100, int(round(booking.amount_inr * 100)))
+    if int(payment.get("amount") or 0) != expected_paise:
+        return "amount_mismatch"
+    if payment.get("currency") and payment.get("currency") != "INR":
+        return "currency_mismatch"
 
     activated, _ = await _activate_paid_puja_session(
         booking,

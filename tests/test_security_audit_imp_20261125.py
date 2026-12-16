@@ -74,11 +74,15 @@ def test_aud002_ai_session_ownership_enforced():
     """Verify AUD-002: Owned AI sessions reject anonymous and third-party callers."""
     owner_id = PydanticObjectId()
     other_id = PydanticObjectId()
-    owned_session = SimpleNamespace(user_id=owner_id)
-    guest_session = SimpleNamespace(user_id=None)
+    from app.api.v1.ai_astrologer import _sign_guest_token
 
-    # Guest session allowed for anonymous callers
-    _assert_session_access(guest_session, None)
+    owned_session = SimpleNamespace(user_id=owner_id, session_id="sess_owned_1")
+    guest_session = SimpleNamespace(user_id=None, session_id="sess_guest_1")
+
+    # Guest session allowed with matching signed guest token, rejected without
+    _assert_session_access(guest_session, None, _sign_guest_token("sess_guest_1"))
+    with pytest.raises(ForbiddenError):
+        _assert_session_access(guest_session, None)
 
     # Owner and admin allowed on owned session
     _assert_session_access(owned_session, SimpleNamespace(id=owner_id, role=UserRole.USER))
@@ -168,7 +172,19 @@ async def test_aud003_puja_payment_verification_and_token_gate(monkeypatch):
         fake_purohit_col = MagicMock()
         fake_purohit_col.update_one = AsyncMock()
         fake_purohit_col.find_one_and_update = AsyncMock(return_value={"_id": booking.purohit_id})
+        fake_rzp = MagicMock()
+        fake_rzp.payment.fetch.return_value = {
+            "id": "pay_123",
+            "status": "captured",
+            "order_id": "order_rzp_123",
+            "amount": 50100,
+            "currency": "INR",
+        }
         with (
+            patch(
+                "app.services.purohit_service.payments._razorpay",
+                return_value=fake_rzp,
+            ),
             patch(
                 "app.services.purohit_service.PujaBooking.get",
                 AsyncMock(side_effect=[booking, paid_booking]),

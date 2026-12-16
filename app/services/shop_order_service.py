@@ -64,6 +64,25 @@ class ShopOrderService:
     """Manages the full lifecycle of physical remedy orders, payments, and 100% wallet cashback."""
 
     @staticmethod
+    async def _restore_order_stock_once(order: ShopOrder) -> bool:
+        """Atomically claim `is_stock_restored` once and increment product stock."""
+        now = datetime.now(UTC)
+        claimed = await ShopOrder.get_pymongo_collection().find_one_and_update(
+            {"_id": order.id, "is_stock_restored": {"$ne": True}},
+            {"$set": {"is_stock_restored": True, "stock_restored_at": now}},
+        )
+        if claimed is None:
+            return False
+        for it in order.items:
+            await Product.get_pymongo_collection().update_one(
+                {"_id": it.product_id},
+                {"$inc": {"stock_quantity": it.quantity}},
+            )
+        order.is_stock_restored = True
+        order.stock_restored_at = now
+        return True
+
+    @staticmethod
     def _order_to_out(order: ShopOrder) -> ShopOrderOut:
         items_out = [
             ShopOrderItemOut(
@@ -600,6 +619,8 @@ class ShopOrderService:
         rzp_order_id = payload.razorpay_order_id or order.razorpay_order_id
         if not rzp_order_id:
             raise BadRequestError("Razorpay order ID is missing for verification.")
+        if order.razorpay_order_id and rzp_order_id != order.razorpay_order_id:
+            raise BadRequestError("Razorpay order ID mismatch.")
 
         expected = hmac.new(
             settings.RAZORPAY_KEY_SECRET.encode(),
@@ -609,6 +630,36 @@ class ShopOrderService:
         if not hmac.compare_digest(expected, payload.razorpay_signature):
             logger.warning("Invalid Razorpay signature for shop order '{}'", order.order_number)
             raise BadRequestError("Payment verification failed: invalid signature.")
+
+        try:
+            rzp_payment = await asyncio.to_thread(
+                _razorpay().payment.fetch, payload.razorpay_payment_id
+            )
+        except Exception as exc:  # noqa: BLE001
+            raise ServiceUnavailableError(
+                "Could not confirm payment status with Razorpay. Please retry.",
+                error_code="payment_fetch_failed",
+            ) from exc
+
+        if not isinstance(rzp_payment, dict) or rzp_payment.get("status") != "captured":
+            raise BadRequestError(
+                "Payment is not captured by the payment gateway yet.",
+                error_code="payment_not_captured",
+            )
+        if rzp_payment.get("order_id") and rzp_payment.get("order_id") != rzp_order_id:
+            raise BadRequestError("Payment belongs to a different order.")
+        if rzp_payment.get("currency") and rzp_payment.get("currency") != "INR":
+            raise BadRequestError("Payment currency mismatch.")
+        expected_paise = int(round(order.grand_total * 100))
+        paid_paise = int(rzp_payment.get("amount") or 0)
+        if paid_paise != expected_paise:
+            logger.error(
+                "Shop order '{}' paid {} paise vs expected {} paise",
+                order.order_number,
+                paid_paise,
+                expected_paise,
+            )
+            raise BadRequestError("Payment amount does not match order total.")
 
         # Handle late payment if order was swept by TTL background cleaner or cancelled in UI
         if order.order_status in (ShopOrderStatus.EXPIRED, ShopOrderStatus.CANCELLED) or order.is_stock_restored:
@@ -753,6 +804,13 @@ class ShopOrderService:
         """Called by Razorpay webhook when payment is captured for a ShopOrder."""
         if order.payment_status == ShopPaymentStatus.PAID:
             return "already_paid"
+        if payment.get("status") != "captured":
+            return "not_captured"
+        if payment.get("currency") and payment.get("currency") != "INR":
+            return "currency_mismatch"
+        expected_paise = int(round(order.grand_total * 100))
+        if int(payment.get("amount") or 0) != expected_paise:
+            return "amount_mismatch"
 
         # Check late payment/expiration
         if order.order_status == ShopOrderStatus.EXPIRED or order.is_stock_restored:
@@ -919,8 +977,10 @@ class ShopOrderService:
             backend_base = getattr(settings, "BACKEND_URL", "https://api.divinlink.com").rstrip("/")
 
             order_url = f"{frontend_base}/account/orders"
-            # Direct printable link with token protection
-            token_param = order.razorpay_payment_id or str(order.id)
+            # Direct printable link with HMAC capability token protection
+            from app.services.shop_invoice_service import sign_invoice_token
+
+            token_param = sign_invoice_token(str(order.id), order.order_number)
             invoice_url = f"{backend_base}/api/v1/shop/orders/{order.order_number}/invoice/html?token={token_param}&print=true"
 
             formatted_date = (order.paid_at or order.created_at).strftime("%d %B %Y, %I:%M %p IST")
@@ -1004,15 +1064,8 @@ class ShopOrderService:
         if order.payment_status == ShopPaymentStatus.PAID:
             return "already_paid_ignore_failure"
 
-        # Restore reserved stock immediately if not yet restored
-        if not order.is_stock_restored:
-            for it in order.items:
-                await Product.get_pymongo_collection().update_one(
-                    {"_id": it.product_id},
-                    {"$inc": {"stock_quantity": it.quantity}},
-                )
-            order.is_stock_restored = True
-            order.stock_restored_at = datetime.now(UTC)
+        # Restore reserved stock atomically once if not yet restored
+        await cls._restore_order_stock_once(order)
 
         order.stock_reserved_until = None
         order.payment_status = ShopPaymentStatus.FAILED
@@ -1068,26 +1121,12 @@ class ShopOrderService:
 
         # If already cancelled or expired, ensure stock is restored and return
         if order.order_status in (ShopOrderStatus.CANCELLED, ShopOrderStatus.EXPIRED):
-            if not order.is_stock_restored:
-                for it in order.items:
-                    await Product.get_pymongo_collection().update_one(
-                        {"_id": it.product_id},
-                        {"$inc": {"stock_quantity": it.quantity}},
-                    )
-                order.is_stock_restored = True
-                order.stock_restored_at = datetime.now(UTC)
+            if await cls._restore_order_stock_once(order):
                 await order.save()
             return True
 
         # Atomically restore inventory stock to active warehouse catalog
-        if not order.is_stock_restored:
-            for it in order.items:
-                await Product.get_pymongo_collection().update_one(
-                    {"_id": it.product_id},
-                    {"$inc": {"stock_quantity": it.quantity}},
-                )
-            order.is_stock_restored = True
-            order.stock_restored_at = datetime.now(UTC)
+        await cls._restore_order_stock_once(order)
 
         order.stock_reserved_until = None
         order.order_status = ShopOrderStatus.CANCELLED
@@ -1200,14 +1239,7 @@ class ShopOrderService:
                 raise BadRequestError(f"অর্ডার বাতিলের সময় ক্যাশব্যাক কয়েন রিভার্স করা যায়নি: {str(e)}")
 
         # 1. Restore Stock atomically (if not already restored)
-        if not order.is_stock_restored:
-            for it in order.items:
-                await Product.get_pymongo_collection().update_one(
-                    {"_id": it.product_id},
-                    {"$inc": {"stock_quantity": it.quantity}},
-                )
-            order.is_stock_restored = True
-            order.stock_restored_at = datetime.now(UTC)
+        await cls._restore_order_stock_once(order)
 
         order.order_status = ShopOrderStatus.CANCELLED
         order.cancellation_reason = reason or ("Cancelled by customer" if user_id else "Cancelled by administrator")
@@ -1233,7 +1265,13 @@ class ShopOrderService:
             order.refund_amount = order.grand_total
             order.refund_upi_id = upi_id.strip() if upi_id else None
             order.refund_qr_code_url = qr_code_url
-            order.refund_qr_code_public_id = qr_code_public_id
+            if qr_code_public_id:
+                clean_pid = qr_code_public_id.strip()
+                if not clean_pid.startswith("divinlink/shop/refund_qrs/") or ".." in clean_pid:
+                    raise BadRequestError("Invalid refund QR code asset identifier.")
+                order.refund_qr_code_public_id = clean_pid
+            else:
+                order.refund_qr_code_public_id = None
             order.refund_requested_at = datetime.now(UTC)
             order.refund_sla_days = refund_sla
             log_notes = f"Order cancelled. Refund of ₹{order.grand_total} requested to UPI: {order.refund_upi_id or 'via QR Code'}. Promised SLA: {refund_sla} business days."
@@ -1291,7 +1329,11 @@ class ShopOrderService:
         # -------------------------------------------------------------
         # Clean up Cloudinary QR Code storage to prevent orphaned assets
         # -------------------------------------------------------------
-        if order.refund_qr_code_public_id:
+        if (
+            order.refund_qr_code_public_id
+            and order.refund_qr_code_public_id.startswith("divinlink/shop/refund_qrs/")
+            and ".." not in order.refund_qr_code_public_id
+        ):
             try:
                 from app.services.storage import delete_file
                 await delete_file(order.refund_qr_code_public_id, resource_type="image")
@@ -1371,15 +1413,9 @@ class ShopOrderService:
                 )
             )
 
-            # If order is cancelled, expired, or returned to origin (RTO), restore stock if not already restored
-            if payload.order_status in (ShopOrderStatus.CANCELLED, ShopOrderStatus.EXPIRED, ShopOrderStatus.RTO) and not order.is_stock_restored:
-                for it in order.items:
-                    await Product.get_pymongo_collection().update_one(
-                        {"_id": it.product_id},
-                        {"$inc": {"stock_quantity": it.quantity}},
-                    )
-                order.is_stock_restored = True
-                order.stock_restored_at = datetime.now(UTC)
+            # If order is cancelled, expired, or returned to origin (RTO), restore stock atomically once
+            if payload.order_status in (ShopOrderStatus.CANCELLED, ShopOrderStatus.EXPIRED, ShopOrderStatus.RTO):
+                await cls._restore_order_stock_once(order)
 
             # Handle Courier Return to Origin (RTO) and auto-blacklist evaluation
             if payload.order_status == ShopOrderStatus.RTO:

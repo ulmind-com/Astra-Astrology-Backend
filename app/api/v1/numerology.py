@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from app.api.dependencies import OptionalUser
-from app.api.v1.astrology import charge_feature
+from app.api.v1.astrology import finalize_feature_charge, prepare_feature_charge
 from app.schemas.common import ApiResponse
 from app.schemas.numerology import (
     BusinessNumerologyRequest,
@@ -60,7 +60,7 @@ async def calculate_numerology_endpoint(
     user: OptionalUser = None,
 ) -> ApiResponse[NumerologyCalculateResponse]:
     """Calculates end-to-end Numerology report based strictly on client's authoritative resource documents."""
-    charged, balance = await charge_feature("numerology", "Numerology", user)
+    cost = await prepare_feature_charge("numerology", "Numerology", user)
     try:
         data = calculate_full_numerology(
             full_name=payload.full_name,
@@ -70,6 +70,7 @@ async def calculate_numerology_endpoint(
             prediction_year=payload.prediction_year,
             calling_names_count=payload.calling_names_count,
         )
+        charged, balance = await finalize_feature_charge("numerology", "Numerology", user, cost)
         msg = "Numerology analysis generated successfully."
         if charged > 0:
             msg += f" · {charged} coins deducted (Balance: {balance})"

@@ -68,8 +68,10 @@ def _apply(product: ReportProduct, body: ReportProductUpdateIn) -> None:
         product.allow_unknown_time = body.allow_unknown_time
     if body.delivery_minutes is not None:
         product.delivery_minutes = body.delivery_minutes
-    if body.cover_image_url is not None:
-        product.cover_image_url = body.cover_image_url.strip() or None
+    if body.clear_cover_image:
+        product.cover_image_url = None
+    elif "cover_image_url" in body.model_fields_set:
+        product.cover_image_url = (body.cover_image_url or "").strip() or None
     if body.sample_pages is not None:
         product.sample_pages = [u.strip() for u in body.sample_pages if u.strip()]
     if body.template_options is not None:

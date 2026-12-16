@@ -635,38 +635,54 @@ async def timeline_age(
 )
 async def dual_match(
     payload: DualHandMatchRequest,
-    user: OptionalUser = None,
+    user: CurrentUser,
 ) -> ApiResponse[DualHandMatchResponse]:
     left_dict = {"measurements": payload.left_hand_measurements or {}}
     right_dict = {"measurements": payload.right_hand_measurements or {}}
+    _MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
     if payload.left_hand_image and not payload.left_hand_measurements:
+        val = payload.left_hand_image
+        if "," in val:
+            val = val.split(",", 1)[1]
+        if len(val) > (_MAX_IMAGE_BYTES * 4 // 3) + 16:
+            raise BadRequestError("Left hand image exceeds 5 MB limit.", error_code="image_too_large")
         try:
-            val = payload.left_hand_image
-            if "," in val:
-                val = val.split(",", 1)[1]
-            left_bytes = base64.b64decode(val)
+            left_bytes = base64.b64decode(val, validate=True)
+            if len(left_bytes) > _MAX_IMAGE_BYTES:
+                raise BadRequestError("Left hand image exceeds 5 MB limit.", error_code="image_too_large")
             from app.services.palm_cv import execute_scan
-            left_scan = execute_scan(left_bytes)
+
+            left_scan = await asyncio.to_thread(execute_scan, left_bytes)
             if left_scan and getattr(left_scan, "status", None) == "ok" and getattr(left_scan, "measurements", None):
                 left_dict["measurements"] = left_scan.measurements
+        except BadRequestError:
+            raise
         except Exception as e:
             logger.debug(f"Left hand image scan fallback in dual-match: {e}")
 
     if payload.right_hand_image and not payload.right_hand_measurements:
+        val = payload.right_hand_image
+        if "," in val:
+            val = val.split(",", 1)[1]
+        if len(val) > (_MAX_IMAGE_BYTES * 4 // 3) + 16:
+            raise BadRequestError("Right hand image exceeds 5 MB limit.", error_code="image_too_large")
         try:
-            val = payload.right_hand_image
-            if "," in val:
-                val = val.split(",", 1)[1]
-            right_bytes = base64.b64decode(val)
+            right_bytes = base64.b64decode(val, validate=True)
+            if len(right_bytes) > _MAX_IMAGE_BYTES:
+                raise BadRequestError("Right hand image exceeds 5 MB limit.", error_code="image_too_large")
             from app.services.palm_cv import execute_scan
-            right_scan = execute_scan(right_bytes)
+
+            right_scan = await asyncio.to_thread(execute_scan, right_bytes)
             if right_scan and getattr(right_scan, "status", None) == "ok" and getattr(right_scan, "measurements", None):
                 right_dict["measurements"] = right_scan.measurements
+        except BadRequestError:
+            raise
         except Exception as e:
             logger.debug(f"Right hand image scan fallback in dual-match: {e}")
 
-    res = calculate_dual_hand_synastry(
+    res = await asyncio.to_thread(
+        calculate_dual_hand_synastry,
         left_hand_data=left_dict,
         right_hand_data=right_dict,
         primary_handedness=payload.primary_handedness,

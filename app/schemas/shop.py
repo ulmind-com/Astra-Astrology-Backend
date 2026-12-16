@@ -276,6 +276,7 @@ class ShopHeroBannerItem(BaseModel):
     badge_text: str | None = None
     image_url: str
     is_active: bool = True
+    hide_text_overlay: bool = False
 
 
 class ShopStoreReelItem(BaseModel):
@@ -296,52 +297,52 @@ class ShopStoreReelItem(BaseModel):
 class ShopBannerSettingsUpdate(BaseModel):
     announcement_bar_text: str | None = None
     announcement_bar_link: str | None = None
-    announcement_bar_active: bool = True
-    marquee_items: list[str] = Field(default_factory=list)
-    hero_banners: list[ShopHeroBannerItem] = Field(default_factory=list)
-    reels: list[ShopStoreReelItem] = Field(default_factory=list)
+    announcement_bar_active: bool | None = None
+    marquee_items: list[str] | None = None
+    hero_banners: list[ShopHeroBannerItem] | None = None
+    reels: list[ShopStoreReelItem] | None = None
 
     # 100% Wallet Cashback Controls
-    cashback_enabled: bool = True
-    cashback_percent: int = Field(default=100, ge=0, le=200)
+    cashback_enabled: bool | None = None
+    cashback_percent: int | None = Field(default=None, ge=0, le=200)
     cashback_max_cap_inr: float | None = None
-    cashback_credit_timing: str = "on_delivery"
+    cashback_credit_timing: str | None = None
 
     # Customer Order Cancellation & Anti-Fraud Policy Controls
-    allow_user_cancellation: bool = True
-    cancellation_grace_hours: int = Field(default=24, ge=1, le=168)
-    refund_sla_days: int = Field(default=3, ge=1, le=14)
+    allow_user_cancellation: bool | None = None
+    cancellation_grace_hours: int | None = Field(default=None, ge=1, le=168)
+    refund_sla_days: int | None = Field(default=None, ge=1, le=14)
 
     # Free Gift (threshold-based, admin configurable)
-    free_gift_enabled: bool = False
-    free_gift_min_cart_value: float = 0.0
+    free_gift_enabled: bool | None = None
+    free_gift_min_cart_value: float | None = None
     free_gift_default_title: str | None = None
-    free_gift_default_value: float = 0.0
+    free_gift_default_value: float | None = None
     free_gift_default_badge: str | None = None
     free_gift_default_image_url: str | None = None
 
     # Logistics
-    free_shipping_threshold: float = 499.0
-    standard_shipping_fee: float = 70.0
-    cod_enabled: bool = True
-    cod_extra_charge: float = 0.0
-    checkout_reservation_minutes: int = Field(default=20, ge=5, le=120)
-    cod_max_rto_allowed: int = Field(default=2, ge=1, le=10)
-    cod_blacklisted_phones: list[str] = Field(default_factory=list)
+    free_shipping_threshold: float | None = None
+    standard_shipping_fee: float | None = None
+    cod_enabled: bool | None = None
+    cod_extra_charge: float | None = None
+    checkout_reservation_minutes: int | None = Field(default=None, ge=5, le=120)
+    cod_max_rto_allowed: int | None = Field(default=None, ge=1, le=10)
+    cod_blacklisted_phones: list[str] | None = None
 
     # Company Business & GST Profile for Invoices & Logistics
-    company_legal_name: str = "DivinLink Spiritual Technologies Pvt. Ltd."
-    company_trade_name: str = "DivinLink / Astra AstroStore"
-    company_address: str = "Kashi Vishwanath Temple Corridor, Dashashwamedh Ghat, Varanasi, Uttar Pradesh - 221001, India"
-    company_state: str = "Uttar Pradesh"
-    company_state_code: str = "09"
-    company_phone: str = "+91 91530 08182"
-    company_email: str = "support@divinlink.com"
-    company_website: str = "https://www.divinlink.com"
+    company_legal_name: str | None = None
+    company_trade_name: str | None = None
+    company_address: str | None = None
+    company_state: str | None = None
+    company_state_code: str | None = None
+    company_phone: str | None = None
+    company_email: str | None = None
+    company_website: str | None = None
     company_pan: str | None = None
     company_gstin: str | None = None
-    invoice_prefix: str = "DIVIN-INV"
-    invoice_footer_notes: str = "Thank you for welcoming divine vibrations into your sacred home! May Lord Shiva and the Navagrahas bestow eternal peace, health, and prosperity."
+    invoice_prefix: str | None = None
+    invoice_footer_notes: str | None = None
 
 
 class ShopBannerSettingsOut(BaseModel):

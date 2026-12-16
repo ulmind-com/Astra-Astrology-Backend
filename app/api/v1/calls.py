@@ -349,7 +349,7 @@ async def red_flag_call(
     if session is None:
         raise NotFoundError("Call session not found.", error_code="call_not_found")
 
-    if user.id != session.astrologer_user_id and getattr(user, "role", None) != "admin":
+    if user.id != session.astrologer_user_id and getattr(user, "role", None) not in ("admin", "super_admin"):
         raise ForbiddenError("Not authorized to red-flag this call session.")
 
     # If linked to an appointment, delegate to appointment red-flag service

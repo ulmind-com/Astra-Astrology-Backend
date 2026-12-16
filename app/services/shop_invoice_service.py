@@ -12,6 +12,9 @@ Supports:
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import html as _html
 import logging
 from datetime import datetime, timezone
 from typing import Any
@@ -19,6 +22,7 @@ from typing import Any
 from beanie import PydanticObjectId
 from fastapi import HTTPException, status
 
+from app.core.config import settings
 from app.models.cms import CMS_KEY_SHOP, ShopCMS
 from app.models.enums import ShopPaymentMethod, ShopPaymentStatus
 from app.models.shop import ShopOrder
@@ -34,6 +38,17 @@ logger = logging.getLogger("astra.shop.invoice_service")
 
 def _format_inr(amount: float) -> str:
     return f"₹{amount:,.2f}".replace(".00", "")
+
+
+def _esc(value: Any) -> str:
+    return _html.escape("" if value is None else str(value), quote=True)
+
+
+def sign_invoice_token(order_id: str, order_number: str) -> str:
+    """Create an HMAC-SHA256 capability token for printable invoice access."""
+    secret = (settings.JWT_SECRET_KEY or "change-me").encode("utf-8")
+    msg = f"shop-invoice:{order_id}:{order_number}".encode("utf-8")
+    return hmac.new(secret, msg, hashlib.sha256).hexdigest()[:32]
 
 
 async def ensure_order_invoice_number(order: ShopOrder) -> str:
@@ -68,15 +83,12 @@ async def get_or_create_invoice_data(
     if not order:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
 
-    # Access control: only the order owner, admin, or valid access token holder can view the invoice
+    # Access control: only the order owner, admin, or valid HMAC access token holder can view the invoice
     if not is_admin:
-        token_valid = False
-        if access_token and (
-            access_token == str(order.id)
-            or (order.razorpay_payment_id and access_token == order.razorpay_payment_id)
-            or access_token == order.order_number
-        ):
-            token_valid = True
+        expected_token = sign_invoice_token(str(order.id), order.order_number)
+        token_valid = bool(
+            access_token and hmac.compare_digest(access_token, expected_token)
+        )
 
         if not token_valid:
             if not user_id or order.user_id != user_id:
@@ -223,7 +235,7 @@ def generate_invoice_html(invoice: InvoiceDataOut, auto_print: bool = False) -> 
     rows_html = ""
     for item in invoice.items:
         gift_badge = (
-            f"<div style='font-size:10px;color:#92400e;margin-top:2px;'>🎁 Includes: {item.free_gift_title}</div>"
+            f"<div style='font-size:10px;color:#92400e;margin-top:2px;'>🎁 Includes: {_esc(item.free_gift_title)}</div>"
             if item.free_gift_title
             else ""
         )
@@ -233,8 +245,8 @@ def generate_invoice_html(invoice: InvoiceDataOut, auto_print: bool = False) -> 
         rows_html += f"""
         <tr>
           <td style="padding:14px 12px;border-bottom:1px solid #f1ece4;vertical-align:top;">
-            <div style="font-weight:600;color:#1c1917;font-size:13px;">{item.title}</div>
-            <div style="font-size:10px;color:#78716c;margin-top:2px;">SKU: {item.sku} • {item.category_name} • Consecrated in Kashi</div>
+            <div style="font-weight:600;color:#1c1917;font-size:13px;">{_esc(item.title)}</div>
+            <div style="font-size:10px;color:#78716c;margin-top:2px;">SKU: {_esc(item.sku)} • {_esc(item.category_name)} • Consecrated in Kashi</div>
             {gift_badge}
           </td>
           <td style="padding:14px 12px;border-bottom:1px solid #f1ece4;text-align:center;color:#44403c;font-size:13px;vertical-align:top;">
@@ -251,8 +263,8 @@ def generate_invoice_html(invoice: InvoiceDataOut, auto_print: bool = False) -> 
 
     # Add free gifts if present
     for gift in invoice.free_gifts:
-        g_title = gift.get("title", "Complimentary Sacred Vedic Gift")
-        g_val = gift.get("value", 729)
+        g_title = _esc(gift.get("title", "Complimentary Sacred Vedic Gift"))
+        g_val = _esc(gift.get("value", 729))
         rows_html += f"""
         <tr style="background-color:#fffdfa;">
           <td style="padding:12px;border-bottom:1px solid #f1ece4;vertical-align:top;">
@@ -270,7 +282,7 @@ def generate_invoice_html(invoice: InvoiceDataOut, auto_print: bool = False) -> 
     if invoice.is_tax_invoice and invoice.seller.gstin:
         gst_info_html = f"""
         <div style="margin-top:6px;font-size:11px;color:#57534e;">
-          <strong>GSTIN:</strong> {invoice.seller.gstin} | <strong>State Code:</strong> {invoice.seller.state_code} ({invoice.seller.state})
+          <strong>GSTIN:</strong> {_esc(invoice.seller.gstin)} | <strong>State Code:</strong> {_esc(invoice.seller.state_code)} ({_esc(invoice.seller.state)})
         </div>
         """
     else:
@@ -283,17 +295,19 @@ def generate_invoice_html(invoice: InvoiceDataOut, auto_print: bool = False) -> 
     # Sankalpa banner
     sankalpa_html = ""
     if invoice.buyer.sankalpa_devotee_name:
+        gotra_suffix = f"({_esc(invoice.buyer.sankalpa_gotra)} Gotra)" if invoice.buyer.sankalpa_gotra else ""
         sankalpa_html = f"""
         <div style="margin-top:6px;padding:6px 10px;background:#fefce8;border:1px solid #fef08a;border-radius:8px;font-size:11px;color:#854d0e;">
-          🔱 <strong>Sankalpa (সংকল্প):</strong> {invoice.buyer.sankalpa_devotee_name} {f'({invoice.buyer.sankalpa_gotra} Gotra)' if invoice.buyer.sankalpa_gotra else ''}
+          🔱 <strong>Sankalpa (সংকল্প):</strong> {_esc(invoice.buyer.sankalpa_devotee_name)} {gotra_suffix}
         </div>
         """
 
     discount_row_html = ""
     if invoice.discount_amount > 0:
+        coupon_suffix = f"({_esc(invoice.coupon_code)})" if invoice.coupon_code else ""
         discount_row_html = f"""
         <tr>
-          <td style="padding:6px 0;color:#059669;font-weight:600;">Coupon Discount {f'({invoice.coupon_code})' if invoice.coupon_code else ''}</td>
+          <td style="padding:6px 0;color:#059669;font-weight:600;">Coupon Discount {coupon_suffix}</td>
           <td style="padding:6px 0;text-align:right;color:#059669;font-weight:700;">{discount_str}</td>
         </tr>
         """
@@ -333,7 +347,7 @@ def generate_invoice_html(invoice: InvoiceDataOut, auto_print: bool = False) -> 
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Invoice #{invoice.invoice_number} - {invoice.seller.trade_name}</title>
+  <title>Invoice #{_esc(invoice.invoice_number)} - {_esc(invoice.seller.trade_name)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;800;900&family=Playfair+Display:ital,wght@0,600;0,800;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -434,7 +448,7 @@ def generate_invoice_html(invoice: InvoiceDataOut, auto_print: bool = False) -> 
           <circle cx="50" cy="58" r="4" fill="#92400e"/>
         </svg>
         <div style="font-family:'Cinzel',serif;font-size:15px;font-weight:700;color:#78350f;letter-spacing:1px;margin-top:6px;">
-          {invoice.seller.trade_name}
+          {_esc(invoice.seller.trade_name)}
         </div>
       </div>
 
@@ -444,7 +458,7 @@ def generate_invoice_html(invoice: InvoiceDataOut, auto_print: bool = False) -> 
           INVOICE
         </h1>
         <div style="font-size:11px;font-weight:700;color:#b45309;letter-spacing:1.5px;text-transform:uppercase;margin-top:4px;">
-          {invoice.invoice_type_label}
+          {_esc(invoice.invoice_type_label)}
         </div>
       </div>
     </div>
@@ -457,15 +471,15 @@ def generate_invoice_html(invoice: InvoiceDataOut, auto_print: bool = False) -> 
           BILLED TO:
         </div>
         <div style="font-size:14px;font-weight:700;color:#1c1917;">
-          {invoice.buyer.name}
+          {_esc(invoice.buyer.name)}
         </div>
         <div style="font-size:12px;color:#57534e;margin-top:2px;line-height:1.45;">
-          {invoice.buyer.address_line1}{f', {invoice.buyer.address_line2}' if invoice.buyer.address_line2 else ''}<br>
-          {f'Landmark: {invoice.buyer.landmark}<br>' if invoice.buyer.landmark else ''}
-          {invoice.buyer.city}, {invoice.buyer.state} - {invoice.buyer.pincode}
+          {_esc(invoice.buyer.address_line1)}{f', {_esc(invoice.buyer.address_line2)}' if invoice.buyer.address_line2 else ''}<br>
+          {f'Landmark: {_esc(invoice.buyer.landmark)}<br>' if invoice.buyer.landmark else ''}
+          {_esc(invoice.buyer.city)}, {_esc(invoice.buyer.state)} - {_esc(invoice.buyer.pincode)}
         </div>
         <div style="font-size:12px;color:#57534e;margin-top:4px;">
-          📞 {invoice.buyer.phone} | ✉️ {invoice.buyer.email}
+          📞 {_esc(invoice.buyer.phone)} | ✉️ {_esc(invoice.buyer.email)}
         </div>
         {sankalpa_html}
       </div>
@@ -473,16 +487,16 @@ def generate_invoice_html(invoice: InvoiceDataOut, auto_print: bool = False) -> 
       <!-- Invoice Metadata -->
       <div style="text-align:right;min-width:240px;">
         <div style="font-size:13px;color:#44403c;">
-          <strong style="color:#1c1917;">Invoice No:</strong> {invoice.invoice_number}
+          <strong style="color:#1c1917;">Invoice No:</strong> {_esc(invoice.invoice_number)}
         </div>
         <div style="font-size:12px;color:#78716c;margin-top:4px;">
-          <strong>Order Ref:</strong> #{invoice.order_number}
+          <strong>Order Ref:</strong> #{_esc(invoice.order_number)}
         </div>
         <div style="font-size:12px;color:#78716c;margin-top:3px;">
-          <strong>Date:</strong> {formatted_date}
+          <strong>Date:</strong> {_esc(formatted_date)}
         </div>
         <div style="font-size:11px;color:#57534e;margin-top:6px;padding:4px 8px;background:#f5f5f4;border-radius:6px;display:inline-block;">
-          <strong>Payment:</strong> {invoice.payment_method} ({invoice.payment_status})
+          <strong>Payment:</strong> {_esc(invoice.payment_method)} ({_esc(invoice.payment_status)})
         </div>
       </div>
     </div>
@@ -530,7 +544,7 @@ def generate_invoice_html(invoice: InvoiceDataOut, auto_print: bool = False) -> 
         Thank you!
       </h2>
       <p style="font-size:11px;color:#78716c;max-width:480px;line-height:1.5;">
-        {invoice.footer_notes}
+        {_esc(invoice.footer_notes)}
       </p>
     </div>
 
@@ -540,12 +554,12 @@ def generate_invoice_html(invoice: InvoiceDataOut, auto_print: bool = False) -> 
         <div style="font-family:'Cinzel',serif;font-size:10px;font-weight:800;color:#1c1917;letter-spacing:1px;margin-bottom:4px;">
           SOLD BY / DISPATCHED FROM:
         </div>
-        <div style="font-weight:700;color:#1c1917;">{invoice.seller.legal_name}</div>
+        <div style="font-weight:700;color:#1c1917;">{_esc(invoice.seller.legal_name)}</div>
         <div style="color:#57534e;max-width:360px;margin-top:2px;">
-          {invoice.seller.address}
+          {_esc(invoice.seller.address)}
         </div>
         <div style="color:#57534e;margin-top:2px;">
-          Support: {invoice.seller.phone} | {invoice.seller.email}
+          Support: {_esc(invoice.seller.phone)} | {_esc(invoice.seller.email)}
         </div>
         {gst_info_html}
       </div>

@@ -246,7 +246,7 @@ async def charge_due(
         minute = charged + 1
         if price.coins_per_minute > 0:
             try:
-                await wallet_service.debit(
+                _, created = await wallet_service.debit(
                     user_id=user_id,
                     amount_coins=price.coins_per_minute,
                     reason=TransactionReason.CONSULTATION,
@@ -269,31 +269,36 @@ async def charge_due(
                 out_of_coins = True
                 break
 
-            gross = price.coins_per_minute * price.coin_value_paise
-            commission = round(gross * price.commission_percent / 100)
-            earning = gross - commission
+            if created:
+                from pymongo.errors import DuplicateKeyError
 
-            await EarningEntry(
-                astrologer_id=astrologer_id,
-                astrologer_user_id=astrologer_user_id,
-                user_id=user_id,
-                mode=mode,
-                session_id=session_id,
-                minute_index=minute,
-                coins_charged=price.coins_per_minute,
-                gross_paise=gross,
-                commission_percent=price.commission_percent,
-                commission_paise=commission,
-                earning_paise=earning,
-            ).insert()
+                gross = price.coins_per_minute * price.coin_value_paise
+                commission = round(gross * price.commission_percent / 100)
+                earning = gross - commission
 
-            coins_total += price.coins_per_minute
-            earning_total += earning
+                try:
+                    await EarningEntry(
+                        astrologer_id=astrologer_id,
+                        astrologer_user_id=astrologer_user_id,
+                        user_id=user_id,
+                        mode=mode,
+                        session_id=session_id,
+                        minute_index=minute,
+                        coins_charged=price.coins_per_minute,
+                        gross_paise=gross,
+                        commission_percent=price.commission_percent,
+                        commission_paise=commission,
+                        earning_paise=earning,
+                    ).insert()
+                    coins_total += price.coins_per_minute
+                    earning_total += earning
+                except DuplicateKeyError:
+                    logger.info("EarningEntry already recorded for {}:{}", session_id, minute)
 
         charged = minute
 
     wallet = await wallet_service.get_or_create_wallet(user_id)
-    minutes_left = affordable_minutes(wallet.balance_coins, price.coins_per_minute)
+    minutes_left = affordable_minutes(wallet.available_coins, price.coins_per_minute)
 
     if coins_total:
         logger.info(

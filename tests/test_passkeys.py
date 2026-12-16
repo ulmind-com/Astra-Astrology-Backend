@@ -23,10 +23,10 @@ def test_resolve_rp_info():
     assert origin == "https://astra-astrology-admin-five.vercel.app"
     assert rp_id == "astra-astrology-admin-five.vercel.app"
 
-    # Test custom domain
-    origin, rp_id = resolve_rp_info("https://admin.astra.com", "admin.astra.com")
-    assert origin == "https://admin.astra.com"
-    assert rp_id == "admin.astra.com"
+    # Test allowed custom DivinLink domain
+    origin, rp_id = resolve_rp_info("https://admin.divinlink.com", "admin.divinlink.com")
+    assert origin == "https://admin.divinlink.com"
+    assert rp_id == "admin.divinlink.com"
 
 
 def test_passkey_schemas():

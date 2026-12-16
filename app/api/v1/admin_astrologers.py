@@ -124,16 +124,28 @@ async def list_astrologers(
 ) -> ApiResponse[list[AstrologerProfile]]:
     query = Astrologer.find_all()
     if search:
+        import re
+
         from beanie.operators import RegEx
 
-        query = Astrologer.find(RegEx(Astrologer.display_name, search, options="i"))
+        safe_search = re.escape(search.strip()[:120])
+        query = Astrologer.find(RegEx(Astrologer.display_name, safe_search, options="i"))
 
     total = await query.count()
     profiles = await query.sort(-Astrologer.created_at).skip(skip).limit(limit).to_list()
 
+    user_ids = [p.user_id for p in profiles if p.user_id]
+    users_by_id: dict[PydanticObjectId, User] = {}
+    if user_ids:
+        from beanie.operators import In
+
+        for u in await User.find(In(User.id, user_ids)).to_list():
+            if u.id is not None:
+                users_by_id[u.id] = u
+
     items = []
     for profile in profiles:
-        user = await User.get(profile.user_id)
+        user = users_by_id.get(profile.user_id)
         if user is not None:
             items.append(astrologer_service.to_profile(user, profile))
 

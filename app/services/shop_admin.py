@@ -903,49 +903,89 @@ async def get_shop_banner_settings(force_refresh: bool = False) -> ShopBannerSet
 
 
 async def update_shop_banner_settings(payload: ShopBannerSettingsUpdate) -> ShopBannerSettingsOut:
-    """Saves updated store promotional banners, 100% cashback rules, free gift defaults, and logistics settings."""
+    """Saves updated store promotional banners, cashback rules, free gift defaults, and logistics settings partially."""
     cms = await ShopCMS.find_one(ShopCMS.key == CMS_KEY_SHOP)
     if not cms:
         cms = ShopCMS(key=CMS_KEY_SHOP)
 
-    cms.announcement_bar_text = payload.announcement_bar_text
-    cms.announcement_bar_link = payload.announcement_bar_link
-    cms.announcement_bar_active = payload.announcement_bar_active
-    cms.marquee_items = payload.marquee_items
-    cms.hero_banners = [b.model_dump() for b in payload.hero_banners]
-    cms.cashback_enabled = payload.cashback_enabled
-    cms.cashback_percent = payload.cashback_percent
-    cms.cashback_max_cap_inr = payload.cashback_max_cap_inr
-    cms.cashback_credit_timing = payload.cashback_credit_timing or "on_delivery"
-    cms.allow_user_cancellation = payload.allow_user_cancellation
-    cms.cancellation_grace_hours = payload.cancellation_grace_hours
-    cms.refund_sla_days = payload.refund_sla_days
-    cms.free_gift_enabled = payload.free_gift_enabled
-    cms.free_gift_min_cart_value = payload.free_gift_min_cart_value
-    cms.free_gift_default_title = payload.free_gift_default_title
-    cms.free_gift_default_value = payload.free_gift_default_value
-    cms.free_gift_default_badge = payload.free_gift_default_badge
-    cms.free_gift_default_image_url = payload.free_gift_default_image_url
-    cms.free_shipping_threshold = payload.free_shipping_threshold
-    cms.standard_shipping_fee = payload.standard_shipping_fee
-    cms.cod_enabled = payload.cod_enabled
-    cms.cod_extra_charge = payload.cod_extra_charge
-    cms.checkout_reservation_minutes = payload.checkout_reservation_minutes or 20
-    cms.cod_max_rto_allowed = payload.cod_max_rto_allowed or 2
-    cms.cod_blacklisted_phones = [p.strip() for p in payload.cod_blacklisted_phones if p.strip()]
-    cms.reels = [r.model_dump() for r in payload.reels]
-    cms.company_legal_name = payload.company_legal_name
-    cms.company_trade_name = payload.company_trade_name
-    cms.company_address = payload.company_address
-    cms.company_state = payload.company_state
-    cms.company_state_code = payload.company_state_code
-    cms.company_phone = payload.company_phone
-    cms.company_email = payload.company_email
-    cms.company_website = payload.company_website
-    cms.company_pan = payload.company_pan.strip() if payload.company_pan else None
-    cms.company_gstin = payload.company_gstin.strip().upper() if payload.company_gstin else None
-    cms.invoice_prefix = payload.invoice_prefix.strip().upper() if payload.invoice_prefix else "DIVIN-INV"
-    cms.invoice_footer_notes = payload.invoice_footer_notes
+    fields = payload.model_fields_set
+
+    if "announcement_bar_text" in fields:
+        cms.announcement_bar_text = payload.announcement_bar_text
+    if "announcement_bar_link" in fields:
+        cms.announcement_bar_link = payload.announcement_bar_link
+    if "announcement_bar_active" in fields and payload.announcement_bar_active is not None:
+        cms.announcement_bar_active = payload.announcement_bar_active
+    if "marquee_items" in fields and payload.marquee_items is not None:
+        cms.marquee_items = payload.marquee_items
+    if "hero_banners" in fields and payload.hero_banners is not None:
+        cms.hero_banners = [b.model_dump() for b in payload.hero_banners]
+    if "reels" in fields and payload.reels is not None:
+        cms.reels = [r.model_dump() for r in payload.reels]
+    if "cashback_enabled" in fields and payload.cashback_enabled is not None:
+        cms.cashback_enabled = payload.cashback_enabled
+    if "cashback_percent" in fields and payload.cashback_percent is not None:
+        cms.cashback_percent = payload.cashback_percent
+    if "cashback_max_cap_inr" in fields:
+        cms.cashback_max_cap_inr = payload.cashback_max_cap_inr
+    if "cashback_credit_timing" in fields and payload.cashback_credit_timing is not None:
+        cms.cashback_credit_timing = payload.cashback_credit_timing or "on_delivery"
+    if "allow_user_cancellation" in fields and payload.allow_user_cancellation is not None:
+        cms.allow_user_cancellation = payload.allow_user_cancellation
+    if "cancellation_grace_hours" in fields and payload.cancellation_grace_hours is not None:
+        cms.cancellation_grace_hours = payload.cancellation_grace_hours
+    if "refund_sla_days" in fields and payload.refund_sla_days is not None:
+        cms.refund_sla_days = payload.refund_sla_days
+    if "free_gift_enabled" in fields and payload.free_gift_enabled is not None:
+        cms.free_gift_enabled = payload.free_gift_enabled
+    if "free_gift_min_cart_value" in fields and payload.free_gift_min_cart_value is not None:
+        cms.free_gift_min_cart_value = payload.free_gift_min_cart_value
+    if "free_gift_default_title" in fields:
+        cms.free_gift_default_title = payload.free_gift_default_title
+    if "free_gift_default_value" in fields and payload.free_gift_default_value is not None:
+        cms.free_gift_default_value = payload.free_gift_default_value
+    if "free_gift_default_badge" in fields:
+        cms.free_gift_default_badge = payload.free_gift_default_badge
+    if "free_gift_default_image_url" in fields:
+        cms.free_gift_default_image_url = payload.free_gift_default_image_url
+    if "free_shipping_threshold" in fields and payload.free_shipping_threshold is not None:
+        cms.free_shipping_threshold = payload.free_shipping_threshold
+    if "standard_shipping_fee" in fields and payload.standard_shipping_fee is not None:
+        cms.standard_shipping_fee = payload.standard_shipping_fee
+    if "cod_enabled" in fields and payload.cod_enabled is not None:
+        cms.cod_enabled = payload.cod_enabled
+    if "cod_extra_charge" in fields and payload.cod_extra_charge is not None:
+        cms.cod_extra_charge = payload.cod_extra_charge
+    if "checkout_reservation_minutes" in fields and payload.checkout_reservation_minutes is not None:
+        cms.checkout_reservation_minutes = payload.checkout_reservation_minutes or 20
+    if "cod_max_rto_allowed" in fields and payload.cod_max_rto_allowed is not None:
+        cms.cod_max_rto_allowed = payload.cod_max_rto_allowed or 2
+    if "cod_blacklisted_phones" in fields and payload.cod_blacklisted_phones is not None:
+        cms.cod_blacklisted_phones = [p.strip() for p in payload.cod_blacklisted_phones if p.strip()]
+    if "company_legal_name" in fields and payload.company_legal_name is not None:
+        cms.company_legal_name = payload.company_legal_name
+    if "company_trade_name" in fields and payload.company_trade_name is not None:
+        cms.company_trade_name = payload.company_trade_name
+    if "company_address" in fields and payload.company_address is not None:
+        cms.company_address = payload.company_address
+    if "company_state" in fields and payload.company_state is not None:
+        cms.company_state = payload.company_state
+    if "company_state_code" in fields and payload.company_state_code is not None:
+        cms.company_state_code = payload.company_state_code
+    if "company_phone" in fields and payload.company_phone is not None:
+        cms.company_phone = payload.company_phone
+    if "company_email" in fields and payload.company_email is not None:
+        cms.company_email = payload.company_email
+    if "company_website" in fields and payload.company_website is not None:
+        cms.company_website = payload.company_website
+    if "company_pan" in fields:
+        cms.company_pan = payload.company_pan.strip() if payload.company_pan else None
+    if "company_gstin" in fields:
+        cms.company_gstin = payload.company_gstin.strip().upper() if payload.company_gstin else None
+    if "invoice_prefix" in fields and payload.invoice_prefix is not None:
+        cms.invoice_prefix = payload.invoice_prefix.strip().upper() if payload.invoice_prefix else "DIVIN-INV"
+    if "invoice_footer_notes" in fields and payload.invoice_footer_notes is not None:
+        cms.invoice_footer_notes = payload.invoice_footer_notes
 
     await cms.save()
     invalidate_shop_banner_cache()

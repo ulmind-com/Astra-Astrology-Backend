@@ -90,6 +90,38 @@ async def list_abuse_reports(
         except ValueError:
             pass
 
+    if search and search.strip():
+        import re
+        from beanie.operators import Or, RegEx
+
+        safe_q = re.escape(search.strip()[:120])
+        matched_astros = await Astrologer.find(
+            RegEx(Astrologer.display_name, safe_q, options="i")
+        ).to_list()
+        matched_users = await User.find(
+            Or(
+                RegEx(User.full_name, safe_q, options="i"),
+                RegEx(User.email, safe_q, options="i"),
+            )
+        ).to_list()
+        matched_user_ids = [u.id for u in matched_users if u.id is not None]
+        matched_astro_ids = [a.id for a in matched_astros if a.id is not None]
+        if matched_user_ids:
+            extra_astros = await Astrologer.find(In(Astrologer.user_id, matched_user_ids)).to_list()
+            matched_astro_ids.extend(a.id for a in extra_astros if a.id is not None)
+        matched_astro_ids = list(dict.fromkeys(matched_astro_ids))
+        search_or: list[Any] = []
+        if matched_astro_ids:
+            search_or.append(In(AbuseReport.astrologer_id, matched_astro_ids))
+        if matched_user_ids:
+            search_or.append(In(AbuseReport.client_user_id, matched_user_ids))
+        if not search_or:
+            return ApiResponse(
+                message="0 abuse report(s).",
+                data=PaginatedAbuseReports(items=[], meta=build_page([], 0, page, limit).meta.model_dump()),
+            )
+        filters.append(Or(*search_or))
+
     query = AbuseReport.find(And(*filters)) if filters else AbuseReport.find_all()
 
     total = await query.count()
@@ -129,14 +161,6 @@ async def list_abuse_reports(
         client_name = client.full_name if client else None
         client_email_masked = _mask_email(client.email) if client else None
 
-        if search:
-            q = search.lower()
-            haystack = " ".join(
-                part for part in (astro_name or "", client_name or "", astro_user_email or "") if part
-            ).lower()
-            if q not in haystack:
-                continue
-
         items.append(
             AbuseReportListItem(
                 id=str(r.id),
@@ -156,6 +180,95 @@ async def list_abuse_reports(
     return ApiResponse(
         message=f"{total} abuse report(s).",
         data=PaginatedAbuseReports(items=items, meta=page_obj.meta.model_dump()),
+    )
+
+
+@router.get(
+    "/stats",
+    response_model=ApiResponse[AbuseReportStats],
+    summary="Aggregate safety dashboard metrics",
+)
+async def abuse_report_stats(admin: AdminUser) -> ApiResponse[AbuseReportStats]:
+    now = datetime.now(UTC)
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    week_start = today_start - timedelta(days=now.weekday())
+    month_start = today_start.replace(day=1)
+
+    total = await AbuseReport.find_all().count()
+    pending = await AbuseReport.find(AbuseReport.status == "pending").count()
+    reviewed = await AbuseReport.find(AbuseReport.status == "reviewed").count()
+    resolved = await AbuseReport.find(AbuseReport.status == "resolved").count()
+    dismissed = await AbuseReport.find(AbuseReport.status == "dismissed").count()
+
+    reports_today = await AbuseReport.find(AbuseReport.created_at >= today_start).count()
+    reports_this_week = await AbuseReport.find(AbuseReport.created_at >= week_start).count()
+    reports_this_month = await AbuseReport.find(AbuseReport.created_at >= month_start).count()
+
+    pipeline_top_clients = [
+        {"$group": {"_id": "$client_user_id", "count": {"$sum": 1}}},
+        {"$sort": {"count": -1}},
+        {"$limit": 10},
+    ]
+    top_clients_raw = await AbuseReport.aggregate(pipeline_top_clients).to_list()
+    top_flagged_clients = []
+    for entry in top_clients_raw:
+        cid = entry["_id"]
+        user = await User.get(cid) if PydanticObjectId.is_valid(str(cid)) else None
+        top_flagged_clients.append(
+            {
+                "client_user_id": str(cid),
+                "client_name": user.full_name if user else "Unknown",
+                "client_email_masked": _mask_email(user.email) if user else None,
+                "report_count": entry["count"],
+            }
+        )
+
+    pipeline_top_astros = [
+        {"$group": {"_id": "$astrologer_id", "count": {"$sum": 1}}},
+        {"$sort": {"count": -1}},
+        {"$limit": 10},
+    ]
+    top_astros_raw = await AbuseReport.aggregate(pipeline_top_astros).to_list()
+    top_flagging_astrologers = []
+    for entry in top_astros_raw:
+        aid = entry["_id"]
+        profile = await Astrologer.get(aid) if PydanticObjectId.is_valid(str(aid)) else None
+        astro_name = profile.display_name if profile else "Unknown"
+        top_flagging_astrologers.append(
+            {
+                "astrologer_id": str(aid),
+                "astrologer_name": astro_name,
+                "report_count": entry["count"],
+            }
+        )
+
+    by_status: dict[str, int] = {
+        "pending": pending,
+        "reviewed": reviewed,
+        "resolved": resolved,
+        "dismissed": dismissed,
+    }
+    by_action: dict[str, int] = {
+        "blacklisted": await AbuseReport.find(AbuseReport.action_taken == "blacklisted").count(),
+        "flagged_only": await AbuseReport.find(AbuseReport.action_taken == "flagged_only").count(),
+    }
+
+    return ApiResponse(
+        message="Safety dashboard stats computed.",
+        data=AbuseReportStats(
+            total_reports=total,
+            pending_reports=pending,
+            reviewed_reports=reviewed,
+            resolved_reports=resolved,
+            dismissed_reports=dismissed,
+            reports_today=reports_today,
+            reports_this_week=reports_this_week,
+            reports_this_month=reports_this_month,
+            top_flagged_clients=top_flagged_clients,
+            top_flagging_astrologers=top_flagging_astrologers,
+            reports_by_status=by_status,
+            reports_by_action=by_action,
+        ),
     )
 
 
@@ -327,94 +440,5 @@ async def unblock_client_from_report(
         data=AbuseReportUnblockResponse(
             unblocked=False,
             client_user_id=str(report.client_user_id),
-        ),
-    )
-
-
-@router.get(
-    "/stats",
-    response_model=ApiResponse[AbuseReportStats],
-    summary="Aggregate safety dashboard metrics",
-)
-async def abuse_report_stats(admin: AdminUser) -> ApiResponse[AbuseReportStats]:
-    now = datetime.now(UTC)
-    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    week_start = today_start - timedelta(days=now.weekday())
-    month_start = today_start.replace(day=1)
-
-    total = await AbuseReport.find_all().count()
-    pending = await AbuseReport.find(AbuseReport.status == "pending").count()
-    reviewed = await AbuseReport.find(AbuseReport.status == "reviewed").count()
-    resolved = await AbuseReport.find(AbuseReport.status == "resolved").count()
-    dismissed = await AbuseReport.find(AbuseReport.status == "dismissed").count()
-
-    reports_today = await AbuseReport.find(AbuseReport.created_at >= today_start).count()
-    reports_this_week = await AbuseReport.find(AbuseReport.created_at >= week_start).count()
-    reports_this_month = await AbuseReport.find(AbuseReport.created_at >= month_start).count()
-
-    pipeline_top_clients = [
-        {"$group": {"_id": "$client_user_id", "count": {"$sum": 1}}},
-        {"$sort": {"count": -1}},
-        {"$limit": 10},
-    ]
-    top_clients_raw = await AbuseReport.aggregate(pipeline_top_clients).to_list()
-    top_flagged_clients = []
-    for entry in top_clients_raw:
-        cid = entry["_id"]
-        user = await User.get(cid) if PydanticObjectId.is_valid(str(cid)) else None
-        top_flagged_clients.append(
-            {
-                "client_user_id": str(cid),
-                "client_name": user.full_name if user else "Unknown",
-                "client_email_masked": _mask_email(user.email) if user else None,
-                "report_count": entry["count"],
-            }
-        )
-
-    pipeline_top_astros = [
-        {"$group": {"_id": "$astrologer_id", "count": {"$sum": 1}}},
-        {"$sort": {"count": -1}},
-        {"$limit": 10},
-    ]
-    top_astros_raw = await AbuseReport.aggregate(pipeline_top_astros).to_list()
-    top_flagging_astrologers = []
-    for entry in top_astros_raw:
-        aid = entry["_id"]
-        profile = await Astrologer.get(aid) if PydanticObjectId.is_valid(str(aid)) else None
-        astro_name = profile.display_name if profile else "Unknown"
-        top_flagging_astrologers.append(
-            {
-                "astrologer_id": str(aid),
-                "astrologer_name": astro_name,
-                "report_count": entry["count"],
-            }
-        )
-
-    by_status: dict[str, int] = {
-        "pending": pending,
-        "reviewed": reviewed,
-        "resolved": resolved,
-        "dismissed": dismissed,
-    }
-    by_action: dict[str, int] = {
-        "blacklisted": await AbuseReport.find(AbuseReport.action_taken == "blacklisted").count(),
-        "flagged_only": await AbuseReport.find(AbuseReport.action_taken == "flagged_only").count(),
-    }
-
-    return ApiResponse(
-        message="Safety dashboard stats computed.",
-        data=AbuseReportStats(
-            total_reports=total,
-            pending_reports=pending,
-            reviewed_reports=reviewed,
-            resolved_reports=resolved,
-            dismissed_reports=dismissed,
-            reports_today=reports_today,
-            reports_this_week=reports_this_week,
-            reports_this_month=reports_this_month,
-            top_flagged_clients=top_flagged_clients,
-            top_flagging_astrologers=top_flagging_astrologers,
-            reports_by_status=by_status,
-            reports_by_action=by_action,
         ),
     )

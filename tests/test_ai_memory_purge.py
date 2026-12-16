@@ -36,8 +36,14 @@ async def test_purge_memory_guest_session(client: AsyncClient):
     found = await AIChatSession.find_one(AIChatSession.session_id == sess_id)
     assert found is not None
 
-    # Call purge endpoint
-    res = await client.delete(f"/api/v1/ai-astrologer/memory?session_id={sess_id}")
+    # Call purge endpoint with guest token
+    from app.api.v1.ai_astrologer import _sign_guest_token
+
+    token = _sign_guest_token(sess_id)
+    res = await client.delete(
+        f"/api/v1/ai-astrologer/memory?session_id={sess_id}",
+        headers={"X-Guest-Token": token},
+    )
     assert res.status_code == 200
     data = res.json()
     assert data["success"] is True
@@ -61,7 +67,13 @@ async def test_purge_memory_alias_route(client: AsyncClient):
     )
     await sess.insert()
 
-    res = await client.delete(f"/api/v1/ai-chat/memory?session_id={sess_id}")
+    from app.api.v1.ai_astrologer import _sign_guest_token
+
+    token = _sign_guest_token(sess_id)
+    res = await client.delete(
+        f"/api/v1/ai-chat/memory?session_id={sess_id}",
+        headers={"X-Guest-Token": token},
+    )
     assert res.status_code == 200
     data = res.json()
     assert data["success"] is True

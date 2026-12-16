@@ -9,6 +9,7 @@ Verifies:
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 import pytest
 
 from app.api.v1.palm_reading import dual_match
@@ -27,7 +28,7 @@ async def test_dual_match_endpoint_direct():
         right_hand_measurements={"head_curvature": 0.12, "fate_strength": 0.75},
         primary_handedness="Right",
     )
-    api_res = await dual_match(req)
+    api_res = await dual_match(req, user=SimpleNamespace(id="test_user"))
     assert api_res.message == "Bilateral dual-hand synastry completed successfully"
     assert api_res.data.is_harmonious is True
     assert api_res.data.karma_evolution_score >= 70

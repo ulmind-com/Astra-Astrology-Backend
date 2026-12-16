@@ -1,5 +1,7 @@
 """Astra AI Astrologer API: Chat endpoints, voice transcription, custom rules & feedback."""
 
+import hashlib
+import hmac
 import uuid
 from datetime import datetime
 from typing import Annotated
@@ -7,9 +9,10 @@ from typing import Annotated
 from loguru import logger
 from beanie import PydanticObjectId
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Header, Query, Response, UploadFile
 
-from app.api.dependencies import AdminUser, get_optional_user
+from app.api.dependencies import AdminUser, CurrentUser, get_optional_user
+from app.core.config import settings
 from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError
 from app.core.pagination import Keyset, PageQuery, keyset_page
 from app.models.ai_astrologer import (
@@ -40,14 +43,32 @@ from app.services.ai.knowledge_service import (
 router = APIRouter(tags=["ai-astrologer"])
 
 
-def _assert_session_access(session: AIChatSession, user: User | None) -> None:
-    """Rejects unauthenticated or cross-user access to user-owned AI sessions."""
-    if session.user_id is not None and (
-        user is None
-        or (session.user_id != user.id and user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN))
-    ):
+def _sign_guest_token(session_id: str) -> str:
+    secret = (settings.JWT_SECRET_KEY or "change-me").encode("utf-8")
+    return hmac.new(secret, f"ai-guest:{session_id}".encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+
+
+def _assert_session_access(
+    session: AIChatSession,
+    user: User | None,
+    guest_token: str | None = None,
+) -> None:
+    """Rejects unauthenticated or cross-user access to user-owned or guest AI sessions."""
+    is_admin = bool(user and user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN))
+    if session.user_id is not None:
+        if user is None or (session.user_id != user.id and not is_admin):
+            raise ForbiddenError(
+                "You do not have permission to access this AI session.",
+                error_code="session_access_denied",
+            )
+        return
+
+    if is_admin:
+        return
+    expected = _sign_guest_token(session.session_id)
+    if not guest_token or not hmac.compare_digest(guest_token, expected):
         raise ForbiddenError(
-            "You do not have permission to access this AI session.",
+            "Valid guest session token is required to access this AI session.",
             error_code="session_access_denied",
         )
 
@@ -129,9 +150,12 @@ async def _resolve_birth_details(payload, user, session):
 async def send_ai_chat_message(
     payload: AIChatRequest,
     user: Annotated[User | None, Depends(get_optional_user)] = None,
+    x_guest_token: Annotated[str | None, Header(alias="X-Guest-Token")] = None,
+    guest_token: str | None = Query(None),
 ) -> ApiResponse[AIChatResponse]:
     """Sends a question to Astra AI Astrologer and receives a 100% verified Vedic response."""
     session_id = payload.session_id or str(uuid.uuid4())
+    effective_guest_token = x_guest_token or guest_token
 
     # Find or create session
     kundli_digest = sanitize_kundli_context(payload.kundli_context)
@@ -146,8 +170,10 @@ async def send_ai_chat_message(
             messages=[],
         )
         await session.insert()
+        issued_guest_token = _sign_guest_token(session.session_id) if user is None else None
     else:
-        _assert_session_access(session, user)
+        _assert_session_access(session, user, effective_guest_token)
+        issued_guest_token = None
         if payload.birth_details:
             session.birth_details = payload.birth_details.model_dump()
         if kundli_digest:
@@ -197,6 +223,7 @@ async def send_ai_chat_message(
     return ApiResponse(
         data=AIChatResponse(
             session_id=session.session_id,
+            guest_token=issued_guest_token,
             reply=result["reply"],
             language=target_lang,
             tools_called=result["tools_called"],
@@ -214,6 +241,8 @@ async def send_ai_chat_message(
 async def stream_ai_chat_message(
     payload: AIChatRequest,
     user: Annotated[User | None, Depends(get_optional_user)] = None,
+    x_guest_token: Annotated[str | None, Header(alias="X-Guest-Token")] = None,
+    guest_token: str | None = Query(None),
 ):
     """The same conversation as `/chat`, delivered as server-sent events.
 
@@ -232,6 +261,7 @@ async def stream_ai_chat_message(
     from app.services.ai.groq_service import stream_astrology_response
 
     session_id = payload.session_id or str(uuid.uuid4())
+    effective_guest_token = x_guest_token or guest_token
     kundli_digest = sanitize_kundli_context(payload.kundli_context)
     session = await AIChatSession.find_one(AIChatSession.session_id == session_id)
     if not session:
@@ -244,8 +274,10 @@ async def stream_ai_chat_message(
             messages=[],
         )
         await session.insert()
+        issued_guest_token = _sign_guest_token(session.session_id) if user is None else None
     else:
-        _assert_session_access(session, user)
+        _assert_session_access(session, user, effective_guest_token)
+        issued_guest_token = None
         if payload.birth_details:
             session.birth_details = payload.birth_details.model_dump()
         if kundli_digest:
@@ -274,6 +306,8 @@ async def stream_ai_chat_message(
                     final = event
                 payload_out = dict(event)
                 payload_out["session_id"] = session.session_id
+                if issued_guest_token and event.get("type") == "done":
+                    payload_out["guest_token"] = issued_guest_token
                 yield f"data: {_json.dumps(payload_out, ensure_ascii=False)}\n\n"
         except Exception:  # noqa: BLE001 - the reader must not get a dead stream
             logger.exception("AI stream failed")
@@ -332,12 +366,14 @@ async def stream_ai_chat_message(
 async def get_ai_chat_session(
     session_id: str,
     user: Annotated[User | None, Depends(get_optional_user)] = None,
+    x_guest_token: Annotated[str | None, Header(alias="X-Guest-Token")] = None,
+    guest_token: str | None = Query(None),
 ) -> ApiResponse[dict]:
     """Retrieves conversation history for a given session."""
     session = await AIChatSession.find_one(AIChatSession.session_id == session_id)
     if not session:
         raise NotFoundError("Session not found", error_code="session_not_found")
-    _assert_session_access(session, user)
+    _assert_session_access(session, user, x_guest_token or guest_token)
 
     return ApiResponse(
         data={
@@ -411,11 +447,13 @@ async def list_user_ai_sessions(
 async def delete_ai_chat_session(
     session_id: str,
     user: Annotated[User | None, Depends(get_optional_user)] = None,
+    x_guest_token: Annotated[str | None, Header(alias="X-Guest-Token")] = None,
+    guest_token: str | None = Query(None),
 ) -> ApiResponse[dict]:
     """Deletes an AI chat session."""
     session = await AIChatSession.find_one(AIChatSession.session_id == session_id)
     if session:
-        _assert_session_access(session, user)
+        _assert_session_access(session, user, x_guest_token or guest_token)
         await session.delete()
     return ApiResponse(data={"deleted": True})
 
@@ -425,11 +463,14 @@ async def delete_ai_chat_session(
 async def submit_ai_feedback(
     payload: AIFeedbackRequest,
     user: Annotated[User | None, Depends(get_optional_user)] = None,
+    x_guest_token: Annotated[str | None, Header(alias="X-Guest-Token")] = None,
+    guest_token: str | None = Query(None),
 ) -> ApiResponse[dict]:
     """Submits thumbs up or thumbs down feedback for continuous self-learning."""
     session = await AIChatSession.find_one(AIChatSession.session_id == payload.session_id)
-    if session:
-        _assert_session_access(session, user)
+    if not session:
+        raise NotFoundError("Session not found", error_code="session_not_found")
+    _assert_session_access(session, user, x_guest_token or guest_token)
     user_query = payload.user_query or ""
     ai_response = payload.ai_response or ""
 
@@ -464,7 +505,7 @@ async def submit_ai_feedback(
 )
 async def transcribe_voice_message(
     file: Annotated[UploadFile, File(description="A short audio clip")],
-    user: Annotated[User | None, Depends(get_optional_user)] = None,
+    user: CurrentUser,
 ) -> ApiResponse[dict]:
     """Transcribes user speech (Bengali / English / Hindi) to text using Groq Whisper Large v3 Turbo."""
     from app.services.ai import speech
@@ -692,6 +733,8 @@ async def approve_and_learn_feedback(
 )
 async def forget_memory(
     session_id: str | None = Query(None, description="Optional session ID to purge"),
+    guest_token: str | None = Query(None, description="Guest session token for anonymous sessions"),
+    x_guest_token: Annotated[str | None, Header(alias="X-Guest-Token")] = None,
     user: Annotated[User | None, Depends(get_optional_user)] = None,
 ) -> ApiResponse[dict]:
     """Permanently erase remembered cosmic facts and chat sessions.
@@ -704,6 +747,7 @@ async def forget_memory(
     cleared = False
     deleted_sessions = 0
     clean_session_id = session_id.strip() if session_id and session_id.strip() else None
+    effective_guest_token = x_guest_token or guest_token
 
     if user:
         cleared = await ai_memory.forget(user.id)
@@ -720,7 +764,7 @@ async def forget_memory(
     if clean_session_id:
         curr_session = await AIChatSession.find_one(AIChatSession.session_id == clean_session_id)
         if curr_session:
-            _assert_session_access(curr_session, user)
+            _assert_session_access(curr_session, user, effective_guest_token)
             await curr_session.delete()
             deleted_sessions += 1
 

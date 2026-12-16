@@ -11,6 +11,7 @@ Generates:
 
 from __future__ import annotations
 
+import html as _html
 import logging
 import urllib.parse
 from datetime import datetime, timezone
@@ -309,9 +310,14 @@ def generate_course_invoice_html(invoice: CourseInvoiceDataOut, auto_print: bool
         invoice_title = "BILL OF SUPPLY / RETAIL INVOICE"
         invoice_subtitle = "Issued under Section 31(3)(c) of the Central Goods & Services Tax Act, 2017"
 
+    esc = lambda v: _html.escape("" if v is None else str(v), quote=True)
+    raw_course_url = str(invoice.course_url or "#")
+    safe_course_url = raw_course_url if raw_course_url.startswith(("https://", "http://", "/")) else "#"
+    raw_qr_url = str(invoice.verification_qr_url or "")
+    safe_qr_url = raw_qr_url if raw_qr_url.startswith(("https://", "http://", "data:image/")) else ""
     qr_img_tag = (
-        f'<img src="{invoice.verification_qr_url}" alt="Verification QR" style="width:84px;height:84px;border:1px solid #E2E8F0;border-radius:8px;padding:4px;background:#FFFFFF;" />'
-        if invoice.verification_qr_url
+        f'<img src="{esc(safe_qr_url)}" alt="Verification QR" style="width:84px;height:84px;border:1px solid #E2E8F0;border-radius:8px;padding:4px;background:#FFFFFF;" />'
+        if safe_qr_url
         else ""
     )
 
@@ -320,7 +326,7 @@ def generate_course_invoice_html(invoice: CourseInvoiceDataOut, auto_print: bool
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Invoice {invoice.invoice_number} — {invoice.item.title}</title>
+  <title>Invoice {esc(invoice.invoice_number)} — {esc(invoice.item.title)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
@@ -407,7 +413,7 @@ def generate_course_invoice_html(invoice: CourseInvoiceDataOut, auto_print: bool
   {auto_print_script}
 
   <div class="no-print" style="max-width:820px;margin:0 auto 20px;display:flex;align-items:center;justify-content:space-between;">
-    <a href="{invoice.course_url}" class="btn-action btn-secondary">
+    <a href="{esc(safe_course_url)}" class="btn-action btn-secondary">
       ← Return to Course
     </a>
     <div style="display:flex;gap:10px;">
@@ -437,25 +443,25 @@ def generate_course_invoice_html(invoice: CourseInvoiceDataOut, auto_print: bool
           </div>
         </div>
         <p style="margin:0;font-size:11px;color:#64748B;max-width:320px;line-height:1.5;">
-          {invoice.seller.legal_name}<br>
-          {invoice.seller.address}<br>
-          GSTIN: {invoice.seller.gstin or "N/A (Exempt Under Section 22)"} • PAN: {invoice.seller.pan or "N/A"}
+          {esc(invoice.seller.legal_name)}<br>
+          {esc(invoice.seller.address)}<br>
+          GSTIN: {esc(invoice.seller.gstin) or "N/A (Exempt Under Section 22)"} • PAN: {esc(invoice.seller.pan) or "N/A"}
         </p>
       </div>
 
       <div style="text-align:right;">
         <div style="display:inline-block;padding:4px 12px;background:#F1F5F9;border-radius:6px;font-size:11px;font-weight:800;color:#334155;letter-spacing:1px;text-transform:uppercase;margin-bottom:6px;">
-          {invoice_title}
+          {esc(invoice_title)}
         </div>
         <div style="font-family:'Plus Jakarta Sans',sans-serif;font-size:16px;font-weight:800;color:#0F172A;font-mono;">
-          #{invoice.invoice_number}
+          #{esc(invoice.invoice_number)}
         </div>
         <p style="margin:4px 0 0;font-size:11px;color:#64748B;">
-          <strong>Date:</strong> {formatted_date}
+          <strong>Date:</strong> {esc(formatted_date)}
         </p>
         <div style="margin-top:6px;">
           <span style="display:inline-flex;align-items:center;gap:4px;padding:3px 10px;background:#ECFDF5;color:#059669;border:1px solid #A7F3D0;border-radius:9999px;font-size:11px;font-weight:700;">
-            ✓ PAYMENT {invoice.payment_status}
+            ✓ PAYMENT {esc(invoice.payment_status)}
           </span>
         </div>
       </div>
@@ -468,12 +474,12 @@ def generate_course_invoice_html(invoice: CourseInvoiceDataOut, auto_print: bool
           BILLED TO (SCHOLAR):
         </h4>
         <div style="font-size:14px;font-weight:700;color:#0F172A;margin-bottom:2px;">
-          {invoice.buyer.name}
+          {esc(invoice.buyer.name)}
         </div>
         <div style="color:#475569;line-height:1.5;">
-          Email: {invoice.buyer.email}<br>
-          {f"Phone: {invoice.buyer.phone}<br>" if invoice.buyer.phone else ""}
-          State of Supply: {invoice.buyer.state or invoice.seller.state} (Code: {invoice.seller.state_code})
+          Email: {esc(invoice.buyer.email)}<br>
+          {f"Phone: {esc(invoice.buyer.phone)}<br>" if invoice.buyer.phone else ""}
+          State of Supply: {esc(invoice.buyer.state or invoice.seller.state)} (Code: {esc(invoice.seller.state_code)})
         </div>
       </div>
 
@@ -482,10 +488,10 @@ def generate_course_invoice_html(invoice: CourseInvoiceDataOut, auto_print: bool
           PAYMENT & SETTLEMENT INFO:
         </h4>
         <div style="color:#475569;line-height:1.6;">
-          <strong>Order Ref:</strong> <span style="font-family:monospace;font-weight:600;">{invoice.order_id}</span><br>
-          <strong>Transaction ID:</strong> <span style="font-family:monospace;font-weight:600;">{invoice.payment_id}</span><br>
-          <strong>Payment Mode:</strong> {invoice.payment_method}<br>
-          <strong>Currency:</strong> {invoice.currency} (Indian Rupee)
+          <strong>Order Ref:</strong> <span style="font-family:monospace;font-weight:600;">{esc(invoice.order_id)}</span><br>
+          <strong>Transaction ID:</strong> <span style="font-family:monospace;font-weight:600;">{esc(invoice.payment_id)}</span><br>
+          <strong>Payment Mode:</strong> {esc(invoice.payment_method)}<br>
+          <strong>Currency:</strong> {esc(invoice.currency)} (Indian Rupee)
         </div>
       </div>
     </div>
@@ -507,20 +513,20 @@ def generate_course_invoice_html(invoice: CourseInvoiceDataOut, auto_print: bool
             <td style="padding:16px 12px;color:#64748B;vertical-align:top;">01</td>
             <td style="padding:16px 12px;vertical-align:top;">
               <div style="font-size:14px;font-weight:700;color:#0F172A;margin-bottom:3px;">
-                {invoice.item.title}
+                {esc(invoice.item.title)}
               </div>
               <div style="font-size:11px;color:#64748B;line-height:1.4;">
-                • Level: {invoice.item.level}<br>
-                • Master / Acharya: {invoice.item.instructor_name}<br>
-                • Enrollment Access: {invoice.item.access_type}<br>
+                • Level: {esc(invoice.item.level)}<br>
+                • Master / Acharya: {esc(invoice.item.instructor_name)}<br>
+                • Enrollment Access: {esc(invoice.item.access_type)}<br>
                 • Includes: Full Video Curriculum, Sacred Notes & Tamper-proof Gurukul Certificate
               </div>
             </td>
             <td style="padding:16px 12px;text-align:center;color:#475569;font-family:monospace;vertical-align:top;">
-              {invoice.item.sac_code}
+              {esc(invoice.item.sac_code)}
             </td>
             <td style="padding:16px 12px;text-align:center;color:#0F172A;font-weight:600;vertical-align:top;">
-              {invoice.item.quantity}
+              {esc(invoice.item.quantity)}
             </td>
             <td style="padding:16px 12px;text-align:right;color:#0F172A;font-weight:700;font-size:13px;vertical-align:top;">
               {subtotal_str}

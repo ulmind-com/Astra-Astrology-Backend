@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 
 from beanie import PydanticObjectId
 from loguru import logger
-from pymongo import ReadPreference
+from pymongo import ReadPreference, ReturnDocument
 from pymongo.errors import DuplicateKeyError, OperationFailure, PyMongoError
 
 from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
@@ -236,39 +236,98 @@ async def _move(
                     user_id,
                     exc,
                 )
-                wallet = await Wallet.get(opened.id)
-                assert wallet is not None and wallet.id is not None
+                existing = await _existing_transaction(idempotency_key)
+                if existing is not None:
+                    return existing, False
 
-                if wallet.is_frozen and not allow_when_frozen:
-                    raise ForbiddenError(
-                        "This wallet is frozen. Please contact support.",
-                        error_code="wallet_frozen",
-                    )
+                now = datetime.now(UTC)
+                wallets_col = Wallet.get_pymongo_collection()
+                filter_q: dict[str, object] = {"_id": opened.id}
+                if not allow_when_frozen:
+                    filter_q["is_frozen"] = {"$ne": True}
 
-                current_blocked = getattr(wallet, "blocked_coins", 0) or 0
-                new_blocked = current_blocked
                 if direction is TransactionDirection.CREDIT:
-                    new_balance = wallet.balance_coins + amount_coins
+                    updated_doc = await wallets_col.find_one_and_update(
+                        filter_q,
+                        {
+                            "$inc": {"balance_coins": amount_coins},
+                            "$set": {"last_transaction_at": now, "updated_at": now},
+                        },
+                        return_document=ReturnDocument.AFTER,
+                    )
+                    if updated_doc is None:
+                        wallet_now = await Wallet.get(opened.id)
+                        if wallet_now and wallet_now.is_frozen and not allow_when_frozen:
+                            raise ForbiddenError(
+                                "This wallet is frozen. Please contact support.",
+                                error_code="wallet_frozen",
+                            )
+                        raise ConflictError("Could not update wallet balance.", error_code="wallet_busy")
+                    applied_unblock = 0
                 else:
+                    cur_blk_expr = {"$ifNull": ["$blocked_coins", 0]}
+                    rem_blk_expr = (
+                        {"$max": [0, {"$subtract": [cur_blk_expr, unblock_coins]}]}
+                        if unblock_coins > 0
+                        else cur_blk_expr
+                    )
+                    filter_q["$expr"] = {
+                        "$gte": [{"$subtract": ["$balance_coins", rem_blk_expr]}, amount_coins]
+                    }
                     if unblock_coins > 0:
-                        new_blocked = max(0, current_blocked - unblock_coins)
-                    available = max(0, wallet.balance_coins - new_blocked)
-                    if available < amount_coins:
+                        pre_doc = await wallets_col.find_one({"_id": opened.id})
+                        cur_blk_val = int((pre_doc or {}).get("blocked_coins") or 0)
+                        applied_unblock = min(cur_blk_val, unblock_coins)
+                        updated_doc = await wallets_col.find_one_and_update(
+                            filter_q,
+                            [
+                                {
+                                    "$set": {
+                                        "balance_coins": {"$subtract": ["$balance_coins", amount_coins]},
+                                        "blocked_coins": {"$max": [0, {"$subtract": [cur_blk_expr, unblock_coins]}]},
+                                        "last_transaction_at": now,
+                                        "updated_at": now,
+                                    }
+                                }
+                            ],
+                            return_document=ReturnDocument.AFTER,
+                        )
+                    else:
+                        applied_unblock = 0
+                        updated_doc = await wallets_col.find_one_and_update(
+                            filter_q,
+                            {
+                                "$inc": {"balance_coins": -amount_coins},
+                                "$set": {"last_transaction_at": now, "updated_at": now},
+                            },
+                            return_document=ReturnDocument.AFTER,
+                        )
+
+                    if updated_doc is None:
+                        wallet_now = await Wallet.get(opened.id)
+                        if wallet_now and wallet_now.is_frozen and not allow_when_frozen:
+                            raise ForbiddenError(
+                                "This wallet is frozen. Please contact support.",
+                                error_code="wallet_frozen",
+                            )
+                        cur_bal = wallet_now.balance_coins if wallet_now else 0
+                        cur_blk = getattr(wallet_now, "blocked_coins", 0) or 0 if wallet_now else 0
+                        eff_blk = max(0, cur_blk - unblock_coins) if unblock_coins > 0 else cur_blk
+                        available = max(0, cur_bal - eff_blk)
                         raise BadRequestError(
                             "Not enough spendable coins. Some coins are reserved for your scheduled appointments. Please recharge.",
                             error_code="insufficient_balance",
                             details={
-                                "balance_coins": wallet.balance_coins,
-                                "blocked_coins": new_blocked,
+                                "balance_coins": cur_bal,
+                                "blocked_coins": eff_blk,
                                 "available_coins": available,
                                 "required_coins": amount_coins,
                             },
                         )
-                    new_balance = wallet.balance_coins - amount_coins
 
-                now = datetime.now(UTC)
+                new_balance = int(updated_doc["balance_coins"])
                 txn = WalletTransaction(
-                    wallet_id=wallet.id,
+                    wallet_id=opened.id,
                     user_id=user_id,
                     direction=direction,
                     reason=reason,
@@ -281,20 +340,19 @@ async def _move(
                     note=note,
                     created_by=created_by,
                 )
-                await txn.insert()
-
-                set_fields: dict[str, object] = {
-                    "balance_coins": new_balance,
-                    "last_transaction_at": now,
-                    "updated_at": now,
-                }
-                if unblock_coins > 0:
-                    set_fields["blocked_coins"] = new_blocked
-
-                await Wallet.get_pymongo_collection().update_one(
-                    {"_id": wallet.id},
-                    {"$set": set_fields},
-                )
+                try:
+                    await txn.insert()
+                except DuplicateKeyError:
+                    rev_inc: dict[str, int] = {
+                        "balance_coins": -amount_coins if direction is TransactionDirection.CREDIT else amount_coins
+                    }
+                    if direction is TransactionDirection.DEBIT and applied_unblock > 0:
+                        rev_inc["blocked_coins"] = applied_unblock
+                    await wallets_col.update_one({"_id": opened.id}, {"$inc": rev_inc})
+                    existing_after = await _existing_transaction(idempotency_key)
+                    if existing_after is not None:
+                        return existing_after, False
+                    raise
 
                 logger.info(
                     "Wallet {} {} {} coins ({}) -> balance {} (standalone mode)",
@@ -493,19 +551,35 @@ async def hold_coins(
     if amount_coins <= 0:
         return 0
     wallet = await get_or_create_wallet(user_id)
-    available = max(0, wallet.balance_coins - getattr(wallet, "blocked_coins", 0))
-    if available < amount_coins:
+    now = datetime.now(UTC)
+    updated = await Wallet.get_pymongo_collection().find_one_and_update(
+        {
+            "_id": wallet.id,
+            "is_frozen": {"$ne": True},
+            "$expr": {
+                "$gte": [
+                    {"$subtract": ["$balance_coins", {"$ifNull": ["$blocked_coins", 0]}]},
+                    amount_coins,
+                ]
+            },
+        },
+        {"$inc": {"blocked_coins": amount_coins}, "$set": {"updated_at": now}},
+        return_document=ReturnDocument.AFTER,
+    )
+    if updated is None:
+        latest = await Wallet.get(wallet.id)
+        if latest and latest.is_frozen:
+            raise ForbiddenError(
+                "This wallet is frozen. Please contact support.",
+                error_code="wallet_frozen",
+            )
+        available = latest.available_coins if latest else 0
         raise BadRequestError(
             f"Not enough coins to reserve session. Need {amount_coins} coins, available {available}.",
             error_code="insufficient_balance",
             details={"available_coins": available, "required_coins": amount_coins},
         )
-    now = datetime.now(UTC)
-    new_blocked = getattr(wallet, "blocked_coins", 0) + amount_coins
-    await Wallet.get_pymongo_collection().update_one(
-        {"_id": wallet.id},
-        {"$set": {"blocked_coins": new_blocked, "updated_at": now}},
-    )
+    new_blocked = int(updated.get("blocked_coins", 0))
     logger.info(
         "Wallet {} held {} coins for appointment {} -> total blocked {}",
         user_id,
@@ -528,11 +602,19 @@ async def release_held_coins(
         return 0
     wallet = await get_or_create_wallet(user_id)
     now = datetime.now(UTC)
-    new_blocked = max(0, getattr(wallet, "blocked_coins", 0) - amount_coins)
-    await Wallet.get_pymongo_collection().update_one(
-        {"_id": wallet.id},
-        {"$set": {"blocked_coins": new_blocked, "updated_at": now}},
+    col = Wallet.get_pymongo_collection()
+    updated = await col.find_one_and_update(
+        {"_id": wallet.id, "blocked_coins": {"$gte": amount_coins}},
+        {"$inc": {"blocked_coins": -amount_coins}, "$set": {"updated_at": now}},
+        return_document=ReturnDocument.AFTER,
     )
+    if updated is None:
+        updated = await col.find_one_and_update(
+            {"_id": wallet.id, "blocked_coins": {"$lt": amount_coins}},
+            {"$set": {"blocked_coins": 0, "updated_at": now}},
+            return_document=ReturnDocument.AFTER,
+        )
+    new_blocked = max(0, int((updated or {}).get("blocked_coins", 0)))
     logger.info(
         "Wallet {} released {} held coins for appointment {} -> total blocked {}",
         user_id,

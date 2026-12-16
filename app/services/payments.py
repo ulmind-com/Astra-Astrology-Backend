@@ -23,6 +23,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import razorpay
+import requests
 from loguru import logger
 
 from app.core.config import settings
@@ -47,6 +48,14 @@ from app.services import wallet as wallet_service
 _client: razorpay.Client | None = None
 
 
+class _TimeoutSession(requests.Session):
+    """Requests session that guarantees every Razorpay HTTP call has a timeout."""
+
+    def request(self, *args: Any, **kwargs: Any) -> requests.Response:
+        kwargs.setdefault("timeout", 15)
+        return super().request(*args, **kwargs)
+
+
 def is_enabled() -> bool:
     return settings.razorpay_configured
 
@@ -60,7 +69,8 @@ def _razorpay() -> razorpay.Client:
         )
     if _client is None:
         _client = razorpay.Client(
-            auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET)
+            session=_TimeoutSession(),
+            auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET),
         )
     return _client
 

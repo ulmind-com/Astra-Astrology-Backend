@@ -2813,9 +2813,13 @@ async def stream_astrology_response(
     if user_id and new_facts:
         await ai_memory.save(user_id, ai_memory.merge(remembered, new_facts))
 
-    if rewritten_reply and lang_guard.suppressed:
-        # Suppressed opening had withheld all deltas; deliver clean translated reply now
-        yield {"type": "delta", "text": final_content}
+    if rewritten_reply:
+        if lang_guard.suppressed:
+            # Suppressed opening had withheld all deltas; deliver clean translated reply now
+            yield {"type": "delta", "text": final_content}
+        else:
+            # Early deltas were already flushed; notify stream consumers to replace with clean reply
+            yield {"type": "replace", "text": final_content}
 
     followups = _filter_followups_by_language(followups, language)
 

@@ -1351,7 +1351,7 @@ async def cancel(
             "This appointment is not open.", error_code="appointment_not_open"
         )
     if by.id not in (appointment.user_id, appointment.astrologer_user_id):
-        if getattr(by, "role", None) != "admin":
+        if getattr(by, "role", None) not in ("admin", "super_admin"):
             raise ForbiddenError("This is not your appointment.", error_code="not_yours")
 
     now = utcnow()
@@ -1374,7 +1374,7 @@ async def cancel(
                 "This appointment can no longer be cancelled by the client.",
                 error_code="cancellation_window_expired",
             )
-    elif getattr(by, "role", None) != "admin" and now > appointment.ends_at:
+    elif getattr(by, "role", None) not in ("admin", "super_admin") and now > appointment.ends_at:
         raise BadRequestError(
             "This appointment has already concluded and cannot be cancelled by the astrologer. Please mark it as completed.",
             error_code="session_already_concluded",
@@ -1534,7 +1534,7 @@ async def complete(
             error_code="appointment_not_open",
         )
     if by.id not in (appointment.astrologer_user_id, appointment.user_id):
-        if getattr(by, "role", None) != "admin":
+        if getattr(by, "role", None) not in ("admin", "super_admin"):
             raise ForbiddenError("Not authorized to complete this appointment.")
 
     now = utcnow()
@@ -1866,7 +1866,7 @@ async def reschedule(
             "Only booked appointments can be rescheduled.",
             error_code="appointment_not_open",
         )
-    if by.id != appointment.astrologer_user_id and getattr(by, "role", None) != "admin":
+    if by.id != appointment.astrologer_user_id and getattr(by, "role", None) not in ("admin", "super_admin"):
         raise ForbiddenError(
             "Only the consulting astrologer or admin can grant a courtesy reschedule.",
             error_code="not_consulting_astrologer",
@@ -2056,7 +2056,7 @@ async def mark_no_show(
             "Only active booked appointments can be marked as No-Show.",
             error_code="appointment_not_open",
         )
-    if by.id != appointment.astrologer_user_id and getattr(by, "role", None) != "admin":
+    if by.id != appointment.astrologer_user_id and getattr(by, "role", None) not in ("admin", "super_admin"):
         raise ForbiddenError(
             "Only the consulting astrologer or admin can mark a client no-show.",
             error_code="not_consulting_astrologer",
@@ -2281,7 +2281,7 @@ async def handle_brahma_pause_rescue_action(
     """
     from app.services import wallet as wallet_service
 
-    if appointment.user_id != user.id and getattr(user, "role", None) != "admin":
+    if appointment.user_id != user.id and getattr(user, "role", None) not in ("admin", "super_admin"):
         raise ForbiddenError("Not authorized to manage this appointment.")
     if appointment.status != AppointmentStatus.BOOKED:
         raise BadRequestError("This appointment is not active.", error_code="appointment_not_open")
@@ -2454,7 +2454,7 @@ async def red_flag_appointment(
         raise NotFoundError("Astrologer not found.", error_code="astrologer_not_found")
 
     if by.id not in (appointment.astrologer_user_id, astrologer_prof.user_id):
-        if getattr(by, "role", None) != "admin":
+        if getattr(by, "role", None) not in ("admin", "super_admin"):
             raise ForbiddenError("Not authorized to red-flag this appointment.")
 
     # 1. Update appointment abuse state
@@ -2649,7 +2649,7 @@ async def request_birth_time_rectification(
     if appointment is None:
         raise NotFoundError("Appointment not found.", error_code="appointment_not_found")
 
-    if by.id != appointment.astrologer_user_id and getattr(by, "role", None) != "admin":
+    if by.id != appointment.astrologer_user_id and getattr(by, "role", None) not in ("admin", "super_admin"):
         raise ForbiddenError("Not authorized to request BTR for this appointment.")
 
     if appointment.status != AppointmentStatus.BOOKED:
@@ -2858,7 +2858,7 @@ async def offer_session_extension(
         raise BadRequestError(
             "This appointment is not active.", error_code="appointment_not_open"
         )
-    if by.id != appointment.astrologer_user_id and getattr(by, "role", None) != "admin":
+    if by.id != appointment.astrologer_user_id and getattr(by, "role", None) not in ("admin", "super_admin"):
         raise ForbiddenError("Only the consulting astrologer can offer a session extension.")
 
     astro = await Astrologer.get(appointment.astrologer_id)
@@ -2936,7 +2936,7 @@ async def handle_session_extension_action(
         raise BadRequestError(
             "This appointment is not active.", error_code="appointment_not_open"
         )
-    if by.id != appointment.user_id and getattr(by, "role", None) != "admin":
+    if by.id != appointment.user_id and getattr(by, "role", None) not in ("admin", "super_admin"):
         raise ForbiddenError("Only the consulting client can respond to the extension offer.")
 
     if not appointment.extension_offered or appointment.extension_status != "pending":
@@ -3117,7 +3117,7 @@ async def issue_follow_up_pass(
     notes: str | None = None,
 ) -> Appointment:
     """Astrologer issues or updates the 24h (or custom) remedy clarification pass."""
-    if by.id != appointment.astrologer_user_id and getattr(by, "role", None) != "admin":
+    if by.id != appointment.astrologer_user_id and getattr(by, "role", None) not in ("admin", "super_admin"):
         raise ForbiddenError("Only the consulting astrologer can issue a follow-up pass.")
 
     if appointment.status != AppointmentStatus.COMPLETED and appointment.status != AppointmentStatus.BOOKED:
@@ -3169,7 +3169,7 @@ async def send_follow_up_message(
     text: str,
 ) -> tuple[Appointment, dict]:
     """Sends a clarification message under the complimentary follow-up pass."""
-    if by.id not in (appointment.user_id, appointment.astrologer_user_id) and getattr(by, "role", None) != "admin":
+    if by.id not in (appointment.user_id, appointment.astrologer_user_id) and getattr(by, "role", None) not in ("admin", "super_admin"):
         raise ForbiddenError("You are not a participant in this consultation.")
 
     is_client = (by.id == appointment.user_id)

@@ -510,6 +510,7 @@ async def admin_get_course_detail(
                         resources_count=len(l.resources or []),
                         video_provider=l.video_provider,
                         video_id=l.video_id,
+                        notes_markdown=getattr(l, "notes_markdown", None),
                         is_completed=False,
                     )
                     for l in lessons
@@ -540,6 +541,7 @@ async def admin_get_course_detail(
         rating_count=course.rating_count,
         is_featured=course.is_featured,
         certificate_enabled=course.certificate_enabled,
+        is_published=course.is_published,
         access_duration_days=course.access_duration_days,
         description=course.description,
         promo_video_url=course.promo_video_url,

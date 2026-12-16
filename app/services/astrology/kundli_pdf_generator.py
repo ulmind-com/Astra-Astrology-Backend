@@ -1238,11 +1238,11 @@ def generate_comprehensive_kundli_pdf(
     story.append(Spacer(1, 8))
 
     cover_meta = [
-        [Paragraph("Native Name:", table_cell_bold), Paragraph(c_name, table_cell_left),
-         Paragraph("Date of Birth:", table_cell_bold), Paragraph(birth_dt_str, table_cell_left)],
-        [Paragraph("Gender:", table_cell_bold), Paragraph((payload.gender or "Male").capitalize(), table_cell_left),
-         Paragraph("Time of Birth:", table_cell_bold), Paragraph(f"{birth_tm_str} (IST / Local)", table_cell_left)],
-        [Paragraph("Place of Birth:", table_cell_bold), Paragraph(payload.place or "Kolkata, WB, India", table_cell_left),
+        [Paragraph("Native Name:", table_cell_bold), Paragraph(_xml_escape(c_name), table_cell_left),
+         Paragraph("Date of Birth:", table_cell_bold), Paragraph(_xml_escape(birth_dt_str), table_cell_left)],
+        [Paragraph("Gender:", table_cell_bold), Paragraph(_xml_escape((payload.gender or "Male").capitalize()), table_cell_left),
+         Paragraph("Time of Birth:", table_cell_bold), Paragraph(_xml_escape(f"{birth_tm_str} (IST / Local)"), table_cell_left)],
+        [Paragraph("Place of Birth:", table_cell_bold), Paragraph(_xml_escape(payload.place or "Kolkata, WB, India"), table_cell_left),
          Paragraph("Coordinates:", table_cell_bold), Paragraph(f"{payload.latitude:.4f}° N, {payload.longitude:.4f}° E", table_cell_left)],
         [Paragraph("Ascendant (Lagna):", table_cell_bold), Paragraph(ZODIAC_NAMES[d1_asc_sign - 1], table_cell_left),
          Paragraph("Moon Sign (Rasi):", table_cell_bold), Paragraph(ZODIAC_NAMES[moon_sign - 1], table_cell_left)],
@@ -4108,7 +4108,7 @@ def generate_comprehensive_kundli_pdf(
         "This birth dossier has been algorithmically computed through DivinLink's proprietary in-house "
         "Swiss Ephemeris astrodynamic engine. All planetary longitudes, divisional charts, dasha hierarchies, "
         "and strength indices adhere strictly to Brihat Parashara Hora Shastra, Jaimini Sutram, and Krishnamurti Paddhati principles.<br/><br/>"
-        f"<b>Native:</b> {c_name}  |  <b>DOB:</b> {birth_dt_str} {birth_tm_str}  |  <b>Place:</b> {payload.place or 'Kolkata, India'}<br/>"
+        f"<b>Native:</b> {_xml_escape(c_name)}  |  <b>DOB:</b> {_xml_escape(birth_dt_str)} {_xml_escape(birth_tm_str)}  |  <b>Place:</b> {_xml_escape(payload.place or 'Kolkata, India')}<br/>"
         f"<b>Coordinates:</b> {payload.latitude:.4f}° N, {payload.longitude:.4f}° E  |  <b>Ayanamsa:</b> Lahiri (Chitra Paksha)<br/>"
         f"<b>Checksum Hash:</b> <code>DIVIN-KUNDLI-{hash(birth_dt_str + birth_tm_str + str(payload.latitude)) & 0xFFFFFFFFFFFFFFFF:016X}</code><br/>"
         f"<b>Consecrated At:</b> {datetime.now().strftime('%d %B %Y, %H:%M:%S UTC')}  |  <b>Platform:</b> DivinLink (www.divinlink.com)<br/><br/>"

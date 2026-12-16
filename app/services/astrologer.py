@@ -526,7 +526,9 @@ def _directory_query(
         conditions.append(Astrologer.appointment.price_paise > 0)
 
     if filters.search:
-        pattern = filters.search.strip()
+        import re
+
+        pattern = re.escape(filters.search.strip()[:120])
         conditions.append(
             Or(
                 RegEx(Astrologer.display_name, pattern, options="i"),

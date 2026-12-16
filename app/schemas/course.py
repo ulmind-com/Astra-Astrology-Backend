@@ -25,6 +25,7 @@ class CourseLessonOut(BaseModel):
     # Video streaming details are only populated for enrolled users or free previews
     video_provider: str | None = None
     video_id: str | None = None
+    notes_markdown: str | None = None
     is_completed: bool = False
 
 
@@ -63,6 +64,7 @@ class CourseListItemOut(BaseModel):
     rating_count: int = 0
     is_featured: bool = False
     certificate_enabled: bool = True
+    is_published: bool = True
     access_duration_days: int | None = None
     is_enrolled: bool = False
     user_progress_percent: float = 0.0

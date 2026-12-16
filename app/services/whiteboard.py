@@ -2,6 +2,7 @@
 real-time Drishti (aspect) resolution, and Gochar (transit) computation.
 """
 
+import asyncio
 from datetime import datetime, timezone
 from typing import Any
 
@@ -186,7 +187,7 @@ async def get_or_create_whiteboard(
     if not session:
         raise NotFoundError("Call session not found.", error_code="call_not_found")
 
-    if user.id not in (session.user_id, session.astrologer_user_id) and user.role != "admin":
+    if user.id not in (session.user_id, session.astrologer_user_id) and user.role not in ("admin", "super_admin"):
         raise ForbiddenError("Not authorized to access this call's whiteboard.")
 
     whiteboard = await CallWhiteboard.find_one({"call_id": session.id})
@@ -226,7 +227,9 @@ async def get_or_create_whiteboard(
                 tz = client_user.birth.timezone_offset
 
     try:
-        asc_sign, planets, transits = calculate_charts_and_transits(birth_date, birth_time, lat, lon, tz)
+        asc_sign, planets, transits = await asyncio.to_thread(
+            calculate_charts_and_transits, birth_date, birth_time, lat, lon, tz
+        )
     except Exception as e:
         logger.warning("Could not calculate initial chart for whiteboard: {}", e)
         asc_sign, planets, transits = 1, [], []
@@ -265,7 +268,7 @@ async def sync_whiteboard(
     if not session:
         raise NotFoundError("Call session not found.")
 
-    if user.id not in (session.user_id, session.astrologer_user_id) and user.role != "admin":
+    if user.id not in (session.user_id, session.astrologer_user_id) and user.role not in ("admin", "super_admin"):
         raise ForbiddenError("Not authorized to sync this whiteboard.")
 
     whiteboard = await CallWhiteboard.find_one({"call_id": session.id})
@@ -293,13 +296,15 @@ async def sync_whiteboard(
         else:
             whiteboard.drishti = payload.drishti
 
-    # Stroke handling
+    # Stroke handling (cap total persisted strokes to bound document size)
     if payload.clear_strokes:
         whiteboard.strokes = []
     elif payload.strokes is not None:
-        whiteboard.strokes = payload.strokes
+        whiteboard.strokes = list(payload.strokes)[-500:]
     elif payload.append_stroke is not None:
         whiteboard.strokes.append(payload.append_stroke)
+        if len(whiteboard.strokes) > 500:
+            whiteboard.strokes = whiteboard.strokes[-500:]
 
     whiteboard.version += 1
     await whiteboard.save()
@@ -344,14 +349,15 @@ async def load_custom_chart(
     if not session:
         raise NotFoundError("Call session not found.")
 
-    if user.id not in (session.user_id, session.astrologer_user_id) and user.role != "admin":
+    if user.id not in (session.user_id, session.astrologer_user_id) and user.role not in ("admin", "super_admin"):
         raise ForbiddenError("Not authorized to modify chart on this whiteboard.")
 
     whiteboard = await CallWhiteboard.find_one({"call_id": session.id})
     if not whiteboard:
         whiteboard = await get_or_create_whiteboard(call_id, user)
 
-    asc_sign, planets, transits = calculate_charts_and_transits(
+    asc_sign, planets, transits = await asyncio.to_thread(
+        calculate_charts_and_transits,
         payload.date,
         payload.time,
         payload.latitude,

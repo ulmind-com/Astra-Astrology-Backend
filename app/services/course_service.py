@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import hmac
+import html as _html
 import json
 import secrets
 import time
@@ -972,7 +973,7 @@ class CourseService:
             CourseEnrollment.user_id == user.id,
             CourseEnrollment.course_id == course.id,
         )
-        if existing is not None:
+        if existing is not None and CourseService.is_enrollment_active(existing):
             return {
                 "enrolled": True,
                 "status": PaymentOrderStatus.PAID.value,
@@ -3116,17 +3117,21 @@ class CourseService:
     @staticmethod
     def generate_course_certificate_html(cert: dict[str, Any]) -> str:
         """Generates an exact-match printable A4 Landscape certificate matching the client DivinLink specification."""
-        canonical_hash = cert.get("canonical_hash") or cert.get("digital_seal", {}).get("verification_hash", "")
-        crypto_sig = cert.get("cryptographic_signature", "")
-        student_name = cert.get("student_name", "Scholar")
-        course_title = cert.get("course_title", "Bhrigunandi Naadi Jyotish")
-        instructor = cert.get("instructor_name", "Rahul Sharma")
+        esc = lambda v: _html.escape("" if v is None else str(v), quote=True)
+        raw_canonical_hash = str(cert.get("canonical_hash") or cert.get("digital_seal", {}).get("verification_hash", ""))
+        canonical_hash = esc(raw_canonical_hash)
+        raw_crypto_sig = str(cert.get("cryptographic_signature", ""))
+        raw_student_name = str(cert.get("student_name", "Scholar"))
+        raw_course_title = str(cert.get("course_title", "Bhrigunandi Naadi Jyotish"))
+        student_name = esc(raw_student_name)
+        course_title = esc(raw_course_title)
+        instructor = str(cert.get("instructor_name", "Rahul Sharma"))
         if "Rahul" in instructor:
             instructor_display = "RAHUL SHARMA"
             instructor_clean = "Rahul Sharma"
         else:
-            instructor_display = instructor.upper()
-            instructor_clean = instructor
+            instructor_display = esc(instructor.upper())
+            instructor_clean = esc(instructor)
 
         issued_dt = cert.get("issued_at")
         if isinstance(issued_dt, datetime):
@@ -3144,12 +3149,16 @@ class CourseService:
             month_name = "June"
             year_val = "2026"
 
-        held_line = f"that held in {month_name} year of {year_val}"
-        web_url = getattr(settings, "FRONTEND_URL", "https://astra-astrology-web.vercel.app")
-        encoded_verify_url = urllib.parse.quote(cert.get("verification_url", ""), safe="")
-        qr_url = f"https://api.qrserver.com/v1/create-qr-code/?size=150x150&data={encoded_verify_url}"
-        cert_id = cert.get("certificate_id", "ASTRA-CERT-VERIFIED")
-        sig_short = crypto_sig[:24] + "..." if crypto_sig else "HMAC-SHA256"
+        held_line = esc(f"that held in {month_name} year of {year_val}")
+        web_url = esc(getattr(settings, "FRONTEND_URL", "https://astra-astrology-web.vercel.app"))
+        raw_verify_url = str(cert.get("verification_url", ""))
+        safe_verify_url = raw_verify_url if raw_verify_url.startswith(("https://", "http://", "/")) else "#"
+        encoded_verify_url = urllib.parse.quote(raw_verify_url, safe="")
+        qr_url = esc(f"https://api.qrserver.com/v1/create-qr-code/?size=150x150&data={encoded_verify_url}")
+        cert_id = esc(cert.get("certificate_id", "ASTRA-CERT-VERIFIED"))
+        sig_short = esc(raw_crypto_sig[:24] + "..." if raw_crypto_sig else "HMAC-SHA256")
+        canonical_short = esc(raw_canonical_hash[:20])
+        verify_url_attr = esc(safe_verify_url)
 
         is_rahul = "rahul" in instructor.lower()
         if is_rahul:
@@ -3157,7 +3166,7 @@ class CourseService:
         else:
             sig_element = f'<div class="sig-cursive">{instructor_clean}</div>'
 
-        main_title = f"PARTICIPATION OF {course_title.upper()}"
+        main_title = esc(f"PARTICIPATION OF {raw_course_title.upper()}")
         subtitle = "BASIC AND ADVANCE LEVEL ONLINE COURSE ON ZOOM"
 
         return f"""<!DOCTYPE html>
@@ -3491,14 +3500,14 @@ class CourseService:
     </div>
 
     <!-- Official Tamper-Proof Cryptographic Verification QR Code -->
-    <a href="{cert.get('verification_url', '')}" target="_blank" rel="noopener noreferrer" class="cert-qr-container" title="Verify authenticity online">
+    <a href="{verify_url_attr}" target="_blank" rel="noopener noreferrer" class="cert-qr-container" title="Verify authenticity online">
       <img src="{qr_url}" alt="Certificate QR" class="cert-qr-img" />
       <span class="cert-qr-label">Verify Credential</span>
     </a>
 
     <!-- Anti-Fraud Security Bar -->
     <div class="cert-security-bar">
-      <span>ID: {cert_id} • CANONICAL HASH: {canonical_hash[:20]}...</span>
+      <span>ID: {cert_id} • CANONICAL HASH: {canonical_short}...</span>
       <span>DIGITAL SIGNATURE: {sig_short} • OFFICIALLY CONSECRATED</span>
     </div>
   </div>

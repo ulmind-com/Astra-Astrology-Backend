@@ -308,6 +308,7 @@ def _calculate_person_chart(p: KundliMatchingPersonInput, lang: str = "en") -> d
 
         h_sys_code = b"P" if p.house_system == "placidus" else (b"W" if p.house_system == "whole_sign" else b"E")
         cusps, ascmc = sidereal_houses(tjd_ut, lat, lon, h_sys_code)
+        cusps_list = [c % 360.0 for c in cusps]
         asc_lon = ascmc[0] % 360.0
 
         planet_ids = {
@@ -336,6 +337,7 @@ def _calculate_person_chart(p: KundliMatchingPersonInput, lang: str = "en") -> d
         days_from_j2000 = (moment - datetime(2000, 1, 1, 12, 0, tzinfo=UTC)).total_seconds() / 86400.0
         moon_lon = (218.316 + 13.176396 * days_from_j2000) % 360.0
         asc_lon = ((hour_24 * 15.0 + minute * 0.25) + lon) % 360.0
+        cusps_list = [(asc_lon + i * 30.0) % 360.0 for i in range(12)]
         raw_planets = {
             "Sun": {"lon": (280.460 + 0.9856474 * days_from_j2000) % 360.0, "is_retro": False},
             "Moon": {"lon": moon_lon, "is_retro": False},
@@ -420,11 +422,33 @@ def _calculate_person_chart(p: KundliMatchingPersonInput, lang: str = "en") -> d
 
     planet_order = ["Asc", "Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"]
 
+    def _chalit_house_for_lon(plon: float) -> int:
+        deg = plon % 360.0
+        for idx in range(12):
+            c_start = cusps_list[idx]
+            c_end = cusps_list[(idx + 1) % 12]
+            if c_start <= c_end:
+                if c_start <= deg < c_end:
+                    return idx + 1
+            else:
+                if deg >= c_start or deg < c_end:
+                    return idx + 1
+        return 1
+
     for pname in planet_order:
         plon = raw_planets[pname]["lon"]
         s_idx = int(plon / 30.0) % 12
         deg_in_sign = int(plon % 30.0)
         p_house = ((s_idx - asc_sign_idx) % 12) + 1
+        chalit_h = (
+            1
+            if pname == "Asc"
+            else (
+                p_house
+                if p.house_system == "whole_sign"
+                else _chalit_house_for_lon(plon)
+            )
+        )
 
         # D9 sign
         nav_idx = int(plon / (360.0 / 108.0)) % 12
@@ -468,7 +492,7 @@ def _calculate_person_chart(p: KundliMatchingPersonInput, lang: str = "en") -> d
             code=p_symbol,
             degree=deg_in_sign,
             sign_num=s_idx + 1,
-            house_num=p_house,
+            house_num=chalit_h,
             d9_sign_num=d9_sign,
             d9_house_num=d9_house,
             is_retrograde=raw_planets[pname]["is_retro"],

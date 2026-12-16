@@ -263,37 +263,45 @@ async def _close(
     session: CallSession, *, status: CallStatus, by: CallParty, reason: str | None
 ) -> CallSession:
     now = _now()
-    session.status = status
-    session.ended_at = now
-    session.ended_by = by
-    session.end_reason = reason
     started = _aware(session.started_at)
-    session.duration_seconds = int((now - started).total_seconds()) if started else 0
-    await session.save()
-
-    if status is CallStatus.ENDED and session.started_at:
+    duration_seconds = int((now - started).total_seconds()) if started else 0
+    closed = await CallSession.get_pymongo_collection().find_one_and_update(
+        {"_id": session.id, "status": {"$ne": status.value}, "ended_at": None},
+        {
+            "$set": {
+                "status": status.value,
+                "ended_at": now,
+                "ended_by": by.value,
+                "end_reason": reason,
+                "duration_seconds": duration_seconds,
+                "updated_at": now,
+            }
+        },
+        return_document=True,
+    )
+    if closed is not None and status is CallStatus.ENDED and session.started_at:
         try:
-            from app.models.astrologer import Astrologer, ServiceDuration
+            from app.models.astrologer import Astrologer
             from app.models.enums import ConsultationMode
 
-            astro = await Astrologer.get(session.astrologer_id)
-            if astro:
-                minutes = max(1, round(session.duration_seconds / 60)) if session.duration_seconds > 0 else 1
-                if not hasattr(astro, "service_duration") or astro.service_duration is None:
-                    astro.service_duration = ServiceDuration()
-                if session.mode == ConsultationMode.VIDEO:
-                    astro.service_duration.video_minutes += minutes
-                else:
-                    astro.service_duration.call_minutes += minutes
-                astro.total_consultations += 1
-                await astro.save()
+            minutes = max(1, round(duration_seconds / 60)) if duration_seconds > 0 else 1
+            dur_field = (
+                "service_duration.video_minutes"
+                if session.mode == ConsultationMode.VIDEO
+                else "service_duration.call_minutes"
+            )
+            await Astrologer.get_pymongo_collection().update_one(
+                {"_id": session.astrologer_id},
+                {"$inc": {dur_field: minutes, "total_consultations": 1}, "$set": {"updated_at": now}},
+            )
         except Exception as exc:  # noqa: BLE001
             logger.warning("Could not update astrologer service duration for call {}: {}", session.id, exc)
 
+    refreshed = await CallSession.get(session.id)
     logger.info(
-        "Call {} {} by {} after {}s", session.id, status.value, by.value, session.duration_seconds
+        "Call {} {} by {} after {}s", session.id, status.value, by.value, duration_seconds
     )
-    return session
+    return refreshed or session
 
 
 def _price_of(session: CallSession) -> billing.Price:

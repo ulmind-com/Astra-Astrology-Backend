@@ -10,6 +10,7 @@ Features:
 
 from datetime import UTC, date, datetime, timedelta
 import hashlib
+import html as _html
 from typing import Any
 import uuid
 
@@ -351,6 +352,15 @@ async def build_karmic_consultation_vault(appointment: Appointment) -> dict[str,
         relationship_badge_bn = f"চিরস্থায়ী কর্মিক বান্ধব ({bn_seq}তম আগমন)"
         relationship_badge_en = f"Karmic Bonded Client ({session_sequence}th Visit)"
 
+    past_ids = [p.id for p in past_appointments if getattr(p, "id", None) is not None]
+    reviews_by_session: dict[Any, Any] = {}
+    if past_ids:
+        try:
+            found_reviews = await Review.find({"session_id": {"$in": past_ids}}).to_list()
+            reviews_by_session = {r.session_id: r for r in found_reviews}
+        except Exception:
+            reviews_by_session = {}
+
     timeline: list[dict[str, Any]] = []
     for past in past_appointments:
         dt_bn = format_date_bn(past.starts_at)
@@ -369,12 +379,7 @@ async def build_karmic_consultation_vault(appointment: Appointment) -> dict[str,
         sankalpa = pres.get("sankalpa")
         astrologer_guidance = pres.get("astrologer_notes") or pres.get("astrologer_guidance")
 
-        # Check for client review on this past session
-        review_obj = None
-        try:
-            review_obj = await Review.find_one({"session_id": past.id})
-        except Exception:
-            pass
+        review_obj = reviews_by_session.get(past.id)
         review_data = None
         if review_obj:
             review_data = {
@@ -846,9 +851,9 @@ def generate_divya_paramarsha_certificate_data(
     cert_id = f"ASTRA-DIVYA-{uuid.uuid4().hex[:8].upper()}"
     now = utcnow()
     prescription = appointment.prescription or {}
-    verify_url = f"https://astra-astrology-web.vercel.app/verify/prescription/{appointment.id}"
-    qr_url = f"https://api.qrserver.com/v1/create-qr-code/?size=260x260&data={verify_url.replace(':', '%3A').replace('/', '%2F')}&color=1d1a1c&bgcolor=ffffff"
     verification_hash = hashlib.sha256(f"{cert_id}:{appointment.id}:{now.isoformat()}".encode()).hexdigest()
+    verify_url = f"https://astra-astrology-web.vercel.app/verify/prescription/{appointment.id}?seal={verification_hash[:16]}"
+    qr_url = f"https://api.qrserver.com/v1/create-qr-code/?size=260x260&data={verify_url.replace(':', '%3A').replace('/', '%2F')}&color=1d1a1c&bgcolor=ffffff"
 
     return {
         "certificate_id": cert_id,
@@ -902,23 +907,27 @@ def generate_certificate_html(cert: dict[str, Any]) -> str:
 
     Strictly devoid of any e-commerce purchase links or ads. Pure Vedic authenticity.
     """
-    cert_id = cert.get("certificate_id", "ASTRA-DIVYA-0000")
-    client_name = cert.get("client", {}).get("name", "Seeker")
-    astro_name = cert.get("astrologer", {}).get("name", "Vedic Astrologer")
-    pillar = cert.get("consultation_pillar", "Vedic Astrology")
-    duration = cert.get("session_duration_minutes", 30)
+    esc = lambda v: _html.escape("" if v is None else str(v), quote=True)
+    cert_id = esc(cert.get("certificate_id", "ASTRA-DIVYA-0000"))
+    client_name = esc(cert.get("client", {}).get("name", "Seeker"))
+    astro_name = esc(cert.get("astrologer", {}).get("name", "Vedic Astrologer"))
+    pillar = esc(cert.get("consultation_pillar", "Vedic Astrology"))
+    duration = esc(cert.get("session_duration_minutes", 30))
     rx = cert.get("sacred_prescription", {})
-    gemstone = rx.get("consecrated_gemstone", "Not prescribed")
-    rudraksha = rx.get("sacred_rudraksha", "Not prescribed")
-    mantra = rx.get("vedic_mantra", "ॐ नमो भगवते वासुदेवाय")
-    japa_count = rx.get("japa_count", 108)
-    daan = rx.get("daan_charity_ritual", "Not prescribed")
-    sankalpa = rx.get("sankalpa", "May my consciousness align with cosmic harmony, dissolving karmic obstacles through spiritual perseverance.")
-    guidance = rx.get("astrologer_guidance", "Maintain daily meditative practice and follow prescribed remedies diligently.")
-    issued_date = cert.get("issued_at", "")[:10]
-    verification_hash = cert.get("digital_seal", {}).get("verification_hash", "")[:32]
-    verify_url = cert.get("verification_url", f"https://astra-astrology-web.vercel.app/verify/prescription/{cert_id}")
-    qr_url = cert.get("qr_code_url") or f"https://api.qrserver.com/v1/create-qr-code/?size=260x260&data={verify_url.replace(':', '%3A').replace('/', '%2F')}&color=1d1a1c&bgcolor=ffffff"
+    gemstone = esc(rx.get("consecrated_gemstone", "Not prescribed"))
+    rudraksha = esc(rx.get("sacred_rudraksha", "Not prescribed"))
+    mantra = esc(rx.get("vedic_mantra", "ॐ नमो भगवते वासुदेवाय"))
+    japa_count = esc(rx.get("japa_count", 108))
+    daan = esc(rx.get("daan_charity_ritual", "Not prescribed"))
+    sankalpa = esc(rx.get("sankalpa", "May my consciousness align with cosmic harmony, dissolving karmic obstacles through spiritual perseverance."))
+    guidance = esc(rx.get("astrologer_guidance", "Maintain daily meditative practice and follow prescribed remedies diligently."))
+    issued_date = esc(str(cert.get("issued_at", ""))[:10])
+    verification_hash = esc(str(cert.get("digital_seal", {}).get("verification_hash", ""))[:32])
+    raw_verify_url = str(cert.get("verification_url", f"https://astra-astrology-web.vercel.app/verify/prescription/{cert.get('certificate_id', 'ASTRA-DIVYA-0000')}"))
+    raw_qr_url = str(cert.get("qr_code_url") or "")
+    if not raw_qr_url.startswith(("https://", "http://")):
+        raw_qr_url = f"https://api.qrserver.com/v1/create-qr-code/?size=260x260&data={raw_verify_url.replace(':', '%3A').replace('/', '%2F')}&color=1d1a1c&bgcolor=ffffff"
+    qr_url = esc(raw_qr_url)
 
     return f"""<!DOCTYPE html>
 <html lang="en">

@@ -436,16 +436,21 @@ async def resolve_effective_birth(
             logger.warning("Auto-geocoding for birth place '{}' failed: {}", target_query, exc)
 
         if not matched and (birth.latitude is None or birth.longitude is None):
-            birth.latitude = 22.5726
-            birth.longitude = 88.3639
-            birth.timezone = birth.timezone or "Asia/Kolkata"
-            birth.timezone_offset = birth.timezone_offset if birth.timezone_offset is not None else 5.5
-
-        try:
-            client.birth = birth
-            await client.save()
-        except Exception as exc:
-            logger.warning("Could not persist auto-resolved birth coordinates to user: {}", exc)
+            # Keep ephemeral fallback coordinates in memory without overwriting the user's saved profile.
+            birth = birth.model_copy(
+                update={
+                    "latitude": 22.5726,
+                    "longitude": 88.3639,
+                    "timezone": birth.timezone or "Asia/Kolkata",
+                    "timezone_offset": birth.timezone_offset if birth.timezone_offset is not None else 5.5,
+                }
+            )
+        elif matched:
+            try:
+                client.birth = birth
+                await client.save()
+            except Exception as exc:
+                logger.warning("Could not persist auto-resolved birth coordinates to user: {}", exc)
 
     return birth
 

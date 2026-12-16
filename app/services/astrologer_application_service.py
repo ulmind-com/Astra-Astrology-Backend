@@ -104,10 +104,9 @@ async def submit_application(payload: AstrologerApplicationCreateIn) -> Astrolog
             error_code="astrologer_already_registered",
         )
 
-    # 3. Generate unique application number
+    # 3. Generate collision-safe unique application number
     current_year = datetime.now(UTC).year
-    count_today = await AstrologerApplication.count()
-    app_number = f"DIVIN-ASTRO-{current_year}-{(count_today + 1):04d}"
+    app_number = f"DIVIN-ASTRO-{current_year}-{secrets.token_hex(4).upper()}"
 
     # 4. Check if an application is already pending for this email
     existing_app = await AstrologerApplication.find_one({
@@ -247,6 +246,11 @@ async def approve_application(
     # 1. Create or link User
     existing_user = await User.find_one(User.email == email)
     if existing_user:
+        if existing_user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+            raise ConflictError(
+                "Cannot overwrite an administrator account during astrologer approval.",
+                error_code="admin_role_protected",
+            )
         user = existing_user
         user.role = UserRole.ASTROLOGER
         user.hashed_password = hash_password(password)

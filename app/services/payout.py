@@ -6,13 +6,13 @@ and financial analytics.
 """
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from beanie import PydanticObjectId
 from loguru import logger
 
-from app.core.exceptions import BadRequestError, NotFoundError
+from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
 from app.models.astrologer import Astrologer
 from app.models.earning import EarningEntry
 from app.models.enums import PujaBookingStatus, PujaPaymentStatus
@@ -150,102 +150,124 @@ async def request_payout(
     profile = purohit if purohit else astrologer
     display_name = profile.display_name
 
-    bal = await get_astrologer_earnings_balance(astrologer_user_id)
-    withdrawable = bal["withdrawable_balance_paise"]
-
-    if amount_paise > withdrawable:
-        raise BadRequestError(
-            f"Insufficient withdrawable balance. Available: ₹{withdrawable / 100:.2f}, Requested: ₹{amount_paise / 100:.2f}.",
-            error_code="insufficient_withdrawable_balance",
+    # Serialize payout submissions per user across workers via an atomic short lease.
+    now_lock = datetime.now(UTC)
+    lock_expiry = now_lock + timedelta(seconds=30)
+    locked = await User.get_pymongo_collection().find_one_and_update(
+        {
+            "_id": astrologer_user_id,
+            "$or": [{"payout_lock_until": None}, {"payout_lock_until": {"$lt": now_lock}}],
+        },
+        {"$set": {"payout_lock_until": lock_expiry}},
+    )
+    if locked is None:
+        raise ConflictError(
+            "Another payout request is currently being processed. Please try again in a moment.",
+            error_code="payout_in_progress",
         )
 
-    bank = profile.bank
-    custom = custom_details or {}
+    try:
+        bal = await get_astrologer_earnings_balance(astrologer_user_id)
+        withdrawable = bal["withdrawable_balance_paise"]
 
-    b_name = custom.get("bank_name") or getattr(bank, "bank_name", None)
-    holder_name = custom.get("account_holder_name") or getattr(bank, "account_holder_name", None) or display_name
-    acc_num = custom.get("account_number") or getattr(bank, "account_number", None)
-    ifsc = custom.get("ifsc") or getattr(bank, "ifsc", None)
-    upi = custom.get("upi_id") or getattr(bank, "upi_id", None)
-    qr_url = custom.get("upi_qr_url") or getattr(bank, "upi_qr_url", None)
-
-    if payout_method == PayoutMethod.UPI:
-        if (not upi or "@" not in upi) and not qr_url:
+        if amount_paise > withdrawable:
             raise BadRequestError(
-                "A valid UPI ID (e.g. yourname@upi) or uploaded UPI QR code is required for UPI payout.",
-                error_code="invalid_upi",
+                f"Insufficient withdrawable balance. Available: ₹{withdrawable / 100:.2f}, Requested: ₹{amount_paise / 100:.2f}.",
+                error_code="insufficient_withdrawable_balance",
             )
-    else:
-        if not acc_num or not ifsc:
-            if not getattr(bank, "account_number_last4", None) or not ifsc:
+
+        bank = profile.bank
+        custom = custom_details or {}
+
+        b_name = custom.get("bank_name") or getattr(bank, "bank_name", None)
+        holder_name = custom.get("account_holder_name") or getattr(bank, "account_holder_name", None) or display_name
+        acc_num = custom.get("account_number") or getattr(bank, "account_number", None)
+        ifsc = custom.get("ifsc") or getattr(bank, "ifsc", None)
+        upi = custom.get("upi_id") or getattr(bank, "upi_id", None)
+        qr_url = custom.get("upi_qr_url") or getattr(bank, "upi_qr_url", None)
+
+        if payout_method == PayoutMethod.UPI:
+            if (not upi or "@" not in upi) and not qr_url:
                 raise BadRequestError(
-                    "Bank account number and IFSC code are required for bank transfer.",
-                    error_code="missing_bank_details",
+                    "A valid UPI ID (e.g. yourname@upi) or uploaded UPI QR code is required for UPI payout.",
+                    error_code="invalid_upi",
                 )
+        else:
+            if not acc_num or not ifsc:
+                if not getattr(bank, "account_number_last4", None) or not ifsc:
+                    raise BadRequestError(
+                        "Bank account number and IFSC code are required for bank transfer.",
+                        error_code="missing_bank_details",
+                    )
 
-    acc_last4 = acc_num[-4:] if acc_num and len(acc_num) >= 4 else getattr(bank, "account_number_last4", None)
-    acc_masked = f"••••••••{acc_last4}" if acc_last4 else None
+        acc_last4 = acc_num[-4:] if acc_num and len(acc_num) >= 4 else getattr(bank, "account_number_last4", None)
+        acc_masked = f"••••••••{acc_last4}" if acc_last4 else None
 
-    # Update bank details on profile if new details provided
-    updated = False
-    if custom.get("account_number"):
-        bank.account_number = custom["account_number"].strip()
-        bank.account_number_last4 = acc_last4
-        updated = True
-    if custom.get("ifsc"):
-        bank.ifsc = custom["ifsc"].strip().upper()
-        updated = True
-    if custom.get("bank_name"):
-        bank.bank_name = custom["bank_name"].strip()
-        updated = True
-    if custom.get("account_holder_name"):
-        bank.account_holder_name = custom["account_holder_name"].strip()
-        updated = True
-    if custom.get("upi_id"):
-        bank.upi_id = custom["upi_id"].strip()
-        updated = True
-    if custom.get("pan_card"):
-        bank.pan_card = custom["pan_card"].strip().upper()
-        updated = True
+        # Update bank details on profile if new details provided
+        updated = False
+        if custom.get("account_number"):
+            bank.account_number = custom["account_number"].strip()
+            bank.account_number_last4 = acc_last4
+            updated = True
+        if custom.get("ifsc"):
+            bank.ifsc = custom["ifsc"].strip().upper()
+            updated = True
+        if custom.get("bank_name"):
+            bank.bank_name = custom["bank_name"].strip()
+            updated = True
+        if custom.get("account_holder_name"):
+            bank.account_holder_name = custom["account_holder_name"].strip()
+            updated = True
+        if custom.get("upi_id"):
+            bank.upi_id = custom["upi_id"].strip()
+            updated = True
+        if custom.get("pan_card"):
+            bank.pan_card = custom["pan_card"].strip().upper()
+            updated = True
 
-    if updated:
-        await profile.save()
+        if updated:
+            await profile.save()
 
-    now = datetime.now(UTC)
-    tds_percent = 0.0
-    tds_paise = round(amount_paise * (tds_percent / 100))
-    net_payable = amount_paise - tds_paise
+        now = datetime.now(UTC)
+        tds_percent = 0.0
+        tds_paise = round(amount_paise * (tds_percent / 100))
+        net_payable = amount_paise - tds_paise
 
-    payout = AstrologerPayout(
-        beneficiary_type=beneficiary_type,
-        astrologer_id=astrologer.id if astrologer else None,
-        purohit_id=purohit.id if purohit else None,
-        beneficiary_name=display_name,
-        astrologer_user_id=astrologer_user_id,
-        amount_paise=amount_paise,
-        tds_percent=tds_percent,
-        tds_paise=tds_paise,
-        net_payable_paise=net_payable,
-        payout_method=payout_method,
-        bank_name=b_name,
-        account_holder_name=holder_name,
-        account_number_last4=acc_last4,
-        account_number_masked=acc_masked,
-        ifsc=ifsc,
-        upi_id=upi,
-        upi_qr_url=qr_url,
-        status=PayoutStatus.PENDING,
-        requested_at=now,
-    )
-    await payout.insert()
-    logger.info(
-        "{} {} requested payout of {} paise ({})",
-        beneficiary_type.capitalize(),
-        astrologer_user_id,
-        amount_paise,
-        payout_method,
-    )
-    return payout
+        payout = AstrologerPayout(
+            beneficiary_type=beneficiary_type,
+            astrologer_id=astrologer.id if astrologer else None,
+            purohit_id=purohit.id if purohit else None,
+            beneficiary_name=display_name,
+            astrologer_user_id=astrologer_user_id,
+            amount_paise=amount_paise,
+            tds_percent=tds_percent,
+            tds_paise=tds_paise,
+            net_payable_paise=net_payable,
+            payout_method=payout_method,
+            bank_name=b_name,
+            account_holder_name=holder_name,
+            account_number_last4=acc_last4,
+            account_number_masked=acc_masked,
+            ifsc=ifsc,
+            upi_id=upi,
+            upi_qr_url=qr_url,
+            status=PayoutStatus.PENDING,
+            requested_at=now,
+        )
+        await payout.insert()
+        logger.info(
+            "{} {} requested payout of {} paise ({})",
+            beneficiary_type.capitalize(),
+            astrologer_user_id,
+            amount_paise,
+            payout_method,
+        )
+        return payout
+    finally:
+        await User.get_pymongo_collection().update_one(
+            {"_id": astrologer_user_id, "payout_lock_until": lock_expiry},
+            {"$set": {"payout_lock_until": None}},
+        )
 
 
 async def list_payouts_for_astrologer(
@@ -292,6 +314,7 @@ async def list_all_payouts_for_admin(
         d["id"] = str(p.id)
         d["astrologer_id"] = str(p.astrologer_id) if p.astrologer_id else None
         d["purohit_id"] = str(p.purohit_id) if p.purohit_id else None
+        d["beneficiary_user_id"] = str(p.astrologer_user_id) if getattr(p, "astrologer_user_id", None) else None
 
         # Resolve live beneficiary name and latest QR code
         qr = p.upi_qr_url
@@ -437,6 +460,16 @@ async def get_beneficiary_breakdown_for_admin(user_id: PydanticObjectId) -> dict
     """Returns granular earnings breakdown (consultations or pujas) for admin deep-dive inspection."""
     astrologer = await Astrologer.find_one({"user_id": user_id})
     purohit = await Purohit.find_one({"user_id": user_id}) if not astrologer else None
+
+    # Accept either the beneficiary's user_id or their Astrologer/Purohit profile _id.
+    if not astrologer and not purohit:
+        astrologer = await Astrologer.get(user_id)
+        if astrologer:
+            user_id = astrologer.user_id
+        else:
+            purohit = await Purohit.get(user_id)
+            if purohit:
+                user_id = purohit.user_id
 
     if not astrologer and not purohit:
         raise NotFoundError("Beneficiary professional profile not found.")

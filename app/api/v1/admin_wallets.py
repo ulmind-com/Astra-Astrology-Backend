@@ -208,6 +208,8 @@ async def reconcile_payment(order_id: PydanticObjectId, _: AdminUser) -> ApiResp
             razorpay_payment_id=order.razorpay_payment_id,
             receipt=order.receipt,
             amount_paise=order.amount_paise,
+            coins=order.coins,
+            coins_per_rupee=order.coins_per_rupee,
             currency=order.currency,
             status=order.status,
             method=order.method,

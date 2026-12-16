@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Annotated, Any
 from zoneinfo import ZoneInfo
+import hmac
 
 from beanie import PydanticObjectId
 from beanie.operators import In
@@ -11,7 +12,7 @@ from fastapi.responses import HTMLResponse
 from loguru import logger
 from pydantic import BaseModel
 
-from app.api.dependencies import AstrologerUser, CurrentAstrologer, CurrentUser
+from app.api.dependencies import AstrologerUser, CurrentAstrologer, CurrentUser, OptionalUser
 from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
 from app.core.pagination import PageQuery
 from app.models.appointment import (
@@ -516,7 +517,7 @@ async def get_google_calendar_auth_url(
     redirect_uri: Annotated[str | None, Query(description="OAuth redirect callback URI")] = None,
 ) -> ApiResponse[dict[str, Any]]:
     profile = await Astrologer.find_one(Astrologer.user_id == user.id)
-    if profile is None and getattr(user, "role", None) != "admin":
+    if profile is None and getattr(user, "role", None) not in ("admin", "super_admin"):
         raise ForbiddenError("Only registered astrologers can connect Google Calendar.")
 
     astro_id = profile.id if profile else user.id
@@ -535,7 +536,7 @@ async def google_calendar_callback(
     user: CurrentUser,
 ) -> ApiResponse[dict[str, Any]]:
     profile = await Astrologer.find_one(Astrologer.user_id == user.id)
-    if profile is None and getattr(user, "role", None) != "admin":
+    if profile is None and getattr(user, "role", None) not in ("admin", "super_admin"):
         raise ForbiddenError("Only registered astrologers can connect Google Calendar.")
 
     if not profile:
@@ -555,7 +556,7 @@ async def sync_google_calendar(
     user: CurrentUser,
 ) -> ApiResponse[dict[str, Any]]:
     profile = await Astrologer.find_one(Astrologer.user_id == user.id)
-    if profile is None and getattr(user, "role", None) != "admin":
+    if profile is None and getattr(user, "role", None) not in ("admin", "super_admin"):
         raise ForbiddenError("Only registered astrologers can sync Google Calendar.")
 
     if not profile:
@@ -575,7 +576,7 @@ async def disconnect_google_calendar(
     user: CurrentUser,
 ) -> ApiResponse[dict[str, Any]]:
     profile = await Astrologer.find_one(Astrologer.user_id == user.id)
-    if profile is None and getattr(user, "role", None) != "admin":
+    if profile is None and getattr(user, "role", None) not in ("admin", "super_admin"):
         raise ForbiddenError("Only registered astrologers can disconnect Google Calendar.")
 
     if not profile:
@@ -595,7 +596,7 @@ async def get_google_calendar_status(
     user: CurrentUser,
 ) -> ApiResponse[dict[str, Any]]:
     profile = await Astrologer.find_one(Astrologer.user_id == user.id)
-    if profile is None and getattr(user, "role", None) != "admin":
+    if profile is None and getattr(user, "role", None) not in ("admin", "super_admin"):
         raise ForbiddenError("Only registered astrologers can check Google Calendar status.")
 
     gc = getattr(profile, "google_calendar", None) if profile else None
@@ -874,6 +875,49 @@ async def mine(
 
 
 @router.get(
+    "/synergy",
+    response_model=ApiResponse[dict],
+    summary="Calculate cosmic resonance compatibility index between user and astrologer",
+)
+async def get_cosmic_synergy(
+    astrologer_id: str,
+    user: CurrentUser,
+    dob: str | None = None,
+) -> ApiResponse[dict]:
+    from app.services.cosmic_intelligence import calculate_cosmic_synergy
+
+    if not PydanticObjectId.is_valid(astrologer_id):
+        raise BadRequestError("Invalid astrologer ID format.", error_code="bad_astrologer_id")
+    profile = await Astrologer.get(PydanticObjectId(astrologer_id))
+    if profile is None:
+        raise NotFoundError("Astrologer not found.", error_code="astrologer_not_found")
+    synergy = calculate_cosmic_synergy({"dob": dob} if dob else None, profile.id)
+    return ApiResponse(message="Cosmic synergy calculated.", data=synergy)
+
+
+@router.get(
+    "/auspicious-transit",
+    summary="Check whether a calendar date is an auspicious Vedic transit day with surge indicators",
+)
+async def get_auspicious_transit(
+    on: Annotated[str | None, Query(description="The date, as YYYY-MM-DD")] = None,
+) -> ApiResponse[dict[str, Any]]:
+    if on:
+        try:
+            target_date = datetime.strptime(on, "%Y-%m-%d").date()
+        except ValueError:
+            raise BadRequestError("Invalid date format. Use YYYY-MM-DD.", error_code="bad_date")
+    else:
+        target_date = datetime.now(UTC).date()
+
+    transit = service.get_auspicious_transit_for_date(target_date)
+    return ApiResponse(
+        message="Auspicious transit data fetched.",
+        data=transit,
+    )
+
+
+@router.get(
     "/{appointment_id}",
     response_model=ApiResponse[AppointmentOut],
     summary="One appointment",
@@ -1084,25 +1128,6 @@ async def brahma_pause_rescue_action(
 
 
 @router.get(
-    "/synergy",
-    response_model=ApiResponse[dict],
-    summary="Calculate cosmic resonance compatibility index between user and astrologer",
-)
-async def get_cosmic_synergy(
-    astrologer_id: str,
-    dob: str | None = None,
-    user: CurrentUser = None,
-) -> ApiResponse[dict]:
-    from app.services.cosmic_intelligence import calculate_cosmic_synergy
-
-    profile = await Astrologer.get(PydanticObjectId(astrologer_id))
-    if profile is None:
-        raise NotFoundError("Astrologer not found.", error_code="astrologer_not_found")
-    synergy = calculate_cosmic_synergy({"dob": dob} if dob else None, profile.id)
-    return ApiResponse(message="Cosmic synergy calculated.", data=synergy)
-
-
-@router.get(
     "/{appointment_id}/preflight",
     response_model=ApiResponse[dict],
     summary="Get or generate AI Astrological Pre-Flight Dossier (Astrologer & Admin only)",
@@ -1117,7 +1142,7 @@ async def get_preflight(
     is_authorized = (
         appointment.astrologer_user_id == user.id
         or (profile and profile.id == appointment.astrologer_id)
-        or getattr(user, "role", None) == "admin"
+        or getattr(user, "role", None) in ("admin", "super_admin")
     )
     if not is_authorized:
         raise ForbiddenError("Only the consulting astrologer or admin can access the pre-flight dossier.")
@@ -1145,7 +1170,7 @@ async def get_karmic_vault(
         appointment.astrologer_user_id == user.id
         or (profile and profile.id == appointment.astrologer_id)
         or appointment.user_id == user.id
-        or getattr(user, "role", None) == "admin"
+        or getattr(user, "role", None) in ("admin", "super_admin")
     )
     if not is_authorized:
         raise ForbiddenError("Not authorized to view karmic vault for this appointment.")
@@ -1225,11 +1250,14 @@ async def get_certificate_html_endpoint(
 )
 async def verify_prescription_certificate_endpoint(
     appointment_id: PydanticObjectId,
+    seal: str | None = Query(default=None),
+    user: OptionalUser = None,
 ) -> ApiResponse[dict]:
-    """Public verification route.
+    """Verification route for Divya Paramarsha certificates.
 
-    Scanned from the certificate's QR code. Returns authentic verification details
-    without requiring authentication.
+    Full prescription & client name require either the digital seal token from the
+    certificate QR code or an authorized participant/admin session; bare ID lookups
+    mask personal details.
     """
     appointment = await service.get(appointment_id)
     if not appointment:
@@ -1248,6 +1276,31 @@ async def verify_prescription_certificate_endpoint(
         appointment.certificate_data = cert
         await appointment.save()
 
+    expected_hash = str((cert.get("digital_seal") or {}).get("verification_hash", ""))
+    seal_valid = bool(
+        seal
+        and expected_hash
+        and (
+            hmac.compare_digest(seal.strip(), expected_hash)
+            or hmac.compare_digest(seal.strip(), expected_hash[:16])
+        )
+    )
+    user_role = getattr(user, "role", None) if user else None
+    is_participant = bool(
+        user
+        and (
+            user.id == appointment.user_id
+            or user.id == appointment.astrologer_user_id
+            or user_role in ("admin", "super_admin")
+        )
+    )
+    full_access = seal_valid or is_participant
+    raw_name = (client_u.full_name or client_u.first_name or "Seeker").strip()
+    masked_name = (
+        " ".join(f"{part[0]}***" for part in raw_name.split() if part)
+        or "Verified Seeker"
+    )
+
     return ApiResponse(
         message="Authentic Vedic Certificate Verified.",
         data={
@@ -1262,13 +1315,16 @@ async def verify_prescription_certificate_endpoint(
                 "verified": True,
             },
             "client": {
-                "name": client_u.full_name or client_u.first_name or "Seeker",
+                "name": raw_name if full_access else masked_name,
             },
             "consultation_pillar": cert.get("consultation_pillar"),
             "session_duration_minutes": cert.get("session_duration_minutes"),
-            "sacred_prescription": cert.get("sacred_prescription", {}),
-            "digital_seal": cert.get("digital_seal", {}),
-            "vedic_shlokas": cert.get("vedic_shlokas", []),
+            "sacred_prescription": cert.get("sacred_prescription", {}) if full_access else {},
+            "digital_seal": cert.get("digital_seal", {}) if full_access else {
+                "seal_id": expected_hash[:16] if expected_hash else "",
+            },
+            "vedic_shlokas": cert.get("vedic_shlokas", []) if full_access else [],
+            "masked": not full_access,
         },
     )
 
@@ -1720,28 +1776,6 @@ async def deactivate_auspicious_surge(
     return ApiResponse(
         message=result["message"],
         data=result,
-    )
-
-
-@router.get(
-    "/auspicious-transit",
-    summary="Check whether a calendar date is an auspicious Vedic transit day with surge indicators",
-)
-async def get_auspicious_transit(
-    on: Annotated[str | None, Query(description="The date, as YYYY-MM-DD")] = None,
-) -> ApiResponse[dict[str, Any]]:
-    if on:
-        try:
-            target_date = datetime.strptime(on, "%Y-%m-%d").date()
-        except ValueError:
-            raise BadRequestError("Invalid date format. Use YYYY-MM-DD.", error_code="bad_date")
-    else:
-        target_date = datetime.now(UTC).date()
-
-    transit = service.get_auspicious_transit_for_date(target_date)
-    return ApiResponse(
-        message="Auspicious transit data fetched.",
-        data=transit,
     )
 
 

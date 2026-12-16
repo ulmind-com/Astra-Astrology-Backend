@@ -1,6 +1,7 @@
 """WebAuthn / Passkey service for passwordless biometric authentication."""
 
 from datetime import UTC, datetime
+import hmac
 import json
 import urllib.parse
 from typing import Any, Optional
@@ -22,8 +23,10 @@ from webauthn.helpers.structs import (
     UserVerificationRequirement,
 )
 
+from app.core.config import settings
 from app.core.exceptions import (
     BadRequestError,
+    ConflictError,
     NotFoundError,
     UnauthorizedError,
 )
@@ -34,20 +37,45 @@ from app.services import auth as auth_service
 
 RP_NAME = "Astra Astrology"
 
+_TRUSTED_SUFFIXES = (".divinlink.com",)
+_TRUSTED_EXACT_HOSTS = {"localhost", "127.0.0.1", "divinlink.com"}
+
+
+def _is_trusted_host(hostname: str) -> bool:
+    host = hostname.strip().lower()
+    if host in _TRUSTED_EXACT_HOSTS or any(host.endswith(s) for s in _TRUSTED_SUFFIXES):
+        return True
+    try:
+        frontend_host = urllib.parse.urlparse(settings.FRONTEND_URL).hostname
+        if frontend_host and host == frontend_host.lower():
+            return True
+    except Exception:
+        pass
+    for origin in settings.ALLOWED_ORIGINS:
+        if origin == "*":
+            continue
+        parsed_host = urllib.parse.urlparse(origin).hostname
+        if parsed_host and host == parsed_host.lower():
+            return True
+    if not settings.is_production and host.endswith(".vercel.app"):
+        return True
+    return False
+
 
 def resolve_rp_info(request_origin: Optional[str], request_host: Optional[str]) -> tuple[str, str]:
-    """Resolves (expected_origin, rp_id) dynamically from request context.
-
-    Ensures passkeys work on localhost:3000, localhost:3001, vercel deployments, and production domains.
-    """
+    """Resolves (expected_origin, rp_id) from validated request context."""
     if request_origin:
         clean_origin = request_origin.rstrip("/")
         parsed = urllib.parse.urlparse(clean_origin)
-        hostname = parsed.hostname or "localhost"
+        hostname = parsed.hostname or ""
+        if not hostname or parsed.scheme not in ("http", "https") or not _is_trusted_host(hostname):
+            raise BadRequestError("Untrusted passkey origin.", error_code="untrusted_passkey_origin")
         return clean_origin, hostname
 
     if request_host:
         host_no_port = request_host.split(":")[0]
+        if not _is_trusted_host(host_no_port):
+            raise BadRequestError("Untrusted passkey host.", error_code="untrusted_passkey_host")
         scheme = "https" if not ("localhost" in host_no_port or "127.0.0.1" in host_no_port) else "http"
         return f"{scheme}://{request_host}", host_no_port
 
@@ -122,7 +150,7 @@ async def verify_and_save_registration(
         PasskeyChallenge.user_id == user.id,
         PasskeyChallenge.ceremony == "registration",
     )
-    if not challenge_doc:
+    if not challenge_doc or not hmac.compare_digest(challenge_doc.rp_id or "", rp_id):
         raise BadRequestError("Passkey registration challenge expired or invalid. Please try again.")
 
     await challenge_doc.delete()
@@ -142,9 +170,14 @@ async def verify_and_save_registration(
     cred_id_str = bytes_to_base64url(verification.credential_id)
     pub_key_str = bytes_to_base64url(verification.credential_public_key)
 
-    # Check if this credential already exists
+    # Reject any credential already bound to a different user to prevent cross-account takeover.
     existing = await PasskeyCredential.find_one(PasskeyCredential.credential_id == cred_id_str)
     if existing:
+        if existing.user_id != user.id:
+            raise ConflictError(
+                "This passkey credential is already registered to another account.",
+                error_code="passkey_already_registered",
+            )
         existing.public_key = pub_key_str
         existing.sign_count = verification.sign_count
         existing.device_name = device_name or existing.device_name
@@ -168,27 +201,20 @@ async def generate_authentication_options_for_login(
     email: Optional[str],
     rp_id: str,
 ) -> dict[str, Any]:
-    """Generates options for biometric sign-in."""
+    """Generates discoverable options for biometric sign-in without exposing credential IDs."""
     challenge_bytes = generate_challenge()
     challenge_str = bytes_to_base64url(challenge_bytes)
 
-    allow_list: list[PublicKeyCredentialDescriptor] = []
     user_id: Optional[PydanticObjectId] = None
-
     if email:
         user = await User.find_one(User.email == email.strip().lower())
         if user:
             user_id = user.id
-            user_creds = await PasskeyCredential.find(PasskeyCredential.user_id == user.id).to_list()
-            allow_list = [
-                PublicKeyCredentialDescriptor(id=base64url_to_bytes(c.credential_id))
-                for c in user_creds
-            ]
 
     options = webauthn.generate_authentication_options(
         rp_id=rp_id,
         challenge=challenge_bytes,
-        allow_credentials=allow_list if allow_list else None,
+        allow_credentials=None,
         user_verification=UserVerificationRequirement.PREFERRED,
     )
 
@@ -237,8 +263,10 @@ async def verify_authentication_and_login(
         PasskeyChallenge.challenge == challenge_str,
         PasskeyChallenge.ceremony == "authentication",
     )
-    if not challenge_doc:
+    if not challenge_doc or not hmac.compare_digest(challenge_doc.rp_id or "", rp_id):
         raise BadRequestError("Passkey login session expired. Please click sign in again.")
+    if challenge_doc.user_id is not None and challenge_doc.user_id != passkey.user_id:
+        raise UnauthorizedError("Passkey does not match the requested sign-in user.")
 
     await challenge_doc.delete()
 

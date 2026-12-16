@@ -37,15 +37,26 @@ IDLE_TIMEOUT_SECONDS = 70
 
 
 async def _identify(token: str | None) -> tuple[str | None, str | None]:
-    """Who is on the other end, if anyone. Never raises on a bad token."""
+    """Who is on the other end, if anyone. Rejects non-access or inactive user tokens."""
     if not token:
         return None, None
     try:
-        from app.core.security import decode_token
+        from beanie import PydanticObjectId
 
-        payload = decode_token(token)
-        return str(payload.get("sub")), payload.get("role")
-    except Exception:  # noqa: BLE001 - an unreadable token is just a visitor
+        from app.core.security import decode_token
+        from app.models.enums import AccountStatus
+        from app.models.user import User
+
+        payload = decode_token(token, expected_type="access")
+        sub = payload.get("sub")
+        if not sub or not PydanticObjectId.is_valid(str(sub)):
+            return None, None
+        user = await User.get(PydanticObjectId(str(sub)))
+        if user is None or user.status != AccountStatus.ACTIVE:
+            return None, None
+        role_val = user.role.value if hasattr(user.role, "value") else str(user.role)
+        return str(user.id), role_val
+    except Exception:  # noqa: BLE001 - an unreadable token is treated as visitor
         return None, None
 
 
@@ -148,7 +159,8 @@ async def live(websocket: WebSocket, token: str | None = Query(default=None)) ->
     user_id, role = await _identify(token)
     connection = realtime.Connection(websocket, user_id, role)
     realtime.register(connection)
-    verified_peers: set[tuple[str | None, str]] = set()
+    verified_peers: dict[tuple[str | None, str], float] = {}
+    _PEER_VERIFY_TTL_SECONDS = 30.0
 
     # An astrologer or purohit holding this socket is live at their desk.
     panel_profile = await _profile_for(user_id, role)
@@ -183,6 +195,22 @@ async def live(websocket: WebSocket, token: str | None = Query(default=None)) ->
                     import json
                     msg = json.loads(raw_text)
                     event_type = msg.get("type") or msg.get("action")
+                    if event_type == "auth":
+                        auth_token = msg.get("token")
+                        new_uid, new_role = await _identify(
+                            str(auth_token) if auth_token else None
+                        )
+                        if new_uid:
+                            if not (user_id == new_uid and realtime.is_connected(user_id)):
+                                user_id, role = new_uid, new_role
+                                connection.user_id = new_uid
+                                connection.role = new_role
+                                panel_profile = await _profile_for(user_id, role)
+                                await _set_presence(panel_profile, online=True)
+                            connection.offer({"type": "auth_ok", "data": {"signed_in": True}})
+                        else:
+                            connection.offer({"type": "auth_error", "data": {"signed_in": False}})
+                        continue
                     if event_type == "ping":
                         connection.offer({"type": "pong"})
                         continue
@@ -201,8 +229,11 @@ async def live(websocket: WebSocket, token: str | None = Query(default=None)) ->
                         raw_call_id = msg.get("call_id") or msg_data.get("call_id")
                         call_id_str = str(raw_call_id) if raw_call_id else None
                         peer_key = (call_id_str, to_user_id)
-                        if peer_key not in verified_peers:
+                        now_mono = asyncio.get_running_loop().time()
+                        cached_until = verified_peers.get(peer_key, 0.0)
+                        if now_mono >= cached_until:
                             if not await _verify_whiteboard_peer(user_id, to_user_id, call_id_str):
+                                verified_peers.pop(peer_key, None)
                                 logger.debug(
                                     "WS relay denied: type={} from={} to={} call_id={}",
                                     event_type,
@@ -211,7 +242,7 @@ async def live(websocket: WebSocket, token: str | None = Query(default=None)) ->
                                     call_id_str,
                                 )
                                 continue
-                            verified_peers.add(peer_key)
+                            verified_peers[peer_key] = now_mono + _PEER_VERIFY_TTL_SECONDS
                         payload = {
                             "type": event_type,
                             "from_user": user_id,

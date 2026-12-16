@@ -220,28 +220,39 @@ async def _close(
     from app.services import messages as message_service
 
     assert session.id is not None
-    session.message_count = await message_service.count_for(session.id)
-    session.status = status
-    session.ended_at = now
-    session.ended_by = by
-    session.end_reason = reason
-    session.duration_seconds = int((now - started).total_seconds()) if started else 0
-    await session.save()
-
-    if status is ChatStatus.ENDED and session.started_at:
+    msg_count = await message_service.count_for(session.id)
+    duration_seconds = int((now - started).total_seconds()) if started else 0
+    closed = await ChatSession.get_pymongo_collection().find_one_and_update(
+        {"_id": session.id, "ended_at": None},
+        {
+            "$set": {
+                "message_count": msg_count,
+                "status": status.value,
+                "ended_at": now,
+                "ended_by": by.value,
+                "end_reason": reason,
+                "duration_seconds": duration_seconds,
+                "updated_at": now,
+            }
+        },
+        return_document=True,
+    )
+    if closed is not None and status is ChatStatus.ENDED and session.started_at:
         try:
-            from app.models.astrologer import Astrologer, ServiceDuration
+            from app.models.astrologer import Astrologer
 
-            astro = await Astrologer.get(session.astrologer_id)
-            if astro:
-                minutes = max(1, round(session.duration_seconds / 60)) if session.duration_seconds > 0 else 1
-                if not hasattr(astro, "service_duration") or astro.service_duration is None:
-                    astro.service_duration = ServiceDuration()
-                astro.service_duration.chat_minutes += minutes
-                astro.total_consultations += 1
-                await astro.save()
+            minutes = max(1, round(duration_seconds / 60)) if duration_seconds > 0 else 1
+            await Astrologer.get_pymongo_collection().update_one(
+                {"_id": session.astrologer_id},
+                {
+                    "$inc": {"service_duration.chat_minutes": minutes, "total_consultations": 1},
+                    "$set": {"updated_at": now},
+                },
+            )
         except Exception as exc:  # noqa: BLE001
             logger.warning("Could not update astrologer service duration for chat {}: {}", session.id, exc)
+
+    refreshed = await ChatSession.get(session.id) or session
 
     # Saved first, so the expiry is counted from an `ended_at` that is on
     # disk. Never allowed to fail the close: a chat that stayed open because

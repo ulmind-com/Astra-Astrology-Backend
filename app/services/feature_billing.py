@@ -47,10 +47,13 @@ async def check_feature_access(feature_id: str, feature_name: str, user: Any | N
         )
 
     wallet = await wallet_service.get_or_create_wallet(user.id)
-    if wallet.balance_coins < cost:
+    available = getattr(wallet, "available_coins", None)
+    if available is None:
+        available = wallet.balance_coins - getattr(wallet, "blocked_coins", 0)
+    if available < cost:
         raise BadRequestError(
-            f"{feature_name} requires {cost} coins, "
-            f"but your wallet balance is {wallet.balance_coins} coins.",
+            f"{feature_name} requires {cost} spendable coins, "
+            f"but your available wallet balance is {available} coins.",
             error_code="insufficient_coins",
         )
     return cost

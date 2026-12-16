@@ -162,10 +162,9 @@ async def submit_application(payload: PurohitApplicationCreateIn) -> PurohitAppl
             error_code="purohit_already_registered",
         )
 
-    # 3. Generate unique application number
+    # 3. Generate collision-safe unique application number
     current_year = datetime.now(UTC).year
-    count_today = await PurohitApplication.count()
-    app_number = f"DIVIN-PA-{current_year}-{(count_today + 1):04d}"
+    app_number = f"DIVIN-PA-{current_year}-{secrets.token_hex(4).upper()}"
 
     # 4. Check if an application is already pending for this email
     existing_app = await PurohitApplication.find_one({
@@ -294,6 +293,11 @@ async def approve_application(
     # 1. Create or link User
     existing_user = await User.find_one(User.email == email)
     if existing_user:
+        if existing_user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+            raise ConflictError(
+                "Cannot overwrite an administrator account during purohit approval.",
+                error_code="admin_role_protected",
+            )
         user = existing_user
         user.role = UserRole.PUROHIT
         user.hashed_password = hash_password(password)

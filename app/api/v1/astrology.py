@@ -165,6 +165,40 @@ async def charge_feature(
 _charge_feature = charge_feature
 
 
+async def prepare_feature_charge(
+    feature_id: str,
+    feature_name: str,
+    user: User | None,
+) -> int:
+    """Validate balance and feature access without deducting coins yet."""
+    from app.services.feature_billing import check_feature_access
+
+    return await check_feature_access(feature_id, feature_name, user)
+
+
+async def finalize_feature_charge(
+    feature_id: str,
+    feature_name: str,
+    user: User | None,
+    cost: int,
+) -> tuple[int, int | None]:
+    """Debit `cost` coins only after calculation succeeded."""
+    if cost <= 0:
+        return 0, None
+    import time
+
+    from app.services.feature_billing import debit_feature
+
+    assert user is not None
+    balance = await debit_feature(
+        feature_name=feature_name,
+        user_id=user.id,
+        cost=cost,
+        idempotency_key=f"feature:{feature_id}:{user.id}:{int(time.time() * 1000)}",
+    )
+    return cost, balance
+
+
 @router.get(
     "/features/pricing",
     response_model=ApiResponse[dict[str, FeaturePricingItem]],
@@ -263,9 +297,10 @@ async def get_kundli(
     Lagna Chart (D1), Navamsa Chart (D9), 3x3 Vimshottari Dasha grid,
     Planet & House tables, and Classical Vedic Yogas & Doshas.
     """
-    charged, balance = await _charge_feature("kundli", "Kundli (Birth Chart)", user)
+    cost = await prepare_feature_charge("kundli", "Kundli (Birth Chart)", user)
     result = _guard(calculate_kundli, payload, "kundli")
     await _apply_topic_gating(result, payload, user)
+    charged, balance = await finalize_feature_charge("kundli", "Kundli (Birth Chart)", user, cost)
     msg = f"Calculated Kundli for {result.personal_details.name}: Asc {result.astro_positions.asc}, Rasi {result.planetary_info.rasi}"
     if charged > 0:
         msg += f" · {charged} coins deducted (Balance: {balance})"
@@ -532,8 +567,9 @@ async def get_kundli_matching(
     including 8 Ashtakoot Gunas (36 Points), Rajjoo Dosha, Vedha Dosha, Manglik compatibility,
     and comparative planetary charts using Swiss Ephemeris.
     """
-    charged, balance = await _charge_feature("kundli_matching", "Kundli Matching", user)
+    cost = await prepare_feature_charge("kundli_matching", "Kundli Matching", user)
     result = _guard(calculate_kundli_matching, payload, "kundli-matching")
+    charged, balance = await finalize_feature_charge("kundli_matching", "Kundli Matching", user, cost)
     msg = f"Calculated Kundli Matching for {result.groom.name} & {result.bride.name}: Score {result.total_received}/{result.total_out_of}"
     if charged > 0:
         msg += f" · {charged} coins deducted (Balance: {balance})"
@@ -557,8 +593,9 @@ async def get_kp(
     """
     feature_key = "dasha_calculator" if feature == "dasha_calculator" else "kp_calculator"
     feature_name = "Dasha Calculator" if feature_key == "dasha_calculator" else "KP Astrology"
-    charged, balance = await _charge_feature(feature_key, feature_name, user)
+    cost = await prepare_feature_charge(feature_key, feature_name, user)
     result = _guard(calculate_kp, payload, "kp")
+    charged, balance = await finalize_feature_charge(feature_key, feature_name, user, cost)
     msg = f"Calculated {feature_name} for {result.name}: Asc {result.panchang.ascendant_sign}, Moon in {result.panchang.moon_rashi}"
     if charged > 0:
         msg += f" · {charged} coins deducted (Balance: {balance})"
@@ -575,8 +612,9 @@ async def get_dasha(
     user: OptionalUser = None,
 ) -> ApiResponse[KPCalculateResponse]:
     """Calculates Vimshottari Dasha planetary periods."""
-    charged, balance = await _charge_feature("dasha_calculator", "Dasha Calculator", user)
+    cost = await prepare_feature_charge("dasha_calculator", "Dasha Calculator", user)
     result = _guard(calculate_advanced_dasha, payload, "dasha")
+    charged, balance = await finalize_feature_charge("dasha_calculator", "Dasha Calculator", user, cost)
     msg = f"Calculated Vimshottari Dasha for {result.name}"
     if charged > 0:
         msg += f" · {charged} coins deducted (Balance: {balance})"
@@ -595,8 +633,9 @@ async def get_rashi(
     """Calculates high-precision Moon Sign, Nakshatra, Pada, KP Sub-Lord,
     and returns comprehensive characteristics, warnings, and remedies.
     """
-    charged, balance = await _charge_feature("rashi_calculator", "Rashi Calculator", user)
+    cost = await prepare_feature_charge("rashi_calculator", "Rashi Calculator", user)
     result = _guard(calculate_rashi, payload, "rashi")
+    charged, balance = await finalize_feature_charge("rashi_calculator", "Rashi Calculator", user, cost)
     msg = f"Calculated Moon Sign: {result.rashi_name_en} ({result.rashi_name_hi})"
     if charged > 0:
         msg += f" · {charged} coins deducted (Balance: {balance})"
@@ -625,8 +664,9 @@ async def get_nakshatra(
     """Calculates high-precision Birth Star (Janma Nakshatra), Pada, Star Lord,
     KP Sub-Lord, Avakahada Chakra, Tarabala, and sacred deity/tree/mantra.
     """
-    charged, balance = await _charge_feature("nakshatra_calculator", "Nakshatra Calculator", user)
+    cost = await prepare_feature_charge("nakshatra_calculator", "Nakshatra Calculator", user)
     result = _guard(calculate_nakshatra, payload, "nakshatra")
+    charged, balance = await finalize_feature_charge("nakshatra_calculator", "Nakshatra Calculator", user, cost)
     msg = f"Calculated Janma Nakshatra: {result.nakshatra_name_en} ({result.nakshatra_name_bn}) Pada {result.pada}"
     if charged > 0:
         msg += f" · {charged} coins deducted (Balance: {balance})"
@@ -1089,7 +1129,7 @@ async def get_annual_horoscope_report_post(
     5. Special Mahaupay & 8 Gomti Chakra Remedies
     6. Consecrated Royal Vedic Digital Seal & Verification Proof
     """
-    charged, balance = await _charge_feature(
+    cost = await prepare_feature_charge(
         "annual_horoscope", "1-Year Annual Horoscope (Solar Return)", user
     )
 
@@ -1097,17 +1137,24 @@ async def get_annual_horoscope_report_post(
     if not c_name and user:
         c_name = getattr(user, "full_name", None) or getattr(user, "name", None)
 
-    result_dict = generate_annual_lal_kitab_report(
-        date_of_birth=payload.date_of_birth,
-        time_of_birth=payload.time_of_birth,
-        latitude=payload.latitude,
-        longitude=payload.longitude,
-        timezone_offset=payload.timezone,
-        city_name=payload.city_name,
-        client_name=c_name,
-        target_year=payload.target_year,
-        language=payload.language,
-        primary_focus=payload.primary_focus,
+    result_dict = _guard(
+        lambda p: generate_annual_lal_kitab_report(
+            date_of_birth=p.date_of_birth,
+            time_of_birth=p.time_of_birth,
+            latitude=p.latitude,
+            longitude=p.longitude,
+            timezone_offset=p.timezone,
+            city_name=p.city_name,
+            client_name=c_name,
+            target_year=p.target_year,
+            language=p.language,
+            primary_focus=p.primary_focus,
+        ),
+        payload,
+        "annual-horoscope",
+    )
+    charged, balance = await finalize_feature_charge(
+        "annual_horoscope", "1-Year Annual Horoscope (Solar Return)", user, cost
     )
     result_dict["coins_spent"] = charged
     result_dict["wallet_balance"] = balance
@@ -1431,51 +1478,10 @@ async def verify_annual_report_endpoint(
             data=data,
         )
 
-    # Cryptographic ledger token validation fallback for canonical ASTRA-LK-{YYYY}-{HEX} format
-    import re
-    match = re.match(r"^ASTRA-LK-(\d{4})-([A-Za-z0-9]+)$", clean_id)
-    if match:
-        year = int(match.group(1))
-        token_hex = match.group(2).upper()
-        fallback_seal = {
-            "report_id": clean_id,
-            "consecration_date": now_str,
-            "seal_title": "Astra Annual Horoscope (Solar Return) Certificate",
-            "seal_motto": "धर्मो रक्षति रक्षितः • ग्रहाधीनं जगत्सर्वम्",
-            "chief_astrologer": "Pt. Acharya Rahul Sharma (Vedic Jyotishacharya)",
-            "authenticity_hash": f"SHA256-{token_hex}",
-            "verification_url": (
-                f"{app_settings.FRONTEND_URL.rstrip('/')}/verify/annual-report/{clean_id}"
-            ),
-        }
-        data = AnnualReportVerificationResponse(
-            is_valid=True,
-            status="verified",
-            report_id=clean_id,
-            target_year=year,
-            consecration_date=now_str,
-            client_name="Verified Seeker",
-            date_of_birth="Recorded in Consecrated Vault",
-            time_of_birth="Sacred Varshpravesh",
-            city_name="Vedic Astral Coordinate",
-            natal_lagna="Vedic Lagna",
-            moon_rashi="Vedic Rashi",
-            varshphal_lagna="Varshphal Ascendant",
-            overall_score=82,
-            digital_seal=fallback_seal,
-            summary_text="Cryptographic Annual Varshphal Certificate issued by Astra Jyotish Sansthan. Recorded and verified in immutable astrological registry.",
-            curated_remedies_count=5,
-            verified_at=now_str,
-        )
-        return ApiResponse(
-            message=f"Report {clean_id} cryptographically verified via ledger registry.",
-            data=data,
-        )
-
-    # Invalid ID
+    # Do not trust synthetic ID patterns when no ledger record exists.
     data = AnnualReportVerificationResponse(
         is_valid=False,
-        status="invalid",
+        status="not_found",
         report_id=clean_id,
         target_year=datetime.now().year,
         client_name="Unknown",

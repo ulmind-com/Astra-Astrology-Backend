@@ -1621,7 +1621,7 @@ def _calculate_current_dasha(
             mahadasha_lord_bn=PLANET_NAMES_LOCALIZED.get(first.lord, {"bn": first.lord})["bn"],
             mahadasha_lord_hi=md_first_hi,
             antardasha_lord=ad_f_lord,
-            antardasha_lord_bn=PLANET_NAMES_LOCALIZED.get(ad_f_lord, {"bn": first.lord})["bn"],
+            antardasha_lord_bn=PLANET_NAMES_LOCALIZED.get(ad_f_lord, {"bn": ad_f_lord})["bn"],
             antardasha_lord_hi=ad_f_hi,
             start_date=now.strftime("%d-%m-%Y"),
             end_date=ad_first.end_date if ad_first else "2030-01-01",
@@ -1717,8 +1717,8 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
         asc_lon = ascmc[0] % 360.0
         cusps_list = [c % 360.0 for c in raw_cusps]
 
-        # Sunrise & Sunset
-        jd_start = swe.julday(year, month, day, 0.0 - payload.timezone)
+        # Sunrise & Sunset (use historical/DST-resolved offset rather than raw fallback offset)
+        jd_start = swe.julday(year, month, day, 0.0 - resolved.offset_hours)
         try:
             _, rise_tret = swe.rise_trans(jd_start, swe.SUN, swe.CALC_RISE, (lon, lat, 0.0))
             _, set_tret = swe.rise_trans(jd_start, swe.SUN, swe.CALC_SET, (lon, lat, 0.0))

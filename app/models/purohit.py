@@ -129,6 +129,7 @@ class PujaBooking(TimestampedDocument):
     completed_at: datetime | None = None
     declined_at: datetime | None = None
     cancel_reason: str | None = None
+    refund_started_at: datetime | None = None
     refund_id: str | None = None
     refunded_at: datetime | None = None
 

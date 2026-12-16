@@ -92,8 +92,11 @@ async def send(
 
     # Kept on the session so history can show a count without reading the
     # messages — which matters once they have been expired away.
+    await ChatSession.get_pymongo_collection().update_one(
+        {"_id": session.id},
+        {"$inc": {"message_count": 1}},
+    )
     session.message_count += 1
-    await session.save()
 
     await _push(session, {"type": "chat_message", "data": to_public(message)})
     return message

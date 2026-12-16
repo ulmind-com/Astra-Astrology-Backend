@@ -156,9 +156,12 @@ async def _init_models() -> None:
         await init_beanie(
             database=get_database(),
             document_models=DOCUMENT_MODELS,
-            allow_index_dropping=True,
+            allow_index_dropping=False,
         )
     except Exception as exc:
+        if settings.is_production:
+            logger.error("Beanie index initialization failed in production: {}", exc)
+            raise
         logger.warning(
             "Standard index creation failed ({}); re-initializing with skip_indexes=True...",
             exc,

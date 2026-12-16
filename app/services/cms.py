@@ -1,5 +1,7 @@
 """CMS management services."""
 
+import asyncio
+from typing import Any
 from loguru import logger
 from app.models.cms import (
     CMS_KEY_HOMEPAGE,
@@ -114,6 +116,13 @@ import time
 _cached_homepage: HomePageCMS | None = None
 _cached_homepage_time: float = 0.0
 _HOMEPAGE_CACHE_TTL_SECONDS: float = 120.0
+_background_tasks: set[asyncio.Task[Any]] = set()
+
+
+def _track_bg_task(coro: Any) -> None:
+    task = asyncio.create_task(coro)
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
 
 
 def invalidate_homepage_cache() -> None:
@@ -123,7 +132,7 @@ def invalidate_homepage_cache() -> None:
     _cached_homepage_time = 0.0
     try:
         from app.core.redis import invalidate_cache
-        asyncio.create_task(invalidate_cache("ast:cms:homepage"))
+        _track_bg_task(invalidate_cache("ast:cms:homepage"))
     except Exception:
         pass
 
@@ -164,7 +173,7 @@ async def get_or_create_homepage(force_refresh: bool = False) -> HomePageCMS:
             from app.core.redis import get_redis
             client = get_redis()
             if client is not None:
-                asyncio.create_task(client.set("ast:cms:homepage", doc.model_dump_json(), ex=1800))
+                _track_bg_task(client.set("ast:cms:homepage", doc.model_dump_json(), ex=1800))
         except Exception:
             pass
 

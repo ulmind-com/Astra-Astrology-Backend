@@ -42,6 +42,7 @@ class AIChatRequest(BaseModel):
 
 class AIChatResponse(BaseModel):
     session_id: str
+    guest_token: str | None = None
     reply: str
     language: str = "en"
     tools_called: list[str] = Field(default_factory=list)

@@ -3,7 +3,7 @@
 from fastapi import APIRouter, HTTPException, Query, status
 
 from app.api.dependencies import OptionalUser
-from app.api.v1.astrology import charge_feature
+from app.api.v1.astrology import finalize_feature_charge, prepare_feature_charge
 from app.schemas.common import ApiResponse
 from app.schemas.vastu import (
     AstroVastuRule,
@@ -41,13 +41,14 @@ async def audit_vastu_endpoint(
     user: OptionalUser = None,
 ) -> ApiResponse[VastuAuditResponse]:
     """Audits property entrance and room placements based strictly on 374-page Rahul Pandat Vastu documents."""
-    charged, balance = await charge_feature("vastu", "Vastu Audit", user)
+    cost = await prepare_feature_charge("vastu", "Vastu Audit", user)
     try:
         data = perform_vastu_audit(
             main_entrance_degree=payload.main_entrance_degree,
             placements=payload.placements,
             property_type=payload.property_type,
         )
+        charged, balance = await finalize_feature_charge("vastu", "Vastu Audit", user, cost)
         msg = "Vastu audit executed successfully."
         if charged > 0:
             msg += f" · {charged} coins deducted (Balance: {balance})"

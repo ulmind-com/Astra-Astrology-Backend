@@ -765,6 +765,7 @@ async def _run_json_build(order_id: str, expected_job_id: str) -> None:
         order = await ReportOrder.get(PydanticObjectId(order_id))
         if order is None or order.status != S.GENERATING or order.job_id != expected_job_id:
             return
+        await _set(order, S.GENERATING, {"generating_since": _now()})
         user = await User.get(order.user_id)
         try:
             data = await asyncio.to_thread(builders.build_data, order, user)
@@ -836,8 +837,8 @@ async def advance(order: ReportOrder) -> ReportOrder:
     if task is not None and not task.done():
         return order
 
-    # Wait briefly if the task started very recently; otherwise recover a stale build.
-    if (_aware(order.generating_since) or _now()) > _now() - timedelta(seconds=15):
+    # Wait through long PDF/JSON builds + queued semaphore waits before declaring stale.
+    if (_aware(order.generating_since) or _now()) > _now() - timedelta(seconds=240):
         return order
     return await _retry_or_refund(order, "job_missing")
 
@@ -970,6 +971,9 @@ async def deliver_json(order: ReportOrder, data: dict[str, Any]) -> ReportOrder:
     )
     fresh = await _reload(order.id)
     if not changed:
+        if fresh.status != S.READY:
+            await _refund_coins(fresh, "delivery_status_conflict")
+            fresh = await _reload(order.id)
         return fresh
     logger.info("Report order {} saved as JSON ({} KB)", fresh.order_number, len(raw) // 1024)
     _publish(fresh)

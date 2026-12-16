@@ -216,6 +216,7 @@ class ReportProductUpdateIn(BaseModel):
     languages: list[Lang] | None = Field(default=None, min_length=1)
     allow_unknown_time: bool | None = None
     delivery_minutes: int | None = Field(default=None, ge=5, le=7 * 24 * 60)
+    clear_cover_image: bool = False
     cover_image_url: str | None = Field(default=None, max_length=500)
     sample_pages: list[str] | None = Field(default=None, max_length=12)
     template_options: dict[str, Any] | None = None

@@ -67,5 +67,10 @@ class EarningEntry(TimestampedDocument):
             ),
             pymongo.IndexModel([("created_at", pymongo.DESCENDING)], name="earning_recent"),
             pymongo.IndexModel([("session_id", pymongo.ASCENDING)], name="earning_session"),
+            pymongo.IndexModel(
+                [("session_id", pymongo.ASCENDING), ("minute_index", pymongo.ASCENDING)],
+                name="earning_session_minute_unique",
+                unique=True,
+            ),
             pymongo.IndexModel([("user_id", pymongo.ASCENDING)], name="earning_user"),
         ]
