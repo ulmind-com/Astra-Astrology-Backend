@@ -217,7 +217,7 @@ def test_aud_004_earning_entry_idempotency_index():
     from app.models.earning import EarningEntry
 
     idx_strs = [str(getattr(i, "document", i)) for i in EarningEntry.Settings.indexes]
-    assert any("session_id" in s for s in idx_strs)
+    assert any("idempotency_key" in s for s in idx_strs)
 
 
 @pytest.mark.asyncio

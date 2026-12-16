@@ -1637,21 +1637,27 @@ async def record_appointment_earning(appointment: Appointment) -> None:
     if total_coins <= 0:
         total_coins = max(1, gross_paise // 100)
 
+    from pymongo.errors import DuplicateKeyError
+
     now = appointment.completed_at or utcnow()
-    await EarningEntry(
-        astrologer_id=appointment.astrologer_id,
-        astrologer_user_id=appointment.astrologer_user_id,
-        user_id=appointment.user_id,
-        mode=ConsultationMode.APPOINTMENT,
-        session_id=appointment.id,
-        minute_index=max(1, appointment.minutes),
-        coins_charged=total_coins,
-        gross_paise=gross_paise,
-        commission_percent=commission_percent,
-        commission_paise=commission_paise,
-        earning_paise=earning_paise,
-        created_at=now,
-    ).insert()
+    try:
+        await EarningEntry(
+            astrologer_id=appointment.astrologer_id,
+            astrologer_user_id=appointment.astrologer_user_id,
+            user_id=appointment.user_id,
+            mode=ConsultationMode.APPOINTMENT,
+            session_id=appointment.id,
+            minute_index=max(1, appointment.minutes),
+            idempotency_key=f"earning:appt:{appointment.id}:{max(1, appointment.minutes)}",
+            coins_charged=total_coins,
+            gross_paise=gross_paise,
+            commission_percent=commission_percent,
+            commission_paise=commission_paise,
+            earning_paise=earning_paise,
+            created_at=now,
+        ).insert()
+    except DuplicateKeyError:
+        return
     logger.info(
         "Created EarningEntry for appointment {}: gross={} paise, astrologer_earned={} paise",
         appointment.id,

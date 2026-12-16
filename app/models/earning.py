@@ -27,6 +27,7 @@ class EarningEntry(TimestampedDocument):
     session_id: PydanticObjectId
     # Which minute of the session this paid for, so a row is traceable.
     minute_index: int = Field(ge=1)
+    idempotency_key: str | None = None
 
     # What the user was charged, and what that was worth in money at the time.
     coins_charged: int = Field(gt=0)
@@ -69,8 +70,13 @@ class EarningEntry(TimestampedDocument):
             pymongo.IndexModel([("session_id", pymongo.ASCENDING)], name="earning_session"),
             pymongo.IndexModel(
                 [("session_id", pymongo.ASCENDING), ("minute_index", pymongo.ASCENDING)],
-                name="earning_session_minute_unique",
+                name="earning_session_minute",
+            ),
+            pymongo.IndexModel(
+                [("idempotency_key", pymongo.ASCENDING)],
+                name="earning_idempotency_unique",
                 unique=True,
+                partialFilterExpression={"idempotency_key": {"$type": "string"}},
             ),
             pymongo.IndexModel([("user_id", pymongo.ASCENDING)], name="earning_user"),
         ]

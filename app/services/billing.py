@@ -284,6 +284,7 @@ async def charge_due(
                         mode=mode,
                         session_id=session_id,
                         minute_index=minute,
+                        idempotency_key=f"earning:{session_id}:{minute}",
                         coins_charged=price.coins_per_minute,
                         gross_paise=gross,
                         commission_percent=price.commission_percent,

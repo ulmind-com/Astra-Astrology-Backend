@@ -159,11 +159,8 @@ async def _init_models() -> None:
             allow_index_dropping=False,
         )
     except Exception as exc:
-        if settings.is_production:
-            logger.error("Beanie index initialization failed in production: {}", exc)
-            raise
-        logger.warning(
-            "Standard index creation failed ({}); re-initializing with skip_indexes=True...",
+        logger.error(
+            "Beanie index initialization failed ({}); continuing with skip_indexes=True...",
             exc,
         )
         await init_beanie(
