@@ -258,14 +258,30 @@ def _person(p: ReportPersonIn, *, numerology: bool = False) -> ReportPerson:
 
 
 def _input_key(
-    user_id: str, slug: str, language: str, email: str, people: list[ReportPerson]
+    user_id: str,
+    slug: str,
+    language: str,
+    email: str,
+    people: list[ReportPerson],
+    options: dict[str, Any] | None = None,
 ) -> str:
-    body = json.dumps(
-        [slug, language, email.lower(), [p.model_dump(mode="json") for p in people]],
-        sort_keys=True,
-        separators=(",", ":"),
-    )
+    payload: list[Any] = [
+        slug,
+        language,
+        email.lower(),
+        [p.model_dump(mode="json") for p in people],
+    ]
+    if options:
+        payload.append(options)
+    body = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(f"{user_id}|{body}".encode()).hexdigest()
+
+
+def _order_template_options(product: Any, data: ReportCheckoutIn) -> dict[str, Any]:
+    merged = dict(product.template_options or {})
+    if product.template == ReportTemplate.NUMEROLOGY and data.options is not None:
+        merged.update(data.options.to_template_options())
+    return merged
 
 
 def _order_number() -> str:
@@ -343,7 +359,9 @@ async def checkout(user: User, data: ReportCheckoutIn) -> ReportCheckoutOut:
         )
 
     people = [_person(p, numerology=numerology) for p in inputs]
-    key = _input_key(str(user.id), product.slug, data.language, email, people)
+    merged_options = _order_template_options(product, data)
+    extra_key_opts = merged_options if numerology and merged_options else None
+    key = _input_key(str(user.id), product.slug, data.language, email, people, extra_key_opts)
 
     if coins:
         return await _coin_checkout(user, data, product, people, email, key)
@@ -377,7 +395,7 @@ async def checkout(user: User, data: ReportCheckoutIn) -> ReportCheckoutOut:
         product_id=product.id,
         product_slug=product.slug,
         template=product.template,
-        template_options=dict(product.template_options),
+        template_options=merged_options,
         title=product.title.get(data.language),
         person=people[0],
         partner=people[1] if len(people) > 1 else None,
@@ -470,13 +488,14 @@ async def _open_paid_order(
     amount_coins: int = 0,
 ) -> ReportOrder:
     """Inserts an order that needs no gateway, marks it paid and queues the build."""
+    merged_options = _order_template_options(product, data)
     order = ReportOrder(
         order_number=_order_number(),
         user_id=user.id,
         product_id=product.id,
         product_slug=product.slug,
         template=product.template,
-        template_options=dict(product.template_options),
+        template_options=merged_options,
         title=product.title.get(data.language),
         person=people[0],
         partner=people[1] if len(people) > 1 else None,

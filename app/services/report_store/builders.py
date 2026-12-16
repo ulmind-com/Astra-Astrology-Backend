@@ -139,8 +139,14 @@ def build_data(order: ReportOrder, user: Any | None = None) -> dict[str, Any]:
     if order.template == ReportTemplate.NUMEROLOGY:
         from app.services.report_store import numerology_pdf
 
+        opts = dict(order.template_options or {})
+        year = opts.get("prediction_year")
         return numerology_pdf.build_numerology_data(
-            order.person, order.person.mobile, order.language
+            order.person,
+            order.person.mobile,
+            order.language,
+            year=int(year) if year else None,
+            options=opts,
         )
 
     raise ValueError(f"unknown template {order.template}")
@@ -218,8 +224,14 @@ def build(
         from app.services.report_store import numerology_pdf
 
         if not (isinstance(data, dict) and "numerology" in data):
+            opts = dict(order.template_options or {})
+            year = opts.get("prediction_year")
             data = numerology_pdf.build_numerology_data(
-                order.person, order.person.mobile, order.language
+                order.person,
+                order.person.mobile,
+                order.language,
+                year=int(year) if year else None,
+                options=opts,
             )
         # Numerology uses no birth time, so it never carries the unknown-time notice.
         return numerology_pdf.render_numerology_pdf_from_data(order.person, order.language, data)

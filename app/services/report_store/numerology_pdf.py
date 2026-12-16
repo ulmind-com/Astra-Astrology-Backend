@@ -143,38 +143,152 @@ def _compound(n: int, lang: str) -> tuple[str, str, str]:
 # ------------------------------------------------------------------ data
 
 
+def _mask_account(raw: str) -> str:
+    digits = re.sub(r"[^0-9]", "", raw or "")
+    if len(digits) <= 4:
+        return digits
+    return "••••" + digits[-4:]
+
+
 def build_numerology_data(
-    person: ReportPerson, mobile: str | None, lang: str, year: int | None = None
+    person: ReportPerson,
+    mobile: str | None,
+    lang: str,
+    year: int | None = None,
+    options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Synchronous. The JSON snapshot for one order."""
     from app.services.astrology.numerology_engine import (
+        audit_vehicle_bank_numerology,
         calculate_full_numerology,
+        calculate_name_numerology,
+        compare_mobile_numbers,
         correct_name_spelling,
+        evaluate_business_numerology,
     )
 
-    year = year or datetime.now(UTC).year
+    opts = dict(options or {})
+    year = int(opts.get("prediction_year") or year or datetime.now(UTC).year)
     birth = f"{person.year:04d}-{person.month:02d}-{person.day:02d}"
     gender = person.gender if person.gender in ("male", "female") else "male"
+
+    calling_names: list[str] = [
+        str(n).strip()
+        for n in (opts.get("calling_names") or [])
+        if str(n).strip() and str(n).strip().lower() != person.name.strip().lower()
+    ][:5]
+    raw_count = opts.get("calling_names_count")
+    calling_count = int(raw_count) if raw_count else 1
+    if calling_names:
+        calling_count = max(calling_count, 1 + len(calling_names))
+
     result = calculate_full_numerology(
         full_name=person.name,
         birth_date_str=birth,
         gender=gender,
         mobile_number=mobile,
         prediction_year=year,
+        calling_names_count=calling_count,
     )
+    m_no = result.mulank.number
+    b_no = result.bhagyank.number
     data = result.model_dump(mode="json")
     correction = correct_name_spelling(
-        person.name, result.mulank.number, result.bhagyank.number, None, lang
+        person.name, m_no, b_no, None, lang
     ).model_dump(mode="json")
-    return {
+
+    calling_analyses: list[dict[str, Any]] = []
+    for cname in calling_names:
+        c_res = calculate_name_numerology(
+            cname, m_no, b_no, birth_date_str=birth, calling_names_count=1
+        )
+        calling_analyses.append(
+            {
+                "name": cname,
+                "chaldean_total": c_res.chaldean_total,
+                "compound_number": c_res.compound_number,
+                "single_number": c_res.single_number,
+                "sound_vibration_score": c_res.sound_vibration_score,
+            }
+        )
+
+    raw_compare = [
+        str(m).strip()
+        for m in (opts.get("compare_mobiles") or [])
+        if str(m).strip()
+    ]
+    compare_list: list[str] = []
+    for candidate in ([mobile] if mobile else []) + raw_compare:
+        digits = "".join(ch for ch in candidate if ch.isdigit())
+        if len(digits) == 12 and digits.startswith("91"):
+            digits = digits[2:]
+        elif len(digits) == 11 and digits.startswith("0"):
+            digits = digits[1:]
+        if len(digits) == 10 and digits not in compare_list:
+            compare_list.append(digits)
+
+    profession = str(opts.get("profession") or "").strip() or None
+    mobile_comparison = (
+        compare_mobile_numbers(
+            compare_list[:6], m_no, b_no, profession=profession, birth_date=birth
+        ).model_dump(mode="json")
+        if len(compare_list) >= 2
+        else None
+    )
+
+    business_name = str(opts.get("business_name") or "").strip()
+    business_industry = str(opts.get("business_industry") or "technology").strip()
+    business_analysis = (
+        evaluate_business_numerology(
+            business_name, business_industry, owner_mulank=m_no, owner_bhagyank=b_no
+        ).model_dump(mode="json")
+        if business_name
+        else None
+    )
+
+    vehicle_number = str(opts.get("vehicle_number") or "").strip()
+    vehicle_audit = (
+        audit_vehicle_bank_numerology(
+            vehicle_number, "vehicle", mulank=m_no, bhagyank=b_no
+        ).model_dump(mode="json")
+        if vehicle_number
+        else None
+    )
+
+    bank_account = str(opts.get("bank_account_number") or "").strip()
+    bank_audit: dict[str, Any] | None = None
+    if bank_account and any(ch.isdigit() for ch in bank_account):
+        raw_bank = audit_vehicle_bank_numerology(
+            bank_account, "bank", mulank=m_no, bhagyank=b_no
+        ).model_dump(mode="json")
+        masked = _mask_account(bank_account)
+        raw_bank["masked_account"] = masked
+        raw_bank["input_string"] = masked
+        raw_bank["extracted_digits"] = masked
+        bank_audit = raw_bank
+
+    snapshot: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "template": "numerology",
         "language": lang,
         "year": year,
         "mobile": mobile,
+        "profession": profession,
+        "calling_names_count": calling_count,
         "numerology": data,
         "name_correction": correction,
     }
+    if calling_analyses:
+        snapshot["calling_names"] = calling_analyses
+    if mobile_comparison:
+        snapshot["mobile_comparison"] = mobile_comparison
+    if business_analysis:
+        snapshot["business_analysis"] = business_analysis
+    if vehicle_audit:
+        snapshot["vehicle_audit"] = vehicle_audit
+    if bank_audit:
+        snapshot["bank_audit"] = bank_audit
+    return snapshot
 
 
 # ------------------------------------------------------------------ cover
@@ -1063,6 +1177,179 @@ def _mobile(nd: dict[str, Any], lang: str) -> str:
     return "".join(out)
 
 
+def _calling_names(data: dict[str, Any], nd: dict[str, Any], lang: str) -> str:
+    items = data.get("calling_names") or []
+    count = int(data.get("calling_names_count") or 1)
+    if not items and count <= 1:
+        return ""
+    m, b = nd["mulank"]["number"], nd["bhagyank"]["number"]
+    out = [
+        f"<h2>{esc(_t(lang, 'Calling names & nicknames', 'ডাকনাম ও ব্যবহৃত নাম বিশ্লেষণ', 'पुकारने के नाम (उपनाम) विश्लेषण'))}</h2>"
+    ]
+    if count >= 2:
+        out.append(
+            f"<div class='warn'><p>{esc(_t(lang, f'You use {count} distinct names across life or work. Numerology recommends aligning your signature and everyday calling name to one harmonious number so energy is not split.', f'আপনি দৈনন্দিন জীবনে {num(count, lang)}টি আলাদা নামে পরিচিত। শক্তি বিভাজিত না করে সাফল্য কেন্দ্রীভূত করতে একটি শুভ নামে স্বাক্ষর ও পরিচয় স্থির রাখা শ্রেয়।', f'आप जीवन में {count} अलग-अलग नामों से जाने जाते हैं। ऊर्जा को विभाजित होने से बचाने के लिए हस्ताक्षर व प्रचलित नाम को एक शुभ अंक पर स्थिर रखना श्रेष्ठ है।'))}</p></div>"
+        )
+    if items:
+        rows = []
+        for it in items:
+            s = int(it["single_number"])
+            comp = int(it["compound_number"])
+            rel_m, rel_b = _relation(m, s), _relation(b, s)
+            title, _, quality = _compound(comp, lang)
+            rows.append(
+                [
+                    f"<b>{esc(it['name'])}</b>",
+                    esc(f"{num(comp, lang)} / {num(s, lang)}"),
+                    esc(_planet(s, lang)),
+                    f"<span class='{_quality_class(quality)}'>{esc(pick(nt.QUALITY.get(quality), lang))}</span><br/><span class='small'>{esc(title)}</span>",
+                    f"<span class='{_rel_class(rel_m)}'>{esc(pick(nt.RELATION[rel_m], lang))}</span> / <span class='{_rel_class(rel_b)}'>{esc(pick(nt.RELATION[rel_b], lang))}</span>",
+                ]
+            )
+        out.append(
+            table(
+                [
+                    _t(lang, "Calling Name", "ডাকনাম", "उपनाम"),
+                    _t(lang, "Compound / Root", "যৌগিক / মূল", "संयुक्त / मूल"),
+                    _t(lang, "Planet", "গ্রহ", "ग्रह"),
+                    _t(lang, "Quality", "মান", "गुण"),
+                    _t(lang, "Mulank / Bhagyank", "মূলাঙ্ক / ভাগ্যাঙ্ক", "मूलांक / भाग्यांक"),
+                ],
+                rows,
+            )
+        )
+    return "".join(out)
+
+
+def _mobile_compare(data: dict[str, Any], lang: str) -> str:
+    mc = data.get("mobile_comparison")
+    if not mc or not mc.get("items"):
+        return ""
+    best = str(mc.get("best_number") or "")
+    prof = str(data.get("profession") or "").lower()
+    prof_label = pick(nt.PROFESSION_LABEL.get(prof), lang) if prof in nt.PROFESSION_LABEL else ""
+    out = [
+        f"<h2>{esc(_t(lang, 'Mobile number comparison', 'একাধিক মোবাইল নম্বরের তুলনা', 'मोबाइल नंबर तुलना'))}</h2>",
+        f"<p class='lead'>{esc(_t(lang, 'All your numbers scored against your Mulank, Bhagyank, neighbouring digit pairs and planetary balance.', 'আপনার মূলাঙ্ক, ভাগ্যাঙ্ক, অঙ্কজোড়া ও গ্রহের সামঞ্জস্য অনুযায়ী প্রতিটি নম্বরের তুলনামূলক স্কোর।', 'आपके मूलांक, भाग्यांक, अंक जोड़ों और ग्रह संतुलन के अनुसार सभी नंबरों का तुलनात्मक स्कोर।'))}"
+        + (
+            f" ({esc(_t(lang, 'Career focus', 'পেশাগত লক্ষ্য', 'करियर फोकस'))}: {esc(prof_label)})"
+            if prof_label
+            else ""
+        )
+        + "</p>",
+        f"<div class='box'><p><b>{esc(_t(lang, 'Best choice for you', 'আপনার জন্য সেরা নম্বর', 'आपके लिए सर्वश्रेष्ठ नंबर'))}:</b> {esc(num(best, lang))}</p></div>",
+    ]
+    rows = []
+    for it in mc["items"]:
+        score = int(it["compatibility_score"])
+        cls = "good" if score >= 75 else ("mid" if score >= 55 else "bad")
+        pos = ", ".join(num(x, lang) for x in (it.get("positive_pairs") or [])[:5]) or "–"
+        neg = ", ".join(num(x, lang) for x in (it.get("negative_pairs") or [])[:5]) or "–"
+        rows.append(
+            [
+                f"<b>{esc(num(it['mobile_number'], lang))}</b>",
+                esc(f"{num(it['compound_number'], lang)} / {num(it['single_digit'], lang)}"),
+                f"<span class='{cls}'>{esc(num(score, lang))}/99</span>",
+                esc(pos),
+                esc(neg),
+            ]
+        )
+    out.append(
+        table(
+            [
+                _t(lang, "Number", "নম্বর", "नंबर"),
+                _t(lang, "Total / Root", "যোগফল / মূল", "योग / मूल"),
+                _t(lang, "Score", "স্কোর", "स्कोर"),
+                _t(lang, "Good pairs", "শুভ জোড়া", "शुभ जोड़े"),
+                _t(lang, "Caution pairs", "সতর্ক জোড়া", "सावधान जोड़े"),
+            ],
+            rows,
+        )
+    )
+    return "".join(out)
+
+
+def _business_and_assets(data: dict[str, Any], nd: dict[str, Any], lang: str) -> str:
+    biz = data.get("business_analysis")
+    veh = data.get("vehicle_audit")
+    bnk = data.get("bank_audit")
+    if not (biz or veh or bnk):
+        return ""
+    m, b = nd["mulank"]["number"], nd["bhagyank"]["number"]
+    out = []
+    if biz:
+        ind_key = str(biz.get("industry") or "technology").lower()
+        ind_meta = nt.BUSINESS_INDUSTRY.get(ind_key) or nt.BUSINESS_INDUSTRY["technology"]
+        ind_name = pick(ind_meta[0], lang)
+        ind_note = pick(ind_meta[1], lang)
+        comp = int(biz["chaldean_compound"])
+        single = int(biz["single_digit"])
+        title, _, quality = _compound(comp, lang)
+        ind_score = int(biz["industry_fit_score"])
+        own_score = int(biz["owner_harmony_score"])
+        rel_m, rel_b = _relation(m, single), _relation(b, single)
+        fav_nums = ", ".join(num(x, lang) for x in (biz.get("favorable_business_numbers") or []))
+        out.extend(
+            [
+                f"<h2>{esc(_t(lang, 'Business & brand name alignment', 'ব্যবসা ও ব্র্যান্ড নাম বিশ্লেষণ', 'व्यवसाय और ब्रांड नाम विश्लेषण'))}</h2>",
+                f"<div class='box'><p><b>{esc(biz['brand_name'])}</b> ({esc(ind_name)}) = {esc(num(comp, lang))} → {esc(num(single, lang))} ({esc(_planet(single, lang))})</p>"
+                f"<p><b>{esc(title)}</b> <span class='{_quality_class(quality)}'>({esc(pick(nt.QUALITY.get(quality), lang))})</span></p>"
+                f"<p>{esc(ind_note)}</p></div>",
+                table(
+                    [_t(lang, "Check", "যাচাই", "जाँच"), _t(lang, "Score / Result", "স্কোর / ফল", "स्कोर / परिणाम")],
+                    [
+                        [
+                            esc(_t(lang, "Industry suitability", "শিল্পের সাথে সামঞ্জস্য", "उद्योग अनुकूलता")),
+                            f"<span class='{'good' if ind_score >= 80 else ('mid' if ind_score >= 60 else 'bad')}'>{esc(num(ind_score, lang))}/100</span>",
+                        ],
+                        [
+                            esc(_t(lang, "Founder Mulank & Bhagyank harmony", "কর্ণধারের মূলাঙ্ক ও ভাগ্যাঙ্ক মিল", "संस्थापक मूलांक-भाग्यांक तालमेल")),
+                            f"<span class='{'good' if own_score >= 80 else ('mid' if own_score >= 60 else 'bad')}'>{esc(num(own_score, lang))}/100</span>",
+                        ],
+                        [
+                            esc(_t(lang, "With Mulank / Bhagyank", "মূলাঙ্ক / ভাগ্যাঙ্কের সম্পর্ক", "मूलांक / भाग्यांक से संबंध")),
+                            f"<span class='{_rel_class(rel_m)}'>{esc(pick(nt.RELATION[rel_m], lang))}</span> / <span class='{_rel_class(rel_b)}'>{esc(pick(nt.RELATION[rel_b], lang))}</span>",
+                        ],
+                        [
+                            esc(_t(lang, "Lucky numbers for this industry", "এই ব্যবসার শুভ সংখ্যা", "इस उद्योग के शुभ अंक")),
+                            esc(fav_nums),
+                        ],
+                    ],
+                ),
+            ]
+        )
+
+    if veh or bnk:
+        out.append(
+            f"<h2>{esc(_t(lang, 'Vehicle & bank number audit', 'যানবাহন ও ব্যাংক নম্বর বিচার', 'वाहन और बैंक नंबर विश्लेषण'))}</h2>"
+        )
+    if veh:
+        s = int(veh["single_digit"])
+        comp = int(veh["compound_number"])
+        tier = "caution" if (s in (4, 8) or comp in (16, 18, 28, 44, 48)) else ("safe" if s in (1, 3, 5, 6) else "moderate")
+        t_head, t_rem = nt.VEHICLE_AUDIT_COPY[tier]
+        cls = "bad" if tier == "caution" else ("good" if tier == "safe" else "mid")
+        out.append(
+            f"<div class='{'warn' if tier == 'caution' else 'box'}'>"
+            f"<p><b>{esc(_t(lang, 'Vehicle plate', 'গাড়ির নম্বর', 'वाहन संख्या'))}: {esc(veh['input_string'])}</b> = {esc(num(comp, lang))} → {esc(num(s, lang))} ({esc(_planet(s, lang))})</p>"
+            f"<p class='{cls}'>{esc(pick(t_head, lang))}</p>"
+            f"<p>{esc(pick(t_rem, lang))}</p></div>"
+        )
+    if bnk:
+        s = int(bnk["single_digit"])
+        comp = int(bnk["compound_number"])
+        tier = "wealth" if s in (5, 6, 1) else ("rahu" if s == 4 else ("saturn" if s == 8 else "moderate"))
+        b_head, b_rem = nt.BANK_AUDIT_COPY[tier]
+        cls = "bad" if tier in ("rahu", "saturn") else ("good" if tier == "wealth" else "mid")
+        out.append(
+            f"<div class='{'warn' if tier in ('rahu', 'saturn') else 'box'}'>"
+            f"<p><b>{esc(_t(lang, 'Bank account', 'ব্যাংক অ্যাকাউন্ট', 'बैंक खाता'))}: {esc(bnk.get('masked_account') or bnk['input_string'])}</b> = {esc(num(comp, lang))} → {esc(num(s, lang))} ({esc(_planet(s, lang))})</p>"
+            f"<p class='{cls}'>{esc(pick(b_head, lang))}</p>"
+            f"<p>{esc(pick(b_rem, lang))}</p></div>"
+        )
+    return "".join(out)
+
+
 def _remedies(nd: dict[str, Any], lang: str) -> str:
     mp = nd["mulank"]
     n = mp["number"]
@@ -1146,7 +1433,10 @@ def render_numerology_pdf_from_data(person: ReportPerson, lang: str, data: dict[
         + _grid(nd, pdf.lang)
         + _dasha(nd, pdf.lang)
         + _name(nd, data.get("name_correction") or {}, pdf.lang)
+        + _calling_names(data, nd, pdf.lang)
         + _mobile(nd, pdf.lang)
+        + _mobile_compare(data, pdf.lang)
+        + _business_and_assets(data, nd, pdf.lang)
         + _remedies(nd, pdf.lang)
     )
     footer = _t(

@@ -1513,3 +1513,140 @@ MOBILE_TIP: dict[str, tuple[str, str]] = {
         "ज्योतिष और परामर्शदाता के रूप में ख्याति के लिए '57' या '75' जोड़ा अत्यंत फलदायी है।",
     ),
 }
+
+BUSINESS_INDUSTRY: dict[str, tuple[T, T]] = {
+    "technology": (
+        ("Technology, Software & AI", "প্রযুক্তি, সফটওয়্যার ও এআই", "प्रौद्योगिकी, सॉफ्टवेयर और एआई"),
+        (
+            "Sun (1) leadership and Mercury (5) analytical speed are most favourable for technology ventures.",
+            "প্রযুক্তি ও সফটওয়্যার ব্যবসায় সূর্য (১)-এর নেতৃত্ব এবং বুধ (৫)-এর বুদ্ধি ও উদ্ভাবন অত্যন্ত শুভ।",
+            "प्रौद्योगिकी व सॉफ्टवेयर क्षेत्र में सूर्य (1) का नेतृत्व और बुध (5) की नवाचार शक्ति अत्यंत शुभ है।",
+        ),
+    ),
+    "finance": (
+        ("Banking, Finance & Investment", "ব্যাংকিং, অর্থ ও বিনিয়োগ", "बैंकिंग, वित्त और निवेश"),
+        (
+            "Mercury (5) commerce, Venus (6) wealth and Sun (1) authority give strong financial stability.",
+            "ব্যাংকিং ও আর্থিক ক্ষেত্রে বুধ (৫), শুক্র (৬) ও সূর্য (১) সর্বাধিক আর্থিক স্থিতি আনে।",
+            "बैंकिंग और वित्तीय क्षेत्र में बुध (5), शुक्र (6) व सूर्य (1) सर्वाधिक स्थिरता देते हैं।",
+        ),
+    ),
+    "luxury_fashion": (
+        ("Luxury, Fashion & Media", "ফ্যাশন, লাক্সারি ও মিডিয়া", "फैशन, लक्ज़री और मीडिया"),
+        (
+            "Venus (6) refinement and Jupiter (3) prestige elevate lifestyle, design and media brands.",
+            "ফ্যাশন, রূপচর্চা ও মিডিয়া ব্র্যান্ডে শুক্র (৬)-এর সৌন্দর্য এবং বৃহস্পতি (৩)-এর আভিজাত্য সাফল্য আনে।",
+            "फैशन व मीडिया ब्रांड में शुक्र (6) का आकर्षण और बृहस्पति (3) की प्रतिष्ठा सफलता दिलाती है।",
+        ),
+    ),
+    "real_estate": (
+        ("Real Estate & Infrastructure", "রিয়েল এস্টেট, জমি ও নির্মাণ", "रियल एस्टेट व निर्माण"),
+        (
+            "Saturn (8) land, Sun (1) authority and Mercury (5) deal-making support property growth.",
+            "জমিজমা ও নির্মাণ ব্যবসায় শনি (৮-ভূমি), সূর্য (১) এবং বুধ (৫) দীর্ঘস্থায়ী উন্নতি দেয়।",
+            "भूमि व निर्माण व्यवसाय में शनि (8), सूर्य (1) व बुध (5) स्थायी प्रगति देते हैं।",
+        ),
+    ),
+    "health": (
+        ("Healthcare, Pharma & Wellness", "স্বাস্থ্য, চিকিৎসা ও ওয়েলনেস", "स्वास्थ्य, चिकित्सा व वेलनेस"),
+        (
+            "Sun (1) vitality, Ketu (7) healing insight and Moon (2) care nourish medical businesses.",
+            "চিকিৎসা ও স্বাস্থ্যসেবা ক্ষেত্রে সূর্য (১), কেতু (৭) ও চন্দ্র (২) রোগ নিরাময় ও সুনাম আনে।",
+            "चिकित्सा व स्वास्थ्य क्षेत्र में सूर्य (1), केतु (7) व चंद्रमा (2) आरोग्य व यश देते हैं।",
+        ),
+    ),
+    "food": (
+        ("Food, Restaurants & Hospitality", "খাদ্য, রেস্তোরাঁ ও আতিথেয়তা", "खाद्य, रेस्तरां व आतिथ्य"),
+        (
+            "Moon (2) nourishment, Jupiter (3) abundance and Venus (6) taste build loyal customers.",
+            "খাদ্য ও রেস্তোরাঁ ব্যবসায় চন্দ্র (২), বৃহস্পতি (৩) এবং শুক্র (৬) গ্রাহকপ্রিয়তা বাড়ায়।",
+            "खाद्य व आतिथ्य व्यवसाय में चंद्रमा (2), बृहस्पति (3) और शुक्र (6) लोकप्रियता बढ़ाते हैं।",
+        ),
+    ),
+    "education": (
+        ("Education, Coaching & Research", "শিক্ষা, প্রশিক্ষণ ও গবেষণা", "शिक्षा, प्रशिक्षण व शोध"),
+        (
+            "Jupiter (3) wisdom, Mercury (5) expression and Ketu (7) depth bring authority in learning.",
+            "শিক্ষা ও কোচিং ক্ষেত্রে বৃহস্পতি (৩), বুধ (৫) ও কেতু (৭) জ্ঞান ও সুনাম প্রদান করে।",
+            "शिक्षा व प्रशिक्षण क्षेत्र में बृहस्पति (3), बुध (5) और केतु (7) ज्ञान व प्रतिष्ठा देते हैं।",
+        ),
+    ),
+}
+
+PROFESSION_LABEL: dict[str, T] = {
+    "it": ("IT & Software", "আইটি ও সফটওয়্যার", "आईटी और सॉफ्टवेयर"),
+    "tech": ("Technology & Digital", "প্রযুক্তি ও ডিজিটাল", "प्रौद्योगिकी व डिजिटल"),
+    "business": ("Business & Trade", "ব্যবসা ও বাণিজ্য", "व्यापार व वाणिज्य"),
+    "finance": ("Finance & Banking", "অর্থ ও ব্যাংকিং", "वित्त व बैंकिंग"),
+    "medicine": ("Medical & Healthcare", "চিকিৎসা ও স্বাস্থ্য", "चिकित्सा व स्वास्थ्य"),
+    "health": ("Wellness & Therapy", "স্বাস্থ্য ও থেরাপি", "स्वास्थ्य व थेरेपी"),
+    "luxury": ("Luxury, Design & Media", "লাক্সারি, ডিজাইন ও মিডিয়া", "लक्ज़री, डिज़ाइन व मीडिया"),
+    "creative": ("Creative & Arts", "সৃজনশীল ও কলা", "रचनात्मक व कला"),
+    "real_estate": ("Real Estate & Property", "রিয়েল এস্টেট ও ভূমি", "रियल एस्टेट व संपत्ति"),
+    "education": ("Education & Advisory", "শিক্ষা ও পরামর্শ", "शिक्षा व परामर्श"),
+}
+
+VEHICLE_AUDIT_COPY: dict[str, tuple[T, T]] = {
+    "safe": (
+        ("Safe & Auspicious Vibration", "চমৎকার নিরাপদ ও শুভ তরঙ্গ", "अत्यंत सुरक्षित व शुभ तरंग"),
+        (
+            "Keep the vehicle clean and perform a gentle cleansing prayer on Purnima or Amavasya.",
+            "গাড়িটি পরিচ্ছন্ন রাখুন এবং পূর্ণিমা বা অমাবস্যায় একবার সামান্য ধূপ-প্রদীপ দেখানোই যথেষ্ট।",
+            "वाहन स्वच्छ रखें और पूर्णिमा या अमावस्या पर हल्का धूप-दीप करना पर्याप्त है।",
+        ),
+    ),
+    "caution": (
+        ("High Caution (Rahu / Saturn Accent)", "সতর্কতামূলক (রাহু / শনি প্রভাব)", "सावधानी आवश्यक (राहु / शनि प्रभाव)"),
+        (
+            "This total highlights Rahu or Saturn energy (4/8 or compound 16/18/28/44/48). "
+            "Place a small brass Panchmukhi Hanuman or Ganesha idol on the dashboard and sprinkle a little camphor water on tyres on Saturdays.",
+            "গাড়ির নম্বরে রাহু বা শনির তীব্র প্রভাব (৪/৮ বা ১৬/১৮/২৮/৪৪/৪৮) রয়েছে। আকস্মিক ত্রুটি বা জরিমানা এড়াতে "
+            "ড্যাশবোর্ডে পিতলের পঞ্চমুখী হনুমান বা গণেশজী স্থাপন করুন এবং প্রতি শনিবার টায়ারে সামান্য কর্পূরের জল ছেটান।",
+            "इस वाहन संख्या में राहु या शनि का प्रबल प्रभाव (4/8 या 16/18/28/44/48) है। आकस्मिक खराबी व जुर्माने से बचाव के लिए "
+            "डैशबोर्ड पर पीतल के पंचमुखी हनुमान या गणेशजी रखें और हर शनिवार टायर पर थोड़ा कपूर मिश्रित जल छिड़कें।",
+        ),
+    ),
+    "moderate": (
+        ("Balanced Moderate Vibration", "স্বাভাবিক ভারসাম্যপূর্ণ তরঙ্গ", "संतुलित मध्यम तरंग"),
+        (
+            "Drive mindfully within speed limits; keeping a small silver peacock feather or Sri Yantra on the dashboard adds calm focus.",
+            "গতি নিয়ন্ত্রণে রেখে চালান এবং ড্যাশবোর্ডে রৌপ্য ময়ূরপালক বা ছোট শ্রীযন্ত্র রাখলে যাত্রা শান্তিময় হয়।",
+            "संतुलित गति रखें और डैशबोर्ड पर चाँदी का मोरपंख या छोटा श्रीयंत्र रखने से यात्रा शांत रहती है।",
+        ),
+    ),
+}
+
+BANK_AUDIT_COPY: dict[str, tuple[T, T]] = {
+    "wealth": (
+        ("High Wealth Flow (Mercury / Venus / Sun)", "অত্যন্ত শুভ ধনপ্রবাহ", "उत्तम धन प्रवाह व संचय"),
+        (
+            "Favourable account vibration for steady cashflow. Execute major deposits or investments on Fridays or Thursdays.",
+            "অ্যাকাউন্টে নিয়মিত অর্থপ্রবাহের শুভ যোগ। প্রতি বৃহস্পতি বা শুক্রবার বড় সঞ্চয় বা বিনিয়োগ করুন।",
+            "खाते में नियमित धन प्रवाह का शुभ योग है। गुरुवार या शुक्रवार को बड़े निवेश व लेनदेन करें।",
+        ),
+    ),
+    "rahu": (
+        ("Unplanned Outflow Watch (Rahu 4)", "অপ্রত্যাশিত ব্যয় সতর্কতা (রাহু ৪)", "अनियोजित व्यय सावधानी (राहु 4)"),
+        (
+            "Number 4 energy can trigger sudden expenses or stuck funds. Keep a small sandalwood-saffron mark or silver coin wrapped in green cloth with your passbook/wallet.",
+            "রাহুর (৪) প্রভাবে অপ্রত্যাশিত খরচ বা টাকা আটকে যাওয়ার প্রবণতা থাকতে পারে। পাসবই বা মানিব্যাগে সামান্য চন্দন-কেশরের তিলক ও সবুজ কাপড়ে রূপোর কয়েন রাখুন।",
+            "राहु (4) के प्रभाव से अचानक खर्च या धन अटकने की संभावना रहती है। पासबुक या पर्स के पास चंदन-केसर तिलक व हरे कपड़े में चाँदी का सिक्का रखें।",
+        ),
+    ),
+    "saturn": (
+        ("Steady Slow Accumulation (Saturn 8)", "ধীর অথচ স্থায়ী সঞ্চয় (শনি ৮)", "धीमा किंतु स्थायी संचय (शनि 8)"),
+        (
+            "Saturn (8) builds savings slowly through discipline. Link a number 5 or 6 mobile number for faster liquidity and donate regularly.",
+            "শনি (৮)-এর প্রভাবে সঞ্চয় ধীরে বাড়লেও স্থায়ী হয়। নগদ প্রবাহ বাড়াতে ৫ বা ৬ যোগফলের মোবাইল নম্বর লিঙ্ক করুন ও নিয়মিত সামান্য দান করুন।",
+            "शनि (8) के प्रभाव से बचत धीरे पर स्थायी होती है। तरलता बढ़ाने के लिए 5 या 6 योग वाला मोबाइल नंबर लिंक करें और नियमित दान करें।",
+        ),
+    ),
+    "moderate": (
+        ("Balanced Account Flow", "স্বাভাবিক আর্থিক ভারসাম্য", "संतुलित खाता प्रवाह"),
+        (
+            "Maintain steady budgeting and schedule important transfers on auspicious weekdays of your Mulank.",
+            "নিয়মিত বাজেট মেনে চলুন এবং আপনার মূলাঙ্কের শুভ দিনে গুরুত্বপূর্ণ আর্থিক লেনদেন করুন।",
+            "नियमित बजट रखें और अपने मूलांक के शुभ वार को महत्वपूर्ण वित्तीय लेनदेन करें।",
+        ),
+    ),
+}

@@ -293,7 +293,7 @@ def _default_products() -> list[ReportProduct]:
             faq=list(_COMMON_FAQ),
             price_paise=89_900,
             price_coins=DEFAULT_COINS,
-            sort=40,
+            sort=90,
         ),
         ReportProduct(
             slug="numerology-report",
@@ -302,45 +302,49 @@ def _default_products() -> list[ReportProduct]:
                 "Complete Numerology Report", "সম্পূর্ণ নিউমেরোলজি রিপোর্ট", "सम्पूर्ण अंक ज्योतिष रिपोर्ट"
             ),
             subtitle=_t(
-                "Your name, date of birth and mobile number, read together",
-                "আপনার নাম, জন্মতারিখ ও মোবাইল নম্বর একসাথে বিশ্লেষণ",
-                "आपका नाम, जन्म तिथि और मोबाइल नंबर, एक साथ विश्लेषण",
+                "Name, mobile numbers, Lo Shu grid, business, vehicle & bank luck",
+                "নাম, মোবাইল নম্বর, লো শু গ্রিড, ব্যবসা, গাড়ি ও ব্যাংকের সম্পূর্ণ সংখ্যাতত্ত্ব",
+                "नाम, मोबाइल नंबर, लो शु ग्रिड, व्यवसाय, वाहन और बैंक का सम्पूर्ण विश्लेषण",
             ),
             description=_t(
-                "A complete numerology reading: your Lo Shu grid, Mulank, Bhagyank and Kua, "
-                "how well your name and mobile number suit them, the numerology dasha you are in "
-                "and remedies for what is missing.",
-                "সম্পূর্ণ নিউমেরোলজি বিশ্লেষণ: আপনার লো শু গ্রিড, মূলাঙ্ক, ভাগ্যাঙ্ক ও কুয়া, "
-                "আপনার নাম ও মোবাইল নম্বর তাদের সাথে কতটা মানানসই, চলতি নিউমেরোলজি দশা "
-                "এবং যা নেই তার প্রতিকার।",
-                "सम्पूर्ण अंक ज्योतिष विश्लेषण: आपका लो शु ग्रिड, मूलांक, भाग्यांक और कुआ, "
-                "आपका नाम और मोबाइल नंबर उनसे कितना मेल खाते हैं, चल रही अंक दशा "
-                "और जो अंक नहीं हैं उनके उपाय।",
+                "A complete Vedic & Chaldean numerology dossier: your 3-1-9 Lo Shu grid, "
+                "Mulank, Bhagyank, Kua & Personal Year, full name + calling names analysis and lucky spelling fixes, "
+                "primary & compared mobile numbers, 45-year numerology dasha timeline, optional business brand fit, "
+                "vehicle plate & bank account audit, and remedies for missing numbers.",
+                "সম্পূর্ণ বৈদিক ও ক্যালডিয়ান নিউমেরোলজি রিপোর্ট: আপনার ৩-১-৯ লো শু গ্রিড, মূলাঙ্ক, ভাগ্যাঙ্ক, কুয়া ও ব্যক্তিগত বর্ষ, "
+                "মূল নাম ও ডাকনামের বিশ্লেষণ ও শুভ বানান সংশোধন, মোবাইল নম্বর ও একাধিক নম্বরের তুলনা, ৪৫ বছরের দশা চক্র, "
+                "ব্যবসা/ব্র্যান্ড নাম, গাড়ি ও ব্যাংক অ্যাকাউন্ট অডিট এবং অনুপস্থিত সংখ্যার প্রতিকার।",
+                "सम्पूर्ण वैदिक व कैल्डियन अंक ज्योतिष रिपोर्ट: आपका 3-1-9 लो शु ग्रिड, मूलांक, भाग्यांक, कुआ और व्यक्तिगत वर्ष, "
+                "मूल नाम व उपनाम विश्लेषण और शुभ वर्तनी सुझाव, मोबाइल नंबर व मल्टी-सिम तुलना, 45-वर्षीय दशा चक्र, "
+                "व्यवसाय/ब्रांड फिट, वाहन एवं बैंक नंबर ऑडिट और उपायों सहित।",
             ),
             whats_inside=_l(
                 [
-                    "Vedic Lo Shu grid with repeated and missing numbers, planes and yogas",
-                    "Mulank, Bhagyank, Kua and personal year, with lucky days, colours and numbers",
-                    "Name numerology: Chaldean total, compound meaning and better spellings",
-                    "Mobile number analysis: total, digit pairs, grid shapes and compatibility",
-                    "Numerology dasha: running period and the full cycle with dates",
-                    "Remedies: mantra, charity, gemstone, rudraksha and crystals",
+                    "Vedic 3-1-9 Lo Shu grid with repeated & missing numbers, planes and Golden/Silver Raj Yogas",
+                    "Mulank, Bhagyank, Kua and personal year, with lucky days, colours and directions",
+                    "Name & calling names numerology: Chaldean total, letter profiles, sounds and spelling corrections",
+                    "Primary mobile analysis + side-by-side comparison of your extra mobile numbers",
+                    "Optional Business/Brand name fit, Vehicle plate & Bank account wealth audit",
+                    "Numerology dasha: running Mahadasha/Antardasha and full 45-year cycle with dates",
+                    "Remedies: Beej mantra, charity, gemstone, rudraksha and crystals",
                 ],
                 [
-                    "বৈদিক লো শু গ্রিড — পুনরাবৃত্ত ও অনুপস্থিত সংখ্যা, স্তর ও যোগ",
-                    "মূলাঙ্ক, ভাগ্যাঙ্ক, কুয়া ও ব্যক্তিগত বর্ষ — শুভ দিন, রং ও সংখ্যা",
-                    "নাম সংখ্যাতত্ত্ব: ক্যালডিয়ান যোগফল, যৌগিক অর্থ ও উপযুক্ত বানান",
-                    "মোবাইল নম্বর বিশ্লেষণ: যোগফল, অঙ্কজোড়া, গ্রিডের আকার ও সামঞ্জস্য",
-                    "নিউমেরোলজি দশা: চলতি দশা ও তারিখসহ সম্পূর্ণ চক্র",
-                    "প্রতিকার: মন্ত্র, দান, রত্ন, রুদ্রাক্ষ ও ক্রিস্টাল",
+                    "বৈদিক ৩-১-৯ লো শু গ্রিড — পুনরাবৃত্ত ও অনুপস্থিত সংখ্যা, স্তর ও সুবর্ণ/রৌপ্য রাজযোগ",
+                    "মূলাঙ্ক, ভাগ্যাঙ্ক, কুয়া ও ব্যক্তিগত বর্ষ — শুভ দিন, রং ও দিকনির্দেশ",
+                    "নাম ও ডাকনাম সংখ্যাতত্ত্ব: ক্যালডিয়ান যোগফল, অক্ষরের গুণ, ধ্বনি ও শুভ বানান",
+                    "প্রাথমিক মোবাইল বিশ্লেষণ + একাধিক মোবাইল নম্বরের তুলনামূলক স্কোর",
+                    "ঐচ্ছিক ব্যবসা/ব্র্যান্ড নাম, গাড়ির নম্বর ও ব্যাংক অ্যাকাউন্টের শুভত্ব বিচার",
+                    "নিউমেরোলজি দশা: চলতি দশা ও তারিখসহ ৪৫ বছরের সম্পূর্ণ চক্র",
+                    "প্রতিকার: বীজ মন্ত্র, দান, রত্ন, রুদ্রাক্ষ ও ক্রিস্টাল",
                 ],
                 [
-                    "वैदिक लो शु ग्रिड — दोहराए और अनुपस्थित अंक, तल और योग",
-                    "मूलांक, भाग्यांक, कुआ और व्यक्तिगत वर्ष — शुभ दिन, रंग और अंक",
-                    "नाम अंक ज्योतिष: कैल्डियन योग, संयुक्त अंक का अर्थ और उपयुक्त वर्तनी",
-                    "मोबाइल नंबर विश्लेषण: योग, अंक जोड़े, ग्रिड आकृतियाँ और अनुकूलता",
-                    "अंक दशा: चल रही दशा और तारीखों सहित पूरा चक्र",
-                    "उपाय: मंत्र, दान, रत्न, रुद्राक्ष और क्रिस्टल",
+                    "वैदिक 3-1-9 लो शु ग्रिड — दोहराए व अनुपस्थित अंक, तल और सुवर्ण/रजत राजयोग",
+                    "मूलांक, भाग्यांक, कुआ और व्यक्तिगत वर्ष — शुभ दिन, रंग और दिशा",
+                    "नाम व उपनाम अंक ज्योतिष: कैल्डियन योग, अक्षर गुण, ध्वनि व शुभ वर्तनी सुधार",
+                    "प्रमुख मोबाइल विश्लेषण + अतिरिक्त मोबाइल नंबरों की तुलनात्मक रैंकिंग",
+                    "वैकल्पिक व्यवसाय/ब्रांड नाम, वाहन प्लेट व बैंक खाता धन-प्रवाह ऑडिट",
+                    "अंक दशा: चल रही दशा और तारीखों सहित 45-वर्षीय चक्र",
+                    "उपाय: बीज मंत्र, दान, रत्न, रुद्राक्ष और क्रিস্টल",
                 ],
             ),
             faq=[
@@ -351,12 +355,12 @@ def _default_products() -> list[ReportProduct]:
                         "क्या जानकारी देनी होगी?",
                     ),
                     answer=_t(
-                        "Your full name as you use it, your date of birth and your 10-digit "
-                        "mobile number. Birth time and place are not needed.",
-                        "আপনি যে নাম ব্যবহার করেন সেই পুরো নাম, জন্মতারিখ ও ১০ অঙ্কের মোবাইল নম্বর। "
-                        "জন্মের সময় বা স্থান লাগে না।",
-                        "आप जिस नाम का उपयोग करते हैं वह पूरा नाम, जन्म तिथि और 10 अंकों का मोबाइल नंबर। "
-                        "जन्म समय या स्थान की आवश्यकता नहीं है।",
+                        "Your full name as you use it, date of birth and 10-digit mobile number are essential. "
+                        "You can also optionally add calling names, extra mobile numbers to compare, a business name, vehicle plate and bank account number.",
+                        "আপনার পুরো নাম, জন্মতারিখ ও ১০ অঙ্কের মোবাইল নম্বর মূলত প্রয়োজন। "
+                        "চাইলে অতিরিক্ত হিসেবে ডাকনাম, তুলনার জন্য অন্য মোবাইল নম্বর, ব্যবসার নাম, গাড়ির নম্বর ও ব্যাংক অ্যাকাউন্ট নম্বরও যোগ করতে পারবেন।",
+                        "आपका पूरा नाम, जन्म तिथि और 10 अंकों का मोबाइल नंबर मुख्य रूप से आवश्यक हैं। "
+                        "आप चाहें तो वैकल्पिक रूप से उपनाम, तुलना के लिए अतिरिक्त मोबाइल नंबर, व्यवसाय नाम, वाहन संख्या और बैंक खाता नंबर भी जोड़ सकते हैं।",
                     ),
                 ),
                 FaqItem(
@@ -377,7 +381,7 @@ def _default_products() -> list[ReportProduct]:
             allow_unknown_time=True,
             price_paise=0,
             price_coins=DEFAULT_COINS,
-            sort=35,
+            sort=40,
         ),
     ]
 
@@ -393,6 +397,12 @@ async def ensure_default_products() -> int:
             added += 1
         except Exception:  # noqa: BLE001 - another instance inserted it first
             logger.debug("Report product {} already present", product.slug)
+    # Keep legacy varshphal-2027 retired from active public storefront listings
+    # while leaving historical orders readable/downloadable.
+    await ReportProduct.find(
+        ReportProduct.slug == "varshphal-2027",
+        ReportProduct.active == True,  # noqa: E712
+    ).update({"$set": {"active": False}})
     if added:
         logger.info("Report Store: added {} default product(s), inactive until priced", added)
     return added

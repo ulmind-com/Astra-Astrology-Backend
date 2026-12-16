@@ -48,7 +48,10 @@ def _sections(person: ReportPerson, data: dict, lang: str) -> str:
         + npdf._grid(nd, lang)
         + npdf._dasha(nd, lang)
         + npdf._name(nd, data["name_correction"], lang)
+        + npdf._calling_names(data, nd, lang)
         + npdf._mobile(nd, lang)
+        + npdf._mobile_compare(data, lang)
+        + npdf._business_and_assets(data, nd, lang)
         + npdf._remedies(nd, lang)
     )
 
@@ -116,3 +119,38 @@ def test_the_pdf_builds_from_the_saved_snapshot(lang: str) -> None:
         text = "".join(page.get_text() for page in doc)
     assert "Asha Sharma" in text
     assert "9876543210" in text or "৯৮৭৬৫৪৩২১০" in text
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_numerology_pdf_supports_full_dynamic_options_and_masks_bank(lang: str) -> None:
+    person = _person("Samiran Samanta", 25, 10, 1995, "male")
+    opts = {
+        "calling_names": ["Sam", "Sami"],
+        "compare_mobiles": ["9123456780", "9988776655"],
+        "profession": "technology",
+        "business_name": "DivinLink Labs",
+        "business_industry": "technology",
+        "vehicle_number": "WB02AB1234",
+        "bank_account_number": "501009988776655",
+        "prediction_year": 2027,
+    }
+    data = npdf.build_numerology_data(person, "9876543210", lang, options=opts)
+    assert len(data["calling_names"]) == 2
+    assert len(data["mobile_comparison"]["items"]) == 3
+    assert data["business_analysis"]["brand_name"] == "DivinLink Labs"
+    assert data["vehicle_audit"]["input_string"] == "WB02AB1234"
+    assert data["bank_audit"]["masked_account"] == "••••6655"
+    assert "501009988776655" not in str(data["bank_audit"])
+
+    html = _DEVA_SPAN.sub("", _sections(person, data, lang))
+    assert npdf.fits_script(html, lang), f"script mismatch in {lang}"
+
+    pdf = npdf.render_numerology_pdf_from_data(person, lang, data)
+    assert pdf.startswith(b"%PDF")
+    with pymupdf.open("pdf", pdf) as doc:
+        assert len(doc) >= 7
+        text = "".join(page.get_text() for page in doc)
+    assert "DivinLink Labs" in text
+    assert "WB02AB1234" in text
+    assert "••••6655" in text
+    assert "501009988776655" not in text

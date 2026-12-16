@@ -81,6 +81,90 @@ class ReportPersonIn(BaseModel):
         return self
 
 
+class NumerologyOptionsIn(BaseModel):
+    """Optional extra inputs buyers may include in the Complete Numerology Report."""
+
+    calling_names: list[str] = Field(default_factory=list, max_length=5)
+    calling_names_count: int | None = Field(default=None, ge=1, le=10)
+    compare_mobiles: list[str] = Field(default_factory=list, max_length=5)
+    profession: str | None = Field(default=None, max_length=40)
+    business_name: str | None = Field(default=None, max_length=100)
+    business_industry: str | None = Field(default=None, max_length=40)
+    vehicle_number: str | None = Field(default=None, max_length=32)
+    bank_account_number: str | None = Field(default=None, max_length=32)
+    prediction_year: int | None = Field(default=None, ge=2024, le=2035)
+
+    @field_validator("calling_names")
+    @classmethod
+    def _clean_calling_names(cls, items: list[str]) -> list[str]:
+        out: list[str] = []
+        seen: set[str] = set()
+        for raw in items:
+            s = " ".join(str(raw).split())[:80]
+            if s and s.lower() not in seen:
+                seen.add(s.lower())
+                out.append(s)
+        return out[:5]
+
+    @field_validator("compare_mobiles")
+    @classmethod
+    def _clean_compare_mobiles(cls, items: list[str]) -> list[str]:
+        out: list[str] = []
+        seen: set[str] = set()
+        for raw in items:
+            digits = "".join(ch for ch in str(raw) if ch.isdigit())
+            if not digits:
+                continue
+            if len(digits) == 12 and digits.startswith("91"):
+                digits = digits[2:]
+            elif len(digits) == 11 and digits.startswith("0"):
+                digits = digits[1:]
+            if len(digits) != 10:
+                raise ValueError("Compare mobile numbers must each be 10 digits.")
+            if digits not in seen:
+                seen.add(digits)
+                out.append(digits)
+        return out[:5]
+
+    @field_validator(
+        "profession",
+        "business_name",
+        "business_industry",
+        "vehicle_number",
+        "bank_account_number",
+    )
+    @classmethod
+    def _strip_optional(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = " ".join(v.split())
+        return v or None
+
+    def to_template_options(self) -> dict[str, Any]:
+        opts: dict[str, Any] = {}
+        if self.calling_names:
+            opts["calling_names"] = list(self.calling_names)
+            opts["calling_names_count"] = max(
+                self.calling_names_count or 1, 1 + len(self.calling_names)
+            )
+        elif self.calling_names_count and self.calling_names_count > 1:
+            opts["calling_names_count"] = self.calling_names_count
+        if self.compare_mobiles:
+            opts["compare_mobiles"] = list(self.compare_mobiles)
+        if self.profession:
+            opts["profession"] = self.profession
+        if self.business_name:
+            opts["business_name"] = self.business_name
+            opts["business_industry"] = self.business_industry or "technology"
+        if self.vehicle_number:
+            opts["vehicle_number"] = self.vehicle_number
+        if self.bank_account_number:
+            opts["bank_account_number"] = self.bank_account_number
+        if self.prediction_year is not None:
+            opts["prediction_year"] = self.prediction_year
+        return opts
+
+
 class ReportCheckoutIn(BaseModel):
     product_slug: str = Field(min_length=1, max_length=80)
     language: Lang = "en"
@@ -88,6 +172,9 @@ class ReportCheckoutIn(BaseModel):
     partner: ReportPersonIn | None = None
     email: EmailStr | None = Field(
         default=None, description="Where to send the report; defaults to the account email"
+    )
+    options: NumerologyOptionsIn | None = Field(
+        default=None, description="Optional extra inputs (used for numerology reports)"
     )
 
 
