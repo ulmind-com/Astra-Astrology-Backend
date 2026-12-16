@@ -202,8 +202,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
             from app.services.report_store import catalog as report_catalog
             from app.services.report_store import orders as report_orders
 
-            await report_catalog.ensure_default_products()
+            # The sweep moves paid orders along, so it starts even if seeding fails.
             report_store_task = asyncio.create_task(report_orders.sweeper_loop())
+            try:
+                await report_catalog.ensure_default_products()
+            except Exception as e:
+                logger.error("Could not add the default Report Store products: {}", e)
         except Exception as e:
             logger.warning("Could not start the Report Store sweep: {}", e)
 

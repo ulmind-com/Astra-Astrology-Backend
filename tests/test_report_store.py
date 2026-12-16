@@ -20,6 +20,7 @@ import pytest
 from httpx import AsyncClient
 
 from app.core.config import settings as app_settings
+from app.core.exceptions import BadRequestError
 from app.models.report_store import ReportOrder, ReportOrderStatus, ReportProduct
 from app.services.report_store import orders as report_orders
 from app.services.storage import UploadResult
@@ -519,3 +520,114 @@ async def test_nobody_else_can_see_or_download_an_order(
     assert verify.status_code == 404
     admin_list = await client.get(f"{P}/admin/reports/orders", headers=stranger)
     assert admin_list.status_code in (401, 403)
+
+
+# ----------------------------------------------------------- free reports
+
+
+async def test_a_free_report_skips_payment_and_is_delivered(
+    client: AsyncClient, rzp: _FakeRazorpay, builds: list[str]
+) -> None:
+    await _product(price_paise=0)
+    headers = await signed_in(client, "rs_free1@test.dev")
+    checkout = await _checkout(client, headers)
+    assert checkout["already_paid"] is True
+    assert checkout["amount_paise"] == 0
+    assert checkout["razorpay_order_id"] is None
+    assert rzp.created == []  # Razorpay is never called for a free report
+
+    order = await _wait_for(checkout["order"]["id"], {S.READY})
+    assert order.verified_via == "free"
+    assert order.razorpay_payment_id is None
+    got = await client.get(f"{P}/reports/orders/{order.id}/download", headers=headers)
+    assert got.status_code == 200
+    assert got.content.startswith(b"%PDF")
+
+    # The same details again return the same order instead of building another.
+    again = await _checkout(client, headers)
+    assert again["order"]["id"] == checkout["order"]["id"]
+    assert await ReportOrder.find(ReportOrder.user_id == order.user_id).count() == 1
+
+
+async def test_free_reports_have_a_daily_limit(
+    client: AsyncClient, rzp: _FakeRazorpay, builds: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _product(price_paise=0)
+    monkeypatch.setattr(report_orders, "FREE_DAILY_LIMIT", 2)
+    headers = await signed_in(client, "rs_free2@test.dev")
+    await _checkout(client, headers, person=_person(name="One"))
+    await _checkout(client, headers, person=_person(name="Two"))
+    resp = await client.post(
+        f"{P}/reports/checkout",
+        headers=headers,
+        json={"product_slug": "kundli-report", "language": "en", "person": _person(name="Three")},
+    )
+    assert resp.status_code == 400
+    assert resp.json()["error_code"] == "free_report_limit"
+
+
+async def test_a_free_report_that_fails_twice_is_marked_failed_not_refunded(
+    client: AsyncClient, rzp: _FakeRazorpay, builds: list[str]
+) -> None:
+    await _product(price_paise=0)
+    builds.extend(["fail", "fail"])
+    headers = await signed_in(client, "rs_free3@test.dev")
+    checkout = await _checkout(client, headers)
+    order = await _wait_for(checkout["order"]["id"], {S.FAILED})
+    assert order.attempts == 2
+    assert rzp.refunds == []
+    got = await client.get(f"{P}/reports/orders/{order.id}", headers=headers)
+    assert got.json()["data"]["stage"] == "failed"
+    with pytest.raises(BadRequestError):
+        await report_orders.start_refund(order, reason="test", admin=True)
+
+
+# -------------------------------------------------------------- numerology
+
+
+async def test_numerology_needs_a_mobile_number_but_no_place(
+    client: AsyncClient, rzp: _FakeRazorpay, builds: list[str]
+) -> None:
+    await _product("numerology-report", price_paise=0)
+    headers = await signed_in(client, "rs_num1@test.dev")
+    person = {
+        "name": "Asha Sharma",
+        "gender": "female",
+        "day": 12,
+        "month": 1,
+        "year": 1995,
+        "time_known": False,
+    }
+    body = {"product_slug": "numerology-report", "language": "hi", "person": person}
+    resp = await client.post(f"{P}/reports/checkout", headers=headers, json=body)
+    assert resp.status_code == 400
+    assert resp.json()["error_code"] == "mobile_required"
+
+    bad = {**body, "person": {**person, "mobile_number": "12345"}}
+    assert (
+        await client.post(f"{P}/reports/checkout", headers=headers, json=bad)
+    ).status_code == 422
+
+    ok = {**body, "person": {**person, "mobile_number": "+91 98765-43210"}}
+    resp = await client.post(f"{P}/reports/checkout", headers=headers, json=ok)
+    assert resp.status_code == 200, resp.text
+    data = resp.json()["data"]
+    order = await _wait_for(data["order"]["id"], {S.READY})
+    assert order.person.mobile == "9876543210"
+    assert order.person.place == ""
+    assert data["order"]["person"]["mobile"] == "9876543210"
+
+
+async def test_other_reports_still_need_a_place(client: AsyncClient, rzp: _FakeRazorpay) -> None:
+    await _product()
+    headers = await signed_in(client, "rs_num2@test.dev")
+    person = _person()
+    for key in ("place", "latitude", "longitude", "timezone_name"):
+        person.pop(key)
+    resp = await client.post(
+        f"{P}/reports/checkout",
+        headers=headers,
+        json={"product_slug": "kundli-report", "language": "en", "person": person},
+    )
+    assert resp.status_code == 400
+    assert resp.json()["error_code"] == "birth_place_required"

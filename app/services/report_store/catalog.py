@@ -287,6 +287,89 @@ def _default_products() -> list[ReportProduct]:
             price_paise=89_900,
             sort=40,
         ),
+        ReportProduct(
+            slug="numerology-report",
+            template=ReportTemplate.NUMEROLOGY,
+            title=_t(
+                "Complete Numerology Report", "সম্পূর্ণ নিউমেরোলজি রিপোর্ট", "सम्पूर्ण अंक ज्योतिष रिपोर्ट"
+            ),
+            subtitle=_t(
+                "Your name, date of birth and mobile number, read together",
+                "আপনার নাম, জন্মতারিখ ও মোবাইল নম্বর একসাথে বিশ্লেষণ",
+                "आपका नाम, जन्म तिथि और मोबाइल नंबर, एक साथ विश्लेषण",
+            ),
+            description=_t(
+                "A complete numerology reading: your Lo Shu grid, Mulank, Bhagyank and Kua, "
+                "how well your name and mobile number suit them, the numerology dasha you are in "
+                "and remedies for what is missing.",
+                "সম্পূর্ণ নিউমেরোলজি বিশ্লেষণ: আপনার লো শু গ্রিড, মূলাঙ্ক, ভাগ্যাঙ্ক ও কুয়া, "
+                "আপনার নাম ও মোবাইল নম্বর তাদের সাথে কতটা মানানসই, চলতি নিউমেরোলজি দশা "
+                "এবং যা নেই তার প্রতিকার।",
+                "सम्पूर्ण अंक ज्योतिष विश्लेषण: आपका लो शु ग्रिड, मूलांक, भाग्यांक और कुआ, "
+                "आपका नाम और मोबाइल नंबर उनसे कितना मेल खाते हैं, चल रही अंक दशा "
+                "और जो अंक नहीं हैं उनके उपाय।",
+            ),
+            whats_inside=_l(
+                [
+                    "Vedic Lo Shu grid with repeated and missing numbers, planes and yogas",
+                    "Mulank, Bhagyank, Kua and personal year, with lucky days, colours and numbers",
+                    "Name numerology: Chaldean total, compound meaning and better spellings",
+                    "Mobile number analysis: total, digit pairs, grid shapes and compatibility",
+                    "Numerology dasha: running period and the full cycle with dates",
+                    "Remedies: mantra, charity, gemstone, rudraksha and crystals",
+                ],
+                [
+                    "বৈদিক লো শু গ্রিড — পুনরাবৃত্ত ও অনুপস্থিত সংখ্যা, স্তর ও যোগ",
+                    "মূলাঙ্ক, ভাগ্যাঙ্ক, কুয়া ও ব্যক্তিগত বর্ষ — শুভ দিন, রং ও সংখ্যা",
+                    "নাম সংখ্যাতত্ত্ব: ক্যালডিয়ান যোগফল, যৌগিক অর্থ ও উপযুক্ত বানান",
+                    "মোবাইল নম্বর বিশ্লেষণ: যোগফল, অঙ্কজোড়া, গ্রিডের আকার ও সামঞ্জস্য",
+                    "নিউমেরোলজি দশা: চলতি দশা ও তারিখসহ সম্পূর্ণ চক্র",
+                    "প্রতিকার: মন্ত্র, দান, রত্ন, রুদ্রাক্ষ ও ক্রিস্টাল",
+                ],
+                [
+                    "वैदिक लो शु ग्रिड — दोहराए और अनुपस्थित अंक, तल और योग",
+                    "मूलांक, भाग्यांक, कुआ और व्यक्तिगत वर्ष — शुभ दिन, रंग और अंक",
+                    "नाम अंक ज्योतिष: कैल्डियन योग, संयुक्त अंक का अर्थ और उपयुक्त वर्तनी",
+                    "मोबाइल नंबर विश्लेषण: योग, अंक जोड़े, ग्रिड आकृतियाँ और अनुकूलता",
+                    "अंक दशा: चल रही दशा और तारीखों सहित पूरा चक्र",
+                    "उपाय: मंत्र, दान, रत्न, रुद्राक्ष और क्रिस्टल",
+                ],
+            ),
+            faq=[
+                FaqItem(
+                    question=_t(
+                        "What do I need to give?",
+                        "কী কী তথ্য দিতে হবে?",
+                        "क्या जानकारी देनी होगी?",
+                    ),
+                    answer=_t(
+                        "Your full name as you use it, your date of birth and your 10-digit "
+                        "mobile number. Birth time and place are not needed.",
+                        "আপনি যে নাম ব্যবহার করেন সেই পুরো নাম, জন্মতারিখ ও ১০ অঙ্কের মোবাইল নম্বর। "
+                        "জন্মের সময় বা স্থান লাগে না।",
+                        "आप जिस नाम का उपयोग करते हैं वह पूरा नाम, जन्म तिथि और 10 अंकों का मोबाइल नंबर। "
+                        "जन्म समय या स्थान की आवश्यकता नहीं है।",
+                    ),
+                ),
+                FaqItem(
+                    question=_t(
+                        "How is the report made?", "রিপোর্ট কীভাবে তৈরি হয়?", "रिपोर्ट कैसे बनती है?"
+                    ),
+                    answer=_t(
+                        "DivinLink's numerology engine works out every number from the Chaldean "
+                        "and Vedic rules our numerologists use. It is not written by hand.",
+                        "আমাদের সংখ্যাতত্ত্ববিদদের ব্যবহৃত ক্যালডিয়ান ও বৈদিক নিয়ম মেনে DivinLink-এর "
+                        "নিউমেরোলজি ইঞ্জিন প্রতিটি সংখ্যা গণনা করে। এটি হাতে লেখা নয়।",
+                        "हमारे अंक ज्योतिषियों के कैल्डियन और वैदिक नियमों के अनुसार DivinLink का "
+                        "अंक ज्योतिष इंजन हर अंक की गणना करता है। यह हाथ से नहीं लिखी जाती।",
+                    ),
+                ),
+                _COMMON_FAQ[1],
+            ],
+            allow_unknown_time=True,
+            price_paise=0,
+            sort=35,
+        ),
     ]
 
 

@@ -22,20 +22,48 @@ class ReportPersonIn(BaseModel):
     time_known: bool = True
     hour: int | None = Field(default=None, ge=0, le=23, description="24-hour clock")
     minute: int | None = Field(default=None, ge=0, le=59)
-    place: str = Field(min_length=2, max_length=200)
-    latitude: float = Field(ge=-90.0, le=90.0)
-    longitude: float = Field(ge=-180.0, le=180.0)
-    timezone_name: str = Field(
-        min_length=3, max_length=64, description="IANA zone of the birth place"
+    #: Required for every report except numerology (checked at checkout).
+    place: str | None = Field(default=None, min_length=2, max_length=200)
+    latitude: float | None = Field(default=None, ge=-90.0, le=90.0)
+    longitude: float | None = Field(default=None, ge=-180.0, le=180.0)
+    timezone_name: str | None = Field(
+        default=None, min_length=3, max_length=64, description="IANA zone of the birth place"
     )
+    #: Numerology only. Spaces, dashes and a +91 / 0 prefix are accepted.
+    mobile_number: str | None = Field(default=None, max_length=20)
 
     @field_validator("name", "place")
     @classmethod
-    def _strip(cls, v: str) -> str:
+    def _strip(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
         v = " ".join(v.split())
         if not v:
             raise ValueError("must not be empty")
         return v
+
+    @field_validator("mobile_number")
+    @classmethod
+    def _mobile(cls, v: str | None) -> str | None:
+        if v is None or not v.strip():
+            return None
+        digits = "".join(ch for ch in v if ch.isdigit())
+        if len(digits) == 12 and digits.startswith("91"):
+            digits = digits[2:]
+        elif len(digits) == 11 and digits.startswith("0"):
+            digits = digits[1:]
+        if len(digits) != 10:
+            raise ValueError("Enter a 10-digit mobile number.")
+        return digits
+
+    @property
+    def has_place(self) -> bool:
+        return bool(
+            self.place
+            and self.latitude is not None
+            and self.longitude is not None
+            and self.timezone_name
+        )
 
     @model_validator(mode="after")
     def _check(self) -> ReportPersonIn:
@@ -99,6 +127,7 @@ class ReportPersonOut(BaseModel):
     birth: str  # "DD/MM/YYYY HH:MM" in the birth place's time
     time_known: bool
     place: str
+    mobile: str | None = None
 
 
 class ReportOrderOut(BaseModel):
@@ -173,7 +202,8 @@ class ReportProductUpdateIn(BaseModel):
     description: LocalizedTextIn | None = None
     whats_inside: LocalizedListIn | None = None
     faq: list[FaqIn] | None = Field(default=None, max_length=20)
-    price_paise: int | None = Field(default=None, ge=100, le=10_000_000)
+    #: 0 makes the report free: no payment step, delivered straight away.
+    price_paise: int | None = Field(default=None, ge=0, le=10_000_000)
     mrp_paise: int | None = Field(default=None, ge=0, le=10_000_000)
     clear_mrp: bool = False
     languages: list[Lang] | None = Field(default=None, min_length=1)
@@ -230,9 +260,9 @@ class AdminReportOrderOut(ReportOrderOut):
 
 class ReportProductCreateIn(ReportProductUpdateIn):
     slug: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{2,60}$")
-    template: Literal["kundli", "lal_kitab", "milan", "varshphal"]
+    template: Literal["kundli", "lal_kitab", "milan", "varshphal", "numerology"]
     title: LocalizedTextIn  # type: ignore[assignment]
-    price_paise: int = Field(ge=100, le=10_000_000)  # type: ignore[assignment]
+    price_paise: int = Field(ge=0, le=10_000_000)  # type: ignore[assignment]
 
 
 class AdminRefundIn(BaseModel):

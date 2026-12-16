@@ -29,6 +29,7 @@ class ReportTemplate(StrEnum):
     LAL_KITAB = "lal_kitab"
     MILAN = "milan"
     VARSHPHAL = "varshphal"
+    NUMEROLOGY = "numerology"
 
 
 class ReportOrderStatus(StrEnum):
@@ -40,6 +41,7 @@ class ReportOrderStatus(StrEnum):
     READY = "ready"  # PDF stored; downloadable
     REFUND_PENDING = "refund_pending"  # the PDF could not be made; refund asked for
     REFUNDED = "refunded"  # Razorpay confirmed the refund
+    FAILED = "failed"  # a free (₹0) order whose report could not be made; nothing to refund
 
 
 #: States in which money has been taken and not returned.
@@ -92,7 +94,8 @@ class ReportProduct(TimestampedDocument):
     whats_inside: LocalizedList = Field(default_factory=LocalizedList)
     faq: list[FaqItem] = Field(default_factory=list)
 
-    price_paise: int = Field(gt=0)
+    #: 0 = free: the order skips payment and is built straight away.
+    price_paise: int = Field(ge=0)
     #: A price the product really sold at; shown struck through only if higher.
     mrp_paise: int | None = None
     languages: list[str] = Field(default_factory=lambda: ["en", "bn", "hi"])
@@ -124,12 +127,15 @@ class ReportPerson(BaseModel):
     minute: int
     #: False when the buyer ticked "I don't know my exact birth time" (12:00 used).
     time_known: bool = True
-    place: str
-    latitude: float
-    longitude: float
-    timezone_name: str
+    #: Empty for numerology, which needs no birth place.
+    place: str = ""
+    latitude: float = 0.0
+    longitude: float = 0.0
+    timezone_name: str = "Asia/Kolkata"
     #: Offset at the birth instant, hours east of UTC.
-    timezone: float
+    timezone: float = 5.5
+    #: 10-digit mobile number, for the numerology report only.
+    mobile: str | None = None
 
 
 class ReportOrder(TimestampedDocument):
@@ -150,7 +156,7 @@ class ReportOrder(TimestampedDocument):
     input_key: str | None = None
 
     # Money, frozen when the order was opened.
-    amount_paise: int = Field(gt=0)
+    amount_paise: int = Field(ge=0)  # 0 for a free report
     currency: str = "INR"
     razorpay_order_id: str | None = None
     razorpay_payment_id: str | None = None

@@ -68,6 +68,8 @@ MAX_BUILD_ATTEMPTS = 2
 MAX_EMAIL_ATTEMPTS = 5
 MAX_REFUND_ATTEMPTS = 12
 CLAIM_FOR = timedelta(minutes=2)
+#: Free (₹0) reports one account may order in a day; stops a script from filling the queue.
+FREE_DAILY_LIMIT = 20
 SWEEP_SECONDS = 20
 SWEEP_BATCH = 25
 _CLAIMED = "claimed:"  # job_id while a failed attempt is being retried or refunded
@@ -139,6 +141,7 @@ _STAGES = {
     S.READY: "ready",
     S.REFUND_PENDING: "refund_in_progress",
     S.REFUNDED: "refunded",
+    S.FAILED: "failed",
 }
 
 
@@ -147,7 +150,12 @@ def _person_out(p: ReportPerson) -> ReportPersonOut:
     if p.time_known:
         birth += f" {p.hour:02d}:{p.minute:02d}"
     return ReportPersonOut(
-        name=p.name, gender=p.gender, birth=birth, time_known=p.time_known, place=p.place
+        name=p.name,
+        gender=p.gender,
+        birth=birth,
+        time_known=p.time_known,
+        place=p.place,
+        mobile=p.mobile,
     )
 
 
@@ -204,10 +212,24 @@ def admin_order_out(order: ReportOrder) -> AdminReportOrderOut:
 # ---------------------------------------------------------------- checkout
 
 
-def _person(p: ReportPersonIn) -> ReportPerson:
+def _person(p: ReportPersonIn, *, numerology: bool = False) -> ReportPerson:
     from app.services.astrology.timezone_resolver import offset_for_zone_at
 
     assert p.hour is not None and p.minute is not None  # set by the validator
+    if numerology:
+        # Name, date of birth and mobile only: no time or place is used.
+        return ReportPerson(
+            name=p.name,
+            gender=p.gender,
+            day=p.day,
+            month=p.month,
+            year=p.year,
+            hour=12,
+            minute=0,
+            time_known=False,
+            mobile=p.mobile_number,
+        )
+    assert p.place and p.timezone_name and p.latitude is not None and p.longitude is not None
     try:
         tz = offset_for_zone_at(p.timezone_name, p.year, p.month, p.day, p.hour, p.minute)
     except ValueError as exc:
@@ -279,7 +301,17 @@ async def checkout(user: User, data: ReportCheckoutIn) -> ReportCheckoutOut:
             "This report needs the partner's birth details too.", error_code="partner_required"
         )
     inputs = [data.person] + ([data.partner] if product.couple and data.partner else [])
-    if not product.allow_unknown_time and any(not p.time_known for p in inputs):
+    numerology = product.template == ReportTemplate.NUMEROLOGY
+    if numerology:
+        if not data.person.mobile_number:
+            raise BadRequestError(
+                "This report needs a 10-digit mobile number.", error_code="mobile_required"
+            )
+    elif any(not p.has_place for p in inputs):
+        raise BadRequestError(
+            "Please pick the place of birth from the list.", error_code="birth_place_required"
+        )
+    if not numerology and not product.allow_unknown_time and any(not p.time_known for p in inputs):
         raise BadRequestError(
             "This report needs the exact time of birth.", error_code="birth_time_required"
         )
@@ -294,7 +326,8 @@ async def checkout(user: User, data: ReportCheckoutIn) -> ReportCheckoutOut:
             raise BadRequestError(
                 f"The year of birth is after {year}.", error_code="birth_after_report_year"
             )
-    if not settings.razorpay_configured:
+    free = product.price_paise == 0
+    if not free and not settings.razorpay_configured:
         raise ServiceUnavailableError(
             "Payments are not available right now.", error_code="payments_unavailable"
         )
@@ -304,8 +337,11 @@ async def checkout(user: User, data: ReportCheckoutIn) -> ReportCheckoutOut:
             "An email address is needed to send the report.", error_code="email_required"
         )
 
-    people = [_person(p) for p in inputs]
+    people = [_person(p, numerology=numerology) for p in inputs]
     key = _input_key(str(user.id), product.slug, data.language, email, people)
+
+    if free:
+        return await _free_checkout(user, data, product, people, email, key)
 
     # The same details again within a short time: a double click, the back
     # button, or a retry after a failed payment. Reuse that order, but first
@@ -393,6 +429,87 @@ async def checkout(user: User, data: ReportCheckoutIn) -> ReportCheckoutOut:
         user.id,
     )
     return _checkout_out(order, user)
+
+
+async def _free_checkout(
+    user: User,
+    data: ReportCheckoutIn,
+    product: Any,
+    people: list[ReportPerson],
+    email: str,
+    key: str,
+) -> ReportCheckoutOut:
+    """A ₹0 report: no gateway. Same details again return the same order."""
+    since = _now() - timedelta(days=1)
+    same = (
+        await ReportOrder.find(
+            ReportOrder.user_id == user.id,
+            ReportOrder.input_key == key,
+            {"amount_paise": 0},
+            {"status": {"$in": [S.PAID.value, S.GENERATING.value, S.READY.value]}},
+            {"created_at": {"$gt": since}},
+        )
+        .sort("-created_at")
+        .limit(1)
+        .to_list()
+    )
+    if same:
+        return _checkout_out(same[0], user, already_paid=True)
+    today = await ReportOrder.find(
+        ReportOrder.user_id == user.id,
+        {"amount_paise": 0},
+        {"created_at": {"$gt": since}},
+    ).count()
+    if today >= FREE_DAILY_LIMIT:
+        raise BadRequestError(
+            "You have reached today's limit of free reports. Please try again tomorrow.",
+            error_code="free_report_limit",
+        )
+
+    order = ReportOrder(
+        order_number=_order_number(),
+        user_id=user.id,
+        product_id=product.id,
+        product_slug=product.slug,
+        template=product.template,
+        template_options=dict(product.template_options),
+        title=product.title.get(data.language),
+        person=people[0],
+        partner=people[1] if len(people) > 1 else None,
+        language=data.language,
+        email=email,
+        input_key=key,
+        amount_paise=0,
+        currency="INR",
+    )
+    from app.services.report_store.builders import report_filename
+
+    order.filename = report_filename(order)
+    for _ in range(3):
+        try:
+            await order.insert()
+            break
+        except DuplicateKeyError:
+            order.id = None
+            order.order_number = _order_number()
+    else:  # pragma: no cover - 36^6 numbers a day
+        raise ServiceUnavailableError("Please try again.", error_code="order_number_busy")
+
+    await _set(
+        order,
+        S.CREATED,
+        {
+            "status": S.PAID.value,
+            "verified_via": "free",
+            "payment_method": "free",
+            "paid_at": _now(),
+        },
+    )
+    order = await queue_generation(await _reload(order.id))
+    logger.info(
+        "Free report order {} opened: {} for user {}", order.order_number, product.slug, user.id
+    )
+    return _checkout_out(order, user, already_paid=True)
 
 
 # ----------------------------------------------------------------- payment
@@ -576,7 +693,11 @@ async def _run_json_build(order_id: str, expected_job_id: str) -> None:
                 order.attempts,
             )
             fresh = await ReportOrder.get(order.id)
-            if fresh is not None and fresh.status == S.GENERATING and fresh.job_id == expected_job_id:
+            if (
+                fresh is not None
+                and fresh.status == S.GENERATING
+                and fresh.job_id == expected_job_id
+            ):
                 await _retry_or_refund(fresh, "generation_failed")
             return
         await deliver_json(order, data)
@@ -584,7 +705,7 @@ async def _run_json_build(order_id: str, expected_job_id: str) -> None:
 
 async def queue_generation(order: ReportOrder, *, force: bool = False) -> ReportOrder:
     """Queues pure-JSON report generation (stored in MongoDB; no PDF binary stored)."""
-    allowed: tuple[S, ...] = (S.PAID, S.GENERATING) + ((S.READY,) if force else ())
+    allowed: tuple[S, ...] = (S.PAID, S.GENERATING) + ((S.READY, S.FAILED) if force else ())
     if order.status not in allowed:
         return order
 
@@ -606,7 +727,9 @@ async def queue_generation(order: ReportOrder, *, force: bool = False) -> Report
         oid = str(fresh.id)
         task = asyncio.create_task(_run_json_build(oid, job_id))
         _BUILD_TASKS[oid] = task
-        task.add_done_callback(lambda t, k=oid: _BUILD_TASKS.pop(k, None) if _BUILD_TASKS.get(k) is t else None)
+        task.add_done_callback(
+            lambda t, k=oid: _BUILD_TASKS.pop(k, None) if _BUILD_TASKS.get(k) is t else None
+        )
     return fresh
 
 
@@ -666,6 +789,15 @@ async def _retry_or_refund(order: ReportOrder, reason: str) -> ReportOrder:
             reason,
         )
         return await queue_generation(order)
+    if order.amount_paise == 0:
+        # Nothing was paid, so nothing to refund: mark it failed and tell the buyer.
+        logger.error(
+            "Free report order {} failed {} times ({})", order.order_number, order.attempts, reason
+        )
+        await _set(order, S.GENERATING, {"status": S.FAILED.value, "failure_reason": reason[:300]})
+        fresh = await _reload(order.id)
+        _publish(fresh)
+        return fresh
     logger.error(
         "Report order {} failed {} times ({}); refunding",
         order.order_number,
@@ -746,6 +878,10 @@ async def start_refund(order: ReportOrder, *, reason: str, admin: bool = False) 
     )
     if order.status not in allowed:
         raise BadRequestError("This order cannot be refunded now.", error_code="refund_not_allowed")
+    if order.amount_paise == 0:
+        raise BadRequestError(
+            "A free report has nothing to refund.", error_code="free_order_no_refund"
+        )
     first_time = order.status != S.REFUND_PENDING
     await _set(
         order,

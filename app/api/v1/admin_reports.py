@@ -182,6 +182,7 @@ async def regenerate(order_id: str, admin: AdminUser) -> ApiResponse[AdminReport
         ReportOrderStatus.READY,
         ReportOrderStatus.GENERATING,
         ReportOrderStatus.PAID,
+        ReportOrderStatus.FAILED,
     ):
         raise BadRequestError(
             "Only a paid order can be rebuilt.", error_code="regenerate_not_allowed"

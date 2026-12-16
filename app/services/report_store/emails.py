@@ -110,7 +110,8 @@ async def send_ready(order: ReportOrder, pdf: bytes | None) -> bool:
         f"<p>{t['attached'] if attach else t['not_attached']}</p>"
         f"{_button(t['button'], _reports_url())}"
         f"<p style='font-size:13px;color:#6b7280;'>{t['order']}: <b>{html.escape(order.order_number)}</b>"
-        f" · {t['paid']}: <b>{_rupees(order.amount_paise)}</b></p>"
+        + (f" · {t['paid']}: <b>{_rupees(order.amount_paise)}</b>" if order.amount_paise else "")
+        + "</p>"
         f"<p style='font-size:12px;color:#9ca3af;'>{t['note']}</p>"
     )
     page = render_email(
