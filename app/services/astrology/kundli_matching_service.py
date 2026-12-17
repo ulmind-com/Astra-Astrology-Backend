@@ -890,10 +890,11 @@ def _evaluate_dasha_sandhi(
             if diff_days <= 365:
                 near_pairs.append((bdt, gdt, btr, gtr, diff_days))
 
+    # Only changes still ahead: the messages below say "in the next N days".
     immediate = [
-        (dt, tr, abs((dt - now).days))
+        (dt, tr, (dt - now).days)
         for dt, tr in b_tr + g_tr
-        if abs((dt - now).days) <= 180
+        if 0 <= (dt - now).days <= 180
     ]
 
     if near_pairs:
