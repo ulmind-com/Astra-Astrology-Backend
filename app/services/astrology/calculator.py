@@ -835,12 +835,13 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
         from app.services.astrology.nakshatra_advanced import (
             compute_30_day_tara_calendar,
             compute_abhijit_and_kalachakra,
+            compute_medical_astro_profile,
             compute_namakshar_sound_insight,
             compute_other_planet_nakshatras,
             compute_panchak_pair,
+            compute_partner_star_compatibility,
             get_kalapurusha_body_part,
         )
-        from app.services.astrology.vedic_advanced_charts import calculate_tarabala_and_milan
 
         birth_local_dt = datetime(payload.year, payload.month, payload.day, int(hour), minute, second)
         now_local_naive = (now_dt + timedelta(hours=offset_hours)).replace(tzinfo=None)
@@ -849,22 +850,36 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
         curr_moon_lon = float(daily_tb_data.get("current_moon_longitude", moon_lon))
 
         kalapurusha_bp = get_kalapurusha_body_part(nak_idx, lang_pref)
-        panchak_info = compute_panchak_pair(moon_lon, birth_wd_sun0, curr_moon_lon, today_wd_sun0, lang_pref)
+        medical_profile = compute_medical_astro_profile(
+            star_lord=star_lord,
+            moon_rashi_idx=rashi_idx,
+            chart_planets=chart_planets,
+            lang=lang_pref,
+        )
+        tara_cal_30d = compute_30_day_tara_calendar(
+            swe,
+            sidm_constant,
+            nak_idx,
+            rashi_idx,
+            now_dt.replace(tzinfo=None),
+            offset_hours,
+            lang_pref,
+        )
+        panchak_info = compute_panchak_pair(
+            moon_lon,
+            birth_wd_sun0,
+            curr_moon_lon,
+            today_wd_sun0,
+            lang_pref,
+            calendar_rows=tara_cal_30d,
+        )
         abhijit_info = compute_abhijit_and_kalachakra(
             moon_lon=moon_lon,
             birth_dt=birth_local_dt,
             now_dt=now_local_naive,
             lang=lang_pref,
         )
-        partner_milan = calculate_tarabala_and_milan(nak_idx, lang_pref).get("milan_table", [])
-        tara_cal_30d = compute_30_day_tara_calendar(
-            swe,
-            sidm_constant,
-            nak_idx,
-            now_dt.replace(tzinfo=None),
-            offset_hours,
-            lang_pref,
-        )
+        partner_milan = compute_partner_star_compatibility(nak_idx, rashi_idx, lang_pref)
         other_planet_insights = compute_other_planet_nakshatras(
             asc_nak_idx=asc_nak_idx,
             facts=chart_facts,
@@ -874,6 +889,8 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
         namakshar_sound = compute_namakshar_sound_insight(
             nak_meta["padas"][pada - 1]["namakshar_en"],
             lang_pref,
+            entered_name=payload.name,
+            all_padas=nak_meta["padas"],
         )
     finally:
         swe.set_sid_mode(swe.SIDM_LAHIRI)
@@ -947,6 +964,7 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
         ascendant_pada=asc_pada,
         is_birth_time_estimated=bool(getattr(payload, "unknown_time", False)),
         kalapurusha_body_part=kalapurusha_bp,
+        medical_astro_profile=medical_profile,
         panchak_status=panchak_info,
         abhijit_status=abhijit_info,
         partner_compatibility=partner_milan,

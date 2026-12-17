@@ -671,6 +671,7 @@ class NakshatraCalculateResponse(BaseModel):
 
     # Advanced Client Resource & Classical Engines
     kalapurusha_body_part: dict[str, Any] | None = None
+    medical_astro_profile: dict[str, Any] | None = None
     panchak_status: dict[str, Any] | None = None
     abhijit_status: dict[str, Any] | None = None
     partner_compatibility: list[dict[str, Any]] = Field(default_factory=list)

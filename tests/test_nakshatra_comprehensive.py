@@ -268,3 +268,36 @@ def test_unsupplied_mula_to_revati_retains_classical_techniques_and_abhijit_arc(
     )
     assert abhi["is_abhijit"] is True
     assert abhi["kalachakra_paramayus"] > 0
+    assert len(abhi["kalachakra_mahadashas"]) == 9
+    assert len(abhi["ashtottari_mahadashas"]) == 8
+
+    # Verify Mula..Revati expanded classical rules, Medical Astro & Name-Sound clusters
+    assert len(mula_res.client_rules.classical_techniques) == 4
+    assert mula_res.medical_astro_profile is not None
+    assert len(mula_res.medical_astro_profile["planet_alerts"]) >= 1
+    assert mula_res.thirty_day_tara_calendar[0].get("chandrabala_house") in range(1, 13)
+    assert mula_res.partner_compatibility[0].get("yoni_local")
+
+    # Verify entered name vibration scoring on realistic full name
+    arjun_res = calculate_nakshatra(
+        NakshatraCalculateRequest(
+            name="Arjun Sharma",
+            gender="male",
+            day=15,
+            month=8,
+            year=1947,
+            hour=0,
+            minute=0,
+            period="24H",
+            place="New Delhi",
+            latitude=28.6139,
+            longitude=77.2090,
+            timezone=5.5,
+            ayanamsa="lahiri",
+            language="bn",
+        )
+    )
+    assert arjun_res.namakshar_sound_profile is not None
+    assert arjun_res.namakshar_sound_profile["entered_first_name"] == "ARJUN"
+    assert isinstance(arjun_res.namakshar_sound_profile["entered_sound_score"], int)
+    assert len(arjun_res.namakshar_sound_profile["all_padas_resonance"]) == 4
