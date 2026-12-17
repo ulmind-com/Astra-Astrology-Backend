@@ -209,6 +209,9 @@ class MobileAnalysisResponse(BaseModel):
     last_six_summary: str | None = None
     last_two_digits_alert: str | None = None
     avoid_pairs_flagged: list[str] = Field(default_factory=list)
+    switching_protocol: list[str] = Field(default_factory=list)
+    purpose_pins: list[dict[str, Any]] = Field(default_factory=list)
+    dob_unknown_note: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -457,4 +460,22 @@ class CoupleNumerologyResponse(BaseModel):
     partner_b_fills_a_missing: list[int]
     partner_a_fills_b_missing: list[int]
     summary: str
+
+
+class MobilePinAuditRequest(BaseModel):
+    pin: str = Field(..., min_length=4, max_length=8)
+    mulank: int = Field(default=1, ge=1, le=9)
+    bhagyank: int = Field(default=1, ge=1, le=9)
+    birth_date: str | None = None
+    language: Literal["en", "bn", "hi"] = Field(default="bn")
+
+
+class MobilePinAuditResponse(BaseModel):
+    pin: str
+    total_sum: int
+    root_total: int
+    is_auspicious: bool
+    status: str
+    missing_dob_activated: list[int] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
 

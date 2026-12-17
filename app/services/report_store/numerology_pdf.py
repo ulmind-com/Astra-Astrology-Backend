@@ -827,6 +827,33 @@ def _dasha(nd: dict[str, Any], lang: str) -> str:
                     drows,
                 )
             )
+        sd_slots = insight.get("sd_schedule") or []
+        if sd_slots:
+            sd_rows = [
+                [
+                    esc(num(sl.get("number"), lang)) + (" ◄" if sl.get("is_current") else ""),
+                    esc(_ok(sl.get("planet"), lang) or _planet(sl.get("number"), lang)),
+                    esc(num(sl.get("start_datetime"), lang)),
+                    esc(num(sl.get("end_datetime"), lang)),
+                    esc(_ok(sl.get("relation"), lang)),
+                ]
+                for sl in sd_slots
+            ]
+            out.append(
+                f"<h3>{esc(_t(lang, 'Hourly Sukshma Dasha schedule (active PD)', 'চলতি প্রত্যন্তর্দশার ঘণ্টা-ভিত্তিক সূক্ষ্ম দশা সূচি', 'सक्रिय प्रत्यंतर्दशा की घंटे-वार सूक्ष्म दशा सूची'))}</h3>"
+            )
+            out.append(
+                table(
+                    [
+                        _t(lang, "Number", "সংখ্যা", "अंक"),
+                        _t(lang, "Planet", "গ্রহ", "ग्रह"),
+                        _t(lang, "Start", "শুরু", "प्रारंभ"),
+                        _t(lang, "End", "শেষ", "समाप्ति"),
+                        _t(lang, "Relation", "সম্পর্ক", "संबंध"),
+                    ],
+                    sd_rows,
+                )
+            )
     return "".join(out)
 
 
@@ -1311,6 +1338,12 @@ def _mobile(nd: dict[str, Any], lang: str) -> str:
         out.append(
             f"<h3>{esc(_t(lang, 'Mobile Vastu, Last-6 & Lucky PINs', 'মোবাইল বাস্তু, শেষ ৬ অঙ্ক ও শুভ পিন', 'मोबाइल वास्तु, अंतिम 6 अंक व शुभ पिन'))}</h3>"
             + bullets(extra_notes)
+        )
+    switch_steps = [_ok(s, lang) for s in (mo.get("switching_protocol") or []) if _ok(s, lang)]
+    if switch_steps:
+        out.append(
+            f"<h3>{esc(_t(lang, 'Protocol for switching to a new mobile number', 'নতুন মোবাইল নম্বরে পরিবর্তনের প্রোটোকল', 'नया मोबाइल नंबर अपनाने के नियम'))}</h3>"
+            + bullets(switch_steps)
         )
     return "".join(out)
 

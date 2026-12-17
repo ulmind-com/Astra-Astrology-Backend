@@ -32,13 +32,7 @@ from app.services.astrology.kundli_service import (
     PLANET_NAMES_LOCALIZED,
     calculate_kundli,
 )
-from app.services.astrology.numerology import (
-    calculate_bhagyank,
-    calculate_chaldean_name,
-    calculate_mobile_numerology,
-    calculate_mulank,
-    calculate_vedic_grid,
-)
+from app.services.astrology.numerology import calculate_full_numerology
 from app.services.astrology.rashi_translations import RASHI_TRANSLATIONS
 from app.services.astrology.timezone_resolver import resolve as resolve_timezone
 
@@ -953,54 +947,69 @@ async def _execute_local_tool(
             month = int(arguments.get("month", 1))
             year = int(arguments.get("year", 2000))
             mob = arguments.get("mobile_number")
+            dob_str = f"{year:04d}-{month:02d}-{day:02d}"
 
-            mulank_info = calculate_mulank(day)
-            bhagyank_info = calculate_bhagyank(day, month, year)
-            name_info = calculate_chaldean_name(name)
-            grid_info = calculate_vedic_grid(day, month, year)
-            mob_info = (
-                calculate_mobile_numerology(mob, mulank_info["number"], bhagyank_info["number"])
-                if mob
-                else None
+            full_res = calculate_full_numerology(
+                full_name=name,
+                birth_date_str=dob_str,
+                gender="male",
+                mobile_number=mob,
+                language=norm_lang,
             )
+            vedic_report = full_res.vedic_numerology
+            vedic_missing = [int(m.get("digit")) for m in (vedic_report.missing_numbers if vedic_report else [])]
+            active_vedic_yogas = [
+                m.get(f"name_{norm_lang}") or m.get("name_en")
+                for m in (vedic_report.yogas if vedic_report else [])
+                if m.get("is_active")
+            ]
 
             summary = {
-                "mulank": mulank_info["number"],
-                "mulank_planet": mulank_info["planet"],
-                "mulank_gemstone": mulank_info["gemstone"],
-                "bhagyank": bhagyank_info["number"],
-                "bhagyank_planet": bhagyank_info["planet"],
-                "name_compound_total": name_info["compound_total"],
-                "name_number": name_info["name_number"],
-                "vedic_grid_missing": grid_info.get("missing_numbers", []),
-                "vedic_grid_planes": grid_info.get("planes", {}),
+                "mulank": full_res.mulank.number,
+                "mulank_planet": full_res.mulank.planet,
+                "mulank_gemstone": full_res.mulank.gemstone,
+                "bhagyank": full_res.bhagyank.number,
+                "bhagyank_planet": full_res.bhagyank.planet,
+                "kua_number": full_res.kua_number,
+                "personal_year": full_res.year_prediction_number,
+                "personal_year_summary": full_res.year_prediction_summary,
+                "name_compound_total": full_res.name_analysis.compound_number,
+                "name_number": full_res.name_analysis.single_number,
+                "name_eligibility": full_res.name_analysis.name_number_eligibility,
+                "name_components": full_res.name_analysis.component_breakdown,
+                "vedic_grid_missing": vedic_missing,
+                "active_vedic_yogas": active_vedic_yogas,
+                "dasha_timeline": [d.model_dump() for d in full_res.dasha_timeline],
+                "active_dasha_insight": full_res.active_dasha_insight,
                 "mobile_analysis": (
                     {
-                        "total_sum": mob_info["compound_sum"],
-                        "single_digit": mob_info["single_digit"],
-                        "status": mob_info["compatibility_status"],
-                        "benefic_pairs": mob_info["benefic_pairs_present"],
-                        "malefic_pairs": mob_info["malefic_pairs_present"],
-                        "verdict": mob_info["compound_verdict"],
+                        "total_sum": full_res.mobile_analysis.total_sum,
+                        "single_digit": full_res.mobile_analysis.single_digit,
+                        "benefic_pairs": [p.pair for p in full_res.mobile_analysis.conjunction_pairs if p.category == "Good"],
+                        "malefic_pairs": [p.pair for p in full_res.mobile_analysis.conjunction_pairs if p.category == "Malefic"],
+                        "warnings_avoid": full_res.mobile_analysis.warnings_avoid,
+                        "fourth_aspects": full_res.mobile_analysis.fourth_aspects,
+                        "charging_direction": full_res.mobile_analysis.charging_direction,
+                        "lucky_pins": full_res.mobile_analysis.lucky_pins,
+                        "dob_compensation": full_res.mobile_analysis.missing_dob_compensation,
+                        "verdict": full_res.mobile_analysis.overall_verdict,
                     }
-                    if mob_info
+                    if full_res.mobile_analysis
                     else None
                 ),
             }
-            if norm_lang == "bn":
-                summary["vedic_grid_summary"] = grid_info.get("summary_bn", "")
             tool_citations.append({
                 "source": _narrative(
-                    f"Chaldean & Vedic Numerology (Driver {mulank_info['number']} • Destiny {bhagyank_info['number']})",
-                    f"চ্যালডিয়ান ও বৈদিক সংখ্যাতত্ত্ব (মূলাঙ্ক {mulank_info['number']} • ভাগ্যাঙ্ক {bhagyank_info['number']})",
-                    f"कैल्डियन व वैदिक अंकज्योतिष (मूलांक {mulank_info['number']} • भाग्यांक {bhagyank_info['number']})",
+                    f"Chaldean & Vedic Numerology (Driver {full_res.mulank.number} • Destiny {full_res.bhagyank.number})",
+                    f"চ্যালডিয়ান ও বৈদিক সংখ্যাতত্ত্ব (মূলাঙ্ক {full_res.mulank.number} • ভাগ্যাঙ্ক {full_res.bhagyank.number})",
+                    f"कैल्डियन व वैदिक अंकज्योतिष (मूलांक {full_res.mulank.number} • भाग्यांक {full_res.bhagyank.number})",
                     norm_lang,
                 ),
                 "category": "numerology",
                 "snippet": _narrative(
-                    f"Driver Planet: {mulank_info['planet']}, Destiny Planet: {bhagyank_info['planet']}, Name Compound: {name_info['compound_total']}.",
-                    f"চালক গ্রহ: {mulank_info['planet']}, ভাগ্য নিয়ন্তা: {bhagyank_info['planet']}, নাম যৌগিক যোগফল: {name_info['compound_total']}।",
-                    f"मूलांक ग्रह: {mulank_info['planet']}, भाग्यांक ग्रह: {bhagyank_info['planet']}, नाम यौगिक अंक: {name_info['compound_total']}।",
+                    f"Driver: {full_res.mulank.planet}, Destiny: {full_res.bhagyank.planet}, Name Compound: {full_res.name_analysis.compound_number}, Personal Year: {full_res.year_prediction_number}.",
+                    f"মূলাঙ্ক: {full_res.mulank.planet}, ভাগ্যাঙ্ক: {full_res.bhagyank.planet}, নাম কম্পাউন্ড: {full_res.name_analysis.compound_number}, বর্ষ সংখ্যা: {full_res.year_prediction_number}।",
+                    f"मूलांक: {full_res.mulank.planet}, भाग्यांक: {full_res.bhagyank.planet}, नाम कम्पाउंड: {full_res.name_analysis.compound_number}, व्यक्तिगत वर्ष: {full_res.year_prediction_number}।",
                     norm_lang,
                 ),
             })

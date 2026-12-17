@@ -16,6 +16,8 @@ from app.schemas.numerology import (
     MobileAnalysisResponse,
     MobileCompareRequest,
     MobileCompareResponse,
+    MobilePinAuditRequest,
+    MobilePinAuditResponse,
     MulankProfile,
     NameAnalysisResponse,
     NameCorrectionRequest,
@@ -35,6 +37,7 @@ from app.services.astrology.numerology_engine import (
     compare_mobile_numbers,
     correct_name_spelling,
     evaluate_business_numerology,
+    evaluate_mobile_pin,
 )
 
 router = APIRouter(prefix="/numerology", tags=["Numerology"])
@@ -279,5 +282,28 @@ def couple_compatibility_endpoint(payload: CoupleNumerologyRequest) -> ApiRespon
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Compatibility evaluation failed: {str(exc)}",
+        ) from exc
+
+
+@router.post(
+    "/pin-audit",
+    response_model=ApiResponse[MobilePinAuditResponse],
+    summary="Audit an existing 4-digit or 6-digit Mobile / ATM PIN (03.pdf pp.169-174)",
+)
+def audit_mobile_pin_endpoint(payload: MobilePinAuditRequest) -> ApiResponse[MobilePinAuditResponse]:
+    """Audits a 4/6-digit Mobile or ATM PIN against Driver/Destiny totals and DOB missing numbers."""
+    try:
+        data = evaluate_mobile_pin(
+            pin=payload.pin,
+            mulank=payload.mulank,
+            bhagyank=payload.bhagyank,
+            birth_date=payload.birth_date,
+            language=payload.language,
+        )
+        return ApiResponse(success=True, data=data, message="Mobile/ATM PIN audited successfully.")
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"PIN audit failed: {str(exc)}",
         ) from exc
 

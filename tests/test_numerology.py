@@ -5,6 +5,8 @@ from app.services.astrology.numerology_engine import (
     calculate_bhagyank,
     calculate_couple_compatibility,
     calculate_full_numerology,
+    compare_mobile_numbers,
+    evaluate_mobile_pin,
     calculate_kua_number,
     calculate_lo_shu_grid,
     calculate_mobile_numerology,
@@ -439,3 +441,53 @@ def test_couple_compatibility_endpoint_engine():
     assert compat.partner_a["mulank"] == 3
     assert compat.partner_b["mulank"] == 5
     assert isinstance(compat.partner_a_fills_b_missing, list)
+
+
+def test_mobile_03_switching_protocol_pin_audit_and_19_professions():
+    """03.pdf pp.149-176: switching protocol, 19 professions, DOB-unknown Total 5, & PIN auditor."""
+    mob = calculate_mobile_numerology(
+        "9830155661", mulank=1, bhagyank=5, birth_date_str="", language="en"
+    )
+    assert len(mob.switching_protocol) == 3
+    assert any("WhatsApp" in s for s in mob.switching_protocol)
+    assert len(mob.purpose_pins) >= 6
+    assert mob.dob_unknown_note and "5" in mob.dob_unknown_note
+
+    pin_res = evaluate_mobile_pin(
+        pin="3569", mulank=1, bhagyank=5, birth_date="1990-05-12", language="en"
+    )
+    assert pin_res.root_total == 5
+    assert pin_res.is_auspicious is True
+
+    # Test newly added 03.pdf professions (lawyer, politician, events, sports)
+    cmp = compare_mobile_numbers(
+        ["9838173155", "9844882244"], mulank=3, bhagyank=5, profession="lawyer", birth_date=None, language="en"
+    )
+    assert cmp.items[0].profession_match is True
+    assert cmp.best_number == "9838173155"
+
+
+def test_sd_schedule_and_canonical_numerology_facade():
+    """vedic-numero.txt hourly SD schedule & single canonical source in numerology.py facade."""
+    from app.services.astrology.numerology import (
+        calculate_chaldean_name,
+        calculate_mobile_numerology as facade_mob,
+        calculate_vedic_grid,
+    )
+
+    full_res = calculate_full_numerology(
+        "Aarav D. Mehta", "1990-05-30", "male", "9830155661", language="en"
+    )
+    sd_slots = full_res.active_dasha_insight.get("sd_schedule", [])
+    assert len(sd_slots) == 9
+    assert sum(1 for s in sd_slots if s["is_current"]) == 1
+
+    # Single-digit 1..9 compound lookup works even on single letter "A"
+    short_name = calculate_chaldean_name("A", mulank=1, bhagyank=1, language="en")
+    assert short_name["compound_total"] == 1 and short_name["compound_name"]
+
+    # Facade Vedic Grid returns Indian 3-1-9 grid matching vedic_numerology
+    v_grid = calculate_vedic_grid(30, 5, 1990)
+    assert "mental_plane" in v_grid["planes"]
+    m_res = facade_mob("9830155661", mulank=3, bhagyank=1, language="en")
+    assert len(m_res["fourth_aspects"]) >= 1

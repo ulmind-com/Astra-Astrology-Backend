@@ -30,6 +30,7 @@ from app.schemas.numerology import (
     MobileComparisonItem,
     MobileConjunctionPair,
     MobileLShape,
+    MobilePinAuditResponse,
     MulankProfile,
     NameAnalysisResponse,
     NameCorrectionResponse,
@@ -41,7 +42,10 @@ from app.schemas.numerology import (
 )
 from app.services.astrology.numerology_advanced import (
     AVOID_EXTRA_PAIRS_INFO,
+    EXTREME_REPETITION_4PLUS_03,
     MOBILE_REPETITION_RULES,
+    PROFESSION_COMBINATIONS_03,
+    audit_mobile_pin,
     compute_active_dasha_deep_insight,
     compute_mobile_advanced_insights,
     compute_name_components,
@@ -428,6 +432,15 @@ LETTER_PROFILES: dict[str, dict[str, Any]] = {
 # 1-100 Compound Name Numbers Catalog from `Name Numerology/01.pdf`
 # ---------------------------------------------------------------------------
 COMPOUND_NAMES: dict[int, dict[str, Any]] = {
+    1: {"name": "Solar Authority (Single Root 1)", "quality": "Favorable", "meaning": "Pioneering leadership, independence, willpower, and creative drive."},
+    2: {"name": "Lunar Harmony (Single Root 2)", "quality": "Mixed", "meaning": "Artistic diplomacy, sensitivity, intuition, and cooperative charm."},
+    3: {"name": "Jovian Expansion (Single Root 3)", "quality": "Favorable", "meaning": "Wisdom, public expression, teaching grace, and steady expansion."},
+    4: {"name": "Uranian Structure (Single Root 4)", "quality": "Mixed", "meaning": "Unconventional discipline, research mastery, and technical innovation."},
+    5: {"name": "Mercurial Versatility (Single Root 5)", "quality": "Extremely Favorable", "meaning": "Universal adaptability, commercial agility, persuasion, and swift gains."},
+    6: {"name": "Venusian Grace (Single Root 6)", "quality": "Favorable", "meaning": "Domestic elegance, magnetic charm, creativity, and refined comfort."},
+    7: {"name": "Neptunian Mysticism (Single Root 7)", "quality": "Mixed", "meaning": "Research depth, spiritual intuition, healing wisdom, and independence."},
+    8: {"name": "Saturnian Stature (Single Root 8)", "quality": "Mixed", "meaning": "Endurance, administrative authority, and karmic responsibility; best paired with 4, 5, 6, or 7."},
+    9: {"name": "Martian Valor (Single Root 9)", "quality": "Favorable", "meaning": "Courage, humanitarian resolve, leadership energy, and decisive completion."},
     10: {"name": "The Wheel of Fortune (Sun)", "quality": "Favorable", "meaning": "Symbolizes honor, faith, self-confidence, and creative solar force. Rises to distinction."},
     11: {"name": "Hidden Peril / Clashing Wills", "quality": "Mixed", "meaning": "Double Sun vibration. High spiritual intuition, but vulnerable to deception and hidden adversaries."},
     12: {"name": "The Sacrifice / Anxious Intellect", "quality": "Unfavorable", "meaning": "Sacrifices made for ungrateful others. Deep mind but frequent anxieties and self-doubt."},
@@ -1722,13 +1735,26 @@ def calculate_mobile_numerology(
     mobile_repetitions: list[DigitRepetitionItem] = []
     warnings: list[str] = []
 
+    dob_present_digits = {int(c) for c in birth_date_str if c.isdigit() and c != "0"} if birth_date_str else set()
     for d in range(1, 10):
         c = digit_counts.get(d, 0)
         if c >= 2:
             r_2x, r_3p = MOBILE_REPETITION_RULES[d]
-            eff = t3(lang, *r_2x) if c == 2 else t3(lang, *r_3p)
+            if c == 2:
+                eff = t3(lang, *r_2x)
+            elif c >= 4 and d in EXTREME_REPETITION_4PLUS_03:
+                eff = t3(lang, *EXTREME_REPETITION_4PLUS_03[d])
+                if d in (1, 3, 5) and birth_date_str and d not in dob_present_digits:
+                    eff += " · " + t3(
+                        lang,
+                        f"Note (03.pdf p.160): {d} is missing in your DOB, so 4 occurrences partially compensate birth gaps.",
+                        f"নোট (০৩.পিডিএফ পৃ.১৬০): আপনার জন্মতারিখে {d} অনুপস্থিত থাকায় ৪ বার পুনরাবৃত্তি আংশিক ভারসাম্য দেয়।",
+                        f"नोट (03.pdf पृ.160): जन्म तिथि में {d} अनुपस्थित होने के कारण 4 बार आना आंशिक संतुलन देता है।",
+                    )
+            else:
+                eff = t3(lang, *r_3p)
             mobile_repetitions.append(DigitRepetitionItem(digit=d, count=c, effect=eff))
-            if (d in (2, 4, 7, 8, 9) and c >= 2) or (d in (1, 3, 5, 6) and c >= 3):
+            if (d in (2, 4, 7, 8, 9) and c >= 2) or (d in (1, 3, 5, 6) and c >= 3 and not (c == 4 and d in (1, 3, 5) and birth_date_str and d not in dob_present_digits)):
                 warnings.append(eff)
 
     # Strict single-4 / multiple-4 / 8 avoidance per `02.pdf` & `03.pdf`
@@ -1913,6 +1939,9 @@ def calculate_mobile_numerology(
         last_six_summary=adv_mobile["last_six_summary"],
         last_two_digits_alert=adv_mobile["last_two_digits_alert"],
         avoid_pairs_flagged=avoid_pairs_flagged,
+        switching_protocol=adv_mobile["switching_protocol"],
+        purpose_pins=adv_mobile["purpose_pins"],
+        dob_unknown_note=adv_mobile.get("dob_unknown_note"),
     )
 
 
@@ -2811,7 +2840,11 @@ def compare_mobile_numbers(
     AVOID_NEUTRAL_SET = {"36", "63", "49", "94", "58", "85"}
     GOOD_END_ZEROS = {"10", "30", "50", "60", "90"}
 
-    req_digits = PROFESSION_DIGITS.get(profession.lower() if profession else "", [])
+    dob_unknown = not bool(birth_date and birth_date.strip())
+    prof_key = (profession or "").lower().strip()
+    prof_spec = PROFESSION_COMBINATIONS_03.get(prof_key, {})
+    req_digits = prof_spec.get("digits", PROFESSION_DIGITS.get(prof_key, []))
+    req_combos = prof_spec.get("combos", [])
     items: list[MobileComparisonItem] = []
 
     for num in numbers:
@@ -2828,15 +2861,24 @@ def compare_mobile_numbers(
 
         score = 60
 
-        if single_num in king_lucky.get(mulank, []):
-            score += 15
-        elif single_num in king_enemy.get(mulank, []):
-            score -= 20
+        if dob_unknown:
+            # Per 03.pdf p.167: When DOB is unknown, Total = 5 (Mercury) is universally safest
+            if single_num == 5:
+                score += 18
+            elif single_num in (1, 6, 3):
+                score += 8
+            elif single_num in (4, 8):
+                score -= 15
+        else:
+            if single_num in king_lucky.get(mulank, []):
+                score += 15
+            elif single_num in king_enemy.get(mulank, []):
+                score -= 20
 
-        if single_num in king_lucky.get(bhagyank, []):
-            score += 10
-        elif single_num in king_enemy.get(bhagyank, []):
-            score -= 15
+            if single_num in king_lucky.get(bhagyank, []):
+                score += 10
+            elif single_num in king_enemy.get(bhagyank, []):
+                score -= 15
 
         if single_num == 1 and compound_num in (46, 64, 37, 55):
             score += 8
@@ -2877,10 +2919,11 @@ def compare_mobile_numbers(
             score -= 5
 
         prof_match = False
+        combo_hit = any(c in clean_mob for c in req_combos) if req_combos else False
         if req_digits:
             matched_count = sum(1 for d in req_digits if d in digits)
-            if matched_count >= 2:
-                score += 7
+            if combo_hit or matched_count >= 2:
+                score += 10 if combo_hit else 7
                 prof_match = True
         else:
             prof_match = True
@@ -3248,6 +3291,25 @@ def calculate_couple_compatibility(
         lang=language,
     )
     return CoupleNumerologyResponse(**raw)
+
+
+def evaluate_mobile_pin(
+    *,
+    pin: str,
+    mulank: int = 1,
+    bhagyank: int = 1,
+    birth_date: str | None = None,
+    language: str = "bn",
+) -> MobilePinAuditResponse:
+    """Wrapper calling 03.pdf pp.169-174 Mobile/ATM PIN auditor."""
+    raw = audit_mobile_pin(
+        pin=pin,
+        mulank=mulank,
+        bhagyank=bhagyank,
+        birth_date_str=birth_date or "",
+        lang=language,
+    )
+    return MobilePinAuditResponse(**raw)
 
 
 _INDIC_PHONETIC_MAP: dict[str, str] = {

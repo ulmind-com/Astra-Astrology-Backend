@@ -272,6 +272,93 @@ _ENEMY_PIN_TOTALS: dict[int, set[int]] = {
     9: {2, 4, 8},
 }
 
+# `03.pdf` pp. 150-151 Complete 19-Profession Internal Combinations
+PROFESSION_COMBINATIONS_03: dict[str, dict[str, Any]] = {
+    "doctor": {"combos": ["19", "3", "7", "319"], "digits": [1, 3, 7, 9], "label": ("Doctor / Pharma / Medical", "চিকিৎসা / ফার্মা / মেডিকেল", "चिकित्सा / फार्मा / मेडिकल")},
+    "medicine": {"combos": ["19", "3", "7", "319"], "digits": [1, 3, 7, 9], "label": ("Doctor / Pharma / Medical", "চিকিৎসা / ফার্মা / মেডিকেল", "चिकित्सा / फार्मा / मेडिकल")},
+    "it": {"combos": ["19", "3", "75", "57", "319"], "digits": [1, 3, 5, 7, 9], "label": ("Engineer / IT / Software", "ইঞ্জিনিয়ার / আইটি / সফটওয়্যার", "इंजीनियर / आईटी / सॉफ्टवेयर")},
+    "tech": {"combos": ["19", "3", "75", "57", "319"], "digits": [1, 3, 5, 7, 9], "label": ("Engineer / IT / Software", "ইঞ্জিনিয়ার / আইটি / সফটওয়্যার", "इंजीनियर / आईटी / सॉफ्टवेयर")},
+    "luxury": {"combos": ["67", "76", "17", "6", "2", "69", "96"], "digits": [6, 7, 1, 2, 9], "label": ("Media / Glamour / Artist / Fashion", "মিডিয়া / গ্ল্যামার / ফ্যাশন ও শিল্প", "मीडिया / ग्लैमर / कला व फैशन")},
+    "media": {"combos": ["67", "76", "17", "6", "2", "69", "96"], "digits": [6, 7, 1, 2, 9], "label": ("Media / Glamour / Artist / Fashion", "মিডিয়া / গ্ল্যামার / ফ্যাশন ও শিল্প", "मीडिया / ग्लैमर / कला व फैशन")},
+    "education": {"combos": ["31", "75", "33"], "digits": [3, 1, 7, 5], "label": ("Teacher / Professor / Academics", "শিক্ষকতা / অধ্যাপনা ও শিক্ষা", "शिक्षक / प्रोफेसर व शिक्षा")},
+    "finance": {"combos": ["75", "55"], "digits": [7, 5], "label": ("Accounts / Banking / Finance", "অ্যাকাউন্টস / ব্যাংকিং ও অর্থ", "अकाउंट्स / बैंकिंग व वित्त")},
+    "lawyer": {"combos": ["38", "17", "31"], "digits": [3, 8, 1, 7], "label": ("Lawyer / Judge / Advocacy", "আইনজীবী / বিচারক / ওকালতি", "वकील / न्यायाधीश व कानून")},
+    "business": {"combos": ["55", "66"], "digits": [5, 6, 1], "label": ("Business / Trading / Money Flow / Agents", "ব্যবসা / ট্রেডিং ও এজেন্ট", "व्यापार / ट्रेडिंग व मनी फ्लो")},
+    "army": {"combos": ["19", "91", "94"], "digits": [1, 9, 4], "label": ("Army / Police / Fire / Defense", "সেনা / পুলিশ / দমকল / প্রতিরক্ষা", "सेना / पुलिस / अग्निशमन व रक्षा")},
+    "occult": {"combos": ["371", "75", "57", "25", "52"], "digits": [3, 7, 1, 5, 2], "label": ("Occult Science / Astrology / Vastu", "জ্যোতিষ / বাস্তু ও গুপ্তবিদ্যা", "ज्योतिष / वास्तु व गूढ़ विद्या")},
+    "sports": {"combos": ["19", "91", "99", "7", "319", "95", "59"], "digits": [1, 9, 7, 3, 5], "label": ("Sports & Athletics", "ক্রীড়া ও অ্যাথলেটিক্স", "खेल व एथलेटिक्स")},
+    "hospital": {"combos": ["54", "13", "17", "9"], "digits": [5, 4, 1, 3, 7, 9], "label": ("Hospital / Court Administration Staff", "হাসপাতাল / আদালত কর্মী", "अस्पताल व न्यायालय स्टाफ")},
+    "consultant": {"combos": ["57", "37"], "digits": [5, 7, 3], "label": ("Consultant & Strategic Advisor", "পরামর্শদাতা ও কনসালট্যান্ট", "परामर्शदाता व सलाहकार")},
+    "real_estate": {"combos": ["88", "2", "5", "55", "66"], "digits": [8, 2, 5, 6], "label": ("Builders / Real Estate / Land", "বিল্ডার্স / রিয়েল এস্টেট ও জমি", "बिल्डर्स / रियल एस्टेट व भूमि")},
+    "healing": {"combos": ["87", "25", "52"], "digits": [8, 7, 2, 5], "label": ("Healing / Wellness / Therapy", "হিলিং ও ওয়েলনেস থেরাপি", "हीलिंग व वेलनेस थेरेपी")},
+    "events": {"combos": ["69", "96", "319"], "digits": [6, 9, 3, 1], "label": ("Events & Wedding Planners", "ইভেন্ট ও ওয়েডিং প্ল্যানিং", "इवेंट व वेडिंग प्लानिंग")},
+    "politician": {"combos": ["11", "17", "71", "57", "19", "91"], "digits": [1, 7, 5, 9], "label": ("Politicians & Public Leadership", "রাজনীতি ও জননেতৃত্ব", "राजनीति व जननेतृत्व")},
+    "travel": {"combos": ["5", "7", "6"], "digits": [5, 7, 6], "label": ("Tour & Travel / Aviation", "ভ্রমণ ও ট্যুরিজম ব্যবসা", "टूर एवं ट्रैवल")},
+    "marriage": {"combos": ["2", "5", "6", "15", "51"], "digits": [2, 5, 6, 1], "label": ("Marriage Harmony & Relationships", "দাম্পত্য শান্তি ও বিবাহ", "विवाह सुख व संबंध सामंजस्य")},
+    "govt_job": {"combos": ["11", "17", "71", "19", "91"], "digits": [1, 7, 9], "label": ("Government Service / Civil Exams", "সরকারি চাকরি ও প্রশাসন", "सरकारी नौकरी व प्रशासन")},
+}
+
+# `03.pdf` pp. 173-176 Purpose-Specific Mobile / ATM PIN Library
+PURPOSE_PIN_CATALOG_03: list[dict[str, Any]] = [
+    {"purpose": ("Good Married Life", "সুখী দাম্পত্য জীবন", "सुखी दांपत्य जीवन"), "pins": ["5666", "5667"], "root": 5},
+    {"purpose": ("Foreign Travel & Visa", "বিদেশ যাত্রা ও ভিসা", "विदेश यात्रा व वीज़ा"), "pins": ["6357", "1113", "3759", "6375"], "root": 3},
+    {"purpose": ("Good Health & Vitality", "সুস্বাস্থ্য ও নিরোগ জীবন", "उत्तम स्वास्थ्य व ऊर्जा"), "pins": ["3569"], "root": 5},
+    {"purpose": ("Career Promotion", "চাকরিতে পদোন্নতি", "नौकरी में पदोन्नति"), "pins": ["1356"], "root": 6},
+    {"purpose": ("Money Attraction & Cashflow", "অর্থ আকর্ষণ ও আয় বৃদ্ধি", "धन आकर्षण व आय वृद्धि"), "pins": ["1356", "1355"], "root": 5},
+    {"purpose": ("Business Growth", "ব্যবসায়িক সমৃদ্ধি", "व्यापारिक उन्नति"), "pins": ["5559", "1569"], "root": 3},
+    {"purpose": ("Property & House", "বাড়ি ও সম্পত্তি লাভ", "संपत्ति व गृह निर्माण"), "pins": ["2588", "4568"], "root": 5},
+    {"purpose": ("Peace of Mind & Harmony", "মানসিক শান্তি ও সম্প্রীতি", "मानसिक शांति व सद्भाव"), "pins": ["5151", "3569"], "root": 3},
+]
+
+# `03.pdf` pp. 158-159 Exact 4x+ Repetition Warning Library
+EXTREME_REPETITION_4PLUS_03: dict[int, tuple[str, str, str]] = {
+    1: (
+        "4+ ones (1111+): Mismanagement, short temper, stress, ego friction & heart strain.",
+        "৪+ বার ১ (১১১১+): অব্যবস্থাপনা, ক্রোধ, মানসিক চাপ, অহং ও হৃদযন্ত্রের চাপ বাড়ায়।",
+        "4+ बार 1 (1111+): अव्यवस्था, क्रोध, अहं विवाद व हृदय पर दबाव।",
+    ),
+    2: (
+        "4+ twos (2222+): Acute mood swings, overthinking, low mood & BP fluctuations.",
+        "৪+ বার ২ (২২২২+): তীব্র মুড সুইং, অতিরিক্ত দুশ্চিন্তা ও নিম্ন রক্তচাপ/মানসিক অস্থিরতা।",
+        "4+ बार 2 (2222+): तीव्र मूड स्विंग, अति-चिंता व निम्न रक्तचाप।",
+    ),
+    3: (
+        "4+ threes (3333+): Talkativeness, weight sensitivity, strong planning but weak execution.",
+        "৪+ বার ৩ (৩৩৩৩+): বাচালতা, ওজন বৃদ্ধি এবং ভালো পরিকল্পনা হলেও বাস্তবায়নের ঘাটতি।",
+        "4+ बार 3 (3333+): वाचालता, वजन वृद्धि व योजना के क्रियान्वयन में कमी।",
+    ),
+    4: (
+        "4+ fours (4444+): Illusion, fear, sudden gain/loss, headaches & legal/online fraud vulnerability.",
+        "৪+ বার ৪ (৪৪৪৪+): ভ্রম, ভয়, হঠাৎ লাভ-ক্ষতি, মাথাব্যথা ও প্রতারণা বা আইনি ঝুঁকি।",
+        "4+ बार 4 (4444+): भ्रम, भय, अचानक लाभ-हानि, सिरदर्द व कानूनी/ऑनलाइन जोखिम।",
+    ),
+    5: (
+        "4+ fives (5555+): Lethargy, illogical promises, payment blocks & scattered focus.",
+        "৪+ বার ৫ (৫৫৫৫+): আলস্য, অর্থের ক্ষতি ও মনোযোগহীন কথাবার্তা আনে।",
+        "4+ बार 5 (5555+): आलस्य, धन हानि व असंगत संवाद।",
+    ),
+    6: (
+        "4+ sixes (6666+): Excess indulgence, overspending, relationship gossip & reproductive health strain.",
+        "৪+ বার ৬ (৬৬৬৬+): অতিরিক্ত ব্যয়, সম্পর্কের জটিলতা ও অপবাদ ঝুঁকি।",
+        "4+ बार 6 (6666+): अत्यधिक खर्च, संबंधों में तनाव व अपयश का जोखिम।",
+    ),
+    7: (
+        "4+ sevens (7777+): Indecision, over-analysis, internal restlessness & social detachment.",
+        "৪+ বার ৭ (৭৭৭৭+): সিদ্ধান্তহীনতা, অতিরিক্ত বিশ্লেষণ ও সামাজিক বিচ্ছিন্নতা।",
+        "4+ बार 7 (7777+): अनिर्णय, अति-विश्लेषण व सामाजिक अलगाव।",
+    ),
+    8: (
+        "4+ eights (8888+): Heavy delays, struggle, property/court stress & exhaustive effort.",
+        "৪+ বার ৮ (৮৮৮৮+): দীর্ঘ বাধা, সম্পত্তি বা আইনি জটিলতা ও অক্লান্ত সংগ্রাম।",
+        "4+ बार 8 (8888+): भारी विलंब, संपत्ति/कोर्ट तनाव व निरंतर संघर्ष।",
+    ),
+    9: (
+        "4+ nines (9999+): Harsh speech, surgery/injury caution, debts & impulsive anger.",
+        "৪+ বার ৯ (৯৯৯৯+): রূঢ় বাণী, রক্তপাত/সার্জারি সতর্কতা ও রাগের প্রবণতা।",
+        "4+ बार 9 (9999+): कठोर वाणी, चोट/सर्जरी सावधानी व अत्यधिक क्रोध।",
+    ),
+}
+
 
 def compute_mobile_advanced_insights(
     *,
@@ -405,6 +492,48 @@ def compute_mobile_advanced_insights(
             ),
         })
 
+    switching_protocol = [
+        t3(
+            lang,
+            "1. Activate Call Forwarding from old number to the new number during transition (03.pdf p.149).",
+            "১. নতুন নম্বরে যাওয়ার সময় পুরোনো নম্বর থেকে কল ফরোয়ার্ডিং (Call Forwarding) চালু রাখুন (০৩.পিডিএফ পৃ.১৪৯)।",
+            "1. नंबर बदलते समय पुराने से नए नंबर पर कॉल फॉरवर्डिंग चालू रखें (03.pdf पृ.149)।",
+        ),
+        t3(
+            lang,
+            "2. Migrate Old WhatsApp -> New WhatsApp & active chats so daily communication shifts cleanly.",
+            "২. পুরোনো WhatsApp চ্যাট নতুন নম্বরে স্থানান্তর করুন যাতে প্রতিদিনের যোগাযোগের শক্তি নতুন কম্পনে স্থিত হয়।",
+            "2. पुराना WhatsApp नए नंबर पर शिफ्ट करें ताकि दैनिक संवाद की ऊर्जा नए नंबर पर स्थिर हो।",
+        ),
+        t3(
+            lang,
+            "3. Update banks, UPI & OTP contacts gradually over 21-43 days before retiring the old SIM.",
+            "৩. ২১-৪৩ দিনের মধ্যে ব্যাংক, UPI ও OTP ধাপে ধাপে আপডেট করে পুরোনো সিম বন্ধ করুন যাতে দুই বিপরীত তরঙ্গের সংঘাত না হয়।",
+            "3. 21-43 दिनों में बैंक, UPI व OTP अपडेट कर पुराना सिम बंद करें ताकि विपरीत तरंगों का टकराव न हो।",
+        ),
+    ]
+
+    purpose_pins = [
+        {
+            "purpose": t3(lang, *item["purpose"]),
+            "pins": item["pins"],
+            "root": item["root"],
+            "friendly_for_mulank": item["root"] not in _ENEMY_PIN_TOTALS.get(mulank, set()),
+        }
+        for item in PURPOSE_PIN_CATALOG_03
+    ]
+
+    dob_unknown_note = (
+        t3(
+            lang,
+            "DOB Unknown Rule (03.pdf p.167): When birth date is unknown, always choose a mobile total reducing to 5 (Mercury — friendly to all 9 planets).",
+            "জন্মতারিখ অজানা নিয়ম (০৩.পিডিএফ পৃ.১৬৭): জন্মতারিখ জানা না থাকলে সর্বদা মোট যোগফল ৫ (বুধ — সর্বমিত্র) রাখুন।",
+            "अज्ञात जन्म तिथि नियम (03.pdf पृ.167): जन्म तिथि अज्ञात होने पर सदैव मोबाइल कुल योग 5 (बुध — सर्वमित्र) चुनें।",
+        )
+        if not dob_present
+        else None
+    )
+
     return {
         "fourth_aspects": fourth_aspects,
         "missing_dob_compensation": {
@@ -415,8 +544,82 @@ def compute_mobile_advanced_insights(
         },
         "charging_direction": charging_dir,
         "lucky_pins": lucky_pins,
+        "purpose_pins": purpose_pins,
+        "switching_protocol": switching_protocol,
+        "dob_unknown_note": dob_unknown_note,
         "last_six_summary": last_six_summary,
         "last_two_digits_alert": last_two_alert,
+    }
+
+
+def audit_mobile_pin(
+    *,
+    pin: str,
+    mulank: int,
+    bhagyank: int,
+    birth_date_str: str = "",
+    lang: str = "bn",
+) -> dict[str, Any]:
+    """Audits an existing 4-digit or 6-digit Mobile/ATM PIN per `03.pdf` pp. 169-174."""
+    lang = get_lang(lang)
+    clean_pin = re.sub(r"[^0-9]", "", pin)
+    digits = [int(c) for c in clean_pin]
+    total = sum(digits)
+    root = ((total - 1) % 9) + 1 if total > 0 else 1
+
+    enemy_m = root in _ENEMY_PIN_TOTALS.get(mulank, set())
+    enemy_b = root in _ENEMY_PIN_TOTALS.get(bhagyank, set())
+
+    dob_missing: list[int] = []
+    if birth_date_str and "-" in birth_date_str:
+        dob_present = {int(c) for c in birth_date_str if c.isdigit() and c != "0"} | {mulank, bhagyank}
+        dob_missing = [d for d in range(1, 10) if d not in dob_present]
+
+    missing_activated = sorted({d for d in digits if d in dob_missing})
+    zero_present = 0 in digits
+
+    if not enemy_m and not enemy_b and not zero_present and len(missing_activated) >= 1:
+        status = t3(lang, "Highly Auspicious", "অত্যন্ত শুভ ও উপযোগী", "अत्यंत शुभ व अनुकूल")
+        is_auspicious = True
+    elif enemy_m or enemy_b:
+        status = t3(lang, "Unfavorable Total — Change Recommended", "প্রতিকূল যোগফল — পিন পরিবর্তন শ্রেয়", "प्रतिकूल कुल योग — पिन बदलना उचित")
+        is_auspicious = False
+    else:
+        status = t3(lang, "Acceptable / Balanced", "গ্রহণযোগ্য ও ভারসাম্যপূর্ণ", "स्वीकार्य एवं संतुलित")
+        is_auspicious = True
+
+    notes = [
+        t3(
+            lang,
+            f"PIN {clean_pin} totals {total} -> Root {root}. Per 03.pdf pp.172-174, digits 4/8/9/7 are allowed inside PINs and adjacent pairs do not apply.",
+            f"পিন {clean_pin}-এর মোট মান {total} → রুট {root}। ০৩.পিডিএফ পৃ.১৭২-১৭৪ মতে পিনের ভেতর ৪/৮/৯/৭ ও জোড়ার নিয়ম প্রযোজ্য নয় — মোট মান ও মিসিং সংখ্যা প্রাধান্য পায়।",
+            f"पिन {clean_pin} का कुल योग {total} → मूल {root}। 03.pdf पृ.172-174 अनुसार पिन में 4/8/9/7 मान्य हैं तथा जोड़ों के नियम लागू नहीं होते।",
+        ),
+        t3(
+            lang,
+            f"DOB missing digits activated in PIN: {missing_activated or 'None'}.",
+            f"জন্ম-গ্রিডের যে অনুপস্থিত অঙ্ক এই পিনে সক্রিয়: {missing_activated or 'একটিও নয়'}।",
+            f"इस पिन द्वारा सक्रिय जन्म ग्रिड के लुप्त अंक: {missing_activated or 'कोई नहीं'}।",
+        ),
+    ]
+    if zero_present:
+        notes.append(
+            t3(
+                lang,
+                "Avoid digit '0' in PIN where possible (03.pdf p.174 uses digits 1-9).",
+                "০৩.পিডিএফ পৃ.১৭৪ অনুযায়ী পিনে ১ থেকে ৯ পর্যন্ত অঙ্ক ব্যবহার করে শূন্য এড়ানো উত্তম।",
+                "03.pdf पृ.174 अनुसार पिन में 1-9 अंक ही उपयोग करें, 0 टालें।",
+            )
+        )
+
+    return {
+        "pin": clean_pin,
+        "total_sum": total,
+        "root_total": root,
+        "is_auspicious": is_auspicious,
+        "status": status,
+        "missing_dob_activated": missing_activated,
+        "notes": notes,
     }
 
 
@@ -538,7 +741,7 @@ def compute_name_components(
             "harmony": h_txt,
         })
 
-    # Name 10 + 'D' rule (`name-01.txt` p.3) and eligibility check
+    # Name 10 + 'D' rule (`name-01.txt` p.2-3), Name 10 component 2/4/8 check, & Name 19 Day/Destiny 1 rule
     full_joined = "".join(words)
     full_sum = sum(chaldean_map.get(c, 0) for c in full_joined)
     full_root = ((full_sum - 1) % 9) + 1 if full_sum > 0 else 0
@@ -546,9 +749,25 @@ def compute_name_components(
     if full_sum == 10 and full_joined.startswith("D"):
         eligibility += " · " + t3(
             lang,
-            "Caution (`01.pdf` p.3): Name Number 10 starting with letter 'D' faces avoidable friction.",
+            "Caution (01.pdf p.3): Name Number 10 starting with letter 'D' faces avoidable friction.",
             "সতর্কতা (০১.পিডিএফ পৃ.৩): ১০ কম্পাউন্ডের নাম 'D' দিয়ে শুরু হলে অহেতুক বাধা আসতে পারে।",
             "सावधानी (01.pdf पृ.3): 'D' अक्षर से प्रारंभ होने पर अंक 10 में अवरोध संभव।",
+        )
+    if full_sum == 10:
+        afflicted_parts = [c["text"] for c in components[1:] if c.get("root") in (2, 4, 8)]
+        if afflicted_parts:
+            eligibility += " · " + t3(
+                lang,
+                f"01.pdf p.2: Name 10 weakened by sub-component(s) in root 2/4/8 ({', '.join(afflicted_parts)}).",
+                f"০১.পিডিএফ পৃ.২: নামের অংশ ({', '.join(afflicted_parts)}) ২/৪/৮ মূলে থাকায় ১০ কম্পাউন্ডের বল কিছুটা ক্ষুণ্ণ হয়।",
+                f"01.pdf पृ.2: नाम के उप-भाग ({', '.join(afflicted_parts)}) 2/4/8 मूल में होने से अंक 10 कमजोर होता है।",
+            )
+    if full_sum == 19 and mulank != 1 and bhagyank != 1:
+        eligibility += " · " + t3(
+            lang,
+            "01.pdf p.3: Compound 19 manifests highest grace when Mulank or Bhagyank is 1.",
+            "০১.পিডিএফ পৃ.৩: মূলাঙ্ক বা ভাগ্যাঙ্ক ১ হলে ১৯ কম্পাউন্ডের রাজকীয় ফল সর্বাধিক প্রকাশ পায়।",
+            "01.pdf पृ.3: मूलांक या भाग्यांक 1 होने पर कम्पाउंड 19 सर्वोत्तम फल देता है।",
         )
     return components, eligibility
 
@@ -719,6 +938,24 @@ def compute_active_dasha_deep_insight(
             ),
         }
 
+    rel_badge = {
+        "friend": t3(lang, "Friend", "মিত্র", "मित्र"),
+        "neutral": t3(lang, "Neutral", "সম", "सम"),
+        "enemy": t3(lang, "Enemy", "শত্রু", "शत्रु"),
+    }
+    sd_schedule = [
+        {
+            "number": n_sd,
+            "planet": t3(lang, *planet_names_tri[n_sd]),
+            "start_datetime": s_sd.strftime("%Y-%m-%d %H:%M"),
+            "end_datetime": e_sd.strftime("%Y-%m-%d %H:%M"),
+            "duration_hours": round((e_sd - s_sd).total_seconds() / 3600.0, 2),
+            "relation": rel_badge[_rel(md_num, n_sd)],
+            "is_current": n_sd == sd_num and s_sd == sd_s,
+        }
+        for n_sd, s_sd, e_sd in sds
+    ]
+
     sd_p = t3(lang, *planet_names_tri[sd_num])
     return {
         "sd": {
@@ -729,6 +966,7 @@ def compute_active_dasha_deep_insight(
             "end_datetime": sd_e.strftime("%Y-%m-%d %H:%M"),
             "duration_hours": sd_hours,
         },
+        "sd_schedule": sd_schedule,
         "synergy_band_pct": band_pct,
         "synergy_band_label": band_lbl,
         "four_domains": four_domains,
