@@ -401,14 +401,20 @@ def test_sunrise_to_sunrise_vedic_vara_rollover(monkeypatch):
 
 
 def test_panchang_daily_honors_date_and_ayanamsa():
-    """Verify GET /panchang/daily honors ?date=YYYY-MM-DD, ayanamsa, and returns enriched canon fields."""
+    """Verify GET /panchang/daily honors ?date=YYYY-MM-DD, ayanamsa, personalization, and returns all canon fields."""
     from fastapi.testclient import TestClient
     from app.main import app
 
     client = TestClient(app)
     resp = client.get(
         "/api/v1/astrology/panchang/daily",
-        params={"date": "2026-10-20", "language": "hi", "ayanamsa": "krishnamurti"},
+        params={
+            "date": "2026-10-20",
+            "language": "hi",
+            "ayanamsa": "krishnamurti",
+            "birth_rashi_index": 0,
+            "birth_nakshatra_index": 0,
+        },
     )
     assert resp.status_code == 200
     body = resp.json()
@@ -417,9 +423,21 @@ def test_panchang_daily_honors_date_and_ayanamsa():
     assert data["vara"] == "मंगलवार"
     assert data["moonrise"] != ""
     assert data["brahma_muhurat"] != ""
+    assert data["amrit_kaal"] != ""
     assert data["vikram_samvat"] > 2080
+    assert data["kaliyuga_year"] >= 5120
+    assert data["bengali_solar_month"] != ""
     assert data["hindu_month_purnimanta"] != ""
     assert isinstance(data["special_yogas"], list)
+    assert isinstance(data["special_yoga_details"], list)
+    assert len(data["lagna_timings"]) >= 11
+    assert len(data["milestone_muhurats"]) >= 6
+    assert data["daily_scriptural_guidance"]["daily_message"] != ""
+    assert data["daily_scriptural_guidance"]["nakshatra_tree"] != ""
+    assert data["daily_scriptural_guidance"]["nakshatra_mantra"] != ""
+    assert data["personalized_panchang"]["tarabala"]["tara_name"] != ""
+    assert data["personalized_panchang"]["chandrabala"]["verdict"] != ""
+    assert data["personalized_panchang"]["ghataka_chakra"]["janma_rashi"] != ""
 
     # Also verify GET /horoscope/daily forwards ayanamsa cleanly
     resp_dh = client.get(

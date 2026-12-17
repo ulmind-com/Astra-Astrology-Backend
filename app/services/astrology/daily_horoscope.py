@@ -57,6 +57,7 @@ from app.services.astrology.lal_kitab_data import (
 )
 from app.services.astrology.muhurat_engine import (
     GULIKA_PARTS,
+    MILESTONES_CANON,
     RAHU_KAAL_PARTS,
     YAMAGANDA_PARTS,
 )
@@ -2258,6 +2259,597 @@ def _calculate_tara_bala(transit_nak_idx: int, birth_nak_idx: int) -> TaraBalaSu
     )
 
 
+_VARJYAM_START_GHATIS = (
+    50, 24, 30, 40, 14, 21, 30, 20, 32,
+    30, 20, 18, 21, 20, 14, 14, 10, 14,
+    20, 24, 20, 10, 10, 18, 16, 24, 30,
+)
+
+_BENGALI_SOLAR_MONTHS = (
+    ("Boishakh", "বৈশাখ", "वैशाख"),
+    ("Joishtho", "জ্যৈষ্ঠ", "ज्येष्ठ"),
+    ("Asharh", "আষাঢ়", "आषाढ़"),
+    ("Shrabon", "শ্রাবণ", "श्रावण"),
+    ("Bhadro", "ভাদ্র", "भाद्रपद"),
+    ("Ashwin", "আশ্বিন", "आश्विन"),
+    ("Kartik", "কার্তিক", "कार्तिक"),
+    ("Ogrohayon", "অগ্রহায়ণ", "मार्गशीर्ष"),
+    ("Poush", "পৌষ", "पौष"),
+    ("Magh", "মাঘ", "माघ"),
+    ("Falgun", "ফাল্গুন", "फाल्गुन"),
+    ("Choitro", "চৈত্র", "चैत्र"),
+)
+
+
+def _compute_amrit_kaal_str(
+    jd_sunrise: float,
+    moon_lon: float,
+    moon_speed: float,
+    tz_offset: float,
+    jd_local_midnight: float,
+) -> str:
+    """Computes classical Nakshatra-based Amrit Kaal (+24 Ghati after Varjyam start)."""
+    span = 360.0 / 27.0
+    nak_idx = int(moon_lon / span) % 27
+    deg_done = (moon_lon - (nak_idx * span)) % 360.0
+    spd = max(10.0, float(moon_speed or 13.176))
+    nak_dur_days = span / spd
+    nak_entry_jd = jd_sunrise - (deg_done / spd)
+    amrit_ghati = (_VARJYAM_START_GHATIS[nak_idx] + 24) % 60
+    am_start_jd = nak_entry_jd + (amrit_ghati / 60.0) * nak_dur_days
+    am_end_jd = am_start_jd + (4.0 / 60.0) * nak_dur_days
+    if am_end_jd < jd_local_midnight:
+        am_start_jd += nak_dur_days
+        am_end_jd += nak_dur_days
+    _, _, _, am_s_h = swe.revjul(am_start_jd + tz_offset / 24.0)
+    _, _, _, am_e_h = swe.revjul(am_end_jd + tz_offset / 24.0)
+    return f"{_fmt_time_str(am_s_h)} – {_fmt_time_str(am_e_h)}"
+
+
+def _compute_solar_sankranti_day(
+    jd_sunrise: float,
+    sun_lon: float,
+    sun_sign_idx: int,
+    lang: Lang,
+) -> str:
+    """Computes exact Nirayana solar month and day count since Sankranti."""
+    deg_in_sign = sun_lon % 30.0
+    target_deg = (sun_sign_idx * 30.0) % 360.0
+
+    def _signed_diff(lon_val: float) -> float:
+        d = (lon_val - target_deg + 180.0) % 360.0 - 180.0
+        return d
+
+    lo = jd_sunrise - max(1.0, (deg_in_sign / 0.96) + 2.0)
+    hi = jd_sunrise
+    ingress_jd = jd_sunrise - (deg_in_sign / 0.9856)
+    try:
+        for _ in range(12):
+            mid = 0.5 * (lo + hi)
+            s_lon = float(swe.calc_ut(mid, swe.SUN, swe.FLG_SIDEREAL)[0][0]) % 360.0
+            if _signed_diff(s_lon) >= 0.0:
+                hi = mid
+            else:
+                lo = mid
+        ingress_jd = 0.5 * (lo + hi)
+    except Exception:
+        pass
+
+    solar_day = max(1, min(32, int(math.floor(jd_sunrise - ingress_jd)) + 1))
+    lang_i = 1 if lang == "bn" else 2 if lang == "hi" else 0
+    m_name = _BENGALI_SOLAR_MONTHS[sun_sign_idx % 12][lang_i]
+    return f"{m_name} {solar_day}"
+
+
+def _calculate_12_lagna_timings(
+    jd_sunrise: float,
+    lat: float,
+    lon: float,
+    tz_offset: float,
+    lang: Lang,
+) -> list[dict[str, Any]]:
+    """Computes sunrise-to-next-sunrise 12 Udaya Lagna Pravesh intervals at observer coords."""
+    try:
+        if abs(float(lat)) >= 66.5:
+            return []
+        t0 = jd_sunrise
+        _, ascmc0 = swe.houses_ex(t0, lat, lon, b"W", swe.FLG_SIDEREAL)
+        curr_sign = int((float(ascmc0[0]) % 360.0) / 30.0) % 12
+    except Exception:
+        return []
+
+    def _asc_sign(t_jd: float) -> int:
+        _, asc_arr = swe.houses_ex(t_jd, lat, lon, b"W", swe.FLG_SIDEREAL)
+        return int((float(asc_arr[0]) % 360.0) / 30.0) % 12
+
+    results: list[dict[str, Any]] = []
+    start_jd = jd_sunrise
+    prev_t = jd_sunrise
+    prev_s = curr_sign
+    step = 1.0 / 96.0  # 15 minutes
+    max_jd = jd_sunrise + 1.05
+    t = jd_sunrise + step
+
+    while t <= max_jd and len(results) < 12:
+        try:
+            s_now = _asc_sign(t)
+        except Exception:
+            break
+        if s_now != prev_s:
+            lo, hi = prev_t, t
+            for _ in range(12):
+                mid = 0.5 * (lo + hi)
+                if _asc_sign(mid) == prev_s:
+                    lo = mid
+                else:
+                    hi = mid
+            cross_jd = 0.5 * (lo + hi)
+            _, _, _, sh = swe.revjul(start_jd + tz_offset / 24.0)
+            _, _, _, eh = swe.revjul(cross_jd + tz_offset / 24.0)
+            sign_meta = SIGN_NAMES_ORDERED[prev_s % 12]
+            lord_en = sign_meta["lord"]
+            lang_i = 1 if lang == "bn" else 2 if lang == "hi" else 0
+            lord_loc = GOCHAR_PLANET_NAMES.get(lord_en, (lord_en, lord_en, lord_en))[lang_i]
+            results.append({
+                "sign_index": prev_s % 12,
+                "sign_name": sign_meta.get(lang, sign_meta["en"]),
+                "lord": lord_loc,
+                "start_time": _fmt_time_str(sh),
+                "end_time": _fmt_time_str(eh),
+                "is_udaya_lagna": len(results) == 0,
+            })
+            start_jd = cross_jd
+            prev_s = s_now
+        prev_t = t
+        t += step
+
+    return results
+
+
+def _build_daily_vrat_and_festivals(
+    cal_yr: int,
+    target_date_dt: Any,
+    sun_deg_in_sign: float,
+    tithi_idx_int: int,
+    within_t: int,
+    sunrise_h: float,
+    sunset_h: float,
+    midday_h: float,
+    next_sunrise_h: float,
+    moonrise_time: str,
+    tithi_name: str,
+    paksha_name: str,
+    lang: Lang,
+) -> tuple[str, dict[str, Any] | None, list[dict[str, str]]]:
+    """Builds today's festival/vrat/Ekadashi Parana + Puja Vidhi + next 5 upcoming festivals."""
+    from app.services.astrology.festival_calculator import (
+        calculate_festivals_for_year,
+        get_upcoming_festivals,
+    )
+
+    daily_vrat_str = ""
+    details: dict[str, Any] | None = None
+    upcoming_list: list[dict[str, str]] = []
+
+    try:
+        todays_fests = [
+            f for f in calculate_festivals_for_year(cal_yr, target_date_dt)
+            if f.date == target_date_dt.isoformat()
+        ]
+        if todays_fests:
+            f0 = todays_fests[0]
+            daily_vrat_str = " · ".join(f.name.get(lang, f.name.get("en", "")) for f in todays_fests)
+            details = {
+                "name": f0.name.get(lang, f0.name.get("en", "")),
+                "category": f0.category or "festival",
+                "tithi_desc": f0.tithi.get(lang, f0.tithi.get("en", "")) or tithi_name,
+                "muhurat": f0.muhurat.get(lang, f0.muhurat.get("en", "")),
+                "parana_time": "",
+                "shloka": f0.shloka or "",
+                "desc": f0.desc.get(lang, f0.desc.get("en", "")),
+                "rituals": f0.rituals.get(lang, f0.rituals.get("en", []))[:5],
+            }
+        else:
+            for up in get_upcoming_festivals(target_date_dt, limit=5):
+                if up.days_remaining == 0 and not todays_fests:
+                    continue
+                upcoming_list.append({
+                    "id": up.id,
+                    "name": up.name.get(lang, up.name.get("en", "")),
+                    "date": up.date,
+                    "date_formatted": up.date_formatted.get(lang, up.date),
+                    "tithi": up.tithi.get(lang, up.tithi.get("en", "")),
+                    "category": up.category or "festival",
+                    "days_remaining": str(up.days_remaining),
+                })
+        if todays_fests:
+            for up in get_upcoming_festivals(target_date_dt, limit=5):
+                upcoming_list.append({
+                    "id": up.id,
+                    "name": up.name.get(lang, up.name.get("en", "")),
+                    "date": up.date,
+                    "date_formatted": up.date_formatted.get(lang, up.date),
+                    "tithi": up.tithi.get(lang, up.tithi.get("en", "")),
+                    "category": up.category or "festival",
+                    "days_remaining": str(up.days_remaining),
+                })
+    except Exception as exc:
+        logger.debug(f"Festival lookup skipped in panchang: {exc}")
+
+    if details is None:
+        if within_t == 11:
+            daily_vrat_str = {"en": "Ekadashi Vrat", "bn": "একাদশী ব্রত", "hi": "एकादशी व्रत"}[lang]
+            parana_win = f"{_fmt_time_str(next_sunrise_h)} – {_fmt_time_str(next_sunrise_h + 2.4)}"
+            details = {
+                "name": f"{daily_vrat_str} ({paksha_name})",
+                "category": "ekadashi",
+                "tithi_desc": f"{paksha_name} · {tithi_name}",
+                "muhurat": f"{_fmt_time_str(sunrise_h)} – {_fmt_time_str(sunrise_h + 2.0)}",
+                "parana_time": {
+                    "en": f"Next Day Dwadashi Parana: {parana_win}",
+                    "bn": f"পরদিন দ্বাদশী পারণ: {parana_win}",
+                    "hi": f"अगले दिन द्वादशी पारण: {parana_win}",
+                }[lang],
+                "shloka": "॥ ॐ नमो भगवते वासुदेवाय ॥",
+                "desc": {
+                    "en": "Sacred day dedicated to Lord Vishnu; grain-free fasting & Tulsi worship purify karma.",
+                    "bn": "ভগবান বিষ্ণুর পরম পবিত্র উপবাস তিথি; অন্ন বর্জন ও তুলসী অর্চনায় সর্বপাপ ক্ষয় হয়।",
+                    "hi": "भगवान विष्णु को समर्पित पावन व्रत; अन्न त्याग एवं तुलसी पूजन से पुण्य फल प्राप्त होता है।",
+                }[lang],
+                "rituals": {
+                    "en": [
+                        "Bathe early before sunrise and take Vrat Sankalpa remembering Lord Hari",
+                        "Offer yellow flowers, Tulsi leaves, Panchamrit and fruit to Lord Vishnu",
+                        "Abstain from rice, grains and tamasic food; chant Vishnu Sahasranama",
+                        f"Break fast peacefully during Dwadashi Parana ({parana_win}) after morning charity",
+                    ],
+                    "bn": [
+                        "প্রাতঃস্নান সেরে শুদ্ধ চিত্তে শ্রীহরির উদ্দেশ্যে একাদশী ব্রত সংকল্প গ্রহণ করুন",
+                        "ভগবান বিষ্ণুকে তুলসীপত্র, পঞ্চামৃত, হলুদ ফুল ও ফল-নৈবেদ্য অর্পণ করুন",
+                        "সমস্ত অন্ন (চাল-গম) ও তামসিক খাদ্য বর্জন করে হরিনাম ও গীতাপাঠ করুন",
+                        f"পরদিন দ্বাদশী পারণ সময়ে ({parana_win}) ব্রাহ্মণ বা দুঃস্থকে দান করে উপবাস ভঙ্গ করুন",
+                    ],
+                    "hi": [
+                        "प्रातः स्नान कर श्रीहरि का स्मरण करते हुए एकादशी व्रत का संकल्प लें",
+                        "भगवान विष्णु को तुलसी दल, पंचामृत, पीले पुष्प और फल अर्पित करें",
+                        "चावल व अन्न का त्याग करें तथा विष्णु सहस्रनाम या भगवद्गीता का पाठ करें",
+                        f"अगले दिन द्वादशी पारण समय ({parana_win}) में दान देकर व्रत का पारण करें",
+                    ],
+                }[lang],
+            }
+        elif within_t == 13:
+            daily_vrat_str = {"en": "Pradosh Vrat", "bn": "প্রদোষ ব্রত", "hi": "प्रदोष व्रत"}[lang]
+            pradosh_win = f"{_fmt_time_str(sunset_h - 0.75)} – {_fmt_time_str(sunset_h + 0.75)}"
+            details = {
+                "name": f"{daily_vrat_str} ({paksha_name})",
+                "category": "pradosh",
+                "tithi_desc": f"{paksha_name} · {tithi_name}",
+                "muhurat": pradosh_win,
+                "parana_time": "",
+                "shloka": "॥ ॐ नमः शिवाय ॥ कर्पूरगौरं करुणावतारं संसारसारं भुजगेन्द्रहारम् ॥",
+                "desc": {
+                    "en": "Twilight worship of Lord Shiva & Goddess Parvati during Pradosh Kaal removes chronic obstacles.",
+                    "bn": "সন্ধ্যাকালীন প্রদোষ মুহূর্তে শিব-পার্বতীর আরাধনায় দীর্ঘদিনের বাধা, ঋণ ও রোগমুক্তি হয়।",
+                    "hi": "संध्या प्रदोष काल में भगवान शिव व माता पार्वती के पूजन से संकट, ऋण और दोषों का नाश होता है।",
+                }[lang],
+                "rituals": {
+                    "en": [
+                        "Fast calmly or take satvik fruit diet through the daytime",
+                        f"Perform Shiva Abhishekam with Belpatra, raw milk & Ganga jal in Pradosh Kaal ({pradosh_win})",
+                        "Light a pure cow-ghee lamp and recite Shiva Chalisa or Maha Mrityunjaya Mantra",
+                    ],
+                    "bn": [
+                        "সাত্ত্বিক সংযম ও ফলাহার সহ দিন অতিবাহিত করুন",
+                        f"সন্ধ্যা প্রদোষ কালে ({pradosh_win}) শিবলিঙ্গে বিল্বপত্র, কাঁচা দুধ ও জলাভিষেক করুন",
+                        "শুদ্ধ ঘিয়ের প্রদীপ জ্বালিয়ে মহামৃত্যুঞ্জয় মন্ত্র ও শিবস্তোত্র পাঠ করুন",
+                    ],
+                    "hi": [
+                        "दिन भर सात्विक नियम और फलाहार का पालन करें",
+                        f"प्रदोष काल ({pradosh_win}) में शिवलिंग पर बेलपत्र, कच्चा दूध व जल चढ़ाएं",
+                        "शुद्ध घी का दीपक जलाकर शिव चालीसा या महामृत्युंजय मंत्र का जप करें",
+                    ],
+                }[lang],
+            }
+        elif within_t == 4:
+            is_sankashti = tithi_idx_int > 15
+            daily_vrat_str = (
+                {"en": "Sankashti Chaturthi Vrat", "bn": "সংকষ্টী চতুর্থী ব্রত", "hi": "संकष्टी चतुर्थी व्रत"}[lang]
+                if is_sankashti
+                else {"en": "Vinayaka Chaturthi Vrat", "bn": "বিনায়ক চতুর্থী ব্রত", "hi": "विनायक चतुर्थी व्रत"}[lang]
+            )
+            moon_note = f" · Moonrise: {moonrise_time}" if (is_sankashti and moonrise_time) else ""
+            details = {
+                "name": daily_vrat_str,
+                "category": "chaturthi",
+                "tithi_desc": f"{paksha_name} · {tithi_name}{moon_note}",
+                "muhurat": moonrise_time if (is_sankashti and moonrise_time) else f"{_fmt_time_str(midday_h - 1.0)} – {_fmt_time_str(midday_h + 1.0)}",
+                "parana_time": "",
+                "shloka": "॥ वक्रतुण्ड महाकाय सूर्यकोटि समप्रभ । निर्विघ्नं कुरु मे देव सर्वकार्येषु सर्वदा ॥",
+                "desc": {
+                    "en": "Sacred day of Lord Ganesha; removes financial, legal and career hurdles.",
+                    "bn": "বিঘ্নহর্তা শ্রীগণেশের ব্রত; কর্ম ও অর্থনৈতিক বাধা দূর করতে অত্যন্ত ফলদায়ক।",
+                    "hi": "विघ्नहर्ता श्री गणेश की विशेष तिथि; कार्य, धन व जीवन की बाधाओं को दूर करती है।",
+                }[lang],
+                "rituals": {
+                    "en": [
+                        "Offer 21 Durva grass blades, red hibiscus & Modak/besan laddu to Lord Ganesha",
+                        "Recite Sankatanashan Ganesha Stotram",
+                        "Offer Arghya to the rising Moon (for Sankashti) with milk and Akshat before evening meal" if is_sankashti else "Seek Ganesha's blessings at midday for new initiatives",
+                    ],
+                    "bn": [
+                        "শ্রীগণেশকে ২১টি দূর্বা, রক্তজবা ফুল ও মোদক/লাড্ডু অর্পণ করুন",
+                        "সংকটনাশন গণেশ স্তোত্র পাঠ করুন",
+                        "সন্ধ্যায় চন্দ্রোদয়ের পর চন্দ্রকে অর্ঘ্য দান করে প্রসাদ গ্রহণ করুন" if is_sankashti else "মধ্যাহ্নে গণেশ পূজা করে শুভ কাজের সংকল্প নিন",
+                    ],
+                    "hi": [
+                        "श्री गणेश जी को 21 दूर्वा, लाल पुष्प और मोदक/लड्डू अर्पित करें",
+                        "संकटनाशन गणेश स्तोत्र का पाठ करें",
+                        "रात्रि में चंद्रोदय के पश्चात चंद्रमा को अर्घ्य देकर व्रत खोलें" if is_sankashti else "मध्याह्न काल में गणेश पूजन कर नए कार्य का संकल्प लें",
+                    ],
+                }[lang],
+            }
+        elif tithi_idx_int == 29:
+            daily_vrat_str = {"en": "Masik Shivaratri", "bn": "মাসিক শিবরাত্রি", "hi": "मासिक शिवरात्रि"}[lang]
+            nishita_win = f"{_fmt_time_str((midday_h + 11.6) % 24.0)} – {_fmt_time_str((midday_h + 12.4) % 24.0)}"
+            details = {
+                "name": daily_vrat_str,
+                "category": "shivaratri",
+                "tithi_desc": f"{paksha_name} · {tithi_name}",
+                "muhurat": nishita_win,
+                "parana_time": "",
+                "shloka": "॥ ॐ त्र्यम्बकं यजामहे सुगन्धिं पुष्टिवर्धनम् ॥",
+                "desc": {
+                    "en": "Krishna Chaturdashi sacred night dedicated to Shiva meditation & Nishita Puja.",
+                    "bn": "কৃষ্ণ চতুর্দশীর পবিত্র শিবরাত্রি তিথি — নিশীথ কালে শিব আরাধনায় মানসিক শান্তি ও পুণ্য লাভ।",
+                    "hi": "कृष्ण चतुर्दशी की पावन रात्रि — निशीथ काल में शिव पूजन से मानसिक शांति व सिद्धि प्राप्त होती है।",
+                }[lang],
+                "rituals": {
+                    "en": [
+                        f"Observe evening prayer & Nishita Kaal Shivling Abhishekam ({nishita_win})",
+                        "Offer Bilva leaves, honey and pure water while chanting Om Namah Shivaya",
+                    ],
+                    "bn": [
+                        f"সন্ধ্যায় ও নিশীথ কালে ({nishita_win}) শিবলিঙ্গে বিল্বপত্র ও জলাভিষেক করুন",
+                        "পঞ্চাক্ষর মন্ত্র 'ওঁ নমঃ শিবায়' ১০৮ বার জপ করুন",
+                    ],
+                    "hi": [
+                        f"संध्या व निशीथ काल ({nishita_win}) में शिवलिंग पर बेलपत्र और जल अर्पित करें",
+                        "'ॐ नमः शिवाय' पंचाक्षरी मंत्र की एक माला जप करें",
+                    ],
+                }[lang],
+            }
+        elif sun_deg_in_sign < 1.0:
+            daily_vrat_str = {"en": "Solar Sankranti Punya Kaal", "bn": "সৌর সংক্রান্তি পুণ্যকাল", "hi": "सौर संक्रांति पुण्य काल"}[lang]
+            details = {
+                "name": daily_vrat_str,
+                "category": "sankranti",
+                "tithi_desc": tithi_name,
+                "muhurat": f"{_fmt_time_str(sunrise_h)} – {_fmt_time_str(sunset_h)}",
+                "parana_time": "",
+                "shloka": "॥ ॐ घृणि सूर्याय नमः ॥",
+                "desc": {
+                    "en": "Auspicious Surya Rashi transition day; charity, holy bath and Surya Arghya carry 100x merit.",
+                    "bn": "সূর্যের নতুন রাশিতে গমনকাল (সংক্রান্তি); পুণ্যস্নান, তিল-অন্ন দান ও সূর্য অর্ঘ্য বিশেষ ফলপ্রদ।",
+                    "hi": "सूर्य के राशि परिवर्तन का पावन दिन; पुण्य स्नान, सूर्य अर्घ्य व दान अक्षय पुण्य देता है।",
+                }[lang],
+                "rituals": {
+                    "en": [
+                        "Offer morning water (Arghya) to rising Sun in a copper vessel",
+                        "Donate sesame seeds, grains or seasonal food to the needy",
+                    ],
+                    "bn": [
+                        "তামার পাত্রে সূর্যদেবকে অর্ঘ্য দান ও গায়ত্রী জপ করুন",
+                        "তিল, শস্য বা সাত্ত্বিক খাদ্য দুঃস্থদের দান করুন",
+                    ],
+                    "hi": [
+                        "तांबे के लोटे से उगते सूर्य को अर्घ्य अर्पित करें",
+                        "तिल, अन्न व वस्त्र का यथाशक्ति दान करें",
+                    ],
+                }[lang],
+            }
+        elif tithi_idx_int in (15, 30):
+            is_purnima = tithi_idx_int == 15
+            daily_vrat_str = (
+                {"en": "Purnima Vrat & Satyanarayana Puja", "bn": "পূর্ণিমা ব্রত ও সত্যনারায়ণ পূজা", "hi": "पूर्णिमा व्रत एवं सत्यनारायण पूजा"}[lang]
+                if is_purnima
+                else {"en": "Amavasya Pitru Tarpan", "bn": "অমাবস্যা ও পিতৃতর্পণ", "hi": "अमावस्या एवं पितृ तर्पण"}[lang]
+            )
+            details = {
+                "name": daily_vrat_str,
+                "category": "purnima" if is_purnima else "amavasya",
+                "tithi_desc": f"{paksha_name} · {tithi_name}",
+                "muhurat": f"{_fmt_time_str(sunrise_h)} – {_fmt_time_str(midday_h)}",
+                "parana_time": "",
+                "shloka": "॥ ॐ नमो भगवते वासुदेवाय ॥" if is_purnima else "॥ ॐ पितृभ्यः स्वधायिभ्यः स्वधा नमः ॥",
+                "desc": {
+                    "en": "Full Moon auspiciousness ideal for Satyanarayana Katha, moon meditation & charity." if is_purnima else "Sacred New Moon dedicated to ancestor tarpan, black sesame charity and reflection.",
+                    "bn": "পূর্ণিমার পূর্ণ চন্দ্রবলে সত্যনারায়ণ পূজা ও ব্রত অত্যন্ত শুভ।" if is_purnima else "অমাবস্যা তিথিতে পিতৃতর্পণ, তিল-জল দান ও শান্তির জন্য বিশেষ উপযোগী।",
+                    "hi": "पूर्णिमा के पूर्ण चंद्र बल में सत्यनारायण कथा व दान अत्यंत कल्याणकारी है।" if is_purnima else "अमावस्या तिथि पितृ तर्पण, तिल-दान और पूर्वजों के स्मरण के लिए पावन है।",
+                }[lang],
+                "rituals": {
+                    "en": (
+                        ["Perform Satyanarayana Puja & read Katha", "Offer Kheer prasad & Chandra Arghya at moonrise"]
+                        if is_purnima
+                        else ["Offer water with black sesame facing South remembering ancestors", "Light mustard oil lamp beneath a Peepal tree in the evening"]
+                    ),
+                    "bn": (
+                        ["সত্যনারায়ণ পূজা ও সিন্নি/পঞ্চামৃত নিবেদন করুন", "সন্ধ্যায় চন্দ্রোদয়ের পর অর্ঘ্য ও প্রদীপ দান করুন"]
+                        if is_purnima
+                        else ["দক্ষিণমুখী হয়ে কালো তিলসহ পিতৃপুরুষদের উদ্দেশ্যে জল তর্পণ করুন", "সন্ধ্যায় অশ্বত্থ গাছের নিচে সরিষার তেলের প্রদীপ জ্বালান"]
+                    ),
+                    "hi": (
+                        ["सत्यनारायण भगवान का पूजन व कथा श्रवण करें", "रात्रि में चंद्रमा को अर्घ्य देकर खीर का प्रसाद अर्पित करें"]
+                        if is_purnima
+                        else ["दक्षिण दिशा की ओर मुख कर काले तिल व जल से पितृ तर्पण करें", "संध्या के समय पीपल वृक्ष के नीचे सरसों के तेल का दीपक जलाएं"]
+                    ),
+                }[lang],
+            }
+
+    return daily_vrat_str, details, upcoming_list
+
+
+def _build_milestone_compatibility(
+    weekday_en: str,
+    weekday_local: str,
+    tithi_name: str,
+    within_t: int,
+    tithi_idx_int: int,
+    nak_name: str,
+    is_bhadra: bool,
+    lang: Lang,
+) -> list[dict[str, Any]]:
+    """Evaluates today's compatibility across key life ceremonies (Vivah, Griha, Vehicle, Business, etc.)."""
+    is_rikta = within_t in (4, 9, 14)
+    is_amavasya = tithi_idx_int == 30
+    out: list[dict[str, Any]] = []
+    for m in MILESTONES_CANON:
+        m_name = m["name"].get(lang, m["name"]["en"])
+        is_vara_fav = weekday_en in m.get("best_vara", "")
+        if (is_amavasya or is_bhadra) and m["id"] in ("vivah", "griha", "business", "namakaran"):
+            compat = "Avoid"
+            reason = {
+                "en": f"Avoid today due to {'Amavasya' if is_amavasya else 'Bhadra (Vishti) Karana'}.",
+                "bn": f"আজ {'অমাবস্যা' if is_amavasya else 'বিষ্টি (ভদ্রা) করণ'} থাকায় {m_name} স্থগিত রাখুন।",
+                "hi": f"आज {'अमावस्या' if is_amavasya else 'विष्टि (भद्रा) करण'} होने से {m_name} टालें।",
+            }[lang]
+        elif is_rikta and m["id"] in ("vivah", "griha", "business"):
+            compat = "Moderate"
+            reason = {
+                "en": f"Rikta Tithi ({tithi_name}) — proceed only in Abhijit or Amrit Choghadiya.",
+                "bn": f"রিক্তা তিথি ({tithi_name}) — কেবল অভিজিৎ বা অমৃত চোঘড়িয়ায় জরুরি কার্য করুন।",
+                "hi": f"रिक्ता तिथि ({tithi_name}) — केवल अभिजित या अमृत चौघड़िया में ही शुभ है।",
+            }[lang]
+        elif is_vara_fav:
+            compat = "Favorable"
+            reason = {
+                "en": f"{weekday_local} ({tithi_name} · {nak_name}) supports {m_name}.",
+                "bn": f"{weekday_local} ({tithi_name} · {nak_name}) {m_name}-এর জন্য শাস্ত্রীয়ভাবে অনুকূল।",
+                "hi": f"{weekday_local} ({tithi_name} · {nak_name}) {m_name} के लिए शास्त्रसम्मत शुभ है।",
+            }[lang]
+        else:
+            compat = "Moderate"
+            reason = {
+                "en": f"{weekday_local} — choose Amrit/Shubh Choghadiya or Abhijit Muhurat.",
+                "bn": f"{weekday_local} — অমৃত/শুভ চোঘড়িয়া বা অভিজিৎ মুহূর্ত বেছে নিন।",
+                "hi": f"{weekday_local} — अमृत/शुभ चौघड़िया या अभिजित मुहूर्त में करें।",
+            }[lang]
+        out.append({
+            "id": m["id"],
+            "name": m_name,
+            "today_compatibility": compat,
+            "today_reason": reason,
+            "best_choghadiya": m.get("best_choghadiya", ""),
+            "shloka": m.get("shloka", ""),
+        })
+    return out
+
+
+def _build_personalized_panchang(
+    birth_nak_idx: int | None,
+    birth_rashi_idx: int | None,
+    today_nak_idx: int,
+    today_moon_sign_idx: int,
+    vara_local: str,
+    t_grp_str: str,
+    today_nak_name: str,
+    today_moon_sign_name: str,
+    amanta_month_name: str,
+    lang: Lang,
+) -> dict[str, Any] | None:
+    """Computes Personalised Tarabala, Chandrabala, and Ghataka Chakra for user's Janma Nakshatra / Janma Rashi."""
+    if birth_nak_idx is None and birth_rashi_idx is None:
+        return None
+
+    inferred_rashi_idx = birth_rashi_idx
+    if inferred_rashi_idx is None and birth_nak_idx is not None:
+        bm = NAKSHATRAS_MASTER[birth_nak_idx % len(NAKSHATRAS_MASTER)]
+        padas = bm.get("padas") or []
+        if padas and padas[0].get("rashi_idx") is not None:
+            inferred_rashi_idx = int(padas[0]["rashi_idx"]) % 12
+
+    tarabala_data: dict[str, Any] | None = None
+    if birth_nak_idx is not None and 0 <= birth_nak_idx < len(NAKSHATRAS_MASTER):
+        t_res = _calculate_tara_bala(today_nak_idx, birth_nak_idx)
+        bm = NAKSHATRAS_MASTER[birth_nak_idx]
+        tarabala_data = {
+            "birth_nakshatra": bm.get(f"name_{lang}", bm["name_en"]),
+            "today_nakshatra": today_nak_name,
+            "tara_number": t_res.tara_index,
+            "tara_name": t_res.tara_name_bn if lang == "bn" else t_res.tara_name_hi if lang == "hi" else t_res.tara_name,
+            "is_auspicious": t_res.is_auspicious,
+            "score_percent": t_res.score_percent,
+            "verdict": t_res.verdict_bn if lang == "bn" else t_res.verdict_hi if lang == "hi" else t_res.verdict,
+            "guidance": t_res.guidance_bn if lang == "bn" else t_res.guidance_hi if lang == "hi" else t_res.guidance,
+        }
+
+    chandrabala_data: dict[str, Any] | None = None
+    ghataka_data: dict[str, Any] | None = None
+    if inferred_rashi_idx is not None:
+        house_from_janma = ((today_moon_sign_idx - inferred_rashi_idx) % 12) + 1
+        is_fav_cb = house_from_janma in (1, 3, 6, 7, 10, 11)
+        is_candrashtama = house_from_janma == 8
+        birth_rashi_meta = SIGN_NAMES_ORDERED[inferred_rashi_idx % 12]
+        birth_rashi_loc = birth_rashi_meta.get(lang, birth_rashi_meta["en"])
+        if is_candrashtama:
+            cb_verdict = {
+                "en": f"Chandrashtama Alert (Moon in 8th from {birth_rashi_loc}): Avoid risky travel, arguments & new commitments today.",
+                "bn": f"চন্দ্রাষ্টম সতর্কতা ({birth_rashi_loc} থেকে ৮ম চন্দ্র): আজ ঝুঁকিপূর্ণ যাত্রা, বিবাদ ও বড় সিদ্ধান্ত এড়িয়ে চলুন।",
+                "hi": f"चंद्राष्टम चेतावनी ({birth_rashi_loc} से 8वाँ चंद्र): आज जोखिम भरे निर्णय, विवाद व नई शुरुआत से बचें।",
+            }[lang]
+        elif is_fav_cb:
+            cb_verdict = {
+                "en": f"Strong Chandrabala (House {house_from_janma} from {birth_rashi_loc}): Supportive lunar strength for decisions & travel.",
+                "bn": f"শুভ চন্দ্রবল ({birth_rashi_loc} থেকে {house_from_janma}ম চন্দ্র): সিদ্ধান্ত, কাজ ও যাত্রার জন্য চমৎকার অনুকূল দিন।",
+                "hi": f"उत्तम चंद्रबल ({birth_rashi_loc} से {house_from_janma}वाँ चंद्र): नए कार्य, यात्रा व निर्णयों के लिए शुभ दिन।",
+            }[lang]
+        else:
+            cb_verdict = {
+                "en": f"Moderate Chandrabala (House {house_from_janma} from {birth_rashi_loc}): Proceed steadily during auspicious Hora/Choghadiya.",
+                "bn": f"মধ্যম চন্দ্রবল ({birth_rashi_loc} থেকে {house_from_janma}ম চন্দ্র): শুভ হোরা বা অভিজিৎ মুহূর্তে কাজ করুন।",
+                "hi": f"मध्यम चंद्रबल ({birth_rashi_loc} से {house_from_janma}वाँ चंद्र): शुभ होरा या अभिजित मुहूर्त में कार्य करें।",
+            }[lang]
+
+        chandrabala_data = {
+            "birth_rashi": birth_rashi_loc,
+            "today_moon_rashi": today_moon_sign_name,
+            "house_from_janma": house_from_janma,
+            "is_favorable": is_fav_cb,
+            "is_chandrashtama": is_candrashtama,
+            "verdict": cb_verdict,
+        }
+
+        from app.services.astrology.vedic_advanced_charts import calculate_ghat_chakra
+
+        ghat = calculate_ghat_chakra(inferred_rashi_idx, lang=lang)
+        active_triggers: list[str] = []
+        v_norm = vara_local.lower()
+        gv_norm = str(ghat.get("vara", "")).lower()
+        if gv_norm and (gv_norm in v_norm or v_norm in gv_norm):
+            active_triggers.append(f"Ghataka Vara ({ghat['vara']})")
+        t_norm = t_grp_str.lower()
+        gt_norm = str(ghat.get("tithi", "")).lower()
+        if gt_norm and any(tok in t_norm for tok in gt_norm.replace("/", " ").replace("(", " ").split() if len(tok) > 2):
+            active_triggers.append(f"Ghataka Tithi ({ghat['tithi']})")
+        if ghat.get("nakshatra") and str(ghat["nakshatra"]).lower() in today_nak_name.lower():
+            active_triggers.append(f"Ghataka Nakshatra ({ghat['nakshatra']})")
+        if ghat.get("chandra") and str(ghat["chandra"]).lower() in today_moon_sign_name.lower():
+            active_triggers.append(f"Ghataka Chandra ({ghat['chandra']})")
+        if ghat.get("maasa") and str(ghat["maasa"]).lower() in amanta_month_name.lower():
+            active_triggers.append(f"Ghataka Maasa ({ghat['maasa']})")
+
+        ghataka_data = {
+            **ghat,
+            "active_triggers": active_triggers,
+            "is_ghataka_today": len(active_triggers) > 0,
+        }
+
+    return {
+        "tarabala": tarabala_data,
+        "chandrabala": chandrabala_data,
+        "ghataka_chakra": ghataka_data,
+    }
+
+
 _DAILY_HOROSCOPE_CACHE: dict[str, DailyHoroscopeResponse] = {}
 
 
@@ -2573,8 +3165,22 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
             else ("Dakshinayan", "দক্ষিণায়ন", "दक्षिणायन")[lang_i]
         )
 
+        kaliyuga_year = vikram_samvat + 3044
+        bengali_solar_month = _compute_solar_sankranti_day(jd, sun_lon, sun_sign_idx, lang)
+        moon_speed_val = float(moon_res[3]) if len(moon_res) > 3 else 13.176
+        amrit_kaal_str = _compute_amrit_kaal_str(
+            jd, moon_lon, moon_speed_val, tz_offset, jd_local_midnight
+        )
+
         # Classical Siddhi Yogas (Vara x Nakshatra x Tithi)
         special_yogas: list[str] = []
+        special_yoga_details: list[dict[str, str]] = []
+
+        def _add_sy(name_tri: dict[str, str], eff_tri: dict[str, str]) -> None:
+            nm = name_tri[lang]
+            special_yogas.append(nm)
+            special_yoga_details.append({"name": nm, "effect": eff_tri[lang]})
+
         sarvartha_map = {
             0: {0, 7, 11, 12, 18, 20, 25},
             1: {3, 4, 6, 7, 21},
@@ -2586,38 +3192,105 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
         }
         amrit_map = {(0, 12), (1, 4), (1, 21), (2, 0), (3, 16), (4, 7), (5, 26), (6, 3)}
         if vara_idx == 4 and nak_idx == 7:
-            special_yogas.append({"en": "Guru Pushya Yoga", "bn": "গুরু পুষ্যা যোগ", "hi": "गुरु पुष्य योग"}[lang])
+            _add_sy(
+                {"en": "Guru Pushya Yoga", "bn": "গুরু পুষ্যা যোগ", "hi": "गुरु पुष्य योग"},
+                {"en": "Supreme for gold purchase, education, Mantra Diksha & business.", "bn": "সোনা ক্রয়, বিদ্যা, দীক্ষা ও নতুন ব্যবসা শুরুর সর্বশ্রেষ্ঠ যোগ।", "hi": "स्वर्ण क्रय, शिक्षा, दीक्षा व व्यापार आरंभ हेतु सर्वश्रेष्ठ योग।"},
+            )
         if vara_idx == 0 and nak_idx == 7:
-            special_yogas.append({"en": "Ravi Pushya Yoga", "bn": "রবি পুষ্যা যোগ", "hi": "रवि पुष्य योग"}[lang])
+            _add_sy(
+                {"en": "Ravi Pushya Yoga", "bn": "রবি পুষ্যা যোগ", "hi": "रवि पुष्य योग"},
+                {"en": "Auspicious for healing herbs, leadership, yantras & remedies.", "bn": "ভেষজ ঔষধ, যন্ত্র-সিদ্ধি ও রাজকার্যের জন্য অতি শুভ যোগ।", "hi": "औषधि सेवन, यंत्र सिद्धि व राजकीय कार्यों के लिए शुभ योग।"},
+            )
         if (vara_idx, nak_idx) in amrit_map:
-            special_yogas.append({"en": "Amrit Siddhi Yoga", "bn": "অমৃত সিদ্ধি যোগ", "hi": "अमृत सिद्धि योग"}[lang])
+            _add_sy(
+                {"en": "Amrit Siddhi Yoga", "bn": "অমৃত সিদ্ধি যোগ", "hi": "अमृत सिद्धि योग"},
+                {"en": "Nectar alignment bringing steady success & divine protection.", "bn": "অমৃতময় শুভ সংযোগ যা কর্মে স্থায়ী সাফল্য ও রক্ষা প্রদান করে।", "hi": "कार्यों में स्थायी सफलता व सिद्धि देने वाला पावन योग।"},
+            )
         if nak_idx in sarvartha_map.get(vara_idx, set()):
-            special_yogas.append({"en": "Sarvartha Siddhi Yoga", "bn": "সর্বার্থ সিদ্ধি যোগ", "hi": "सर्वार्थ सिद्धि योग"}[lang])
+            _add_sy(
+                {"en": "Sarvartha Siddhi Yoga", "bn": "সর্বার্থ সিদ্ধি যোগ", "hi": "सर्वार्थ सिद्धि योग"},
+                {"en": "Fulfills desires across travel, property, career & worship.", "bn": "যাত্রা, সম্পত্তি ক্রয়, চাকরি ও পূজা-অর্চনায় সর্বসিদ্ধিদায়ক যোগ।", "hi": "यात्रा, संपत्ति क्रय, करियर व पूजन में सर्वकार्य सिद्धि योग।"},
+            )
         if vara_idx in (0, 2, 6) and within_t in (2, 7, 12) and nak_idx in (2, 6, 11, 15, 20, 24):
-            special_yogas.append({"en": "Tripushkara Yoga", "bn": "ত্রিপুষ্কর যোগ", "hi": "त्रिपुष्कर योग"}[lang])
+            _add_sy(
+                {"en": "Tripushkara Yoga", "bn": "ত্রিপুষ্কর যোগ", "hi": "त्रिपुष्कर योग"},
+                {"en": "Good charitable deeds yield threefold merit; avoid negative acts.", "bn": "দান-পুণ্য ও সঞ্চয় তিনগুণ বৃদ্ধি পায়; অশুভ/ক্ষতিকর কাজ বর্জনীয়।", "hi": "शुभ कार्य व दान का फल तीन गुना बढ़ता है; अशुभ कार्य टालें।"},
+            )
         elif vara_idx in (0, 2, 6) and within_t in (2, 7, 12) and nak_idx in (4, 13, 22):
-            special_yogas.append({"en": "Dwipushkara Yoga", "bn": "দ্বিপুষ্কর যোগ", "hi": "द्विपुष्कर योग"}[lang])
+            _add_sy(
+                {"en": "Dwipushkara Yoga", "bn": "দ্বিপুষ্কর যোগ", "hi": "द्विपुष्कर योग"},
+                {"en": "Multiplies auspicious financial & learning outcomes twofold.", "bn": "শুভ আর্থিক ও বিদ্যার্জন কর্মের ফল দ্বিগুণ বৃদ্ধি করে।", "hi": "शुभ आर्थिक व शैक्षणिक प्रयासों का फल दोगुना करता है।"},
+            )
 
-        # Match today's Festival / Vrat / Ekadashi live
-        daily_vrat_str = ""
-        try:
-            from app.services.astrology.festival_calculator import calculate_festivals_for_year
-            todays_fests = [
-                f for f in calculate_festivals_for_year(cal_yr, target_date.date())
-                if f.date == target_date_str
-            ]
-            if todays_fests:
-                daily_vrat_str = " · ".join(f.name.get(lang, f.name.get("en", "")) for f in todays_fests)
-            elif within_t == 11:
-                daily_vrat_str = {"en": "Ekadashi Vrat", "bn": "একাদশী ব্রত", "hi": "एकादशी व्रत"}[lang]
-            elif within_t == 13:
-                daily_vrat_str = {"en": "Pradosh Vrat", "bn": "প্রদোষ ব্রত", "hi": "प्रदोष व्रत"}[lang]
-            elif tithi_idx_int == 15:
-                daily_vrat_str = {"en": "Purnima Vrat & Satyanarayana Puja", "bn": "পূর্ণিমা ব্রত ও সত্যনারায়ণ পূজা", "hi": "पूर्णिमा व्रत एवं सत्यनारायण पूजा"}[lang]
-            elif tithi_idx_int == 30:
-                daily_vrat_str = {"en": "Amavasya Pitru Tarpan", "bn": "অমাবস্যা ও পিতৃতর্পণ", "hi": "अमावस्या एवं पितृ तर्पण"}[lang]
-        except Exception:
-            daily_vrat_str = ""
+        sun_deg_in_sign = sun_lon % 30.0
+        daily_vrat_str, daily_vrat_details, upcoming_festivals = _build_daily_vrat_and_festivals(
+            cal_yr=cal_yr,
+            target_date_dt=target_date.date(),
+            sun_deg_in_sign=sun_deg_in_sign,
+            tithi_idx_int=tithi_idx_int,
+            within_t=within_t,
+            sunrise_h=sunrise_h,
+            sunset_h=sunset_h,
+            midday_h=midday_h,
+            next_sunrise_h=next_sunrise_h,
+            moonrise_time=moonrise_time,
+            tithi_name=tithi_data.get("name", ""),
+            paksha_name=tithi_data.get("paksha", ""),
+            lang=lang,
+        )
+
+        lagna_timings_list = _calculate_12_lagna_timings(
+            jd_sunrise=jd,
+            lat=payload.latitude,
+            lon=payload.longitude,
+            tz_offset=tz_offset,
+            lang=lang,
+        )
+
+        milestone_muhurats_list = _build_milestone_compatibility(
+            weekday_en=weekday_en,
+            weekday_local=vara_data.get(lang, vara_data["en"]),
+            tithi_name=tithi_data.get("name", ""),
+            within_t=within_t,
+            tithi_idx_int=tithi_idx_int,
+            nak_name=nak_master_today.get(f"name_{lang}", nak_master_today["name_en"]),
+            is_bhadra=is_bhadra,
+            lang=lang,
+        )
+
+        # Daily Siddh Sutra + 1952 Lal Kitab + Sacred Tree & Beej Mantra daily message
+        vara_lord_str_p = vara_data["lord"]
+        vara_lord_h_p = ((planet_signs.get(vara_lord_str_p, moon_sign_idx) - moon_sign_idx) % 12) + 1
+        sat_diff_p = ((planet_signs.get("Saturn", moon_sign_idx) - moon_sign_idx) % 12) + 1
+        jup_diff_p = ((planet_signs.get("Jupiter", moon_sign_idx) - moon_sign_idx) % 12) + 1
+        lk_daily_p, _, siddh_note_p = _compute_transit_nakshatra_and_sutra_insights(
+            nak_idx=nak_idx,
+            pada=pada,
+            transit_house=1,
+            sat_diff=sat_diff_p,
+            jup_diff=jup_diff_p,
+            vara_lord=vara_lord_str_p,
+            vara_lord_house=vara_lord_h_p,
+            planet_retrogrades=planet_retrogrades,
+            is_panchak=panchak_info.is_panchak,
+            is_gandamoola=is_gandamoola,
+            lang=lang,
+        )
+        nak_tree_today = nak_master_today.get(f"sacred_tree_{lang}", nak_master_today.get("sacred_tree_en", ""))
+        nak_mantra_today = nak_master_today.get("beej_mantra", "")
+        day_msg = {
+            "en": f"Today is {vara_data['en']} under {t_grp_str} ({tithi_data.get('name', '')}) and {nak_master_today['name_en']} Nakshatra (Deity: {nak_deity_today}). {panchang_karma}",
+            "bn": f"আজ {vara_data['bn']}, {t_grp_str} ({tithi_data.get('name', '')}) ও {nak_master_today['name_bn']} নক্ষত্র (দেবতা: {nak_deity_today})। {panchang_karma}",
+            "hi": f"आज {vara_data['hi']}, {t_grp_str} ({tithi_data.get('name', '')}) एवं {nak_master_today['name_hi']} नक्षत्र (देवता: {nak_deity_today}) है। {panchang_karma}",
+        }[lang]
+        daily_scriptural_guidance = {
+            "daily_message": day_msg,
+            "lal_kitab_daily_upay": lk_daily_p,
+            "siddh_sutra_note": siddh_note_p,
+            "vastu_caution": f"{disha_shoola_text} — {disha_remedy_text}" if disha_remedy_text else disha_shoola_text,
+            "nakshatra_tree": nak_tree_today,
+            "nakshatra_mantra": nak_mantra_today,
+        }
 
         panchang_summary = DailyPanchangSummary(
             tithi=tithi_data.get("name", ""),
@@ -2640,6 +3313,7 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
             vijaya_muhurat=vijaya_str,
             godhuli_muhurat=godhuli_str,
             durmuhurat=dur_str,
+            amrit_kaal=amrit_kaal_str,
             moon_sign_end_time=moon_sign_end_str,
             nakshatra_end_time=nak_end_str,
             tithi_end_time=tithi_end_str,
@@ -2656,10 +3330,18 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
             vikram_samvat=vikram_samvat,
             shaka_samvat=shaka_samvat,
             bengali_year=bengali_year,
+            kaliyuga_year=kaliyuga_year,
+            bengali_solar_month=bengali_solar_month,
             ritu=ritu_str,
             ayana=ayana_str,
             special_yogas=special_yogas,
+            special_yoga_details=special_yoga_details,
             daily_vrat_festival=daily_vrat_str,
+            daily_vrat_details=daily_vrat_details,
+            upcoming_festivals=upcoming_festivals,
+            lagna_timings=lagna_timings_list,
+            milestone_muhurats=milestone_muhurats_list,
+            daily_scriptural_guidance=daily_scriptural_guidance,
             is_gandamoola_nakshatra=is_gandamoola,
             is_bhadra_karana=is_bhadra,
             disha_shoola=disha_shoola_text,
@@ -2820,6 +3502,20 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
                 running_dasha_lord_transit=dasha_transit_note,
                 bnn_daily_triggers=bnn_triggers,
                 bnn_age_cycle=bnn_age_cycle,
+            )
+
+        if target_birth_nak_idx is not None or natal_moon_sign_idx is not None:
+            panchang_summary.personalized_panchang = _build_personalized_panchang(
+                birth_nak_idx=target_birth_nak_idx,
+                birth_rashi_idx=natal_moon_sign_idx,
+                today_nak_idx=nak_idx,
+                today_moon_sign_idx=moon_sign_idx,
+                vara_local=vara_data.get(lang, vara_data["en"]),
+                t_grp_str=t_grp_str,
+                today_nak_name=nak_master_today.get(f"name_{lang}", nak_master_today["name_en"]),
+                today_moon_sign_name=moon_sign_meta.get(lang, moon_sign_meta["en"]),
+                amanta_month_name=hindu_month_amanta,
+                lang=lang,
             )
 
         # Target sign filtering

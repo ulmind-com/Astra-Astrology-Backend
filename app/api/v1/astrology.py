@@ -1043,6 +1043,8 @@ async def get_daily_horoscope_get(
     longitude: float = Query(default=88.3639, ge=-180.0, le=180.0),
     timezone: float = Query(default=5.5, ge=-12.0, le=14.0),
     ayanamsa: str = Query(default="lahiri", pattern="^(lahiri|krishnamurti|bv_raman|yukteshwar)$"),
+    birth_nakshatra_index: int | None = Query(default=None, ge=0, le=26),
+    birth_rashi_index: int | None = Query(default=None, ge=0, le=11),
     user: OptionalUser = None,
 ) -> ApiResponse[DailyHoroscopeResponse]:
     """Query parameter interface for Daily Horoscope (Moon Transit Gochar & Panchang)."""
@@ -1060,6 +1062,8 @@ async def get_daily_horoscope_get(
         longitude=longitude,
         timezone=timezone,
         ayanamsa=ayanamsa,  # type: ignore[arg-type]
+        birth_nakshatra_index=birth_nakshatra_index,
+        birth_rashi_index=birth_rashi_index,
     )
     result = _guard(calculate_daily_horoscope, req, "daily-horoscope")
     msg = f"Daily Horoscope for {result.date} ({result.day_of_week})"
@@ -1413,6 +1417,8 @@ async def get_daily_panchang_endpoint(
     timezone: float = Query(default=5.5, ge=-12.0, le=14.0),
     language: str = Query(default="en"),
     ayanamsa: str = Query(default="lahiri"),
+    birth_nakshatra_index: int | None = Query(default=None, ge=0, le=26),
+    birth_rashi_index: int | None = Query(default=None, ge=0, le=11),
 ) -> ApiResponse[DailyPanchangSummary]:
     """Calculates 100% NASA JPL ephemeris Vedic Daily Panchang (Tithi, Nakshatra, Yoga, Karana, Vara, Horas, Choghadiyas)."""
     lang = language if language in ("en", "bn", "hi") else "en"
@@ -1424,6 +1430,8 @@ async def get_daily_panchang_endpoint(
         timezone=timezone,
         language=lang,
         ayanamsa=ayan,
+        birth_nakshatra_index=birth_nakshatra_index,
+        birth_rashi_index=birth_rashi_index,
     )
     horo_response = calculate_daily_horoscope(payload)
     return ApiResponse(

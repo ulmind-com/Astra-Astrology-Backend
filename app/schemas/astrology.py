@@ -2299,6 +2299,7 @@ class DailyPanchangSummary(BaseModel):
     vijaya_muhurat: str = ""
     godhuli_muhurat: str = ""
     durmuhurat: str = ""
+    amrit_kaal: str = ""
     moon_sign_end_time: str = ""
     nakshatra_end_time: str = ""
     tithi_end_time: str = ""
@@ -2315,10 +2316,19 @@ class DailyPanchangSummary(BaseModel):
     vikram_samvat: int = 0
     shaka_samvat: int = 0
     bengali_year: int = 0
+    kaliyuga_year: int = 0
+    bengali_solar_month: str = ""
     ritu: str = ""
     ayana: str = ""
     special_yogas: list[str] = Field(default_factory=list)
+    special_yoga_details: list[dict[str, str]] = Field(default_factory=list)
     daily_vrat_festival: str = ""
+    daily_vrat_details: dict[str, Any] | None = None
+    upcoming_festivals: list[dict[str, str]] = Field(default_factory=list)
+    lagna_timings: list[dict[str, Any]] = Field(default_factory=list)
+    milestone_muhurats: list[dict[str, Any]] = Field(default_factory=list)
+    daily_scriptural_guidance: dict[str, str] = Field(default_factory=dict)
+    personalized_panchang: dict[str, Any] | None = None
     is_gandamoola_nakshatra: bool = False
     is_bhadra_karana: bool = False
     disha_shoola: str = ""
