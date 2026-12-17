@@ -835,6 +835,7 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
         from app.services.astrology.nakshatra_advanced import (
             compute_30_day_tara_calendar,
             compute_abhijit_and_kalachakra,
+            compute_kp_nakshatra_profile,
             compute_medical_astro_profile,
             compute_namakshar_sound_insight,
             compute_other_planet_nakshatras,
@@ -891,6 +892,13 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
             lang_pref,
             entered_name=payload.name,
             all_padas=nak_meta["padas"],
+        )
+        kp_profile = compute_kp_nakshatra_profile(
+            asc_lon=asc_lon,
+            moon_lon=moon_lon,
+            chart_planets=chart_planets,
+            facts=chart_facts,
+            lang=lang_pref,
         )
     finally:
         swe.set_sid_mode(swe.SIDM_LAHIRI)
@@ -971,6 +979,7 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
         thirty_day_tara_calendar=tara_cal_30d,
         other_planet_nakshatra_insights=other_planet_insights,
         namakshar_sound_profile=namakshar_sound,
+        kp_nakshatra_profile=kp_profile,
         calculation=CalculationMeta(
             engine="swiss_ephemeris",
             engine_version=getattr(swe, "version", None),

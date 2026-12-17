@@ -678,6 +678,7 @@ class NakshatraCalculateResponse(BaseModel):
     thirty_day_tara_calendar: list[dict[str, Any]] = Field(default_factory=list)
     other_planet_nakshatra_insights: list[dict[str, Any]] = Field(default_factory=list)
     namakshar_sound_profile: dict[str, Any] | None = None
+    kp_nakshatra_profile: dict[str, Any] | None = None
 
 
 # =============================================================================

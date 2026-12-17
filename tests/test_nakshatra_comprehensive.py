@@ -301,3 +301,14 @@ def test_unsupplied_mula_to_revati_retains_classical_techniques_and_abhijit_arc(
     assert arjun_res.namakshar_sound_profile["entered_first_name"] == "ARJUN"
     assert isinstance(arjun_res.namakshar_sound_profile["entered_sound_score"], int)
     assert len(arjun_res.namakshar_sound_profile["all_padas_resonance"]) == 4
+
+    # Verify KP Nakshatra Star-Lord -> Sub-Lord -> Sub-Sub-Lord profile
+    assert arjun_res.kp_nakshatra_profile is not None
+    assert arjun_res.kp_nakshatra_profile["moon"]["sub_lord"] == arjun_res.kp_sub_lord
+    assert arjun_res.kp_nakshatra_profile["lagna"]["sub_sub_lord"]
+    assert len(arjun_res.kp_nakshatra_profile["planets_table"]) == 9
+    assert all(
+        row.get("star_lord") and row.get("sub_lord") and row.get("sub_sub_lord") and row.get("signified_houses")
+        for row in arjun_res.kp_nakshatra_profile["planets_table"]
+    )
+

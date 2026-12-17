@@ -870,3 +870,195 @@ def compute_other_planet_nakshatras(
         })
 
     return results
+
+
+def _house_list_text(houses: list[int]) -> tuple[str, str, str]:
+    if not houses:
+        return ("—", "—", "—")
+    en = ", ".join(f"H{h}" for h in houses)
+    bn = ", ".join(f"{h}ম" for h in houses) + " ভাব"
+    hi = "भाव " + ", ".join(str(h) for h in houses)
+    return (en, bn, hi)
+
+
+def compute_kp_nakshatra_profile(
+    asc_lon: float,
+    moon_lon: float,
+    chart_planets: list[Any],
+    facts: dict[str, Any],
+    lang: str = "en",
+) -> dict[str, Any]:
+    """Compute KP Star-Lord -> Sub-Lord -> Sub-Sub-Lord profile for Lagna, Moon, and all 9 Grahas.
+
+    Reuses `kp_calculator._get_star_sub_and_sub_sub_lord` (exact 249-subdivision KP arithmetic)
+    and whole-sign occupied/owned house significations derived from `facts`.
+    """
+    from app.services.astrology.kp_calculator import _get_star_sub_and_sub_sub_lord
+
+    house_lords: dict[int, str] = facts.get("house_lords") or {}
+    owned_by: dict[str, list[int]] = {}
+    for h_num, lord_name in house_lords.items():
+        owned_by.setdefault(lord_name, []).append(int(h_num))
+
+    occupied_by: dict[str, int] = {}
+    sign_of_planet: dict[str, int] = {}
+    for pl in chart_planets:
+        occupied_by[pl.name] = int(pl.house)
+        sign_of_planet[pl.name] = int(pl.sign_index)
+
+    # Whole-sign houses signified per Graha (Occupied + Owned; Rahu/Ketu represent sign lord + conjuncts)
+    planet_sigs: dict[str, list[int]] = {}
+    for pname in _PLANET_TRI:
+        houses_set: set[int] = set()
+        if pname in occupied_by:
+            houses_set.add(occupied_by[pname])
+        houses_set.update(owned_by.get(pname, []))
+        if pname in ("Rahu", "Ketu") and pname in sign_of_planet:
+            s_idx = sign_of_planet[pname] % 12
+            sign_lord = client_nakshatra_rules.SIGN_LORDS[s_idx]
+            if sign_lord in occupied_by:
+                houses_set.add(occupied_by[sign_lord])
+            houses_set.update(owned_by.get(sign_lord, []))
+            for other in chart_planets:
+                if other.name != pname and int(other.sign_index) == int(sign_of_planet[pname]):
+                    houses_set.add(int(other.house))
+                    houses_set.update(owned_by.get(other.name, []))
+        planet_sigs[pname] = sorted(houses_set)
+
+    def _build_point(lon_deg: float, point_key: str) -> dict[str, Any]:
+        _, star_lord, sub_lord, sub_sub_lord, n_idx, pada_num = _get_star_sub_and_sub_sub_lord(
+            lon_deg % 360.0
+        )
+        n_meta = NAKSHATRAS_MASTER[n_idx]
+        sl_tri = _PLANET_TRI.get(star_lord, (star_lord, star_lord, star_lord))
+        sub_tri = _PLANET_TRI.get(sub_lord, (sub_lord, sub_lord, sub_lord))
+        ssl_tri = _PLANET_TRI.get(sub_sub_lord, (sub_sub_lord, sub_sub_lord, sub_sub_lord))
+
+        sl_houses = planet_sigs.get(star_lord, [])
+        sub_houses = planet_sigs.get(sub_lord, [])
+        sl_txt = _house_list_text(sl_houses)
+        sub_txt = _house_list_text(sub_houses)
+
+        prom_en = (
+            f"Star Lord {sl_tri[0]} channels {sl_txt[0]}; "
+            f"Sub-Lord {sub_tri[0]} governs final quality via {sub_txt[0]} (Sub-Sub: {ssl_tri[0]})."
+        )
+        prom_bn = (
+            f"নক্ষত্র অধিপতি {sl_tri[1]} ({sl_txt[1]}) ফলাফলের উৎস দেয়; "
+            f"সাব-লর্ড {sub_tri[1]} ({sub_txt[1]}) চূড়ান্ত অনুমোদন ও সূক্ষ্ম দিশা ({ssl_tri[1]}) নির্ধারণ করে।"
+        )
+        prom_hi = (
+            f"नक्षत्र स्वामी {sl_tri[2]} ({sl_txt[2]}) परिणाम का स्रोत देता है; "
+            f"सब-लॉर्ड {sub_tri[2]} ({sub_txt[2]}) अंतिम पुष्टि व सूक्ष्म दिशा ({ssl_tri[2]}) तय करता है।"
+        )
+
+        return {
+            "point": point_key,
+            "nakshatra_index": n_idx,
+            "nakshatra_en": n_meta["name_en"],
+            "nakshatra_bn": n_meta["name_bn"],
+            "nakshatra_hi": n_meta["name_hi"],
+            "nakshatra_local": _pick_lang(n_meta["name_en"], n_meta["name_bn"], n_meta["name_hi"], lang),
+            "pada": pada_num,
+            "star_lord": star_lord,
+            "star_lord_en": sl_tri[0],
+            "star_lord_bn": sl_tri[1],
+            "star_lord_hi": sl_tri[2],
+            "star_lord_local": _pick_lang(*sl_tri, lang),
+            "star_lord_houses": sl_houses,
+            "sub_lord": sub_lord,
+            "sub_lord_en": sub_tri[0],
+            "sub_lord_bn": sub_tri[1],
+            "sub_lord_hi": sub_tri[2],
+            "sub_lord_local": _pick_lang(*sub_tri, lang),
+            "sub_lord_houses": sub_houses,
+            "sub_sub_lord": sub_sub_lord,
+            "sub_sub_lord_en": ssl_tri[0],
+            "sub_sub_lord_bn": ssl_tri[1],
+            "sub_sub_lord_hi": ssl_tri[2],
+            "sub_sub_lord_local": _pick_lang(*ssl_tri, lang),
+            "promise_en": prom_en,
+            "promise_bn": prom_bn,
+            "promise_hi": prom_hi,
+            "promise_local": _pick_lang(prom_en, prom_bn, prom_hi, lang),
+        }
+
+    planets_rows: list[dict[str, Any]] = []
+    for pl in chart_planets:
+        lon_val = float(getattr(pl, "longitude", 0.0)) % 360.0
+        _, star_lord, sub_lord, sub_sub_lord, n_idx, pada_num = _get_star_sub_and_sub_sub_lord(lon_val)
+        n_meta = NAKSHATRAS_MASTER[n_idx]
+        s_idx = int(pl.sign_index) % 12
+        r_meta = RASHIS_DATA[s_idx]
+
+        p_tri = _PLANET_TRI.get(pl.name, (pl.name, pl.name, pl.name))
+        sl_tri = _PLANET_TRI.get(star_lord, (star_lord, star_lord, star_lord))
+        sub_tri = _PLANET_TRI.get(sub_lord, (sub_lord, sub_lord, sub_lord))
+        ssl_tri = _PLANET_TRI.get(sub_sub_lord, (sub_sub_lord, sub_sub_lord, sub_sub_lord))
+
+        own_h = planet_sigs.get(pl.name, [int(pl.house)])
+        sl_h = planet_sigs.get(star_lord, [])
+        sub_h = planet_sigs.get(sub_lord, [])
+        sig_combined = sorted(set(own_h) | set(sl_h))
+
+        own_txt = _house_list_text(own_h)
+        sl_txt = _house_list_text(sl_h)
+        sub_txt = _house_list_text(sub_h)
+
+        script_en = f"Planet {own_txt[0]} → Star {sl_tri[0]} ({sl_txt[0]}) → Sub {sub_tri[0]} ({sub_txt[0]})"
+        script_bn = f"গ্রহ ({own_txt[1]}) → নক্ষত্র {sl_tri[1]} ({sl_txt[1]}) → সাব {sub_tri[1]} ({sub_txt[1]})"
+        script_hi = f"ग्रह ({own_txt[2]}) → नक्षत्र {sl_tri[2]} ({sl_txt[2]}) → सब {sub_tri[2]} ({sub_txt[2]})"
+
+        deg_in_sign = lon_val % 30.0
+        d_int = int(deg_in_sign)
+        m_int = int((deg_in_sign - d_int) * 60.0)
+
+        planets_rows.append({
+            "planet": pl.name,
+            "planet_en": p_tri[0],
+            "planet_bn": p_tri[1],
+            "planet_hi": p_tri[2],
+            "planet_local": _pick_lang(*p_tri, lang),
+            "sign_en": r_meta["name_en"],
+            "sign_bn": r_meta["name_bn"],
+            "sign_hi": r_meta["name_hi"],
+            "sign_local": _pick_lang(r_meta["name_en"], r_meta["name_bn"], r_meta["name_hi"], lang),
+            "house": int(pl.house),
+            "degree_formatted": f"{d_int}°{m_int:02d}'",
+            "is_retrograde": bool(getattr(pl, "is_retrograde", False)),
+            "nakshatra_index": n_idx,
+            "nakshatra_en": n_meta["name_en"],
+            "nakshatra_bn": n_meta["name_bn"],
+            "nakshatra_hi": n_meta["name_hi"],
+            "nakshatra_local": _pick_lang(n_meta["name_en"], n_meta["name_bn"], n_meta["name_hi"], lang),
+            "pada": pada_num,
+            "star_lord": star_lord,
+            "star_lord_en": sl_tri[0],
+            "star_lord_bn": sl_tri[1],
+            "star_lord_hi": sl_tri[2],
+            "star_lord_local": _pick_lang(*sl_tri, lang),
+            "star_lord_houses": sl_h,
+            "sub_lord": sub_lord,
+            "sub_lord_en": sub_tri[0],
+            "sub_lord_bn": sub_tri[1],
+            "sub_lord_hi": sub_tri[2],
+            "sub_lord_local": _pick_lang(*sub_tri, lang),
+            "sub_lord_houses": sub_h,
+            "sub_sub_lord": sub_sub_lord,
+            "sub_sub_lord_en": ssl_tri[0],
+            "sub_sub_lord_bn": ssl_tri[1],
+            "sub_sub_lord_hi": ssl_tri[2],
+            "sub_sub_lord_local": _pick_lang(*ssl_tri, lang),
+            "signified_houses": sig_combined,
+            "script_en": script_en,
+            "script_bn": script_bn,
+            "script_hi": script_hi,
+            "script_local": _pick_lang(script_en, script_bn, script_hi, lang),
+        })
+
+    return {
+        "lagna": _build_point(asc_lon, "Ascendant"),
+        "moon": _build_point(moon_lon, "Moon"),
+        "planets_table": planets_rows,
+    }
+
