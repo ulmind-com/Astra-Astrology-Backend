@@ -339,3 +339,62 @@ def test_moon_mercury_no_vedha_exemption_and_house_1_vedha():
     active_mars, vp, _ = _calculate_gochar_vedha(0, 0, 1, {"Mars": 4}, "en")
     assert active_mars is True
     assert vp == "Mars"
+
+
+def test_choghadiya_panchak_vara_alignment_and_localization():
+    """Verifies Choghadiya & Panchak align to Vedic Vara (0=Sun..6=Sat), HI script is Devanagari,
+    real natal Ashtakavarga applies across all 12 signs, and Navamsha/Panchak prohibited items localize cleanly."""
+    from app.services.astrology.daily_horoscope import _calculate_panchak
+
+    # Tuesday (2026-10-20) -> Choghadiya 1st slot MUST be Rog (not Monday's Amrit!)
+    res_tue = calculate_daily_horoscope(
+        DailyHoroscopeRequest(
+            date="2026-10-20",
+            language="hi",
+            birth_date="1995-08-20",
+            birth_time="09:15",
+            birth_rashi_index=0,
+        )
+    )
+    day_chogs = [c for c in res_tue.panchang.choghadiya if c.is_day]
+    assert day_chogs[0].name == "Rog"
+    assert res_tue.panchang.nakshatra_navamsha not in {
+        "Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo",
+        "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces",
+    }
+
+    # All 12 signs use real natal chart Ashtakavarga when birth_date is supplied
+    assert all(s.ashtakavarga and s.ashtakavarga.is_natal_chart_based for s in res_tue.signs)
+
+    # Friday (vara_idx=5) and Saturday (vara_idx=6) Panchak in HI use Devanagari (never Bengali script)
+    fri_pk = _calculate_panchak(310.0, 5, "hi")
+    sat_pk = _calculate_panchak(310.0, 6, "hi")
+    assert fri_pk.panchak_type_hi == "चोर पंचक"
+    assert sat_pk.panchak_type_hi == "मृत्यु पंचक"
+    assert "वर्जित" in sat_pk.prohibited_activities[0] or "दक्षिण" in sat_pk.prohibited_activities[0]
+
+
+def test_sunrise_to_sunrise_vedic_vara_rollover(monkeypatch):
+    """When date is omitted before local sunrise (e.g. 02:30 AM IST), active Vedic Vara is yesterday's day."""
+    from datetime import datetime as real_datetime, timedelta, timezone
+    import app.services.astrology.daily_horoscope as dh
+
+    # Freeze local clock to Friday 2026-12-18 02:30 AM IST (before sunrise ~06:11 AM)
+    class FrozenDatetime(real_datetime):
+        @classmethod
+        def now(cls, tz=None):
+            base = real_datetime(2026, 12, 18, 2, 30, 0, tzinfo=timezone(timedelta(hours=5.5)))
+            return base if tz is None else base.astimezone(tz)
+
+    monkeypatch.setattr(dh, "datetime", FrozenDatetime)
+    res = calculate_daily_horoscope(
+        DailyHoroscopeRequest(
+            language="en",
+            latitude=22.5726,
+            longitude=88.3639,
+            timezone=5.5,
+        )
+    )
+    assert res.date == "2026-12-17"
+    assert res.day_of_week == "Thursday"
+    assert res.vara_lord == "Jupiter"
