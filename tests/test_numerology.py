@@ -3,6 +3,7 @@
 import pytest
 from app.services.astrology.numerology_engine import (
     calculate_bhagyank,
+    calculate_couple_compatibility,
     calculate_full_numerology,
     calculate_kua_number,
     calculate_lo_shu_grid,
@@ -354,3 +355,87 @@ def test_numerology_dasha_antardasha_starts_with_mahadasha_number():
     assert pd.number == 9  # and AD 9 opens with PD 9
     md, ad, pd = calculate_numerology_dasha("1990-05-30", 3, 1, today=date(2026, 12, 9))
     assert (ad.number, ad.start_date, ad.end_date) == (4, "2026-05-30", "2027-03-18")
+
+
+def test_lo_shu_uses_true_chinese_order_distinct_from_vedic():
+    """Chinese Lo Shu must use 4-9-2 / 3-5-7 / 8-1-6 & Golden 4-5-6 / Silver 2-5-8."""
+    grid_cells, planes, raj_yogas, _, _ = calculate_lo_shu_grid("1995-05-24", 6, 8, 4, language="en")
+    order = [c.digit for c in grid_cells]
+    assert order == [4, 9, 2, 3, 5, 7, 8, 1, 6]
+    plane_names = [p.name for p in planes]
+    assert any("Mental" in p for p in plane_names)  # 4-9-2 present
+    assert any("Golden" in y.name and y.is_active for y in raj_yogas)  # 4, 5, 6 present
+
+
+def test_mobile_repetition_and_avoid_pairs_canon():
+    """11/33/55/66 at 2x are positive; 22/44/77/88/99 at 2x+ and 36/63/49/94/58/85 must be flagged."""
+    mob_warn = calculate_mobile_numerology(
+        "9836224477", mulank=3, bhagyank=6, birth_date_str="1990-05-12", language="en"
+    )
+    rep_map = {r.digit: r for r in mob_warn.digit_repetitions}
+    assert "Caution" in rep_map[2].effect
+    assert "Avoid" in rep_map[4].effect
+    assert any("36" in w for w in mob_warn.warnings_avoid)
+    assert len(mob_warn.fourth_aspects) >= 1
+    assert len(mob_warn.lucky_pins) == 2
+    assert mob_warn.charging_direction
+    assert mob_warn.last_six_summary
+    assert mob_warn.last_two_digits_alert
+
+    # 11 / 55 at 2x must NOT be flagged as warnings
+    mob_good = calculate_mobile_numerology(
+        "9115523468", mulank=1, bhagyank=5, birth_date_str="1990-05-10", language="en"
+    )
+    rep_good = {r.digit: r for r in mob_good.digit_repetitions}
+    assert rep_good[1].count == 2 and rep_good[1].effect not in mob_good.warnings_avoid
+    assert rep_good[5].count == 2 and "Auspicious" in rep_good[5].effect and rep_good[5].effect not in mob_good.warnings_avoid
+
+
+def test_indic_phonetic_name_and_components():
+    """Bengali/Hindi names should phonetically compute non-zero Chaldean values & 4-component breakdown."""
+    res_bn = calculate_name_numerology("রাহুল শর্মা", mulank=1, bhagyank=5, birth_date_str="1995-08-15", language="bn")
+    assert res_bn.chaldean_total > 0
+    assert 1 <= res_bn.single_number <= 9
+    assert len(res_bn.component_breakdown) >= 2
+    assert res_bn.name_number_eligibility
+
+    res_hi = calculate_name_numerology("राहुल शर्मा", mulank=1, bhagyank=5, language="hi")
+    assert res_hi.chaldean_total > 0
+
+
+def test_full_numerology_en_hi_no_bengali_leak_and_deep_dasha():
+    import re
+    bn_re = re.compile("[\u0980-\u09ff]")
+    en_res = calculate_full_numerology(
+        "Rahul Kumar Sharma",
+        "1990-05-30",
+        "male",
+        "9830155661",
+        prediction_year=2026,
+        calling_names=["Sunny"],
+        language="en",
+    )
+    d = en_res.model_dump(mode="json")
+    # Exclude explicit trilingual fields (*_bn keys in vedic_numerology / active_sutras)
+    d.pop("vedic_numerology", None)
+    if d.get("name_analysis"):
+        d["name_analysis"].pop("active_sutras", None)
+    assert not bn_re.search(str(d)), "English full numerology leaked Bengali script"
+    assert en_res.active_dasha_insight is not None
+    assert "sd" in en_res.active_dasha_insight
+    assert "four_domains" in en_res.active_dasha_insight
+    assert len(en_res.name_analysis.calling_names_analyses) == 1
+
+
+def test_couple_compatibility_endpoint_engine():
+    compat = calculate_couple_compatibility(
+        partner_a_name="Rahul Sharma",
+        partner_a_dob="1990-05-30",
+        partner_b_name="Priya Das",
+        partner_b_dob="1992-08-14",
+        language="en",
+    )
+    assert 0 <= compat.compatibility_score <= 100
+    assert compat.partner_a["mulank"] == 3
+    assert compat.partner_b["mulank"] == 5
+    assert isinstance(compat.partner_a_fills_b_missing, list)

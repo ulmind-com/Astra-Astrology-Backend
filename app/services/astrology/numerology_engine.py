@@ -18,6 +18,7 @@ from app.schemas.numerology import (
     AuspiciousSoundItem,
     BhagyankProfile,
     BusinessNumerologyResponse,
+    CoupleNumerologyResponse,
     DigitRepetitionItem,
     InauspiciousSoundItem,
     LetterSoundProfile,
@@ -38,6 +39,17 @@ from app.schemas.numerology import (
     RajYogaItem,
     VehicleBankAuditResponse,
 )
+from app.services.astrology.numerology_advanced import (
+    AVOID_EXTRA_PAIRS_INFO,
+    MOBILE_REPETITION_RULES,
+    compute_active_dasha_deep_insight,
+    compute_mobile_advanced_insights,
+    compute_name_components,
+    evaluate_couple_numerology,
+    get_lang,
+    t3,
+)
+from app.services.report_store import numerology_text as nt
 
 # ---------------------------------------------------------------------------
 # Chaldean Alphabet Mapping (1-8; 9 is sacred & unassigned to single letters)
@@ -999,8 +1011,9 @@ def calculate_kua_number(birth_year: int, gender: str) -> int:
             return 9 if val == 0 else val
 
 
-def calculate_year_prediction(birth_date_str: str, target_year: int | None = None) -> tuple[int, str]:
+def calculate_year_prediction(birth_date_str: str, target_year: int | None = None, language: str = "bn") -> tuple[int, str]:
     """Calculates Personal Year Number: (Birth Day + Birth Month + Target Year) % 9."""
+    lang = get_lang(language)
     parts = birth_date_str.split("-")
     b_day = int(parts[2])
     b_month = int(parts[1])
@@ -1008,19 +1021,9 @@ def calculate_year_prediction(birth_date_str: str, target_year: int | None = Non
 
     total = b_day + b_month + sum(int(ch) for ch in str(year))
     p_year = reduce_to_single_digit(total)
-
-    forecasts: dict[int, str] = {
-        1: "নতুন সূচনা ও উদ্যোগের বছর। নতুন পরিকল্পনা বাস্তবায়ন, নেতৃত্ব ও আত্মবিশ্বাস প্রদর্শনের উপযুক্ত সময়।",
-        2: "সহযোগিতা, সম্পর্ক ও শান্তির বছর। যৌথ উদ্যোগ, ধৈর্য এবং কূটনৈতিক দৃষ্টিভঙ্গি আপনাকে সমৃদ্ধ করবে।",
-        3: "সৃজনশীলতা, আত্মপ্রকাশ ও সামাজিক যোগাযোগের বছর। জ্ঞান বৃদ্ধি, ভ্রমণ এবং শিল্পকলার ক্ষেত্রে বিশেষ শুভ।",
-        4: "কঠোর শ্রম, ভিত্তিপ্রস্তর স্থাপন ও শৃঙ্খলার বছর। ধৈর্য ধরে ভবিষ্যৎ সাফল্যের শক্ত জমিন তৈরি করার সময়।",
-        5: "গতিশীল রূপান্তর ও স্বাধীনতার বছর। নতুন সুযোগ, ব্যবসা সম্প্রসারণ ও ভ্রমণের প্রবল সম্ভাবনা।",
-        6: "পরিবার, দাম্পত্য ও গৃহসুখের বছর। পারিবারিক দায়িত্ব পালন, সৌন্দর্য বৃদ্ধি ও সম্পর্কে মধুরতা আসবে।",
-        7: "আত্মদর্শন, গবেষণা ও আধ্যাত্মিক উন্নতির বছর। বস্তুগত তাড়াহুড়ো ত্যাগ করে আত্মচিন্তায় নিমগ্ন হওয়ার সময়।",
-        8: "কর্মের মূল্যায়ন, অর্থপ্রাপ্তি ও সামাজিক কর্তৃত্বের বছর। বিগত বছরের শ্রমের চূড়ান্ত অর্থনৈতিক পুরস্কার মিলবে।",
-        9: "সম্পূর্ণতা, সমাপ্তি ও মানবিক সেবার বছর। পুরাতন অপ্রয়োজনীয় বিষয় বিসর্জন দিয়ে নতুন যুগের প্রস্তুতি নিন।",
-    }
-    return p_year, forecasts.get(p_year, "সাফল্য ও অগ্রগতির বছর।")
+    return p_year, nt.pick(nt.YEAR.get(p_year), lang) or t3(
+        lang, "A year of steady growth and progress.", "সাফল্য ও অগ্রগতির বছর।", "प्रगति और सफलता का वर्ष।"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1296,11 +1299,19 @@ def calculate_name_numerology(
     bhagyank: int,
     birth_date_str: str = "",
     calling_names_count: int = 1,
+    language: str = "bn",
 ) -> NameAnalysisResponse:
-    """Calculates complete Chaldean Name Numerology with acoustic phonetics, sound vibrations, and master synthesis sutras."""
+    """Calculates complete Chaldean Name Numerology with Indic phonetic fallback, 4-tier breakdown & i18n."""
+    lang = get_lang(language)
     clean_name = re.sub(r"[^A-Za-z]", "", name).upper()
+    if not clean_name:
+        clean_name = _indic_to_latin_phonetic(name)
     words = [re.sub(r"[^A-Za-z]", "", w).upper() for w in name.split() if re.sub(r"[^A-Za-z]", "", w)]
+    if not words:
+        words = [_indic_to_latin_phonetic(w) for w in name.split() if _indic_to_latin_phonetic(w)]
     clean_first_name = words[0] if words else clean_name
+
+    from app.services.astrology.name_vibration_i18n import get_letter_profile_i18n, get_sound_meaning_i18n
 
     total_val = 0
     letter_profiles: list[LetterSoundProfile] = []
@@ -1321,45 +1332,74 @@ def calculate_name_numerology(
             "warning": "None.",
             "direction": "Center"
         })
+        i18n_prof = get_letter_profile_i18n(ch, lang=lang)
         letter_profiles.append(LetterSoundProfile(
             letter=ch,
             value=val,
-            ruling_graha=profile.get("ruling_graha", "Sun"),
-            sound_element=profile.get("element", "Akash"),
-            archetype_title=profile.get("archetype", ""),
-            personality_vibration=profile.get("vibration", ""),
-            vastu_bedroom_rule=profile.get("vastu", ""),
-            seating_posture_rule=profile.get("seating", ""),
-            health_tendency=profile.get("health", ""),
-            progeny_family_rule=profile.get("progeny", ""),
-            behavioral_quirks=profile.get("quirks", ""),
-            correction_warning=profile.get("warning", ""),
-            direction_affinity=profile.get("direction", "East"),
+            ruling_graha=i18n_prof.get("ruling_graha") or profile.get("ruling_graha", "Sun"),
+            sound_element=i18n_prof.get("sound_element") or profile.get("element", "Akash"),
+            archetype_title=i18n_prof.get("archetype_title") or profile.get("archetype", ""),
+            personality_vibration=i18n_prof.get("personality_traits") or profile.get("vibration", ""),
+            vastu_bedroom_rule=i18n_prof.get("vastu_bedroom_rule") or profile.get("vastu", ""),
+            seating_posture_rule=i18n_prof.get("seating_posture_rule") or profile.get("seating", ""),
+            health_tendency=i18n_prof.get("health_tendency") or profile.get("health", ""),
+            progeny_family_rule=i18n_prof.get("progeny_family_rule") or profile.get("progeny", ""),
+            behavioral_quirks=i18n_prof.get("behavioral_quirks") or profile.get("quirks", ""),
+            correction_warning=i18n_prof.get("correction_warning") or profile.get("warning", ""),
+            direction_affinity=i18n_prof.get("direction_affinity") or profile.get("direction", "East"),
         ))
 
     compound_num = total_val
     single_num = reduce_to_single_digit(compound_num)
 
-    # Compound lookup (fallback to single digit synthesis if > 100)
+    # Compound lookup (localized via nt.COMPOUND for bn/hi; English from COMPOUND_NAMES)
     compound_info = COMPOUND_NAMES.get(compound_num)
     if not compound_info:
         compound_info = {
             "name": f"Compound {compound_num} (Reduces to {single_num})",
             "quality": "Favorable" if single_num in (1, 3, 5, 6) else "Mixed",
-            "meaning": f"A higher dimensional vibration reducing to root number {single_num}. Influenced by primary planetary lord."
+            "meaning": f"A higher dimensional vibration reducing to root number {single_num}. Influenced by primary planetary lord.",
         }
+    c_name_out = compound_info["name"]
+    c_desc_out = compound_info["meaning"]
+    if lang == "bn" and compound_num in nt.COMPOUND:
+        (t_bn, _), (m_bn, _) = nt.COMPOUND[compound_num]
+        c_name_out = f"{t_bn} ({compound_info['name']})"
+        c_desc_out = m_bn
+    elif lang == "hi" and compound_num in nt.COMPOUND:
+        (_, t_hi), (_, m_hi) = nt.COMPOUND[compound_num]
+        c_name_out = t_hi
+        c_desc_out = m_hi
 
-    # Sound vibrations engine (Auspicious vs Inauspicious)
+    # Sound vibrations engine (Auspicious vs Inauspicious) + localization
     auspicious_sounds, inauspicious_sounds, sound_score = evaluate_sound_vibrations(clean_name)
+    if lang != "en":
+        for a in auspicious_sounds:
+            meta_s = get_sound_meaning_i18n(a.cluster, lang=lang)
+            if meta_s:
+                a.category = meta_s.get("category", a.category)
+                a.meaning = meta_s.get("meaning", a.meaning)
+        for ina in inauspicious_sounds:
+            meta_s = get_sound_meaning_i18n(ina.cluster, lang=lang)
+            if meta_s:
+                ina.category = meta_s.get("category", ina.category)
+                ina.hazard = meta_s.get("hazard", ina.hazard)
+                ina.remedy = meta_s.get("remedy", ina.remedy)
     negative_syllables_found = [item.cluster for item in inauspicious_sounds]
 
     # First letter profile & vibration
     first_char = clean_name[0] if clean_name else "A"
     first_char_val = CHALDEAN_MAP.get(first_char, 1)
     first_prof = letter_profiles[0] if letter_profiles else None
-    first_letter_vib = f"আদ্যক্ষর '{first_char}' (মান {first_char_val}): {LETTER_PROFILES.get(first_char, {}).get('vibration', '')[:120]}..."
+    vib_raw = (first_prof.personality_vibration if first_prof else "")[:120]
+    first_letter_vib = t3(
+        lang,
+        f"Initial '{first_char}' (Chaldean {first_char_val}): {vib_raw}...",
+        f"আদ্যক্ষর '{first_char}' (মান {first_char_val}): {vib_raw}...",
+        f"प्रथम अक्षर '{first_char}' (मान {first_char_val}): {vib_raw}...",
+    )
 
-    # The 14 Master Cross-System Synthesis Sutras
+    # The 14 Master Cross-System Synthesis Sutras + 4-Component Breakdown (`01.pdf`)
     active_sutras, calling_warning = evaluate_master_sutras(
         full_name=name,
         first_char=first_char,
@@ -1369,45 +1409,100 @@ def calculate_name_numerology(
         mulank=mulank,
         bhagyank=bhagyank,
     )
+    if calling_warning and lang != "bn":
+        calling_warning = t3(
+            lang,
+            f"Caution: You use {calling_names_count} different calling names. Multiple nicknames dissipate name vibration and increase career drift.",
+            calling_warning,
+            f"सावधानी: आपके {calling_names_count} अलग पुकारू नाम हैं। एकाधिक उपनाम नाम की ऊर्जा बिखेरकर करियर में अस्थिरता बढ़ाते हैं।",
+        )
+    component_breakdown, name_eligibility = compute_name_components(
+        words, CHALDEAN_MAP, FRIENDSHIP_TABLE, mulank, bhagyank, lang
+    )
 
     # Harmony with Mulank & Bhagyank via Authoritative 9x9 Table
     m_friends = FRIENDSHIP_TABLE.get(mulank, {}).get("friends", [])
     m_enemies = FRIENDSHIP_TABLE.get(mulank, {}).get("enemies", [])
     if single_num in m_friends:
-        h_mulank = "উচ্চ সামঞ্জস্যপূর্ণ (Mitra/Friend) — জন্মশক্তির সাথে সম্পূর্ণ অনুকূল।"
+        h_mulank = t3(
+            lang,
+            "Highly Compatible (Mitra/Friend) — harmonious with birth strength.",
+            "উচ্চ সামঞ্জস্যপূর্ণ (Mitra/Friend) — জন্মশক্তির সাথে সম্পূর্ণ অনুকূল।",
+            "अत्यंत अनुकूल (मित्र) — जन्म शक्ति से पूर्ण सामंजस्य।",
+        )
     elif single_num in m_enemies:
-        h_mulank = "প্রতিকূল (Shatru/Enemy) — কর্মপ্রচেষ্টায় অভ্যন্তরীণ দ্বন্দ্ব তৈরি করতে পারে।"
+        h_mulank = t3(
+            lang,
+            "Inimical (Shatru/Enemy) — may trigger internal resistance in effort.",
+            "প্রতিকূল (Shatru/Enemy) — কর্মপ্রচেষ্টায় অভ্যন্তরীণ দ্বন্দ্ব তৈরি করতে পারে।",
+            "प्रतिकूल (शत्रु) — प्रयासों में आंतरिक बाधा आ सकती है।",
+        )
     else:
-        h_mulank = "নিরপেক্ষ (Sama/Neutral) — মোটামুটি সামঞ্জস্যপূর্ণ।"
+        h_mulank = t3(
+            lang,
+            "Neutral (Sama) — balanced moderate compatibility.",
+            "নিরপেক্ষ (Sama/Neutral) — মোটামুটি সামঞ্জস্যপূর্ণ।",
+            "तटस्थ (सम) — संतुलित मध्यम अनुकूलता।",
+        )
 
     b_friends = FRIENDSHIP_TABLE.get(bhagyank, {}).get("friends", [])
     b_enemies = FRIENDSHIP_TABLE.get(bhagyank, {}).get("enemies", [])
     if single_num in b_friends:
-        h_bhagyank = "উচ্চ সামঞ্জস্যপূর্ণ (Mitra/Friend) — ভাগ্যপথের সাথে চমৎকার সংগতিপূর্ণ।"
+        h_bhagyank = t3(
+            lang,
+            "Highly Compatible (Mitra/Friend) — aligns seamlessly with destiny.",
+            "উচ্চ সামঞ্জস্যপূর্ণ (Mitra/Friend) — ভাগ্যপথের সাথে চমৎকার সংগতিপূর্ণ।",
+            "अत्यंत अनुकूल (मित्र) — भाग्य पथ से उत्तम तालमेल।",
+        )
     elif single_num in b_enemies:
-        h_bhagyank = "প্রতিকূল (Shatru/Enemy) — ভাগ্যোন্নতিতে অপ্রত্যাশিত বিলম্ব ঘটাতে পারে।"
+        h_bhagyank = t3(
+            lang,
+            "Inimical (Shatru/Enemy) — may cause avoidable delays in destiny flow.",
+            "প্রতিকূল (Shatru/Enemy) — ভাগ্যোন্নতিতে অপ্রত্যাশিত বিলম্ব ঘটাতে পারে।",
+            "प्रतिकूल (शत्रु) — भाग्योदय में अनपेक्षित देरी हो सकती है।",
+        )
     else:
-        h_bhagyank = "নিরপেক্ষ (Sama/Neutral) — ভারসাম্যপূর্ণ।"
+        h_bhagyank = t3(
+            lang,
+            "Neutral (Sama) — steady balanced alignment.",
+            "নিরপেক্ষ (Sama/Neutral) — ভারসাম্যপূর্ণ।",
+            "तटस्थ (सम) — संतुलित अवस्था।",
+        )
 
     is_fav = compound_info["quality"] in ("Favorable", "Extremely Favorable") and not inauspicious_sounds
 
     if is_fav and single_num in m_friends and single_num in b_friends:
-        verdict = "অত্যন্ত শুভ ও বরকতময় নাম (Supreme Harmonious Name)"
-        rec = "নামটি জাতকের জন্ম ও ভাগ্যশক্তি উভয়ের সাথে সম্পূর্ণ ইতিবাচক কম্পনে যুক্ত। কোনো পরিবর্তনের প্রয়োজন নেই।"
+        verdict = t3(lang, "Supreme Harmonious Name", "অত্যন্ত শুভ ও বরকতময় নাম (Supreme Harmonious Name)", "अत्यंत शुभ एवं कल्याणकारी नाम")
+        rec = t3(
+            lang,
+            "Your name vibrates positively with both Mulank and Bhagyank. No spelling change is needed.",
+            "নামটি জাতকের জন্ম ও ভাগ্যশক্তি উভয়ের সাথে সম্পূর্ণ ইতিবাচক কম্পনে যুক্ত। কোনো পরিবর্তনের প্রয়োজন নেই।",
+            "नाम मूलांक व भाग्यांक दोनों से सकारात्मक तालमेल में है। किसी परिवर्तन की आवश्यकता नहीं है।",
+        )
     elif single_num in m_enemies or single_num in b_enemies:
-        verdict = "নামে কিছুটা সংঘাত বিদ্যমান (Vibrational Conflict)"
-        rec = f"নামের টোটাল সংখ্যা {single_num} মূলাঙ্ক বা ভাগ্যাঙ্কের সাথে সম্পূর্ণ সামঞ্জস্যপূর্ণ নয়। একটি উপযুক্ত আদ্যক্ষর বা বানান যোগ করে ১, ৩, ৫ বা ৬ কম্পাউন্ডে রূপান্তর করলে সৌভাগ্য ত্বরান্বিত হবে।"
+        verdict = t3(lang, "Vibrational Conflict Detected", "নামে কিছুটা সংঘাত বিদ্যমান (Vibrational Conflict)", "नाम में कंपन संघर्ष विद्यमान")
+        rec = t3(
+            lang,
+            f"Name total {single_num} clashes with Mulank or Bhagyank. Fine-tuning spelling to harmonious royal compounds (1, 3, 5, or 6) speeds up momentum.",
+            f"নামের টোটাল সংখ্যা {single_num} মূলাঙ্ক বা ভাগ্যাঙ্কের সাথে সম্পূর্ণ সামঞ্জস্যপূর্ণ নয়। একটি উপযুক্ত আদ্যক্ষর বা বানান যোগ করে ১, ৩, ৫ বা ৬ কম্পাউন্ডে রূপান্তর করলে সৌভাগ্য ত্বরান্বিত হবে।",
+            f"नामांक {single_num} मूलांक या भाग्यांक के अनुकूल नहीं है। वर्तनी को 1, 3, 5 या 6 के शुभ कम्पाउंड पर संतुलित करना लाभकारी रहेगा।",
+        )
     else:
-        verdict = "সন্তোষজনক নাম (Moderately Auspicious)"
-        rec = "নামের ভাইব্রেশন মধ্যম। জীবনে গতি আনতে সামান্য বানানের সামান্য সামঞ্জস্য শুভ হতে পারে।"
+        verdict = t3(lang, "Moderately Auspicious Name", "সন্তোষজনক নাম (Moderately Auspicious)", "संतोषजनक व मध्यम शुभ नाम")
+        rec = t3(
+            lang,
+            "The name carries moderate balance; subtle Chaldean refinement can unlock stronger growth.",
+            "নামের ভাইব্রেশন মধ্যম। জীবনে গতি আনতে সামান্য বানানের সামঞ্জস্য শুভ হতে পারে।",
+            "नाम की ऊर्जा मध्यम है; गति बढ़ाने के लिए सूक्ष्म वर्तनी सुधार उपयोगी हो सकता है।",
+        )
 
     return NameAnalysisResponse(
         full_name=name,
         chaldean_total=compound_num,
         single_number=single_num,
         compound_number=compound_num,
-        compound_name=compound_info["name"],
-        compound_description=compound_info["meaning"],
+        compound_name=c_name_out,
+        compound_description=c_desc_out,
         is_favorable_compound=is_fav,
         letters=letter_profiles,
         negative_syllables_found=negative_syllables_found,
@@ -1418,6 +1513,8 @@ def calculate_name_numerology(
         first_letter_vibration=first_letter_vib,
         active_sutras=active_sutras,
         calling_names_warning=calling_warning,
+        component_breakdown=component_breakdown,
+        name_number_eligibility=name_eligibility,
         harmony_with_mulank=h_mulank,
         harmony_with_bhagyank=h_bhagyank,
         overall_name_verdict=verdict,
@@ -1429,8 +1526,15 @@ def calculate_name_numerology(
 # Mobile Numerology Engine
 # ---------------------------------------------------------------------------
 
-def calculate_mobile_numerology(mobile_str: str, mulank: int, bhagyank: int, birth_date_str: str = "") -> MobileAnalysisResponse:
-    """Calculates complete Mobile Numerology with 60%/40% dominance law, Sepharial grid & 16 L-shapes."""
+def calculate_mobile_numerology(
+    mobile_str: str,
+    mulank: int,
+    bhagyank: int,
+    birth_date_str: str = "",
+    language: str = "bn",
+) -> MobileAnalysisResponse:
+    """Calculates complete Mobile Numerology with 60%/40% dominance law, Sepharial grid, 16 L-shapes, 4th aspects & PINs."""
+    lang = get_lang(language)
     clean_mob = re.sub(r"[^0-9]", "", mobile_str)
     if len(clean_mob) < 10:
         clean_mob = clean_mob.ljust(10, "0")
@@ -1455,20 +1559,50 @@ def calculate_mobile_numerology(mobile_str: str, mulank: int, bhagyank: int, bir
     }
 
     if single_num in king_lucky.get(mulank, []):
-        m_comp = f"চমৎকার অনুকূল (Lucky Number for King {mulank})"
+        m_comp = t3(
+            lang,
+            f"Highly Favorable (Lucky Number for King {mulank})",
+            f"চমৎকার অনুকূল (Lucky Number for King {mulank})",
+            f"अत्यंत अनुकूल (मूलांक {mulank} हेतु शुभ)",
+        )
     elif single_num in king_enemy.get(mulank, []):
-        m_comp = f"প্রতিকূল ও শত্রুভাবাপন্ন (Enemy Number for King {mulank})"
+        m_comp = t3(
+            lang,
+            f"Unfavorable / Inimical (Enemy Number for King {mulank})",
+            f"প্রতিকূল ও শত্রুভাবাপন্ন (Enemy Number for King {mulank})",
+            f"प्रतिकूल / शत्रु (मूलांक {mulank} हेतु अशुभ)",
+        )
     else:
-        m_comp = f"নিরপেক্ষ (Neutral for King {mulank})"
+        m_comp = t3(
+            lang,
+            f"Neutral (Balanced for King {mulank})",
+            f"নিরপেক্ষ (Neutral for King {mulank})",
+            f"तटस्थ / सम (मूलांक {mulank} हेतु सामान्य)",
+        )
 
     if single_num in king_lucky.get(bhagyank, []):
-        b_comp = f"চমৎকার অনুকূল (Lucky for Destiny {bhagyank})"
+        b_comp = t3(
+            lang,
+            f"Highly Favorable (Lucky for Destiny {bhagyank})",
+            f"চমৎকার অনুকূল (Lucky for Destiny {bhagyank})",
+            f"अत्यंत अनुकूल (भाग्यांक {bhagyank} हेतु शुभ)",
+        )
     elif single_num in king_enemy.get(bhagyank, []):
-        b_comp = f"প্রতিকূল (Enemy for Destiny {bhagyank})"
+        b_comp = t3(
+            lang,
+            f"Unfavorable (Enemy for Destiny {bhagyank})",
+            f"প্রতিকূল (Enemy for Destiny {bhagyank})",
+            f"प्रतिकूल (भाग्यांक {bhagyank} हेतु अशुभ)",
+        )
     else:
-        b_comp = f"নিরপেক্ষ (Neutral for Destiny {bhagyank})"
+        b_comp = t3(
+            lang,
+            f"Neutral (Balanced for Destiny {bhagyank})",
+            f"নিরপেক্ষ (Neutral for Destiny {bhagyank})",
+            f"तटस्थ (भाग्यांक {bhagyank} हेतु सम)",
+        )
 
-    # 2. Conjunction Pairs (9 consecutive pairs) with the 60%/40% Dominance Law
+    # 2. Conjunction Pairs (9 consecutive pairs) with the 60%/40% Dominance Law + Avoid pairs
     GOOD_PAIRS = {
         "12": "আকর্ষণীয় মুখশ্রী, সঞ্চয়শীল মানসিকতা, সহায়ক জীবনসঙ্গী।",
         "13": "আধ্যাত্মিক পরামর্শদাতা, উচ্চ শিক্ষা, খ্যাতি ও সামাজিক সম্মান।",
@@ -1525,34 +1659,62 @@ def calculate_mobile_numerology(mobile_str: str, mulank: int, bhagyank: int, bir
 
     dob_digits_set = set(birth_date_str.replace("-", "")) if birth_date_str else set()
     conjunction_pairs: list[MobileConjunctionPair] = []
+    avoid_pairs_flagged: list[str] = []
 
     for i in range(len(clean_mob) - 1):
         pair_str = clean_mob[i:i+2]
         d1 = int(pair_str[0])
         d2 = int(pair_str[1])
         resonance = (str(d1) in dob_digits_set and str(d2) in dob_digits_set)
+        weight_tag = t3(
+            lang,
+            "High Impact (Last 6 Digits)" if i >= 3 else "Standard Weight (First 4 Digits)",
+            "উচ্চ প্রভাব (শেষ ৬ ডিজিট)" if i >= 3 else "সাধারণ ওজন (প্রথম ৪ ডিজিট)",
+            "उच्च प्रभाव (अंतिम 6 अंक)" if i >= 3 else "सामान्य प्रभाव (प्रथम 4 अंक)",
+        )
 
         if pair_str in GOOD_PAIRS:
             cat = "Good"
-            desc = GOOD_PAIRS[pair_str]
+            if lang == "bn":
+                desc = GOOD_PAIRS[pair_str]
+            else:
+                en_hi = nt.MOBILE_PAIR.get(pair_str)
+                desc = (en_hi[0] if lang == "en" else en_hi[1]) if en_hi else GOOD_PAIRS[pair_str]
         elif pair_str in MALEFIC_PAIRS:
             cat = "Malefic"
-            desc = MALEFIC_PAIRS[pair_str]
+            avoid_pairs_flagged.append(pair_str)
+            if lang == "bn":
+                desc = MALEFIC_PAIRS[pair_str]
+            else:
+                en_hi = nt.MOBILE_PAIR.get(pair_str)
+                desc = (en_hi[0] if lang == "en" else en_hi[1]) if en_hi else MALEFIC_PAIRS[pair_str]
+        elif pair_str in AVOID_EXTRA_PAIRS_INFO:
+            cat = "Neutral"
+            avoid_pairs_flagged.append(pair_str)
+            desc = t3(lang, *AVOID_EXTRA_PAIRS_INFO[pair_str])
         else:
             cat = "Neutral"
-            desc = f"মিশ্র ফলপ্রসূ জোড়া ({d1} ও {d2}) — ৬০% প্রভাব {d1}-এর এবং ৪০% প্রভাব {d2}-এর।"
+            desc = nt.pick(nt.MOBILE_NEUTRAL, lang).format(a=d1, b=d2)
 
+        dom_formula = t3(
+            lang,
+            f"1st digit {d1} (60%) / 2nd digit {d2} (40%) · {weight_tag}",
+            f"১ম সংখ্যা {d1} (৬০% প্রভাব) / ২য় সংখ্যা {d2} (৪০% প্রভাব) · {weight_tag}",
+            f"पहला अंक {d1} (60%) / दूसरा अंक {d2} (40%) · {weight_tag}",
+        )
         conjunction_pairs.append(MobileConjunctionPair(
             pair=pair_str,
             first_digit=d1,
             second_digit=d2,
-            dominance_formula=f"১ম সংখ্যা {d1} (৬০% প্রভাব) / ২য় সংখ্যা {d2} (৪০% প্রভাব)",
+            dominance_formula=dom_formula,
             category=cat,
             manifestation=desc,
             dob_resonance=resonance,
         ))
 
-    # 3. Digit Repetitions in Mobile
+    avoid_pairs_flagged = list(dict.fromkeys(avoid_pairs_flagged))
+
+    # 3. Exact Digit Repetitions in Mobile (`01.pdf` & `02.pdf`: 22, 44, 77, 88, 99 are NOT benign!)
     digit_counts: dict[int, int] = {}
     for d in digits:
         digit_counts[d] = digit_counts.get(d, 0) + 1
@@ -1560,111 +1722,172 @@ def calculate_mobile_numerology(mobile_str: str, mulank: int, bhagyank: int, bir
     mobile_repetitions: list[DigitRepetitionItem] = []
     warnings: list[str] = []
 
-    for d in range(10):
+    for d in range(1, 10):
         c = digit_counts.get(d, 0)
         if c >= 2:
-            if c == 2:
-                eff = f"{d} সংখ্যাটি ২ বার আছে — স্বাভাবিক ও ভারসাম্যপূর্ণ শক্তি।"
-            else:
-                eff = f"{d} সংখ্যাটি {c} বার পুনরাবৃত্ত হয়েছে — অতিরিক্ত মাত্রায় অস্থিরতা বা নেতিবাচকতা তৈরি করে।"
-                if d in (4, 8, 9, 2):
-                    warnings.append(f"মোবাইলে {d} সংখ্যাটি {c} বার এসেছে, যা ক্লায়েন্ট রুল অনুযায়ী পরিহারযোগ্য।")
+            r_2x, r_3p = MOBILE_REPETITION_RULES[d]
+            eff = t3(lang, *r_2x) if c == 2 else t3(lang, *r_3p)
             mobile_repetitions.append(DigitRepetitionItem(digit=d, count=c, effect=eff))
+            if (d in (2, 4, 7, 8, 9) and c >= 2) or (d in (1, 3, 5, 6) and c >= 3):
+                warnings.append(eff)
 
-    # Check zero
+    # Strict single-4 / multiple-4 / 8 avoidance per `02.pdf` & `03.pdf`
     zero_count = digit_counts.get(0, 0)
     if zero_count >= 2:
-        warnings.append(f"মোবাইল নম্বরে শূন্য ({zero_count} বার) রয়েছে — একাধিক শূন্য সৌভাগ্য শক্তি শূন্যে পরিণত করে।")
+        warnings.append(t3(
+            lang,
+            f"Zero repeats {zero_count} times in the mobile number — multiple zeros dilute auspicious energy.",
+            f"মোবাইল নম্বরে শূন্য ({zero_count} বার) রয়েছে — একাধিক শূন্য সৌভাগ্য শক্তি শূন্যে পরিণত করে।",
+            f"मोबाइल नंबर में शून्य {zero_count} बार आया है — एकाधिक शून्य शुभ ऊर्जा को क्षीण करते हैं।",
+        ))
+    if avoid_pairs_flagged:
+        warnings.append(t3(
+            lang,
+            f"01.pdf Avoid Pairs detected: {', '.join(avoid_pairs_flagged)}.",
+            f"০১.পিডিএফ অনুযায়ী পরিহারযোগ্য জোড়া শনাক্ত: {', '.join(avoid_pairs_flagged)}।",
+            f"01.pdf के अनुसार परिहार्य अंक-जोड़े मिले: {', '.join(avoid_pairs_flagged)}।",
+        ))
 
     # 4. Vedic Sepharial 3x3 Mobile Grid & 16 L-Shapes
     sepharial_grid = {str(d): digit_counts.get(d, 0) for d in range(1, 10)}
     l_shapes_formed: list[MobileLShape] = []
 
     has_d = lambda x: digit_counts.get(x, 0) > 0
-
-    if has_d(1) and has_d(7) and has_d(5):
-        l_shapes_formed.append(MobileLShape(corner_digit=1, arm_digits=[7, 5], shape_code="1-7-5", meaning="লজিক্যাল মাইন্ড, তীক্ষ্ণ ও উচ্চস্তরের চিন্তাশক্তি।"))
-    if has_d(1) and has_d(6) and has_d(7):
-        l_shapes_formed.append(MobileLShape(corner_digit=1, arm_digits=[6, 7], shape_code="1-6-7", meaning="প্রেম বিবাহের প্রবল সম্ভাবনা ও আকর্ষণীয় ব্যক্তিত্ব।"))
-    if has_d(3) and has_d(1) and has_d(7):
-        l_shapes_formed.append(MobileLShape(corner_digit=1, arm_digits=[3, 7], shape_code="3-1-7", meaning="উচ্চ শিক্ষিত, সমাজে সম্মানিত ও বিশ্বস্ত উপদেষ্টা।"))
-    if has_d(1) and has_d(9) and has_d(7):
-        l_shapes_formed.append(MobileLShape(corner_digit=1, arm_digits=[9, 7], shape_code="1-9-7", meaning="ভাগ্য বৃদ্ধি ও শুভ সুযোগের আগমন।"))
-    if has_d(7) and has_d(5) and has_d(4):
-        l_shapes_formed.append(MobileLShape(corner_digit=5, arm_digits=[7, 4], shape_code="7-5-4", meaning="ঋণ ও দায়ের সমস্যায় জড়িয়ে পড়ার ঝুঁকি।"))
-    if has_d(7) and has_d(8) and has_d(4):
-        l_shapes_formed.append(MobileLShape(corner_digit=8, arm_digits=[7, 4], shape_code="7-8-4", meaning="চতুর ও বাস্তববাদী ব্যক্তিত্ব, কাজ আদায় করার ক্ষমতা।"))
-    if has_d(5) and has_d(8) and has_d(4):
-        l_shapes_formed.append(MobileLShape(corner_digit=8, arm_digits=[5, 4], shape_code="5-8-4", meaning="ক্ষতি হওয়ার ক্রমাগত ভীতি ও আর্থিক অনিরাপত্তা।"))
-    if has_d(6) and has_d(2) and has_d(8):
-        l_shapes_formed.append(MobileLShape(corner_digit=2, arm_digits=[6, 8], shape_code="6-2-8", meaning="সৎ কর্মের মাধ্যমে বিশাল ধনপ্রাপ্তির সম্ভাবনা।"))
-    if has_d(7) and has_d(5) and has_d(8):
-        l_shapes_formed.append(MobileLShape(corner_digit=5, arm_digits=[7, 8], shape_code="7-5-8", meaning="চমৎকার পাবলিক স্পিকার ও প্রভাবশালী বক্তা।"))
-    if has_d(7) and has_d(2) and has_d(8):
-        l_shapes_formed.append(MobileLShape(corner_digit=8, arm_digits=[7, 2], shape_code="7-2-8", meaning="বিষণ্নতা, একাকিত্ব ও মানসিক বিচ্ছিন্নতা।"))
-    if has_d(3) and has_d(6) and has_d(7):
-        l_shapes_formed.append(MobileLShape(corner_digit=6, arm_digits=[3, 7], shape_code="3-6-7", meaning="বহুমুখী প্রতিভাধর, ধার্মিক ও গুরুর আশীর্বাদপ্রাপ্ত।"))
-    if has_d(6) and has_d(7) and has_d(8):
-        l_shapes_formed.append(MobileLShape(corner_digit=7, arm_digits=[6, 8], shape_code="6-7-8", meaning="আধ্যাত্মিক নিরাময়কারী (Spiritual Healer)।"))
-    if has_d(9) and has_d(7) and has_d(5):
-        l_shapes_formed.append(MobileLShape(corner_digit=5, arm_digits=[9, 7], shape_code="9-7-5", meaning="অতুলনীয় কারিগরি ও প্রযুক্তিগত জ্ঞান।"))
-    if has_d(3) and has_d(1) and has_d(6):
-        l_shapes_formed.append(MobileLShape(corner_digit=1, arm_digits=[3, 6], shape_code="3-1-6", meaning="উচ্চমানের শিক্ষা ও মর্যাদাপূর্ণ পেশা।"))
-    if has_d(1) and has_d(9) and has_d(5):
-        l_shapes_formed.append(MobileLShape(corner_digit=1, arm_digits=[9, 5], shape_code="1-9-5", meaning="বাবার সহযোগিতা ও পিতৃসম্পদ থেকে সমৃদ্ধি।"))
-    if has_d(6) and has_d(7) and has_d(2):
-        l_shapes_formed.append(MobileLShape(corner_digit=7, arm_digits=[6, 2], shape_code="6-7-2", meaning="সন্তান ধারণে জটিলতা বা স্ত্রীরোগ সংক্রান্ত সতর্কতা।"))
+    _L_DEFS: list[tuple[int, int, int, int, list[int], str, str]] = [
+        (1, 7, 5, 1, [7, 5], "1-7-5", "লজিক্যাল মাইন্ড, তীক্ষ্ণ ও উচ্চস্তরের চিন্তাশক্তি।"),
+        (1, 6, 7, 1, [6, 7], "1-6-7", "প্রেম বিবাহের প্রবল সম্ভাবনা ও আকর্ষণীয় ব্যক্তিত্ব।"),
+        (3, 1, 7, 1, [3, 7], "3-1-7", "উচ্চ শিক্ষিত, সমাজে সম্মানিত ও বিশ্বস্ত উপদেষ্টা।"),
+        (1, 9, 7, 1, [9, 7], "1-9-7", "ভাগ্য বৃদ্ধি ও শুভ সুযোগের আগমন।"),
+        (7, 5, 4, 5, [7, 4], "7-5-4", "ঋণ ও দায়ের সমস্যায় জড়িয়ে পড়ার ঝুঁকি।"),
+        (7, 8, 4, 8, [7, 4], "7-8-4", "চতুর ও বাস্তববাদী ব্যক্তিত্ব, কাজ আদায় করার ক্ষমতা।"),
+        (5, 8, 4, 8, [5, 4], "5-8-4", "ক্ষতি হওয়ার ক্রমাগত ভীতি ও আর্থিক অনিরাপত্তা।"),
+        (6, 2, 8, 2, [6, 8], "6-2-8", "সৎ কর্মের মাধ্যমে বিশাল ধনপ্রাপ্তির সম্ভাবনা।"),
+        (7, 5, 8, 5, [7, 8], "7-5-8", "চমৎকার পাবলিক স্পিকার ও প্রভাবশালী বক্তা।"),
+        (7, 2, 8, 8, [7, 2], "7-2-8", "বিষণ্নতা, একাকিত্ব ও মানসিক বিচ্ছিন্নতা।"),
+        (3, 6, 7, 6, [3, 7], "3-6-7", "বহুমুখী প্রতিভাধর, ধার্মিক ও গুরুর আশীর্বাদপ্রাপ্ত।"),
+        (6, 7, 8, 7, [6, 8], "6-7-8", "আধ্যাত্মিক নিরাময়কারী (Spiritual Healer)।"),
+        (9, 7, 5, 5, [9, 7], "9-7-5", "অতুলনীয় কারিগরি ও প্রযুক্তিগত জ্ঞান।"),
+        (3, 1, 6, 1, [3, 6], "3-1-6", "উচ্চমানের শিক্ষা ও মর্যাদাপূর্ণ পেশা।"),
+        (1, 9, 5, 1, [9, 5], "1-9-5", "বাবার সহযোগিতা ও পিতৃসম্পদ থেকে সমৃদ্ধি।"),
+        (6, 7, 2, 7, [6, 2], "6-7-2", "সন্তান ধারণে জটিলতা বা স্ত্রীরোগ সংক্রান্ত সতর্কতা।"),
+    ]
+    for a_d, b_d, c_d, corner, arms, code, bn_mean in _L_DEFS:
+        if has_d(a_d) and has_d(b_d) and has_d(c_d):
+            if lang == "bn":
+                l_mean = bn_mean
+            else:
+                en_hi = nt.L_SHAPE.get(code)
+                l_mean = (en_hi[0] if lang == "en" else en_hi[1]) if en_hi else bn_mean
+            l_shapes_formed.append(MobileLShape(corner_digit=corner, arm_digits=arms, shape_code=code, meaning=l_mean))
 
     # 5. Compound quality check
     if single_num == 1:
-        c_qual = "শুভ কম্পাউন্ড (Preference: 46 > 64 > 37 > 55)" if compound_num in (46, 64, 37, 55) else ("অত্যন্ত অশুভ (২৮)" if compound_num == 28 else "সাধারণ ১ টোটাল")
+        c_qual = (
+            t3(lang, "Auspicious Royal Compound (46 > 64 > 37 > 55)", "শুভ কম্পাউন্ড (Preference: 46 > 64 > 37 > 55)", "शुभ राजसी अंक (46 > 64 > 37 > 55)")
+            if compound_num in (46, 64, 37, 55)
+            else (t3(lang, "Highly Unfavorable Compound (28)", "অত্যন্ত অশুভ (২৮)", "अत्यंत अशुभ कम्पाउंड (28)") if compound_num == 28 else t3(lang, f"Compound {compound_num} (Root 1)", "সাধারণ ১ টোটাল", f"कुल {compound_num} (मूल 1)"))
+        )
     elif single_num == 3:
-        c_qual = "শুভ কম্পাউন্ড (Preference: 66 > 39 > 30)" if compound_num in (66, 39, 30) else ("অশুভ (৪৮)" if compound_num == 48 else "সাধারণ ৩ টোটাল")
+        c_qual = (
+            t3(lang, "Auspicious Compound (66 > 39 > 30)", "শুভ কম্পাউন্ড (Preference: 66 > 39 > 30)", "शुभ कम्पाउंड (66 > 39 > 30)")
+            if compound_num in (66, 39, 30)
+            else (t3(lang, "Unfavorable Compound (48)", "অশুভ (৪৮)", "अशुभ कम्पाउंड (48)") if compound_num == 48 else t3(lang, f"Compound {compound_num} (Root 3)", "সাধারণ ৩ টোটাল", f"कुल {compound_num} (मूल 3)"))
+        )
     elif single_num == 5:
-        c_qual = "শুভ কম্পাউন্ড (Preference: 41 > 32 > 50 > 59)" if compound_num in (41, 32, 50, 59, 23) else "সাধারণ ৫ টোটাল"
+        c_qual = (
+            t3(lang, "Auspicious Compound (41 > 32 > 50 > 59)", "শুভ কম্পাউন্ড (Preference: 41 > 32 > 50 > 59)", "शुभ कम्पाउंड (41 > 32 > 50 > 59)")
+            if compound_num in (41, 32, 50, 59, 23)
+            else t3(lang, f"Compound {compound_num} (Root 5)", "সাধারণ ৫ টোটাল", f"कुल {compound_num} (मूल 5)")
+        )
     elif single_num == 6:
-        c_qual = "শুভ কম্পাউন্ড (Preference: 42 > 24 > 33 > 60)" if compound_num in (42, 24, 33, 60, 51) else "সাধারণ ৬ টোটাল"
+        c_qual = (
+            t3(lang, "Auspicious Compound (42 > 24 > 33 > 60)", "শুভ কম্পাউন্ড (Preference: 42 > 24 > 33 > 60)", "शुभ कम्पाउंड (42 > 24 > 33 > 60)")
+            if compound_num in (42, 24, 33, 60, 51)
+            else t3(lang, f"Compound {compound_num} (Root 6)", "সাধারণ ৬ টোটাল", f"कुल {compound_num} (मूल 6)")
+        )
     else:
-        c_qual = f"টোটাল {single_num} (কম্পাউন্ড {compound_num})"
+        c_qual = t3(lang, f"Total {single_num} (Compound {compound_num})", f"টোটাল {single_num} (কম্পাউন্ড {compound_num})", f"योग {single_num} (कम्पाउंड {compound_num})")
 
-    # Profession Affinity
-    prof_affinity: list[str] = []
+    # Profession Affinity (preserving exact nt.PROFESSION keys for lang == 'bn')
+    prof_keys_bn: list[str] = []
     if has_d(1) and (has_d(9) or has_d(7)):
-        prof_affinity.append("চিকিৎসক / ফার্মাসিস্ট / মেডিক্যাল লাইন (১৯, ৩, ৭)")
+        prof_keys_bn.append("চিকিৎসক / ফার্মাসিস্ট / মেডিক্যাল লাইন (১৯, ৩, ৭)")
     if (has_d(5) and has_d(7)) or (has_d(3) and has_d(1)):
-        prof_affinity.append("আইটি / সফটওয়্যার / ইঞ্জিনিয়ার (১৯, ৭৫, ৫৭)")
+        prof_keys_bn.append("আইটি / সফটওয়্যার / ইঞ্জিনিয়ার (১৯, ৭৫, ৫৭)")
     if (has_d(6) and has_d(7)) or has_d(2):
-        prof_affinity.append("মিডিয়া / গ্ল্যামার / ফ্যাশন / ডিজাইনার (৬৭, ৭১, ৬৯)")
+        prof_keys_bn.append("মিডিয়া / গ্ল্যামার / ফ্যাশন / ডিজাইনার (৬৭, ৭১, ৬৯)")
     if has_d(3) and has_d(1):
-        prof_affinity.append("অধ্যাপনা / শিক্ষকতা / পরামর্শক (৩১, ৭৫, ৩৩)")
+        prof_keys_bn.append("অধ্যাপনা / শিক্ষকতা / পরামর্শক (৩১, ৭৫, ৩৩)")
     if has_d(3) and has_d(8):
-        prof_affinity.append("রিয়েল এস্টেট / জমিজমা / কনস্ট্রাকশন (৩৮, ৮৩, ৪, ৮)")
+        prof_keys_bn.append("রিয়েল এস্টেট / জমিজমা / কনস্ট্রাকশন (৩৮, ৮৩, ৪, ৮)")
     if has_d(1) and has_d(7):
-        prof_affinity.append("সরকারি চাকরি / রাজনীতি / শীর্ষ প্রশাসন (১, ১৭, ৭১)")
+        prof_keys_bn.append("সরকারি চাকরি / রাজনীতি / শীর্ষ প্রশাসন (১, ১৭, ৭১)")
     if has_d(5):
-        prof_affinity.append("ব্যবসা / ট্রেডিং / ব্যাংকিং ও ফিনান্স (৫, ৫১, ৫৬)")
+        prof_keys_bn.append("ব্যবসা / ট্রেডিং / ব্যাংকিং ও ফিনান্স (৫, ৫১, ৫৬)")
 
-    # Remedial Injections
-    remedial_injections: list[str] = [
+    prof_affinity = (
+        prof_keys_bn
+        if lang == "bn"
+        else [nt.PROFESSION[k][0 if lang == "en" else 1] for k in prof_keys_bn if k in nt.PROFESSION]
+    )
+
+    # Remedial Injections (preserving exact nt.MOBILE_TIP keys for lang == 'bn')
+    tips_bn: list[str] = [
         "কোর্ট কেস বা আইনি বিবাদ দ্রুত মেটাতে মোবাইল নম্বরে '৩৩' অন্তর্ভুক্তি শুভ।",
         "বিদেশে স্থায়ী বসবাস বা পিআর লাভের জন্য '১, ৫, ৮, ৬' একসাথে রাখা ফলপ্রসূ।",
         "বিবাহে বিলম্ব দূর করতে '১৭', '৭১' বা '১৩১৭' জোড়া ধারণ করা যায় (বিবাহের পর পরিবর্তনীয়)।",
-        "জ্যোতিষ ও পরামর্শক হিসেবে সুনাম অর্জনে '৫৭' বা '৭৫' জোড়া ধারণ করা অত্যন্ত ফলপ্রসূ।"
+        "জ্যোতিষ ও পরামর্শক হিসেবে সুনাম অর্জনে '৫৭' বা '৭৫' জোড়া ধারণ করা অত্যন্ত ফলপ্রসূ।",
     ]
+    remedial_injections = (
+        tips_bn
+        if lang == "bn"
+        else [nt.MOBILE_TIP[k][0 if lang == "en" else 1] for k in tips_bn if k in nt.MOBILE_TIP]
+    )
+
+    # 6. Advanced `03.pdf` / `02.pdf` insights
+    adv_mobile = compute_mobile_advanced_insights(
+        clean_mob=clean_mob,
+        digits=digits,
+        digit_counts=digit_counts,
+        mulank=mulank,
+        bhagyank=bhagyank,
+        birth_date_str=birth_date_str,
+        lang=lang,
+    )
 
     malefic_count = sum(1 for p in conjunction_pairs if p.category == "Malefic")
-    is_rec = (single_num in king_lucky.get(mulank, []) and
-              single_num in king_lucky.get(bhagyank, []) and
-              malefic_count == 0 and
-              compound_num not in (28, 48) and
-              zero_count < 2)
+    has_bad_double = any(digit_counts.get(d, 0) >= 2 for d in (4, 8))
+    is_rec = (
+        single_num in king_lucky.get(mulank, [])
+        and single_num in king_lucky.get(bhagyank, [])
+        and malefic_count == 0
+        and len(avoid_pairs_flagged) == 0
+        and not has_bad_double
+        and compound_num not in (28, 48)
+        and zero_count < 2
+    )
 
     if is_rec:
-        overall_v = "চমৎকার ও উচ্চ শুভদায়ক মোবাইল নম্বর (Highly Auspicious & Lucky)"
-    elif malefic_count >= 2 or compound_num in (28, 48):
-        overall_v = "অশুভ ও প্রতিকূল নম্বর (Negative Pairs & Affliction Detected)"
+        overall_v = t3(
+            lang,
+            "Highly Auspicious & Lucky Mobile Number",
+            "চমৎকার ও উচ্চ শুভদায়ক মোবাইল নম্বর (Highly Auspicious & Lucky)",
+            "अत्यंत शुभ और भाग्यशाली मोबाइल नंबर",
+        )
+    elif malefic_count >= 2 or has_bad_double or compound_num in (28, 48):
+        overall_v = t3(
+            lang,
+            "Unfavorable Number — Negative Pairs / Repetitions Detected",
+            "অশুভ ও প্রতিকূল নম্বর (Negative Pairs & Affliction Detected)",
+            "प्रतिकूल नंबर — नकारात्मक जोड़े व दोहराव पाए गए",
+        )
     else:
-        overall_v = "মাঝারি নম্বর (Average - Certain Adjustments Recommended)"
+        overall_v = t3(
+            lang,
+            "Average / Moderate Number — Targeted Adjustments Advisable",
+            "মাঝারি নম্বর (Average - Certain Adjustments Recommended)",
+            "मध्यम नंबर — कुछ सुधार लाभकारी रहेगा",
+        )
 
     return MobileAnalysisResponse(
         mobile_number=clean_mob,
@@ -1683,6 +1906,13 @@ def calculate_mobile_numerology(mobile_str: str, mulank: int, bhagyank: int, bir
         profession_affinity=prof_affinity,
         warnings_avoid=warnings,
         overall_verdict=overall_v,
+        fourth_aspects=adv_mobile["fourth_aspects"],
+        missing_dob_compensation=adv_mobile["missing_dob_compensation"],
+        charging_direction=adv_mobile["charging_direction"],
+        lucky_pins=adv_mobile["lucky_pins"],
+        last_six_summary=adv_mobile["last_six_summary"],
+        last_two_digits_alert=adv_mobile["last_two_digits_alert"],
+        avoid_pairs_flagged=avoid_pairs_flagged,
     )
 
 
@@ -1690,9 +1920,12 @@ def calculate_mobile_numerology(mobile_str: str, mulank: int, bhagyank: int, bir
 # Lo Shu 3x3 Grid & Dasha Calculation
 # ---------------------------------------------------------------------------
 
-def calculate_lo_shu_grid(birth_date_str: str, mulank: int, bhagyank: int, kua: int) -> tuple[list[LoShuGridCell], list[LoShuPlane], list[RajYogaItem], list[DigitRepetitionItem], list[MissingNumberRemedy]]:
-    """Calculates full 3x3 Lo Shu Grid (3-1-9, 6-7-5, 2-8-4), Planes, Yogas, and Missing remedies."""
-    # Digits from DOB + Mulank + Bhagyank + Kua
+def calculate_lo_shu_grid(
+    birth_date_str: str, mulank: int, bhagyank: int, kua: int, language: str = "bn"
+) -> tuple[list[LoShuGridCell], list[LoShuPlane], list[RajYogaItem], list[DigitRepetitionItem], list[MissingNumberRemedy]]:
+    """Calculates true Chinese 3x3 Lo Shu Grid (4-9-2 / 3-5-7 / 8-1-6), Planes, Golden/Silver Raj Yogas & Missing remedies."""
+    lang = get_lang(language)
+    # Digits from DOB + Mulank + Bhagyank + Kua (Traditional Lo Shu includes Kua; Indian Vedic grid omits Kua)
     dob_digits = [int(ch) for ch in birth_date_str if ch.isdigit() and ch != "0"]
     all_digits = dob_digits + [mulank, bhagyank, kua]
 
@@ -1701,119 +1934,152 @@ def calculate_lo_shu_grid(birth_date_str: str, mulank: int, bhagyank: int, kua: 
         if 1 <= d <= 9:
             counts[d] += 1
 
-    # Grid Cell Definitions (Coordinates: row 0: 3, 1, 9; row 1: 6, 7, 5; row 2: 2, 8, 4)
-    cell_metadata: dict[int, dict[str, str]] = {
-        3: {"element": "Wood", "direction": "East", "meaning": "জ্ঞান, আধ্যাত্মিকতা ও পারিবারিক ঐতিহ্য"},
-        1: {"element": "Water", "direction": "North", "meaning": "যোগাযোগ, কর্মজীবন ও নতুন সুযোগ"},
-        9: {"element": "Fire", "direction": "South", "meaning": "খ্যাতি, তেজ ও সামাজিক স্বীকৃতি"},
-        6: {"element": "Metal", "direction": "North-West", "meaning": "সহায়তাকারী বন্ধু, বৈভব ও বিদেশ ভ্রমণ"},
-        7: {"element": "Metal", "direction": "West", "meaning": "সন্তান, সৃজনশীলতা ও অন্তর্দৃষ্টি"},
-        5: {"element": "Earth", "direction": "Center", "meaning": "ভারসাম্য, সুস্বাস্থ্য ও কেন্দ্রবিন্দু"},
-        2: {"element": "Earth", "direction": "South-West", "meaning": "দাম্পত্য, সম্পর্ক ও স্থায়িত্ব"},
-        8: {"element": "Earth", "direction": "North-East", "meaning": "মেধা, স্মৃতিশক্তি ও শৃঙ্খলা"},
-        4: {"element": "Wood", "direction": "South-East", "meaning": "ধনসম্পদ, আর্থিক শৃঙ্খলা ও প্রবৃদ্ধি"},
+    # True Chinese Lo Shu Magic Square metadata (4-9-2 / 3-5-7 / 8-1-6)
+    cell_metadata: dict[int, dict[str, tuple[str, str, str]]] = {
+        4: {"el": ("Wood", "কাষ্ঠ", "काष्ठ"), "dir": ("South-East", "দক্ষিণ-পূর্ব", "दक्षिण-पूर्व"), "mean": ("Wealth, order & structured discipline", "ধনসম্পদ, আর্থিক শৃঙ্খলা ও প্রবৃদ্ধি", "धन-संपत्ति, अनुशासन एवं समृद्धि")},
+        9: {"el": ("Fire", "অগ্নি", "अग्नि"), "dir": ("South", "দক্ষিণ", "दक्षिण"), "mean": ("Fame, vitality & public recognition", "খ্যাতি, তেজ ও সামাজিক স্বীকৃতি", "यश, तेज और सामाजिक प्रतिष्ठा")},
+        2: {"el": ("Earth", "পৃথিবী", "पृथ्वी"), "dir": ("South-West", "দক্ষিণ-পশ্চিম", "दक्षिण-पश्चिम"), "mean": ("Marriage, relationships & sensitivity", "দাম্পত্য, সম্পর্ক ও স্থায়িত্ব", "दांपत्य, संबंध और भावनात्मक स्थिरता")},
+        3: {"el": ("Wood", "কাষ্ঠ", "काष्ठ"), "dir": ("East", "পূর্ব", "पूर्व"), "mean": ("Knowledge, family lineage & wisdom", "জ্ঞান, আধ্যাত্মিকতা ও পারিবারিক ঐতিহ্য", "ज्ञान, स्वास्थ्य एवं पारिवारिक विरासत")},
+        5: {"el": ("Earth", "পৃথিবী", "पृथ्वी"), "dir": ("Center", "কেন্দ্র", "केंद्र"), "mean": ("Emotional center, balance & willpower", "ভারসাম্য, সুস্বাস্থ্য ও কেন্দ্রবিন্দু", "संतुलन, उत्तम स्वास्थ्य और केंद्र बिंदु")},
+        7: {"el": ("Metal", "ধাতু", "धातु"), "dir": ("West", "পশ্চিম", "पश्चिम"), "mean": ("Progeny, creativity & intuition", "সন্তান, সৃজনশীলতা ও অন্তর্দৃষ্টি", "संतान, रचनात्मकता और अंतर्ज्ञान")},
+        8: {"el": ("Earth", "পৃথিবী", "पृथ्वी"), "dir": ("North-East", "উত্তর-পূর্ব", "उत्तर-पूर्व"), "mean": ("Memory, intellect & analytical wisdom", "মেধা, স্মৃতিশক্তি ও শৃঙ্খলা", "स्मरण शक्ति, ज्ञान और अनुशासन")},
+        1: {"el": ("Water", "জল", "जल"), "dir": ("North", "উত্তর", "उत्तर"), "mean": ("Career, speech & new opportunities", "যোগাযোগ, কর্মজীবন ও নতুন সুযোগ", "करियर, संवाद और नए अवसर")},
+        6: {"el": ("Metal", "ধাতু", "धातु"), "dir": ("North-West", "উত্তর-পশ্চিম", "उत्तर-पश्चिम"), "mean": ("Helpful friends, luxury & foreign travel", "সহায়তাকারী বন্ধু, বৈভব ও বিদেশ ভ্রমণ", "मददगार मित्र, वैभव और विदेश यात्रा")},
     }
 
     grid_cells: list[LoShuGridCell] = []
-    # Display order: 3, 1, 9, 6, 7, 5, 2, 8, 4
-    for d in [3, 1, 9, 6, 7, 5, 2, 8, 4]:
+    for d in [4, 9, 2, 3, 5, 7, 8, 1, 6]:
         meta = cell_metadata[d]
         grid_cells.append(LoShuGridCell(
             digit=d,
             count=counts[d],
-            element=meta["element"],
-            direction=meta["direction"],
-            meaning=meta["meaning"],
+            element=t3(lang, *meta["el"]),
+            direction=t3(lang, *meta["dir"]),
+            meaning=t3(lang, *meta["mean"]),
         ))
 
-    # Planes
-    planes_def = [
-        {"name": "Mental / Thought Plane (মানসিক স্তর)", "digits": [3, 1, 9], "desc": "চিন্তাভাবনা, স্মৃতিশক্তি ও বৌদ্ধিক বিশ্লেষণ ক্ষমতা।"},
-        {"name": "Emotional / Will Plane (আবেগ ও সংকল্প স্তর)", "digits": [6, 7, 5], "desc": "মানসিক অনুভূতি, চারিত্রিক দৃঢ়তা ও ভালোবাসা।"},
-        {"name": "Practical / Action Plane (ব্যবহারিক স্তর)", "digits": [2, 8, 4], "desc": "বাস্তব কর্মক্ষমতা, শারীরিক পরিশ্রম ও অর্থনৈতিক ব্যবস্থাপনা।"},
-        {"name": "Thought Column (পরিকল্পনা স্তম্ভ)", "digits": [3, 6, 2], "desc": "পরিকল্পনা প্রণয়ন ও ভবিষ্যৎ দর্শনের ক্ষমতা।"},
-        {"name": "Will Column (ইচ্ছাশক্তি স্তম্ভ)", "digits": [1, 7, 8], "desc": "অদম্য সংকল্প, ধৈর্য ও যেকোনো বাধায় অবিচল থাকা।"},
-        {"name": "Action Column (কর্মদক্ষতা স্তম্ভ)", "digits": [9, 5, 4], "desc": "চিন্তাকে বাস্তবে রূপ দেওয়া ও তাৎক্ষণিক সিদ্ধান্ত গ্রহণ।"},
+    # True Chinese Lo Shu Planes (rows + columns)
+    planes_def: list[tuple[tuple[str, str, str], list[int], tuple[str, str, str]]] = [
+        (("Mental / Thought Plane", "মানসিক স্তর (Mental Plane)", "मानसिक तल (Mental Plane)"), [4, 9, 2],
+         ("Analytical depth, memory & intellectual sharpness.", "চিন্তাভাবনা, স্মৃতিশক্তি ও বৌদ্ধিক বিশ্লেষণ ক্ষমতা।", "विचार शक्ति, स्मृति एवं बौद्धिक विश्लेषण।")),
+        (("Emotional Plane", "আবেগ স্তর (Emotional Plane)", "भावनात्मक तल (Emotional Plane)"), [3, 5, 7],
+         ("Balanced heart, empathy, creativity & spiritual calm.", "মানসিক অনুভূতি, চারিত্রিক দৃঢ়তা ও ভালোবাসা।", "संवेदना, कलात्मकता और भावनात्मक संतुलन।")),
+        (("Practical Plane", "ব্যবহারিক স্তর (Practical Plane)", "व्यावहारिक तल (Practical Plane)"), [8, 1, 6],
+         ("Hands-on execution, career momentum & material order.", "বাস্তব কর্মক্ষমতা, শারীরিক পরিশ্রম ও অর্থনৈতিক ব্যবস্থাপনা।", "व्यावहारिक कार्यक्षमता, करियर एवं धन प्रबंधन।")),
+        (("Thought Column", "পরিকল্পনা স্তম্ভ (Thought Column)", "विचार स्तंभ (Thought Column)"), [4, 3, 8],
+         ("Strategic planning, ideation & visionary organization.", "পরিকল্পনা প্রণয়ন ও ভবিষ্যৎ দর্শনের ক্ষমতা।", "रणनीतिक योजना और दूरदर्शिता।")),
+        (("Will Column", "ইচ্ছাশক্তি স্তম্ভ (Will Column)", "इच्छाशक्ति स्तंभ (Will Column)"), [9, 5, 1],
+         ("Unwavering willpower, ambition & persistence through trials.", "অদম্য সংকল্প, ধৈর্য ও যেকোনো বাধায় অবিচল থাকা।", "अदम्य संकल्प, धैर्य और लक्ष्य-निष्ठा।")),
+        (("Action Column", "কর্মদক্ষতা স্তম্ভ (Action Column)", "कर्म स्तंभ (Action Column)"), [2, 7, 6],
+         ("Translating ideas promptly into real-world outcomes.", "চিন্তাকে বাস্তবে রূপ দেওয়া ও তাৎক্ষণিক সিদ্ধান্ত গ্রহণ।", "विचारों को शीघ्र कार्यरूप में बदलने की क्षमता।")),
     ]
 
     planes: list[LoShuPlane] = []
-    for p in planes_def:
-        present = [d for d in p["digits"] if counts[d] > 0]
-        pct = int((len(present) / len(p["digits"])) * 100)
+    for n_tri, p_digits, d_tri in planes_def:
+        present = [d for d in p_digits if counts[d] > 0]
+        pct = int((len(present) / len(p_digits)) * 100)
         status = "Complete" if pct == 100 else ("Partial" if pct > 0 else "Missing")
         planes.append(LoShuPlane(
-            name=p["name"],
-            digits=p["digits"],
+            name=t3(lang, *n_tri),
+            digits=p_digits,
             present_digits=present,
             status=status,
             percentage=pct,
-            significance=p["desc"],
+            significance=t3(lang, *d_tri),
         ))
 
-    # Raj Yogas
+    # True Chinese Lo Shu Diagonal Raj Yogas: Golden 4-5-6 & Silver 2-5-8
     raj_yogas: list[RajYogaItem] = [
         RajYogaItem(
-            name="Golden Raj Yoga (সুবর্ণ রাজযোগ - 3-7-4)",
-            digits=[3, 7, 4],
-            is_active=all(counts[d] > 0 for d in [3, 7, 4]),
-            description="নাম, যশ, বিপুল ভূসম্পত্তি ও দীর্ঘস্থায়ী ঐশ্বর্য প্রদানের রাজযোগ।",
+            name=t3(lang, "Golden Raj Yoga (4-5-6)", "সুবর্ণ রাজযোগ (Golden - 4-5-6)", "स्वर्ण राजयोग (4-5-6)"),
+            digits=[4, 5, 6],
+            is_active=all(counts[d] > 0 for d in [4, 5, 6]),
+            description=t3(
+                lang,
+                "Bestows enduring fame, material wealth, luxury & authoritative status across life.",
+                "নাম, যশ, বিপুল ঐশ্বর্য, বিলাসিতা ও দীর্ঘস্থায়ী প্রতিষ্ঠা প্রদানের রাজযোগ।",
+                "यश, भौतिक वैभव, विलासिता और स्थायी प्रतिष्ठा देने वाला स्वर्ण राजयोग।",
+            ),
         ),
         RajYogaItem(
-            name="Silver Raj Yoga (রৌপ্য রাজযোগ - 2-7-9)",
-            digits=[2, 7, 9],
-            is_active=all(counts[d] > 0 for d in [2, 7, 9]),
-            description="সামাজিক জনপ্রিয়তা, বৈষয়িক সমৃদ্ধি ও আকস্মিক উন্নতির রাজযোগ।",
+            name=t3(lang, "Silver Raj Yoga (2-5-8)", "রৌপ্য রাজযোগ (Silver - 2-5-8)", "रजत राजयोग (2-5-8)"),
+            digits=[2, 5, 8],
+            is_active=all(counts[d] > 0 for d in [2, 5, 8]),
+            description=t3(
+                lang,
+                "Signals real estate, property assets, steady equity growth & disciplined prosperity.",
+                "ভূ-সম্পত্তি, গৃহ-ভবন লাভ, স্থাবর ঐশ্বর্য ও ধীরে ধীরে বিশাল উন্নতির রাজযোগ।",
+                "भूमि-भवन, रियल एस्टेट संपत्ति एवं अनुशासित स्थायी समृद्धि का रजत राजयोग।",
+            ),
         ),
     ]
 
-    # Digit Repetitions
+    from app.services.astrology.vedic_numerology import VEDIC_CELL_META, _freq_verdict
+
     digit_repetitions: list[DigitRepetitionItem] = []
     for d in range(1, 10):
         c = counts[d]
         if c > 0:
-            eff = REPETITION_EFFECTS.get(d, {}).get(min(c, 4), f"{d} সংখ্যাটি {c} বার উপস্থিত।")
+            if lang == "bn":
+                eff = REPETITION_EFFECTS.get(d, {}).get(min(c, 4), f"{d} সংখ্যাটি {c} বার উপস্থিত।")
+            else:
+                v_en, v_bn, v_hi = _freq_verdict(d, c)
+                eff = v_en if lang == "en" else v_hi
             digit_repetitions.append(DigitRepetitionItem(digit=d, count=c, effect=eff))
 
-    # Missing Numbers Remedies
     missing_remedies: list[MissingNumberRemedy] = []
     for d in range(1, 10):
         if counts[d] == 0:
             m_data = MISSING_REMEDIES.get(d, {})
+            el_loshu = f"{t3(lang, *cell_metadata[d]['el'])} ({t3(lang, *cell_metadata[d]['dir'])})"
+            if lang == "bn":
+                imp = m_data.get("impact", "")
+                rem = m_data.get("remedy", "")
+                rud = m_data.get("rudraksha", "")
+                cry = m_data.get("crystal", "")
+            else:
+                v_meta = VEDIC_CELL_META[d]
+                imp = t3(
+                    lang,
+                    f"Needs conscious nurturing of {v_meta['trait_en']}.",
+                    m_data.get("impact", ""),
+                    f"{v_meta['trait_hi']} के गुणों को विकसित करने का क्षेत्र।",
+                )
+                rem = v_meta["remedy_en"] if lang == "en" else v_meta["remedy_hi"]
+                rud = nt.pick(nt.RUDRAKSHA.get(d), lang)
+                cry = nt.pick(nt.CRYSTAL.get(d), lang)
             missing_remedies.append(MissingNumberRemedy(
                 digit=d,
-                element=m_data.get("element", ""),
-                impact=m_data.get("impact", ""),
-                remedy=m_data.get("remedy", ""),
-                rudraksha=m_data.get("rudraksha", ""),
-                crystal=m_data.get("crystal", ""),
+                element=el_loshu if lang != "bn" else m_data.get("element", el_loshu),
+                impact=imp,
+                remedy=rem,
+                rudraksha=rud,
+                crystal=cry,
             ))
 
     return grid_cells, planes, raj_yogas, digit_repetitions, missing_remedies
 
 
 def calculate_numerology_dasha(
-    birth_date_str: str, mulank: int, bhagyank: int, today: date | None = None
+    birth_date_str: str, mulank: int, bhagyank: int, today: date | None = None, language: str = "bn"
 ) -> list[NumerologyDashaPeriod]:
-    """Current Mahadasha, Antardasha and Pratyantardasha (client's `vedic numero` rules).
-
-    * The first Mahadasha is the Mulank and starts at birth; numbers follow 1..9
-      cyclically and each lasts its own number of years. Every Mahadasha ends on
-      the exact birth anniversary (same rule as vedic_numerology).
-    * Antardasha n inside Mahadasha N lasts N x n / 45 of it, and "the AD sequence
-      always starts with the active MD number itself".
-    * Pratyantardasha n inside an Antardasha lasts n / 45 of it, starting with the
-      Antardasha number (the same principle one level down).
-    Boundaries come from running totals, so rounding never accumulates.
-    """
+    """Current Mahadasha, Antardasha and Pratyantardasha (client's `vedic numero` rules)."""
     from app.services.astrology.vedic_numerology import _anniversary
 
+    lang = get_lang(language)
     b_date = datetime.strptime(birth_date_str, "%Y-%m-%d").date()
     ref = today or date.today()
 
     PLANET_NAMES = {
-        1: "Sun (সূর্য)", 2: "Moon (চন্দ্র)", 3: "Jupiter (বৃহস্পতি)",
-        4: "Rahu (রাহু)", 5: "Mercury (বুধ)", 6: "Venus (শুক্র)",
-        7: "Ketu (কেতু)", 8: "Saturn (শনি)", 9: "Mars (মঙ্গল)"
+        1: ("Sun", "Sun (সূর্য)", "सूर्य"),
+        2: ("Moon", "Moon (চন্দ্র)", "चंद्रमा"),
+        3: ("Jupiter", "Jupiter (বৃহস্পতি)", "बृहस्पति"),
+        4: ("Rahu", "Rahu (রাহু)", "राहु"),
+        5: ("Mercury", "Mercury (বুধ)", "बुध"),
+        6: ("Venus", "Venus (শুক্র)", "शुक्र"),
+        7: ("Ketu", "Ketu (কেতু)", "केतु"),
+        8: ("Saturn", "Saturn (শনি)", "शनि"),
+        9: ("Mars", "Mars (মঙ্গল)", "मंगल"),
     }
     m_friends = FRIENDSHIP_TABLE.get(mulank, {}).get("friends", [])
     m_enemies = FRIENDSHIP_TABLE.get(mulank, {}).get("enemies", [])
@@ -1821,7 +2087,6 @@ def calculate_numerology_dasha(
     def score(num: int) -> str:
         return "Favorable" if num in m_friends else ("Unfavorable" if num in m_enemies else "Neutral")
 
-    # Mahadasha in force on `ref` (or the first one, for a future birth date).
     md_num, md_start, elapsed = mulank, b_date, 0
     while True:
         elapsed += md_num
@@ -1833,11 +2098,6 @@ def calculate_numerology_dasha(
     def split(
         start: datetime, end: datetime, first: int, whole_days: bool
     ) -> list[tuple[int, datetime, datetime]]:
-        """Nine sub-periods starting with `first`, each number/45 of [start, end).
-
-        Antardashas use whole days rounded like vedic_numerology, so both engines
-        print the same dates; Pratyantardashas keep fractions (they can be < 1 day).
-        """
         total = end - start
         parts, num, run, cur = [], first, 0, start
         for i in range(9):
@@ -1865,36 +2125,55 @@ def calculate_numerology_dasha(
     def days(s_: datetime, e_: datetime) -> float:
         return round((e_ - s_).total_seconds() / 86400, 1)
 
+    md_p = t3(lang, *PLANET_NAMES[md_num])
+    ad_p = t3(lang, *PLANET_NAMES[ad_num])
+    pd_p = t3(lang, *PLANET_NAMES[pd_num])
+
     return [
         NumerologyDashaPeriod(
             level="MD (Mahadasha)",
-            planet=PLANET_NAMES[md_num],
+            planet=md_p,
             number=md_num,
             start_date=md_start.isoformat(),
             end_date=md_end.isoformat(),
             duration_days=days(md_s, md_e),
             friendship_score=score(md_num),
-            guidance=f"{PLANET_NAMES[md_num]}-এর মহাদশা চলছে ({md_num} বছর)। সামগ্রিক জীবনধারায় এর প্রভাব প্রধান থাকবে।",
+            guidance=t3(
+                lang,
+                f"Active Mahadasha of {md_p} ({md_num} yrs), setting the primary thematic tone of this chapter.",
+                f"{md_p}-এর মহাদশা চলছে ({md_num} বছর)। সামগ্রিক জীবনধারায় এর প্রভাব প্রধান থাকবে।",
+                f"{md_p} की महादशा ({md_num} वर्ष) सक्रिय है — यह जीवन दिशा का मुख्य आधार बनाएगी।",
+            ),
         ),
         NumerologyDashaPeriod(
             level="AD (Antardasha)",
-            planet=PLANET_NAMES[ad_num],
+            planet=ad_p,
             number=ad_num,
             start_date=ad_s.date().isoformat(),
             end_date=ad_e.date().isoformat(),
             duration_days=days(ad_s, ad_e),
             friendship_score=score(ad_num),
-            guidance=f"বর্তমানে সক্রিয় অন্তর্দশা: {PLANET_NAMES[ad_num]}। এই সময়ে অন্তর্দশাপতি গ্রহের কারকতা ফলিত হবে।",
+            guidance=t3(
+                lang,
+                f"Active Antardasha: {ad_p} — manifests developments related to this planet's domain.",
+                f"বর্তমানে সক্রিয় অন্তর্দশা: {ad_p}। এই সময়ে অন্তর্দশাপতি গ্রহের কারকতা ফলিত হবে।",
+                f"वर्तमान अंतर्दशा: {ad_p} — इस अवधि में इस ग्रह से जुड़े परिणाम प्रमुख होंगे।",
+            ),
         ),
         NumerologyDashaPeriod(
             level="PD (Pratyantardasha)",
-            planet=PLANET_NAMES[pd_num],
+            planet=pd_p,
             number=pd_num,
             start_date=pd_s.date().isoformat(),
             end_date=pd_e.date().isoformat(),
             duration_days=days(pd_s, pd_e),
             friendship_score=score(pd_num),
-            guidance=f"প্রত্যন্তর্দশা: {PLANET_NAMES[pd_num]}। প্রতিদিনের কার্যক্রমে এই গ্রহের শক্তি ক্রিয়াশীল থাকবে।",
+            guidance=t3(
+                lang,
+                f"Active Pratyantardasha: {pd_p} — guides short-term daily momentum and decisions.",
+                f"প্রত্যন্তর্দশা: {pd_p}। প্রতিদিনের কার্যক্রমে এই গ্রহের শক্তি ক্রিয়াশীল থাকবে।",
+                f"प्रत्यंतर दशा: {pd_p} — दैनिक कार्यों और निर्णयों में इसकी ऊर्जा सक्रिय रहेगी।",
+            ),
         ),
     ]
 
@@ -1910,8 +2189,11 @@ def calculate_full_numerology(
     mobile_number: str | None = None,
     prediction_year: int | None = None,
     calling_names_count: int = 1,
+    calling_names: list[str] | None = None,
+    language: str = "bn",
 ) -> NumerologyCalculateResponse:
     """Executes end-to-end Numerology calculation adhering strictly to client rules."""
+    lang = get_lang(language)
     parts = birth_date_str.split("-")
     b_year = int(parts[0])
     b_month = int(parts[1])
@@ -1920,57 +2202,96 @@ def calculate_full_numerology(
     mulank = calculate_mulank(b_day)
     bhagyank = calculate_bhagyank(birth_date_str)
     kua = calculate_kua_number(b_year, gender)
-    p_year, p_forecast = calculate_year_prediction(birth_date_str, prediction_year)
+    p_year, p_forecast = calculate_year_prediction(birth_date_str, prediction_year, language=lang)
 
-    # Core profiles
+    # Core profiles (localized cleanly for EN / BN / HI reusing nt tables)
     m_raw = MULANK_MASTER[mulank]
+    m_nt = nt.MULANK[mulank]
     mulank_prof = MulankProfile(
         number=mulank,
-        planet=m_raw["planet"],
+        planet=nt.pick(nt.PLANET[mulank], lang) if lang != "bn" else m_raw["planet"],
         planet_hi=m_raw["planet_hi"],
-        deity=m_raw["deity"],
-        metal=m_raw["metal"],
-        colors=m_raw["colors"],
-        unlucky_colors=m_raw["unlucky_colors"],
-        direction=m_raw["direction"],
+        deity=nt.pick(m_nt["deity"], lang) if lang != "bn" else m_raw["deity"],
+        metal=nt.pick(m_nt["metal"], lang) if lang != "bn" else m_raw["metal"],
+        colors=[nt.pick(nt.COLOR[c], lang) if (lang != "bn" and c in nt.COLOR) else c for c in m_raw["colors"]],
+        unlucky_colors=[nt.pick(nt.COLOR[c], lang) if (lang != "bn" and c in nt.COLOR) else c for c in m_raw["unlucky_colors"]],
+        direction=nt.pick(m_nt["direction"], lang) if lang != "bn" else m_raw["direction"],
         lucky_numbers=m_raw["lucky_numbers"],
         unlucky_numbers=m_raw["unlucky_numbers"],
         beej_mantra=m_raw["beej_mantra"],
         jap_count=m_raw["jap_count"],
-        gemstone=m_raw["gemstone"],
-        lucky_days=m_raw["lucky_days"],
-        lucky_months=m_raw["lucky_months"],
-        grains_daan=m_raw["grains_daan"],
-        health_traits=m_raw["health_traits"],
-        profession=m_raw["profession"],
+        gemstone=nt.pick(m_nt["gemstone"], lang) if lang != "bn" else m_raw["gemstone"],
+        lucky_days=[nt.pick(nt.WEEKDAY[d], lang) if (lang != "bn" and d in nt.WEEKDAY) else d for d in m_raw["lucky_days"]],
+        lucky_months=[nt.pick(nt.MONTH[mo], lang) if (lang != "bn" and mo in nt.MONTH) else mo for mo in m_raw["lucky_months"]],
+        grains_daan=nt.pick(m_nt["daan"], lang) if lang != "bn" else m_raw["grains_daan"],
+        health_traits=nt.pick(m_nt["health"], lang) if lang != "bn" else m_raw["health_traits"],
+        profession=nt.pick(m_nt["profession"], lang) if lang != "bn" else m_raw["profession"],
     )
 
     b_raw = BHAGYANK_MASTER[bhagyank]
+    b_nt = nt.BHAGYANK[bhagyank]
     bhagyank_prof = BhagyankProfile(
         number=bhagyank,
-        planet=b_raw["planet"],
-        life_path_summary=b_raw["summary"],
-        strengths=b_raw["strengths"],
-        karmic_lessons=b_raw["karmic_lessons"],
+        planet=nt.pick(nt.PLANET[bhagyank], lang) if lang != "bn" else b_raw["planet"],
+        life_path_summary=nt.pick(b_nt["summary"], lang) if lang != "bn" else b_raw["summary"],
+        strengths=(
+            list(b_nt["strengths"][0 if lang == "en" else (1 if lang == "bn" else 2)])
+            if lang != "bn"
+            else b_raw["strengths"]
+        ),
+        karmic_lessons=nt.pick(b_nt["karmic"], lang) if lang != "bn" else b_raw["karmic_lessons"],
     )
 
-    # Grid & Yogas
+    # Grid & Yogas (True Chinese Lo Shu 4-9-2 / 3-5-7 / 8-1-6)
     grid_cells, planes, raj_yogas, digit_reps, missing_remedies = calculate_lo_shu_grid(
-        birth_date_str, mulank, bhagyank, kua
+        birth_date_str, mulank, bhagyank, kua, language=lang
     )
 
-    # Dasha timeline
-    dasha_timeline = calculate_numerology_dasha(birth_date_str, mulank, bhagyank)
+    # Dasha timeline & 4th-tier Sukshma Dasha (SD) insight
+    dasha_timeline = calculate_numerology_dasha(birth_date_str, mulank, bhagyank, language=lang)
+    _PLANET_TRI_MAP = {i: nt.PLANET[i] for i in range(1, 10)}
+    active_dasha_insight = compute_active_dasha_deep_insight(
+        birth_date_str=birth_date_str,
+        mulank=mulank,
+        friendship_table=FRIENDSHIP_TABLE,
+        planet_names_tri=_PLANET_TRI_MAP,
+        lang=lang,
+    )
 
-    # Name analysis
-    name_analysis = calculate_name_numerology(full_name, mulank, bhagyank, birth_date_str=birth_date_str, calling_names_count=calling_names_count)
+    # Name analysis + optional calling names breakdown
+    clean_callings = [
+        cn.strip() for cn in (calling_names or [])
+        if cn and cn.strip() and cn.strip().lower() != full_name.strip().lower()
+    ][:5]
+    effective_calling_cnt = max(calling_names_count, 1 + len(clean_callings))
+    name_analysis = calculate_name_numerology(
+        full_name,
+        mulank,
+        bhagyank,
+        birth_date_str=birth_date_str,
+        calling_names_count=effective_calling_cnt,
+        language=lang,
+    )
+    if clean_callings:
+        calling_rows = []
+        for cn in clean_callings:
+            c_res = calculate_name_numerology(cn, mulank, bhagyank, birth_date_str=birth_date_str, calling_names_count=1, language=lang)
+            calling_rows.append({
+                "name": cn,
+                "chaldean_total": c_res.chaldean_total,
+                "single_number": c_res.single_number,
+                "compound_name": c_res.compound_name,
+                "sound_vibration_score": c_res.sound_vibration_score,
+                "verdict": c_res.overall_name_verdict,
+            })
+        name_analysis.calling_names_analyses = calling_rows
 
     # Mobile analysis
     mobile_analysis = None
     if mobile_number and len(re.sub(r"[^0-9]", "", mobile_number)) >= 10:
-        mobile_analysis = calculate_mobile_numerology(mobile_number, mulank, bhagyank, birth_date_str)
+        mobile_analysis = calculate_mobile_numerology(mobile_number, mulank, bhagyank, birth_date_str, language=lang)
 
-    # Vedic Numerology Grid (3-1-9 / 6-7-5 / 2-8-4) + 45-Year Dasha
+    # Vedic Numerology Grid (Indian 3-1-9 / 6-7-5 / 2-8-4) + 90-Year Dasha
     from app.services.astrology.vedic_numerology import calculate_vedic_numerology
     vedic_num = calculate_vedic_numerology(birth_date_str, mulank, bhagyank)
 
@@ -1991,6 +2312,7 @@ def calculate_full_numerology(
         name_analysis=name_analysis,
         mobile_analysis=mobile_analysis,
         vedic_numerology=vedic_num,
+        active_dasha_insight=active_dasha_insight,
     )
 
 
@@ -2139,6 +2461,8 @@ def correct_name_spelling(
     """Harmonizes name spelling to auspicious Chaldean royal compounds (19, 23, 37, 41, 46, 55)."""
     lang = language if language in ("en", "bn", "hi") else "bn"
     words = [w.upper() for w in re.findall(r"[A-Za-z]+", name)]
+    if not words:
+        words = [_indic_to_latin_phonetic(w) for w in name.split() if _indic_to_latin_phonetic(w)]
     clean_joined = "".join(words)
     orig_compound = sum(CHALDEAN_MAP.get(ch, 0) for ch in clean_joined)
     orig_info = COMPOUND_NAMES.get(
@@ -2454,8 +2778,10 @@ def compare_mobile_numbers(
     bhagyank: int,
     profession: str | None = None,
     birth_date: str | None = None,
+    language: str = "bn",
 ) -> MobileCompareResponse:
-    """Evaluates and ranks multiple mobile SIM numbers strictly under the 60%/40% pair dominance law."""
+    """Evaluates and ranks multiple mobile SIM numbers under 60%/40% dominance, avoid-pairs & Last-6/Last-2 laws."""
+    lang = get_lang(language)
     king_lucky = {
         1: [1, 2, 3, 5, 9], 2: [1, 3, 5], 3: [1, 2, 3, 5, 7],
         4: [1, 6, 7], 5: [1, 2, 3, 5, 6], 6: [4, 5, 6, 7],
@@ -2479,6 +2805,11 @@ def compare_mobile_numbers(
         "real_estate": [8, 4, 1],
         "education": [3, 7, 1],
     }
+
+    POS_SET = {"15", "51", "13", "31", "56", "65", "37", "73", "25", "52", "29", "92", "47", "74", "38", "83", "75", "57", "69", "96", "78", "87"}
+    MALEFIC_SET = {"18", "81", "16", "61", "14", "41", "28", "82", "48", "84", "45", "54", "46", "64", "67", "76", "23", "32", "26", "62", "27", "72", "34", "43", "68", "86", "89", "98"}
+    AVOID_NEUTRAL_SET = {"36", "63", "49", "94", "58", "85"}
+    GOOD_END_ZEROS = {"10", "30", "50", "60", "90"}
 
     req_digits = PROFESSION_DIGITS.get(profession.lower() if profession else "", [])
     items: list[MobileComparisonItem] = []
@@ -2519,21 +2850,31 @@ def compare_mobile_numbers(
         pos_pairs: list[str] = []
         neg_pairs: list[str] = []
 
+        # Last 6 digits (indices >= 3) have higher manifestation impact per `03.pdf` p.162
         for i in range(len(clean_mob) - 1):
             pair_str = clean_mob[i:i+2]
-            if pair_str in ("15", "51", "13", "31", "56", "65", "37", "73", "25", "52", "29", "92", "47", "74", "38", "83", "75", "57", "69", "96", "78", "87"):
+            weight = 2 if i >= 3 else 1
+            if pair_str in POS_SET:
                 pos_pairs.append(pair_str)
-                score += 3
-            elif pair_str in ("18", "81", "16", "61", "14", "41", "28", "82", "48", "84", "45", "54", "46", "64", "67", "76", "23", "26", "62", "27", "72", "34", "43", "68", "86", "89", "98"):
+                score += 2 * weight
+            elif pair_str in MALEFIC_SET:
                 neg_pairs.append(pair_str)
-                score -= 6
+                score -= 4 * weight
+            elif pair_str in AVOID_NEUTRAL_SET:
+                neg_pairs.append(pair_str)
+                score -= 3 * weight
 
+        # Repetition penalties per `01.pdf` / `02.pdf` (`22, 44, 77, 88, 99` avoid; `4` or `8` >=2 penalized)
         zero_c = digits.count(0)
         if zero_c >= 2:
             score -= 12
-
-        if digits.count(4) >= 3 or digits.count(8) >= 3:
+        last_two = clean_mob[-2:]
+        if last_two == "00" or ("0" in last_two and last_two not in GOOD_END_ZEROS):
+            score -= 8
+        if digits.count(4) >= 2 or digits.count(8) >= 2:
             score -= 10
+        if digits.count(2) >= 2 or digits.count(9) >= 2 or digits.count(7) >= 3:
+            score -= 5
 
         prof_match = False
         if req_digits:
@@ -2547,21 +2888,36 @@ def compare_mobile_numbers(
         score = max(10, min(99, score))
 
         if score >= 85:
-            grade = "A+ (অত্যন্ত শুভ ও বরকতময়)"
+            grade = t3(lang, "A+ (Extremely Auspicious)", "A+ (অত্যন্ত শুভ ও বরকতময়)", "A+ (अत्यंत शुभ व समृद्ध)")
         elif score >= 75:
-            grade = "A (শুভ ও ফলপ্রসূ)"
+            grade = t3(lang, "A (Auspicious & Fruitful)", "A (শুভ ও ফলপ্রসূ)", "A (शुभ व फलदायी)")
         elif score >= 60:
-            grade = "B (মধ্যম মানের)"
+            grade = t3(lang, "B (Moderate / Average)", "B (মধ্যম মানের)", "B (मध्यम श्रेणी)")
         elif score >= 45:
-            grade = "C (মিশ্র ও সতর্কতামূলক)"
+            grade = t3(lang, "C (Mixed / Caution Advised)", "C (মিশ্র ও সতর্কতামূলক)", "C (मिश्रित व सावधानी आवश्यक)")
         else:
-            grade = "D (প্রতিকূল ও পরিহার্য)"
+            grade = t3(lang, "D (Unfavorable / Avoid)", "D (প্রতিকূল ও পরিহার্য)", "D (प्रतिकूल व परिहार्य)")
 
-        compound_qual = "শুভ রয়্যাল কম্পাউন্ড" if compound_num in (19, 23, 24, 32, 33, 37, 41, 42, 46, 50, 51, 55, 60, 64) else ("অশুভ কম্পাউন্ড (২৮/৪৮/১৬/১৮)" if compound_num in (28, 48, 16, 18, 44) else f"কম্পাউন্ড {compound_num}")
+        if compound_num in (19, 23, 24, 32, 33, 37, 41, 42, 46, 50, 51, 55, 60, 64):
+            compound_qual = t3(lang, "Auspicious Royal Compound", "শুভ রয়্যাল কম্পাউন্ড", "शुभ राजसी कम्पाउंड")
+        elif compound_num in (28, 48, 16, 18, 44):
+            compound_qual = t3(lang, f"Unfavorable Compound ({compound_num})", "অশুভ কম্পাউন্ড (২৮/৪৮/১৬/১৮)", f"अशुभ कम्पाउंड ({compound_num})")
+        else:
+            compound_qual = t3(lang, f"Compound {compound_num}", f"কম্পাউন্ড {compound_num}", f"कम्पाउंड {compound_num}")
 
-        verdict = f"টোটাল {single_num} ({compound_num})। {len(pos_pairs)}টি শুভ জোড়া এবং {len(neg_pairs)}টি প্রতিকূল জোড়া রয়েছে।"
+        verdict = t3(
+            lang,
+            f"Root {single_num} ({compound_num}): {len(pos_pairs)} auspicious pair(s), {len(neg_pairs)} avoid/negative pair(s).",
+            f"টোটাল {single_num} ({compound_num})। {len(pos_pairs)}টি শুভ জোড়া এবং {len(neg_pairs)}টি প্রতিকূল জোড়া রয়েছে।",
+            f"योग {single_num} ({compound_num}): {len(pos_pairs)} शुभ जोड़े और {len(neg_pairs)} प्रतिकूल जोड़े मिले।",
+        )
         if neg_pairs:
-            verdict += f" বিশেষ সতর্কবার্তা: {', '.join(neg_pairs[:3])} জোড়া বিদ্যমান।"
+            verdict += t3(
+                lang,
+                f" Watch pairs: {', '.join(neg_pairs[:3])}.",
+                f" বিশেষ সতর্কবার্তা: {', '.join(neg_pairs[:3])} জোড়া বিদ্যমান।",
+                f" सावधानी जोड़े: {', '.join(neg_pairs[:3])}।",
+            )
 
         items.append(MobileComparisonItem(
             mobile_number=num,
@@ -2580,9 +2936,24 @@ def compare_mobile_numbers(
     best_num = items[0].mobile_number if items else ""
 
     recs = [
-        f"সর্বোত্তম বিকল্প: {best_num} (কম্প্যাটিবিলিটি স্কোর: {items[0].compatibility_score}/১০০, গ্রেড: {items[0].grade})।",
-        "মোবাইল নম্বরের শেষ দুটি অঙ্ক কখনোই শত্রু সংখ্যা (যেমন ১৮, ৮১, ২৮, ৮২ বা ৪) হওয়া উচিত নয়; শেষ অঙ্ক ১, ৫ বা ৬ হলে সবচেয়ে বেশি অর্থ ও সম্মান অর্জিত হয়।",
-        "প্রতিদিনের কল ও লেনদেনের জন্য উচ্চ স্কোরের সিমটি প্রাইমারি ও হোয়াটসঅ্যাপ নম্বর হিসেবে ব্যবহার করুন।"
+        t3(
+            lang,
+            f"Top choice: {best_num} (Compatibility Score: {items[0].compatibility_score}/100, Grade: {items[0].grade}).",
+            f"সর্বোত্তম বিকল্প: {best_num} (কম্প্যাটিবিলিটি স্কোর: {items[0].compatibility_score}/১০০, গ্রেড: {items[0].grade})।",
+            f"सर्वश्रेष्ठ विकल्प: {best_num} (स्कोर: {items[0].compatibility_score}/100, ग्रेड: {items[0].grade})।",
+        ),
+        t3(
+            lang,
+            "Avoid ending digits like 18, 81, 28, 82, 4, 8 or weak zeros; digits ending cleanly in 1, 5, or 6 strongly support cashflow & prestige.",
+            "মোবাইল নম্বরের শেষ দুটি অঙ্ক কখনোই শত্রু সংখ্যা (যেমন ১৮, ৮১, ২৮, ৮২ বা ৪) হওয়া উচিত নয়; শেষ অঙ্ক ১, ৫ বা ৬ হলে সবচেয়ে বেশি অর্থ ও সম্মান অর্জিত হয়।",
+            "नंबर के अंतिम दो अंकों में 18, 81, 28, 82, 4 या कमज़ोर शून्य न रखें; अंत में 1, 5 या 6 धन व सम्मान बढ़ाता है।",
+        ),
+        t3(
+            lang,
+            "Adopt the highest-scoring SIM as your primary calling & WhatsApp banking number.",
+            "প্রতিদিনের কল ও লেনদেনের জন্য উচ্চ স্কোরের সিমটি প্রাইমারি ও হোয়াটসঅ্যাপ নম্বর হিসেবে ব্যবহার করুন।",
+            "दैनिक कॉल, व्हाट्सऐप और बैंकिंग के लिए सर्वोच्च स्कोर वाला सिम प्राथमिक नंबर के रूप में उपयोग करें।",
+        ),
     ]
 
     return MobileCompareResponse(
@@ -2601,9 +2972,11 @@ def evaluate_business_numerology(
     industry: str,
     owner_mulank: int | None = None,
     owner_bhagyank: int | None = None,
+    language: str = "bn",
 ) -> BusinessNumerologyResponse:
-    """Evaluates business brand name Chaldean vibration, industry affinity & founder compatibility."""
-    clean_brand = re.sub(r"[^A-Za-z]", "", brand_name).upper()
+    """Evaluates business brand name Chaldean vibration (w/ Indic phonetic fallback), industry affinity & founder harmony."""
+    lang = get_lang(language)
+    clean_brand = re.sub(r"[^A-Za-z]", "", brand_name).upper() or _indic_to_latin_phonetic(brand_name)
     compound_num = sum(CHALDEAN_MAP.get(ch, 0) for ch in clean_brand)
     single_num = reduce_to_single_digit(compound_num)
 
@@ -2611,37 +2984,30 @@ def evaluate_business_numerology(
         "technology": {
             "roots": [1, 5],
             "compounds": [19, 23, 37, 41, 50, 55],
-            "desc": "প্রযুক্তি, সফটওয়্যার ও কৃত্রিম বুদ্ধিমত্তা ক্ষেত্রে বুধ (৫) ও সূর্যের (১) উদ্ভাবনী তেজ এবং নেতৃত্ব অতি প্রয়োজনীয়।"
         },
         "finance": {
             "roots": [1, 5, 6],
             "compounds": [19, 37, 41, 51, 55],
-            "desc": "ব্যাংকিং, বিনিয়োগ ও আর্থিক লেনদেনের ক্ষেত্রে বুধ (৫-বাণিজ্য) ও শুক্র (৬-অর্থ/সম্পদ) সর্বাধিক স্থিতিশীলতা প্রদান করে।"
         },
         "luxury_fashion": {
             "roots": [6, 3],
             "compounds": [24, 33, 42, 51, 60],
-            "desc": "ফ্যাশন, রূপচর্চা, লাক্সারি ব্র্যান্ড ও মিডিয়াতে শুক্র (৬) ও বৃহস্পতির (৩) রাজকীয় আভিজাত্য সাফল্য নিশ্চিত করে।"
         },
         "real_estate": {
             "roots": [8, 1, 5],
             "compounds": [37, 46, 53, 55],
-            "desc": "জমিজমা, আবাসন ও অবকাঠামো নির্মাণে শনি (৮-ভূমি) ও সূর্যের (১-কর্তৃত্ব) স্থায়িত্ব অত্যন্ত অনুকূল।"
         },
         "health": {
             "roots": [1, 7, 2],
             "compounds": [19, 25, 43, 46, 52],
-            "desc": "চিকিৎসা, ওষুধ ও স্বাস্থ্যসেবা খাতে সূর্যের জীবনীশক্তি (১) এবং কেতুর গবেষণা ও রোগ নিরাময় ক্ষমতা (৭) শ্রেষ্ঠ ফলদায়ক।"
         },
         "food": {
             "roots": [2, 3, 6],
             "compounds": [24, 33, 51],
-            "desc": "খাদ্যদ্রব্য, রেস্তোরাঁ ও ক্যাফে ব্যবসায় চন্দ্রের পুষ্টিগুণ (২) এবং শুক্রের রসাস্বাদন (৬) গ্রাহকপ্রিয়তা সৃষ্টি করে।"
         },
         "education": {
             "roots": [3, 5, 7],
             "compounds": [21, 23, 37, 41],
-            "desc": "শিক্ষা, একাডেমি ও প্রশিক্ষণ খাতে দেবগুরু বৃহস্পতি (৩) ও বুধের (৫) বাণী ও প্রজ্ঞার প্রভাব অদ্বিতীয়।"
         },
     }
 
@@ -2655,19 +3021,41 @@ def evaluate_business_numerology(
     ind_data = INDUSTRY_FAVORITES[ind_key]
     fav_roots = ind_data["roots"]
     fav_compounds = ind_data["compounds"]
+    _, ind_desc_tri = nt.BUSINESS_INDUSTRY.get(ind_key, nt.BUSINESS_INDUSTRY["technology"])
+    ind_desc_loc = nt.pick(ind_desc_tri, lang)
 
     if single_num in fav_roots and compound_num in fav_compounds:
         ind_score = 95
-        ind_suit = f"অসাধারণ সামঞ্জস্যপূর্ণ! {ind_data['desc']}"
+        ind_suit = t3(
+            lang,
+            f"Outstanding alignment! {ind_desc_loc}",
+            f"অসাধারণ সামঞ্জস্যপূর্ণ! {ind_desc_loc}",
+            f"अत्युत्तम तालमेल! {ind_desc_loc}",
+        )
     elif single_num in fav_roots:
         ind_score = 85
-        ind_suit = f"উচ্চমাত্রায় উপযুক্ত। একক সংখ্যা {single_num} এই শিল্পের মূল কারক গ্রহের সাথে মিলছে।"
+        ind_suit = t3(
+            lang,
+            f"Highly suitable. Root {single_num} aligns strongly with this sector's core planet.",
+            f"উচ্চমাত্রায় উপযুক্ত। একক সংখ্যা {single_num} এই শিল্পের মূল কারক গ্রহের সাথে মিলছে।",
+            f"अत्यधिक उपयुक्त। मूल अंक {single_num} इस उद्योग के मुख्य ग्रह से मेल खाता है।",
+        )
     elif single_num in (4, 8) and ind_key in ("luxury_fashion", "food"):
         ind_score = 35
-        ind_suit = f"প্রতিকূল সংঘাত! {ind_key} শিল্পের সাথে রাহু/শনির শক্তি গ্রাহক আকর্ষণে বাধা তৈরি করতে পারে।"
+        ind_suit = t3(
+            lang,
+            f"Noticeable friction: Rahu/Saturn weight ({single_num}) may dampen luxury/food appeal.",
+            f"প্রতিকূল সংঘাত! {ind_key} শিল্পের সাথে রাহু/শনির শক্তি গ্রাহক আকর্ষণে বাধা তৈরি করতে পারে।",
+            f"प्रतिकूल संघर्ष! {ind_key} व्यवसाय में राहु/शनि (अंक {single_num}) आकर्षण कम कर सकते हैं।",
+        )
     else:
         ind_score = 65
-        ind_suit = f"মধ্যম মানের সামঞ্জস্য। কিছুটা ব্র্যান্ডিং ও সাব-ট্যাগলাইনে শুভ সংখ্যার সংযোগ প্রয়োজন।"
+        ind_suit = t3(
+            lang,
+            "Moderate alignment; refine secondary tagline or logo geometry to boost auspicious digits.",
+            "মধ্যম মানের সামঞ্জস্য। কিছুটা ব্র্যান্ডিং ও সাব-ট্যাগলাইনে শুভ সংখ্যার সংযোগ প্রয়োজন।",
+            "मध्यम अनुकूलता; टैगलाइन व ब्रांडिंग में शुभ अंकों का संयोजन लाभ देगा।",
+        )
 
     owner_score = 75
     if owner_mulank is not None:
@@ -2690,13 +3078,32 @@ def evaluate_business_numerology(
 
     c_info = COMPOUND_NAMES.get(compound_num, {
         "name": f"Compound {compound_num}",
-        "meaning": f"মূল সংখ্যা {single_num}-এর অধীনে পরিচালিত একটি ব্যবসায়িক নাম।"
+        "meaning": t3(lang, f"Business brand guided by root {single_num}.", f"মূল সংখ্যা {single_num}-এর অধীনে পরিচালিত একটি ব্যবসায়িক নাম।", f"मूल अंक {single_num} द्वारा संचालित व्यापारिक नाम।"),
     })
+    if lang in ("bn", "hi") and compound_num in nt.COMPOUND:
+        comp_meaning_out = nt.COMPOUND[compound_num][1][0 if lang == "bn" else 1]
+    else:
+        comp_meaning_out = c_info.get("meaning", "")
 
     recs = [
-        f"ব্র্যান্ডের লোগো ও ভিজিটিং কার্ডে মূল সংখ্যা {single_num}-এর অনুকূল শুভ রং ব্যবহার করুন।",
-        f"কোম্পানির ইনভয়েস ও ব্যাংকিং ক্ষেত্রে একক সংখ্যা {single_num} বা {fav_roots[0]} অঙ্কের সমন্বয় সৌভাগ্য বৃদ্ধি করবে।",
-        "কোম্পানি প্রতিষ্ঠার উদ্বোধনী দিন বা পণ্যের ফার্স্ট লঞ্চিং জাতকের মূলাঙ্ক অথবা ব্র্যান্ড সংখ্যার দিনে সম্পাদন করুন।"
+        t3(
+            lang,
+            f"Align logo palette and visiting cards with auspicious colors of root {single_num}.",
+            f"ব্র্যান্ডের লোগো ও ভিজিটিং কার্ডে মূল সংখ্যা {single_num}-এর অনুকূল শুভ রং ব্যবহার করুন।",
+            f"ब्रांड के लोगो और विजिटिंग कार्ड में मूल अंक {single_num} के शुभ रंग अपनाएं।",
+        ),
+        t3(
+            lang,
+            f"Harmonize company bank accounts & invoice prefixes around root {single_num} or {fav_roots[0]}.",
+            f"কোম্পানির ইনভয়েস ও ব্যাংকিং ক্ষেত্রে একক সংখ্যা {single_num} বা {fav_roots[0]} অঙ্কের সমন্বয় সৌভাগ্য বৃদ্ধি করবে।",
+            f"कंपनी के इनवॉइस और बैंकिंग अंकों को {single_num} या {fav_roots[0]} पर संतुलित करें।",
+        ),
+        t3(
+            lang,
+            "Schedule major launches and signings on weekdays friendly to the founder's Mulank & brand root.",
+            "কোম্পানি প্রতিষ্ঠার উদ্বোধনী দিন বা পণ্যের ফার্স্ট লঞ্চিং জাতকের মূলাঙ্ক অথবা ব্র্যান্ড সংখ্যার দিনে সম্পাদন করুন।",
+            "नए उत्पाद या अनुबंध की शुरुआत संस्थापक के मूलांक या ब्रांड अंक के शुभ दिन करें।",
+        ),
     ]
 
     return BusinessNumerologyResponse(
@@ -2704,7 +3111,7 @@ def evaluate_business_numerology(
         industry=industry,
         chaldean_compound=compound_num,
         single_digit=single_num,
-        compound_meaning=c_info.get("meaning", ""),
+        compound_meaning=comp_meaning_out,
         industry_suitability=ind_suit,
         industry_fit_score=ind_score,
         owner_harmony_score=owner_score,
@@ -2722,8 +3129,10 @@ def audit_vehicle_bank_numerology(
     audit_type: str = "vehicle",
     mulank: int = 1,
     bhagyank: int = 1,
+    language: str = "bn",
 ) -> VehicleBankAuditResponse:
-    """Audits Vehicle license plate or Bank account number for safety, accidents, and financial retention."""
+    """Audits Vehicle license plate or Bank account number for safety and wealth retention in EN/BN/HI."""
+    lang = get_lang(language)
     if audit_type == "vehicle":
         clean_str = re.sub(r"[^A-Za-z0-9]", "", input_string).upper()
         total_sum = 0
@@ -2747,21 +3156,23 @@ def audit_vehicle_bank_numerology(
 
         risk_alert = None
         if single_num in (4, 8) or compound_num in (16, 18, 28, 44, 48):
-            safety = "ঝুঁকিপূর্ণ ও সতর্কতামূলক (High Risk / Vulnerable)"
-            risk_alert = (
-                f"গাড়ির নম্বরের টোটাল {single_num} (কম্পাউন্ড {compound_num}) রাহু বা শনির তীব্র কারকতা প্রদর্শন করে। "
-                "আকস্মিক যান্ত্রিক ত্রুটি, ট্রাফিক জরিমানা বা পথদুর্ঘটনার প্রবণতা তৈরি হতে পারে।"
-            )
-            remedy = (
-                "প্রতিকার: গাড়ির সামনের ড্যাশবোর্ডে পিতলের পঞ্চমুখী হনুমানজি বা গণেশজি স্থাপন করুন। "
-                "গাড়ির ভেতরে একটি প্রাকৃতিক কর্পূরের পুঁটলি রাখুন এবং প্রতি শনিবার টায়ারে সামান্য কর্পূরের জল ছেটান।"
+            r_tri, rem_tri = nt.VEHICLE_AUDIT_COPY["caution"]
+            safety = nt.pick(r_tri, lang)
+            remedy = nt.pick(rem_tri, lang)
+            risk_alert = t3(
+                lang,
+                f"Vehicle total {single_num} (Compound {compound_num}) carries intense Rahu/Saturn vibration — stay vigilant for mechanical faults or fines.",
+                f"গাড়ির নম্বরের টোটাল {single_num} (কম্পাউন্ড {compound_num}) রাহু বা শনির তীব্র কারকতা প্রদর্শন করে — আকস্মিক যান্ত্রিক ত্রুটি বা জরিমানা সম্পর্কে সতর্ক থাকুন।",
+                f"वाहन संख्या का योग {single_num} (कम्पाउंड {compound_num}) राहु/शनि प्रभाव दर्शाता है — यांत्रिक खराबी या जुर्माने से सतर्क रहें।",
             )
         elif single_num in (1, 3, 5, 6):
-            safety = "চমৎকার নিরাপদ ও সৌভাগ্যজনক (Safe & Auspicious)"
-            remedy = "গাড়িটি শুভ তরঙ্গে পরিচালিত। প্রতি পূর্ণিমায় বা অমাবস্যায় একবার পরিচ্ছন্ন রাখাই যথেষ্ট।"
+            r_tri, rem_tri = nt.VEHICLE_AUDIT_COPY["safe"]
+            safety = nt.pick(r_tri, lang)
+            remedy = nt.pick(rem_tri, lang)
         else:
-            safety = "মধ্যম নিরাপদ (Moderately Safe)"
-            remedy = "গাড়ির গতি নিয়ন্ত্রণে রাখুন এবং ড্যাশবোর্ডে একটি রৌপ্য নির্মিত ময়ূরপালক বা শ্রীযন্ত্র রাখুন।"
+            r_tri, rem_tri = nt.VEHICLE_AUDIT_COPY["moderate"]
+            safety = nt.pick(r_tri, lang)
+            remedy = nt.pick(rem_tri, lang)
 
     else:
         digits_only = re.sub(r"[^0-9]", "", input_string)
@@ -2775,19 +3186,33 @@ def audit_vehicle_bank_numerology(
 
         risk_alert = None
         if single_num in (5, 6, 1):
-            safety = "অত্যন্ত শুভ ও প্রাচুর্যবর্ধক (High Wealth Retention)"
-            remedy = "অ্যাকাউন্টে নিয়মিত আর্থিক প্রবাহ বজায় থাকবে। প্রতি শুক্রবার শুভ লেনদেন সম্পন্ন করুন।"
+            r_tri, rem_tri = nt.BANK_AUDIT_COPY["wealth"]
+            safety = nt.pick(r_tri, lang)
+            remedy = nt.pick(rem_tri, lang)
         elif single_num == 4:
-            safety = "অস্থির ও অপ্রত্যাশিত ব্যয়ের ফাঁদ (Unstable Outflows)"
-            risk_alert = "রাহুর প্রভাবে অপ্রত্যাশিত খরচ ও টাকা আটকে যাওয়ার আশঙ্কা থাকে।"
-            remedy = "পাসবই বা ব্যাংক লকারে সামান্য চন্দন ও কেশরের তিলক লাগান এবং সবুজ কাপড়ে মোড়ানো একটি রূপোর কয়েন রাখুন।"
+            r_tri, rem_tri = nt.BANK_AUDIT_COPY["rahu"]
+            safety = nt.pick(r_tri, lang)
+            remedy = nt.pick(rem_tri, lang)
+            risk_alert = t3(
+                lang,
+                "Rahu (4) energy may trigger unexpected outflows or locked balances.",
+                "রাহুর প্রভাবে অপ্রত্যাশিত খরচ ও টাকা আটকে যাওয়ার আশঙ্কা থাকে।",
+                "राहु (4) के प्रभाव से अचानक खर्च या धन अटकने की आशंका रहती है।",
+            )
         elif single_num == 8:
-            safety = "বিলম্বিত বৃদ্ধি ও কঠোর সঞ্চয় (Slow Accumulation)"
-            risk_alert = "শনির প্রভাবে সঞ্চয় অত্যন্ত ধীরগতিতে অগ্রসর হয়।"
-            remedy = "অ্যাকাউন্টের সাথে ৫ বা ৬ যোগফলের মোবাইল নম্বর লিঙ্ক করুন এবং দান কার্যে সামান্য অর্থ বিনিয়োগ করুন।"
+            r_tri, rem_tri = nt.BANK_AUDIT_COPY["saturn"]
+            safety = nt.pick(r_tri, lang)
+            remedy = nt.pick(rem_tri, lang)
+            risk_alert = t3(
+                lang,
+                "Saturn (8) tends to build reserves slowly with disciplined saving.",
+                "শনির প্রভাবে সঞ্চয় অত্যন্ত ধীরগতিতে অগ্রসর হয়।",
+                "शनि (8) के प्रभाव से बचत धीमी गति से आगे बढ़ती है।",
+            )
         else:
-            safety = "স্বাভাবিক ও ভারসাম্যপূর্ণ (Moderate Balance)"
-            remedy = "ব্যবসায়িক লেনদেনের ক্ষেত্রে শুভ দিনে বড় অংকের লেনদেন করুন।"
+            r_tri, rem_tri = nt.BANK_AUDIT_COPY["moderate"]
+            safety = nt.pick(r_tri, lang)
+            remedy = nt.pick(rem_tri, lang)
 
     return VehicleBankAuditResponse(
         input_string=input_string,
@@ -2796,11 +3221,33 @@ def audit_vehicle_bank_numerology(
         total_sum=total_sum,
         single_digit=single_num,
         compound_number=compound_num,
-        compound_quality=quality,
+        compound_quality=nt.pick(nt.QUALITY.get(quality), lang) or quality,
         safety_rating=safety,
         risk_alert=risk_alert,
         remedy_bn=remedy,
     )
+
+
+def calculate_couple_compatibility(
+    *,
+    partner_a_name: str,
+    partner_a_dob: str,
+    partner_b_name: str,
+    partner_b_dob: str,
+    language: str = "bn",
+) -> CoupleNumerologyResponse:
+    """Wrapper calling Couple Numerology compatibility engine."""
+    raw = evaluate_couple_numerology(
+        p1_name=partner_a_name,
+        p1_dob=partner_a_dob,
+        p2_name=partner_b_name,
+        p2_dob=partner_b_dob,
+        friendship_table=FRIENDSHIP_TABLE,
+        planet_names_tri={i: nt.PLANET[i] for i in range(1, 10)},
+        chaldean_map=CHALDEAN_MAP,
+        lang=language,
+    )
+    return CoupleNumerologyResponse(**raw)
 
 
 _INDIC_PHONETIC_MAP: dict[str, str] = {

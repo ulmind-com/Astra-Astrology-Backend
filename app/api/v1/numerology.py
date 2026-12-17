@@ -1,5 +1,7 @@
 """FastAPI router for Vedic, Chaldean, Name, and Mobile Numerology endpoints."""
 
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
@@ -9,6 +11,8 @@ from app.schemas.common import ApiResponse
 from app.schemas.numerology import (
     BusinessNumerologyRequest,
     BusinessNumerologyResponse,
+    CoupleNumerologyRequest,
+    CoupleNumerologyResponse,
     MobileAnalysisResponse,
     MobileCompareRequest,
     MobileCompareResponse,
@@ -24,6 +28,7 @@ from app.schemas.numerology import (
 from app.services.astrology.numerology_engine import (
     MULANK_MASTER,
     audit_vehicle_bank_numerology,
+    calculate_couple_compatibility,
     calculate_full_numerology,
     calculate_mobile_numerology,
     calculate_name_numerology,
@@ -41,6 +46,7 @@ class NameOnlyRequest(BaseModel):
     bhagyank: int = Field(default=1, ge=1, le=9)
     calling_names_count: int = Field(default=1, ge=1, le=10, description="Number of pet/calling names native is addressed by")
     birth_date: str = Field(default="", description="Optional birth date YYYY-MM-DD for dasha/sutra checks")
+    language: Literal["en", "bn", "hi"] = Field(default="bn")
 
 
 class MobileOnlyRequest(BaseModel):
@@ -48,6 +54,7 @@ class MobileOnlyRequest(BaseModel):
     mulank: int = Field(default=1, ge=1, le=9)
     bhagyank: int = Field(default=1, ge=1, le=9)
     birth_date: str = Field(default="", description="Optional birth date YYYY-MM-DD for resonance")
+    language: Literal["en", "bn", "hi"] = Field(default="bn")
 
 
 @router.post(
@@ -69,6 +76,8 @@ async def calculate_numerology_endpoint(
             mobile_number=payload.mobile_number,
             prediction_year=payload.prediction_year,
             calling_names_count=payload.calling_names_count,
+            calling_names=payload.calling_names,
+            language=payload.language,
         )
         charged, balance = await finalize_feature_charge("numerology", "Numerology", user, cost)
         msg = "Numerology analysis generated successfully."
@@ -98,6 +107,7 @@ def analyze_name_endpoint(payload: NameOnlyRequest) -> ApiResponse[NameAnalysisR
             bhagyank=payload.bhagyank,
             birth_date_str=payload.birth_date,
             calling_names_count=payload.calling_names_count,
+            language=payload.language,
         )
         return ApiResponse(success=True, data=data, message="Name numerology analyzed successfully.")
     except Exception as exc:
@@ -115,7 +125,13 @@ def analyze_name_endpoint(payload: NameOnlyRequest) -> ApiResponse[NameAnalysisR
 def analyze_mobile_endpoint(payload: MobileOnlyRequest) -> ApiResponse[MobileAnalysisResponse]:
     """Audits a 10-digit mobile number using consecutive conjunctions, 60%/40% rule, and Sepharial grid."""
     try:
-        data = calculate_mobile_numerology(payload.mobile_number, payload.mulank, payload.bhagyank, payload.birth_date)
+        data = calculate_mobile_numerology(
+            payload.mobile_number,
+            payload.mulank,
+            payload.bhagyank,
+            payload.birth_date,
+            language=payload.language,
+        )
         return ApiResponse(success=True, data=data, message="Mobile numerology audited successfully.")
     except Exception as exc:
         raise HTTPException(
@@ -188,7 +204,7 @@ def correct_name_endpoint(payload: NameCorrectionRequest) -> ApiResponse[NameCor
 def compare_mobile_endpoint(payload: MobileCompareRequest) -> ApiResponse[MobileCompareResponse]:
     """Audits multiple mobile numbers, identifies best number and assigns grades (A+, A, B, C, D)."""
     try:
-        data = compare_mobile_numbers(payload.numbers, payload.mulank, payload.bhagyank, payload.profession, payload.birth_date)
+        data = compare_mobile_numbers(payload.numbers, payload.mulank, payload.bhagyank, payload.profession, payload.birth_date, language=payload.language)
         return ApiResponse(success=True, data=data, message="Mobile numbers compared successfully.")
     except Exception as exc:
         raise HTTPException(
@@ -205,7 +221,13 @@ def compare_mobile_endpoint(payload: MobileCompareRequest) -> ApiResponse[Mobile
 def evaluate_business_endpoint(payload: BusinessNumerologyRequest) -> ApiResponse[BusinessNumerologyResponse]:
     """Evaluates business brand name Chaldean compound, industry fit, and founder birth harmony."""
     try:
-        data = evaluate_business_numerology(payload.brand_name, payload.industry, payload.owner_mulank, payload.owner_bhagyank)
+        data = evaluate_business_numerology(
+            payload.brand_name,
+            payload.industry,
+            payload.owner_mulank,
+            payload.owner_bhagyank,
+            language=payload.language,
+        )
         return ApiResponse(success=True, data=data, message="Business numerology evaluated successfully.")
     except Exception as exc:
         raise HTTPException(
@@ -222,11 +244,40 @@ def evaluate_business_endpoint(payload: BusinessNumerologyRequest) -> ApiRespons
 def audit_vehicle_bank_endpoint(payload: VehicleBankAuditRequest) -> ApiResponse[VehicleBankAuditResponse]:
     """Performs accident risk and wealth retention audit on vehicle plate or bank account digits."""
     try:
-        data = audit_vehicle_bank_numerology(payload.input_string, payload.audit_type, payload.mulank, payload.bhagyank)
+        data = audit_vehicle_bank_numerology(
+            payload.input_string,
+            payload.audit_type,
+            payload.mulank,
+            payload.bhagyank,
+            language=payload.language,
+        )
         return ApiResponse(success=True, data=data, message=f"{payload.audit_type.title()} audited successfully.")
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Vehicle/Bank audit failed: {str(exc)}",
+        ) from exc
+
+
+@router.post(
+    "/compatibility",
+    response_model=ApiResponse[CoupleNumerologyResponse],
+    summary="Evaluate Partner / Couple Numerology Compatibility & Mutual Grid Fulfillment",
+)
+def couple_compatibility_endpoint(payload: CoupleNumerologyRequest) -> ApiResponse[CoupleNumerologyResponse]:
+    """Evaluates 9x9 Driver/Destiny friendship & mutual Vedic grid missing-digit compensation."""
+    try:
+        data = calculate_couple_compatibility(
+            partner_a_name=payload.partner_a_name,
+            partner_a_dob=payload.partner_a_dob,
+            partner_b_name=payload.partner_b_name,
+            partner_b_dob=payload.partner_b_dob,
+            language=payload.language,
+        )
+        return ApiResponse(success=True, data=data, message="Couple compatibility evaluated successfully.")
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Compatibility evaluation failed: {str(exc)}",
         ) from exc
 

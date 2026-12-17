@@ -1404,6 +1404,30 @@ MOBILE_PAIR: dict[str, tuple[str, str]] = {
         "Quarrels between brothers, too much anger and long rheumatic pain.",
         "भाइयों में विवाद, अत्यधिक क्रोध और लंबा वात-दर्द।",
     ),
+    "36": (
+        "High principles and deep knowledge, yet struggles in verbal presentation and studies (01.pdf Avoid list).",
+        "उच्च सिद्धांत व ज्ञान होने पर भी शिक्षा में बाधा और प्रस्तुति में कठिनाई (01.pdf परिहार्य सूची)।",
+    ),
+    "63": (
+        "Rigid principles with obstacles in communicating knowledge effectively (01.pdf Avoid list).",
+        "कठोर आदर्शवादी स्वभाव, पर अपनी बात प्रभावी ढंग से रखने में बाधा (01.pdf परिहार्य सूची)।",
+    ),
+    "49": (
+        "Drawn to high-risk pursuits or uniform service; abrupt conflicts and controversy risk (01.pdf Avoid list).",
+        "जोखिम भरे कार्य या वर्दी सेवा की ओर झुकाव, पर अचानक विवाद का जोखिम (01.pdf परिहार्य सूची)।",
+    ),
+    "94": (
+        "Daring mentality vulnerable to sudden friction or legal disputes (01.pdf Avoid list).",
+        "दुस्साहसी मानसिकता, जो अचानक विवाद या कानूनी जोखिम बढ़ाती है (01.pdf परिहार्य सूची)।",
+    ),
+    "58": (
+        "Deals in large sums yet experiences stuck payments and cashflow lockups (01.pdf Avoid list).",
+        "बड़े पैसों के लेन-देन के बावजूद भुगतान अटकने व नकदी रुकावट का योग (01.pdf परिहार्य सूची)।",
+    ),
+    "85": (
+        "Shrewd financial calculation weighed down by delayed receivables (01.pdf Avoid list).",
+        "तेज़ वित्तीय गणित के बावजूद बकाया धन मिलने में अत्यधिक विलंब (01.pdf परिहार्य सूची)।",
+    ),
 }
 
 MOBILE_NEUTRAL: T = (

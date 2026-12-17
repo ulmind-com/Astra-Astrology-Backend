@@ -1,6 +1,6 @@
 """Pydantic schemas for Vedic, Chaldean, Name, and Mobile Numerology."""
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -154,6 +154,9 @@ class NameAnalysisResponse(BaseModel):
     active_sutras: list[ActiveMasterSutra] = Field(default_factory=list)
     # Calling names / nicknames advisory
     calling_names_warning: str | None = None
+    component_breakdown: list[dict[str, Any]] = Field(default_factory=list)
+    calling_names_analyses: list[dict[str, Any]] = Field(default_factory=list)
+    name_number_eligibility: str | None = None
     # Harmony & Verdict
     harmony_with_mulank: str
     harmony_with_bhagyank: str
@@ -199,6 +202,13 @@ class MobileAnalysisResponse(BaseModel):
     profession_affinity: list[str]
     warnings_avoid: list[str]
     overall_verdict: str
+    fourth_aspects: list[dict[str, Any]] = Field(default_factory=list)
+    missing_dob_compensation: dict[str, Any] | None = None
+    charging_direction: str | None = None
+    lucky_pins: list[dict[str, Any]] = Field(default_factory=list)
+    last_six_summary: str | None = None
+    last_two_digits_alert: str | None = None
+    avoid_pairs_flagged: list[str] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -212,6 +222,8 @@ class NumerologyCalculateRequest(BaseModel):
     mobile_number: str | None = Field(default=None, description="Optional 10-digit mobile number")
     prediction_year: int | None = Field(default=None, description="Optional target year for yearly forecast")
     calling_names_count: int = Field(default=1, ge=1, le=10, description="Number of pet/calling names native is addressed by")
+    calling_names: list[str] = Field(default_factory=list, max_length=5, description="Optional list of actual calling names / nicknames")
+    language: Literal["en", "bn", "hi"] = Field(default="bn", description="Output language: en, bn, or hi")
 
 
 class VedicGridCell(BaseModel):
@@ -309,6 +321,7 @@ class NumerologyCalculateResponse(BaseModel):
     name_analysis: NameAnalysisResponse
     mobile_analysis: MobileAnalysisResponse | None = None
     vedic_numerology: VedicNumerologyReport | None = None
+    active_dasha_insight: dict[str, Any] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -353,6 +366,7 @@ class MobileCompareRequest(BaseModel):
     bhagyank: int = Field(default=1, ge=1, le=9)
     profession: str | None = Field(default=None, description="Native's profession e.g. 'it', 'business', 'medicine'")
     birth_date: str | None = Field(default=None, description="Optional DOB YYYY-MM-DD")
+    language: Literal["en", "bn", "hi"] = Field(default="bn", description="Output language: en, bn, or hi")
 
 
 class MobileComparisonItem(BaseModel):
@@ -383,6 +397,7 @@ class BusinessNumerologyRequest(BaseModel):
     industry: str = Field(..., description="e.g. 'technology', 'real_estate', 'finance', 'luxury_fashion', 'health', 'food'")
     owner_mulank: int | None = Field(default=None, ge=1, le=9)
     owner_bhagyank: int | None = Field(default=None, ge=1, le=9)
+    language: Literal["en", "bn", "hi"] = Field(default="bn", description="Output language: en, bn, or hi")
 
 
 class BusinessNumerologyResponse(BaseModel):
@@ -407,6 +422,7 @@ class VehicleBankAuditRequest(BaseModel):
     input_string: str = Field(..., min_length=3, max_length=50)
     mulank: int = Field(default=1, ge=1, le=9)
     bhagyank: int = Field(default=1, ge=1, le=9)
+    language: Literal["en", "bn", "hi"] = Field(default="bn", description="Output language: en, bn, or hi")
 
 
 class VehicleBankAuditResponse(BaseModel):
@@ -420,4 +436,25 @@ class VehicleBankAuditResponse(BaseModel):
     safety_rating: str
     risk_alert: str | None = None
     remedy_bn: str
+
+
+class CoupleNumerologyRequest(BaseModel):
+    partner_a_name: str = Field(..., min_length=1, max_length=100)
+    partner_a_dob: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    partner_b_name: str = Field(..., min_length=1, max_length=100)
+    partner_b_dob: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    language: Literal["en", "bn", "hi"] = Field(default="bn")
+
+
+class CoupleNumerologyResponse(BaseModel):
+    partner_a: dict[str, Any]
+    partner_b: dict[str, Any]
+    compatibility_score: int
+    verdict: str
+    mulank_relation: str
+    bhagyank_relation: str
+    name_relation: str
+    partner_b_fills_a_missing: list[int]
+    partner_a_fills_b_missing: list[int]
+    summary: str
 

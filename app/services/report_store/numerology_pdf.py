@@ -189,6 +189,7 @@ def build_numerology_data(
         mobile_number=mobile,
         prediction_year=year,
         calling_names_count=calling_count,
+        language=lang,
     )
     m_no = result.mulank.number
     b_no = result.bhagyank.number
@@ -200,7 +201,7 @@ def build_numerology_data(
     calling_analyses: list[dict[str, Any]] = []
     for cname in calling_names:
         c_res = calculate_name_numerology(
-            cname, m_no, b_no, birth_date_str=birth, calling_names_count=1
+            cname, m_no, b_no, birth_date_str=birth, calling_names_count=1, language=lang
         )
         calling_analyses.append(
             {
@@ -230,7 +231,7 @@ def build_numerology_data(
     profession = str(opts.get("profession") or "").strip() or None
     mobile_comparison = (
         compare_mobile_numbers(
-            compare_list[:6], m_no, b_no, profession=profession, birth_date=birth
+            compare_list[:6], m_no, b_no, profession=profession, birth_date=birth, language=lang
         ).model_dump(mode="json")
         if len(compare_list) >= 2
         else None
@@ -240,7 +241,7 @@ def build_numerology_data(
     business_industry = str(opts.get("business_industry") or "technology").strip()
     business_analysis = (
         evaluate_business_numerology(
-            business_name, business_industry, owner_mulank=m_no, owner_bhagyank=b_no
+            business_name, business_industry, owner_mulank=m_no, owner_bhagyank=b_no, language=lang
         ).model_dump(mode="json")
         if business_name
         else None
@@ -249,7 +250,7 @@ def build_numerology_data(
     vehicle_number = str(opts.get("vehicle_number") or "").strip()
     vehicle_audit = (
         audit_vehicle_bank_numerology(
-            vehicle_number, "vehicle", mulank=m_no, bhagyank=b_no
+            vehicle_number, "vehicle", mulank=m_no, bhagyank=b_no, language=lang
         ).model_dump(mode="json")
         if vehicle_number
         else None
@@ -259,7 +260,7 @@ def build_numerology_data(
     bank_audit: dict[str, Any] | None = None
     if bank_account and any(ch.isdigit() for ch in bank_account):
         raw_bank = audit_vehicle_bank_numerology(
-            bank_account, "bank", mulank=m_no, bhagyank=b_no
+            bank_account, "bank", mulank=m_no, bhagyank=b_no, language=lang
         ).model_dump(mode="json")
         masked = _mask_account(bank_account)
         raw_bank["masked_account"] = masked
@@ -699,6 +700,7 @@ def _dasha(nd: dict[str, Any], lang: str) -> str:
         "MD": _t(lang, "Mahadasha", "মহাদশা", "महादशा"),
         "AD": _t(lang, "Antardasha", "অন্তর্দশা", "अंतर्दशा"),
         "PD": _t(lang, "Pratyantardasha", "প্রত্যন্তর্দশা", "प्रत्यंतर्दशा"),
+        "SD": _t(lang, "Sukshma Dasha", "সূক্ষ্ম দশা", "सूक्ष्म दशा"),
     }
     current = nd.get("dasha_timeline") or []
     if current:
@@ -785,6 +787,44 @@ def _dasha(nd: dict[str, Any], lang: str) -> str:
                         _t(lang, "Effect", "প্রভাব", "प्रभाव"),
                     ],
                     arows,
+                )
+            )
+    insight = nd.get("active_dasha_insight") or {}
+    if insight:
+        sd_info = insight.get("sd") or {}
+        if sd_info:
+            out.append(
+                f"<div class='box'><b>{esc(_t(lang, 'Sukshma Dasha (SD)', 'সূক্ষ্ম দশা (SD)', 'सूक्ष्म दशा (SD)'))}:</b> "
+                f"{esc(num(sd_info.get('number'), lang))} ({esc(_ok(sd_info.get('planet'), lang) or _planet(sd_info.get('number'), lang))}) · "
+                f"{esc(num(sd_info.get('start_datetime'), lang))} – {esc(num(sd_info.get('end_datetime'), lang))} "
+                f"({esc(num(sd_info.get('duration_hours'), lang))}h)</div>"
+            )
+        band_txt = _ok(insight.get("synergy_band_label"), lang)
+        if band_txt:
+            out.append(
+                f"<div class='box'><b>{esc(_t(lang, 'Active dasha synergy', 'চলতি দশা সমন্বয়', 'सक्रिय दशा समन्वय'))}:</b> "
+                f"{esc(band_txt)}</div>"
+            )
+        domains = insight.get("four_domains") or {}
+        domain_labels = [
+            ("career", _t(lang, "Career", "কর্মজীবন", "करियर")),
+            ("business", _t(lang, "Business", "ব্যবসা", "व्यापार")),
+            ("relationships", _t(lang, "Relationship", "সম্পর্ক ও দাম্পত্য", "रिश्ते व विवाह")),
+            ("health", _t(lang, "Health", "স্বাস্থ্য", "स्वास्थ्य")),
+        ]
+        drows = [
+            [esc(lbl), esc(_ok(domains.get(key), lang))]
+            for key, lbl in domain_labels
+            if _ok(domains.get(key), lang)
+        ]
+        if drows:
+            out.append(
+                f"<h3>{esc(_t(lang, 'Four-domain dasha outlook', 'চারটি জীবন-ক্ষেত্রে দশার প্রভাব', 'चार जीवन क्षेत्रों पर दशा का प्रभाव'))}</h3>"
+            )
+            out.append(
+                table(
+                    [_t(lang, "Domain", "ক্ষেত্র", "क्षेत्र"), _t(lang, "Outlook", "পূর্বাভাস", "पूर्वानुमान")],
+                    drows,
                 )
             )
     return "".join(out)
@@ -888,6 +928,8 @@ def _name(nd: dict[str, Any], corr: dict[str, Any], lang: str) -> str:
             table([_t(lang, "Area", "বিষয়", "विषय"), _t(lang, "Reading", "ফলাফল", "फल")], first_rows)
         )
 
+    from app.services.astrology.name_vibration_i18n import get_sound_meaning_i18n
+
     good = na.get("auspicious_sounds") or []
     bad = na.get("inauspicious_sounds") or []
     if good or bad:
@@ -898,17 +940,60 @@ def _name(nd: dict[str, Any], corr: dict[str, Any], lang: str) -> str:
                 if kind == "good"
                 else _t(lang, "Inauspicious", "অশুভ", "अशुभ")
             )
-            row = [esc(s.get("cluster")), f"<span class='{kind}'>{esc(label)}</span>"]
-            if lang == "en":  # the engine has these meanings in English only
-                row.append(esc(s.get("meaning") or s.get("effect") or ""))
-            srows.append(row)
-        heads = [_t(lang, "Sound", "ধ্বনি", "ध्वनि"), _t(lang, "Type", "ধরন", "प्रकार")] + (
-            ["Effect"] if lang == "en" else []
-        )
+            meta = get_sound_meaning_i18n(str(s.get("cluster") or ""), lang=lang)
+            eff = (
+                (meta.get("meaning") or meta.get("hazard") if isinstance(meta, dict) else meta)
+                or s.get("meaning")
+                or s.get("effect")
+                or ""
+            )
+            srows.append([esc(s.get("cluster")), f"<span class='{kind}'>{esc(label)}</span>", esc(_ok(eff, lang))])
+        heads = [
+            _t(lang, "Sound", "ধ্বনি", "ध्वनि"),
+            _t(lang, "Type", "ধরন", "प्रकार"),
+            _t(lang, "Effect", "প্রভাব", "प्रभाव"),
+        ]
         out.append(
             f"<h3>{esc(_t(lang, 'Sound clusters in your name', 'নামের ধ্বনিগুচ্ছ', 'नाम के ध्वनि समूह'))}</h3>"
         )
         out.append(table(heads, srows))
+
+    components = na.get("component_breakdown") or []
+    if components:
+        crows = []
+        for comp in components:
+            label = _ok(comp.get("role"), lang)
+            harm = _ok(comp.get("harmony"), lang)
+            crows.append(
+                [
+                    esc(label),
+                    esc(comp.get("text")),
+                    esc(num(comp.get("compound"), lang)),
+                    esc(num(comp.get("root"), lang)),
+                    esc(harm),
+                ]
+            )
+        out.append(
+            f"<h3>{esc(_t(lang, 'Name component harmony', 'নামের অংশভিত্তিক সামঞ্জস্য', 'नाम के भागों का समन्वय'))}</h3>"
+        )
+        out.append(
+            table(
+                [
+                    _t(lang, "Part", "অংশ", "भाग"),
+                    _t(lang, "Text", "শব্দ", "शब्द"),
+                    _t(lang, "Compound", "যৌগিক", "संयुक्त"),
+                    _t(lang, "Root", "মূল অঙ্ক", "मूलांक"),
+                    _t(lang, "Harmony", "সামঞ্জস্য", "तालमेल"),
+                ],
+                crows,
+            )
+        )
+    elig = _ok(na.get("name_number_eligibility"), lang)
+    if elig:
+        out.append(
+            f"<div class='box'><b>{esc(_t(lang, 'Root & Name Number Check', 'নাম-সংখ্যা যোগ্যতা বিচার', 'नाम-अंक पात्रता नियम'))}:</b> "
+            f"{esc(elig)}</div>"
+        )
 
     sutras = na.get("active_sutras") or []
     if sutras:
@@ -1165,14 +1250,67 @@ def _mobile(nd: dict[str, Any], lang: str) -> str:
 
     jobs = []
     for line in mo.get("profession_affinity") or []:
-        if lang == "bn":
-            jobs.append(line)
-        elif line in nt.PROFESSION:
+        if line in nt.PROFESSION and lang != "bn":
             jobs.append(nt.PROFESSION[line][0 if lang == "en" else 1])
+        elif _ok(line, lang):
+            jobs.append(str(line))
     if jobs:
         out.append(
             f"<h3>{esc(_t(lang, 'Work this number supports', 'এই নম্বর যে পেশায় সহায়ক', 'यह नंबर किस काम में सहायक'))}</h3>"
             + bullets(jobs)
+        )
+
+    aspects = mo.get("fourth_aspects") or []
+    if aspects:
+        arows = [
+            [
+                esc(num(a.get("pair_code") or f"{a.get('from_digit', '')}-{a.get('to_digit', '')}", lang)),
+                esc(_ok(a.get("meaning"), lang)),
+            ]
+            for a in aspects
+            if _ok(a.get("meaning"), lang)
+        ]
+        if arows:
+            out.append(
+                f"<h3>{esc(_t(lang, '4th aspect pairs in mobile number', 'মোবাইল নম্বরের ৪র্থ দৃষ্টি (অ্যাসপেক্ট)', 'मोबाइल नंबर की चौथी दृष्टि (4th Aspect)'))}</h3>"
+            )
+            out.append(
+                table([_t(lang, "Pair", "জোড়া", "जोड़ा"), _t(lang, "Effect", "প্রভাব", "प्रभाव")], arows)
+            )
+
+    last_six = _ok(mo.get("last_six_summary"), lang)
+    last_two = _ok(mo.get("last_two_digits_alert"), lang)
+    comp = mo.get("missing_dob_compensation") or {}
+    comp_summary = _ok(comp.get("summary") if isinstance(comp, dict) else comp, lang)
+    pins = mo.get("lucky_pins") or []
+    c_dir = _ok(mo.get("charging_direction"), lang)
+    extra_notes: list[str] = []
+    if last_six:
+        extra_notes.append(last_six)
+    if last_two:
+        extra_notes.append(last_two)
+    if c_dir:
+        extra_notes.append(
+            _t(lang, "Charging direction: ", "ফোন চার্জের শুভ দিক: ", "फ़ोन चार्जिंग की शुभ दिशा: ") + c_dir
+        )
+    if isinstance(pins, list) and pins:
+        pin_parts = []
+        for p in pins:
+            ps = p.get("pin_suggestion")
+            plen = p.get("length")
+            if ps:
+                pin_parts.append(f"{num(plen, lang)}-digit ({num(ps, lang)})" if lang == "en" else f"{num(plen, lang)}-{_t(lang, 'digit', 'অঙ্ক', 'अंक')} ({num(ps, lang)})")
+        if pin_parts:
+            extra_notes.append(
+                _t(lang, "Suggested Lucky PINs: ", "শুভ মোবাইল/ATM পিন: ", "शुभ मोबाइल/ATM पिन: ")
+                + " · ".join(pin_parts)
+            )
+    if comp_summary:
+        extra_notes.append(comp_summary)
+    if extra_notes:
+        out.append(
+            f"<h3>{esc(_t(lang, 'Mobile Vastu, Last-6 & Lucky PINs', 'মোবাইল বাস্তু, শেষ ৬ অঙ্ক ও শুভ পিন', 'मोबाइल वास्तु, अंतिम 6 अंक व शुभ पिन'))}</h3>"
+            + bullets(extra_notes)
         )
     return "".join(out)
 
