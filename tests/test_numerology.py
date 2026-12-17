@@ -435,12 +435,14 @@ def test_couple_compatibility_endpoint_engine():
         partner_a_dob="1990-05-30",
         partner_b_name="Priya Das",
         partner_b_dob="1992-08-14",
+        profession="business",
         language="en",
     )
     assert 0 <= compat.compatibility_score <= 100
     assert compat.partner_a["mulank"] == 3
     assert compat.partner_b["mulank"] == 5
     assert isinstance(compat.partner_a_fills_b_missing, list)
+    assert compat.profession_note and "Business" in compat.profession_note
 
 
 def test_mobile_03_switching_protocol_pin_audit_and_19_professions():

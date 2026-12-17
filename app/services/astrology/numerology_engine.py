@@ -3277,6 +3277,7 @@ def calculate_couple_compatibility(
     partner_a_dob: str,
     partner_b_name: str,
     partner_b_dob: str,
+    profession: str | None = None,
     language: str = "bn",
 ) -> CoupleNumerologyResponse:
     """Wrapper calling Couple Numerology compatibility engine."""
@@ -3289,6 +3290,7 @@ def calculate_couple_compatibility(
         planet_names_tri={i: nt.PLANET[i] for i in range(1, 10)},
         chaldean_map=CHALDEAN_MAP,
         lang=language,
+        profession=profession,
     )
     return CoupleNumerologyResponse(**raw)
 

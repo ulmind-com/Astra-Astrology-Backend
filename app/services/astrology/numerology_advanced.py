@@ -987,6 +987,7 @@ def evaluate_couple_numerology(
     planet_names_tri: dict[int, tuple[str, str, str]],
     chaldean_map: dict[str, int],
     lang: str = "bn",
+    profession: str | None = None,
 ) -> dict[str, Any]:
     """Evaluates 9x9 Driver/Destiny friendship + Mutual Vedic Grid Missing-Number Fulfillment."""
     lang = get_lang(lang)
@@ -1044,6 +1045,29 @@ def evaluate_couple_numerology(
         "enemy": t3(lang, "Inimical (Shatru)", "শত্রু সম্পর্ক", "शत्रु"),
     }
 
+    profession_note: str | None = None
+    if profession and profession.strip():
+        p_spec = PROFESSION_COMBINATIONS_03.get(profession.lower().strip())
+        if p_spec:
+            p_label = t3(lang, *p_spec["label"])
+            req_d = set(p_spec["digits"])
+            combined_d = set(a["grid_digits"]) | set(b["grid_digits"])
+            matched = sorted(req_d & combined_d)
+            if len(matched) >= 2:
+                profession_note = t3(
+                    lang,
+                    f"Profession Alignment ({p_label}): Couple's combined chart activates key digits {matched} — supportive partnership for joint ventures.",
+                    f"পেশাগত সামঞ্জস্য ({p_label}): যুগল চার্টে সহায়ক অঙ্ক {matched} সক্রিয় রয়েছে — যৌথ কাজে অনুকূল।",
+                    f"व्यवसाय तालमेल ({p_label}): दोनों की कुंडली में सहायक अंक {matched} सक्रिय हैं — संयुक्त कार्य हेतु अनुकूल।",
+                )
+            else:
+                profession_note = t3(
+                    lang,
+                    f"Profession Alignment ({p_label}): Target digits {sorted(req_d)} need boosting via harmonized name/mobile vibrations.",
+                    f"পেশাগত সামঞ্জস্য ({p_label}): অনুকূল অঙ্ক {sorted(req_d)} শক্তিশালী করতে নাম বা মোবাইলে সামঞ্জস্য আনুন।",
+                    f"व्यवसाय तालमेल ({p_label}): शुभ अंक {sorted(req_d)} को मजबूत करने हेतु नाम या मोबाइल में सुधार करें।",
+                )
+
     return {
         "partner_a": {
             "name": a["name"],
@@ -1066,6 +1090,7 @@ def evaluate_couple_numerology(
         "name_relation": rel_labels[n_rel],
         "partner_b_fills_a_missing": b_fills_a,
         "partner_a_fills_b_missing": a_fills_b,
+        "profession_note": profession_note,
         "summary": t3(
             lang,
             f"{a['name']} (M:{a['mulank']}/D:{a['bhagyank']}) & {b['name']} (M:{b['mulank']}/D:{b['bhagyank']}) score {score}/100. Partner B brings missing digits {b_fills_a or ['—']} and Partner A brings {a_fills_b or ['—']}.",

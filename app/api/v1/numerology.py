@@ -275,6 +275,7 @@ def couple_compatibility_endpoint(payload: CoupleNumerologyRequest) -> ApiRespon
             partner_a_dob=payload.partner_a_dob,
             partner_b_name=payload.partner_b_name,
             partner_b_dob=payload.partner_b_dob,
+            profession=payload.profession,
             language=payload.language,
         )
         return ApiResponse(success=True, data=data, message="Couple compatibility evaluated successfully.")

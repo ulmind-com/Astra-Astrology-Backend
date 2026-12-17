@@ -446,6 +446,7 @@ class CoupleNumerologyRequest(BaseModel):
     partner_a_dob: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
     partner_b_name: str = Field(..., min_length=1, max_length=100)
     partner_b_dob: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    profession: str | None = Field(default=None, description="Optional joint profession for 03.pdf synastry alignment")
     language: Literal["en", "bn", "hi"] = Field(default="bn")
 
 
@@ -459,6 +460,7 @@ class CoupleNumerologyResponse(BaseModel):
     name_relation: str
     partner_b_fills_a_missing: list[int]
     partner_a_fills_b_missing: list[int]
+    profession_note: str | None = None
     summary: str
 
 
