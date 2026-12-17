@@ -253,18 +253,29 @@ def test_dasha_bv_raman_target_date_and_extensions():
     }
     assert expected_keys.issubset(ext.keys())
     assert len(ext["kp_dba_activation"].get("roles", [])) == 3
+    assert ext["kp_dba_activation"].get("rp_verdict") != ""
+    assert ext["kp_dba_activation"]["roles"][0].get("sub_lord") != ""
     assert len(ext["kp_dba_activation"].get("events", [])) >= 6
     assert len(ext["chara_dasha"].get("periods", [])) >= 12
+    assert len(ext["chara_dasha"].get("karakas", [])) == 7
+    assert len(ext["chara_dasha"].get("active_antardashas", [])) == 12
     assert len(ext["kalachakra_dasha"].get("periods", [])) > 0
+    assert ext["kalachakra_dasha"].get("gati") != ""
+    assert ext["kalachakra_dasha"].get("paramayus") is not None
     assert len(ext["ashtottari_dasha"].get("periods", [])) == 8
+    assert ext["ashtottari_dasha"].get("applicability") != ""
     assert ext["kalachakra_dasha"].get("current_md")
     assert ext["ashtottari_dasha"].get("current_md")
     assert len(ext["mudda_dasha"].get("periods", [])) >= 9
     assert len(ext["lal_kitab_cycle_35"].get("sequence", [])) == 9
+    assert ext["lal_kitab_cycle_35"].get("md_planet_lk", {}).get("natal_house") is not None
+    assert ext["lal_kitab_cycle_35"].get("varshphal_year_no") is not None
     assert ext["numerology_dasha"].get("mulank") is not None
     assert ext["numerology_dasha"].get("md") is not None
     assert ext["numerology_dasha"].get("ad") is not None
+    assert ext["numerology_dasha"].get("relationship_band") != ""
     assert len(ext["numerology_dasha"].get("timeline", [])) >= 9
+    assert len(ext["bnn_and_medical"].get("medical_organ_watch", [])) == 2
     assert ext["dynamic_remedies"].get("md_beej_mantra") != ""
 
     # Verify 5th-tier Pran drilldown under each Sookshma

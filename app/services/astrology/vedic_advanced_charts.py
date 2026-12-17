@@ -926,6 +926,27 @@ def _add_years_precise(dt: datetime, years: float) -> datetime:
     return dt + timedelta(days=years * 365.2425)
 
 
+_SIMHAVALOKANA_PAIRS = frozenset({(8, 0), (0, 8), (11, 7), (7, 11), (4, 8), (8, 4), (3, 7), (7, 3)})
+
+
+def _kc_gati(prev_sign: int, cur_sign: int, is_savya: bool, lang: str) -> tuple[str, str]:
+    """Compute classical BPHS Kalachakra Gati between two consecutive Rashi Dashas."""
+    diff = (cur_sign - prev_sign) % 12
+    if (prev_sign, cur_sign) in _SIMHAVALOKANA_PAIRS:
+        code = "simhavalokana"
+        label = _pick(lang, "Simhavalokana (Lion Glance)", "সিংহাবলোকন গতি", "सिंहावलोकन गति")
+    elif diff in (2, 10):
+        code = "manduka"
+        label = _pick(lang, "Manduka (Frog Leap)", "মণ্ডূক গতি (উল্লম্ফন)", "मंडूक गति (छलांग)")
+    elif (is_savya and diff == 11) or (not is_savya and diff == 1):
+        code = "markata"
+        label = _pick(lang, "Markata (Monkey Step)", "মর্কট গতি (পশ্চাৎপদ)", "मर्कट गति (प्रतिगामी)")
+    else:
+        code = "krama"
+        label = _pick(lang, "Krama (Steady Progression)", "ক্রম গতি (স্বাভাবিক)", "क्रम गति (सामान्य)")
+    return code, label
+
+
 def calculate_kalachakra_dasha(
     *,
     moon_lon: float,
@@ -992,6 +1013,8 @@ def calculate_kalachakra_dasha(
                 })
             a_dt = a_end
 
+        prev_s = ordered_signs[idx_m - 1] if idx_m > 0 else ordered_signs[-1]
+        g_code, g_label = _kc_gati(prev_s, m_sign, is_savya, lang)
         mahadashas.append({
             "sign_num": m_sign + 1,
             "sign": SIGNS_EN[m_sign],
@@ -1001,6 +1024,8 @@ def calculate_kalachakra_dasha(
             "end": md_end.strftime("%d/%m/%Y"),
             "is_current": cur_dt <= now_dt < md_end,
             "is_balance": idx_m == 0,
+            "gati": g_code,
+            "gati_local": g_label,
             "antardashas": antars,
         })
         cur_dt = md_end

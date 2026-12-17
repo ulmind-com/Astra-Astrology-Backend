@@ -1,14 +1,14 @@
 """Multi-canon Dasha extensions unifying all client resources for /dasha-calculator.
 
 Reuses existing canonical modules without duplicating formulas:
-1. KP Astrology DBA (Dasha-Bhukti-Antara) House Significators & Untenanted/Retrograde Rules
-2. Jaimini Chara Dasha (jaimini.py)
-3. Kalachakra Dasha with Deha/Jeeva & Savya/Apasavya (vedic_advanced_charts.py)
-4. Ashtottari Dasha 28-Star incl. Abhijit (vedic_advanced_charts.py)
+1. KP Astrology DBA Significators, Sub-Lord Promise & Ruling Planets Match
+2. Jaimini Chara Dasha, 12 Antardashas & 7 Chara Karakas (jaimini.py)
+3. BPHS Kalachakra Dasha with Genuine Gati (Simhavalokana/Manduka/Markata), Deha & Jeeva (vedic_advanced_charts.py)
+4. Ashtottari Dasha 28-Star incl. Abhijit + Antardashas & BPHS applicability (vedic_advanced_charts.py)
 5. Tajika Mudda Annual Dasha (mudda_dasha.py)
-6. 1952 Lal Kitab 35-Year Cycle & Dynamic Beej Mantra / Upay (lal_kitab_engine.py)
-7. Vedic Numerology 4-Tier 45-Year Dasha (vedic_numerology.py)
-8. BNN Retrograde Past Karma, Guru Gochar Rounds & Medical Astrology Organ Map + Siddh Sutras
+6. 1952 Lal Kitab 35-Year Cycle, Chart Kinds, Dormancy (Soya) & Annual House Remedies (lal_kitab_engine.py)
+7. Vedic Numerology 4-Tier 45-Year Dasha & Friend/Neutral/Enemy Bands (vedic_numerology.py)
+8. BNN Dasha-Lord x Live Transit Overlays, Gender-Aware Vakri Past Karma & MEDICAL ASTRO 1 Organ Watch + Siddh Sutras
 """
 
 from __future__ import annotations
@@ -16,14 +16,26 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any
 
+from app.services.astrology.ephemeris import swe
 from app.services.astrology.gochar import SIGNS_BN as SIGN_BN
 from app.services.astrology.gochar import SIGNS_EN as SIGN_EN
 from app.services.astrology.gochar import SIGNS_HI as SIGN_HI
-from app.services.astrology.jaimini import chara_dasha
-from app.services.astrology.lal_kitab_engine import cycle_35, debts
+from app.services.astrology.jaimini import chara_dasha, compute_jaimini_chara_karakas
+from app.services.astrology.lal_kitab_engine import (
+    MAX_TABLE_AGE,
+    analyse as lk_analyse,
+    annual_houses as lk_annual_houses,
+    cycle_35,
+    debts,
+    planet_table as lk_planet_table,
+    running_year as lk_running_year,
+)
 from app.services.astrology.mudda_dasha import lord_at, mudda_dasha
 from app.services.astrology.numerology_engine import calculate_bhagyank, calculate_mulank
-from app.services.astrology.siddh_sutras import evaluate_kundli_siddh_sutras
+from app.services.astrology.siddh_sutras import (
+    evaluate_kundli_siddh_sutras,
+    evaluate_lagna_gochar_overlays,
+)
 from app.services.astrology.vedic_advanced_charts import (
     calculate_ashtottari_dasha,
     calculate_kalachakra_dasha,
@@ -57,7 +69,7 @@ SIGN_LORDS = (
     "Jupiter",
 )
 
-# Authentic Vedic Tantrokta/Pauranik Beej Mantras & Weekday Remedies per Graha
+# Authentic Vedic Tantrokta Beej Mantras & Weekday Remedies per Graha
 PLANET_REMEDY_DATA: dict[str, dict[str, Any]] = {
     "Sun": {
         "mantra_dev": "ॐ ह्रां ह्रीं ह्रौं सः सूर्याय नमः",
@@ -70,9 +82,9 @@ PLANET_REMEDY_DATA: dict[str, dict[str, Any]] = {
             "रविवार को तांबे के लोटे से सूर्य को अर्घ्य दें तथा गेहूं व गुड़ का दान करें।",
         ),
         "organ": (
-            "Digestion, eyes (R male / L female), acidity, blood pressure & vitality",
-            "পাকস্থলী, দৃষ্টিশক্তি, অ্যাসিডিটি, রক্তচাপ ও জীবনীশক্তি",
-            "पाचन तंत्र, नेत्र, एसिडिटी, रक्तचाप व प्राण ऊर्जा",
+            "Digestion, large intestine, right eye (M) / left eye (F), migraine, fever, BP & acidity",
+            "হজমশক্তি, বৃহদন্ত্র, ডান চোখ (পুরুষ) / বাঁ চোখ (নারী), মাইগ্রেন, জ্বর, রক্তচাপ ও অ্যাসিডিটি",
+            "पाचन तंत्र, बड़ी आंत, दायाँ नेत्र (पुरुष) / बायाँ नेत्र (स्त्री), सिरदर्द, माइग्रेन, बुखार व एसिडिटी",
         ),
     },
     "Moon": {
@@ -86,9 +98,9 @@ PLANET_REMEDY_DATA: dict[str, dict[str, Any]] = {
             "सोमवार को शिवलिंग पर जल व कच्चा दूध अर्पित करें तथा चावल दान करें।",
         ),
         "organ": (
-            "Mind/sleep rhythm, lungs/chest, cold/kapha & emotional balance",
-            "মন ও নিদ্রা, বক্ষ-ফুসফুস, শ্লেষ্মা-সর্দি এবং মানসিক স্থিরতা",
-            "मन व नींद, फेफड़े-वक्ष, कफ दोष और भावनात्मक संतुलन",
+            "Mind/sleep rhythm, chest/lungs, tonsils, cold/kapha, face spots & emotional anxiety",
+            "মন ও ঘুম, বক্ষ-ফুসফুস, টনসিল, ঠান্ডা-কফ ও মানসিক অস্থিরতা",
+            "मन व नींद, वक्ष-फेफड़े, टॉन्सिल, कफ-जुकाम व मानसिक चिंता",
         ),
     },
     "Mars": {
@@ -102,9 +114,9 @@ PLANET_REMEDY_DATA: dict[str, dict[str, Any]] = {
             "मंगलवार को हनुमान चालीसा पाठ करें व मसूर दाल या गुड़-मीठी रोटी दान करें।",
         ),
         "organ": (
-            "Blood purity, blood pressure, joints, injuries/cuts & heat balance",
-            "রক্ত, রক্তচাপ, অস্থিসন্ধি, চোট-আঘাত ও দেহের পিত্ত-উত্তাপ",
-            "रक्त, रक्तचाप, जोड़, चोट-कट व शरीर की ऊष्मा",
+            "Blood purity, high BP, joint aches, boils/skin heat, cuts/injuries, kidney stone & PCOD (F)",
+            "রক্ত, উচ্চ রক্তচাপ, গাঁটের ব্যথা, চর্ম-ফোড়া, চোট-আঘাত, কিডনি স্টোন ও PCOD (নারী)",
+            "रक्त विकार, उच्च रक्तचाप, जोड़ों का दर्द, फोड़े-फुंसी, चोट-कट, किडनी स्टोन व PCOD",
         ),
     },
     "Mercury": {
@@ -113,14 +125,14 @@ PLANET_REMEDY_DATA: dict[str, dict[str, Any]] = {
         "mantra_en": "Om Braam Breem Braum Sah Budhaya Namah",
         "day": ("Wednesday", "বুধবার", "बुधवार"),
         "charity": (
-            "Feed green fodder to cows and offer green moong / Vishnu Sahasranama on Wednesdays.",
-            "বুধবার গরুকে সবুজ ঘাস খাওয়ান, সবুজ মুগ দান ও বিষ্ণু সহস্রনাম পাঠ করুন।",
-            "बुधवार को गाय को हरा चारा खिलाएं, साबुत हरी मूंग दान व विष्णु सहस्रनाम पाठ करें।",
+            "Feed green fodder to cows or donate green moong dal and books on Wednesdays.",
+            "বুধবার সবুজ শাকসবজি/মুগ ডাল বা শিক্ষাসামগ্রী দান করুন এবং বিষ্ণু সহস্রনাম শুনুন।",
+            "बुधवार को गौमाता को हरा चारा खिलाएं तथा हरी मूंग व पुस्तकें दान करें।",
         ),
         "organ": (
-            "Nervous system, skin, speech, throat & mental stamina",
-            "স্নায়ুতন্ত্র, ত্বক, বাক্‌শক্তি, গলা এবং মানসিক একাগ্রতা",
-            "तंत्रिका तंत्र, त्वचा, वाणी, गला व मानसिक क्षमता",
+            "Nervous fatigue/anxiety, hair fall, ulcers, dental/gum sensitivity & focus",
+            "স্নায়বিক চাপ, চুল পড়া, আলসার, দাঁত/মাড়ির সমস্যা ও স্মৃতি-মনোযোগ",
+            "नर्वस कमजोरी, बाल झड़ना, अल्सर, दांतों की समस्या व एकाग्रता",
         ),
     },
     "Jupiter": {
@@ -129,14 +141,14 @@ PLANET_REMEDY_DATA: dict[str, dict[str, Any]] = {
         "mantra_en": "Om Graam Greem Graum Sah Gurave Namah",
         "day": ("Thursday", "বৃহস্পতিবার", "गुरुवार"),
         "charity": (
-            "Apply saffron/turmeric tilak and donate chana dal or bananas on Thursdays.",
-            "বৃহস্পতিবার জাফরান/হলুদের তিলক ধারণ ও ছোলার ডাল বা কলা দান করুন।",
-            "गुरुवार को केसर/हल्दी का तिलक लगाएं तथा चना दाल व केले दान करें।",
+            "Apply saffron/turmeric tilak and donate chana dal, bananas or yellow sweets on Thursdays.",
+            "বৃহস্পতিবার হলুদ/কেশর তিলক ধারণ এবং ছোলার ডাল, কলা বা হলুদ বস্ত্র দান করুন।",
+            "गुरुवार को केसर/हल्दी का तिलक लगाएं व चने की दाल, केले या पीले वस्त्र दान करें।",
         ),
         "organ": (
-            "Liver, gallbladder, respiratory breath, neck/back & metabolic balance",
-            "লিভার, শ্বাসযন্ত্র, ঘাড়-কোমর ও শরীরের মেদ-বিপাক ক্রিয়া",
-            "लीवर, श्वसन तंत्र, गर्दन-कमर व पाचन संतुलन",
+            "Liver & bladder, breathing/asthma, lungs, neck/back pain, nose care & metabolic weight",
+            "লিভার ও মূত্রাশয়, শ্বাসকষ্ট/অ্যাজমা, ফুসফুস, ঘাড়-পিঠের ব্যথা ও মেদবৃদ্ধি",
+            "लिवर व मूत्राशय, श्वास/अस्थमा, फेफड़े, गर्दन-पीठ दर्द व वजन संतुलन",
         ),
     },
     "Venus": {
@@ -145,14 +157,14 @@ PLANET_REMEDY_DATA: dict[str, dict[str, Any]] = {
         "mantra_en": "Om Draam Dreem Draum Sah Shukraya Namah",
         "day": ("Friday", "শুক্রবার", "शुक्रवार"),
         "charity": (
-            "Offer white flowers/perfume, respect spouse/women, and donate rice or curd on Fridays.",
-            "শুক্রবার সাদা ফুল ও সুগন্ধি অর্পণ, নারীর সম্মান রক্ষা ও দই-চাল দান করুন।",
-            "शुक्रवार को सफेद पुष्प अर्पित करें, जीवनसाथी का सम्मान करें व चावल/दही दान करें।",
+            "Respect women, keep personal space fragrant/clean, and donate rice/curd/white clothes on Fridays.",
+            "শুক্রবার পরিচ্ছন্ন থাকুন, নারীদের সম্মান করুন এবং সাদা চাল, দই বা ঘি দান করুন।",
+            "शुक्रवार को स्वच्छ रहें, स्त्रियों का सम्मान करें व चावल, दही या श्वेत वस्त्र दान करें।",
         ),
         "organ": (
-            "Kidneys, urinary tract, hormones, eyes & reproductive vitality",
-            "কিডনি, মূত্রাশয়, হরমোন, দৃষ্টি ও প্রজনন স্বাস্থ্য",
-            "गुर्दे (किडनी), मूत्र तंत्र, हार्मोन व प्रजनन स्वास्थ्य",
+            "Kidneys, gall bladder/kidney stones, hormonal/cycle balance, thumb ache & reproductive health",
+            "কিডনি, পিত্ত/কিডনি স্টোন, হরমোন/পিরিয়ড ভারসাম্য, বুড়ো আঙুলে ব্যথা ও প্রজনন স্বাস্থ্য",
+            "गुर्दे (किडनी), पथरी, हार्मोन/मासिक संतुलन, अंगूठे में दर्द व प्रजनन स्वास्थ्य",
         ),
     },
     "Saturn": {
@@ -166,9 +178,9 @@ PLANET_REMEDY_DATA: dict[str, dict[str, Any]] = {
             "शनिवार को पीपल के नीचे सरसों के तेल का दीपक जलाएं व श्रमिकों की सेवा करें।",
         ),
         "organ": (
-            "Bones, knees/joints, chronic fatigue, teeth & neurological nerves",
-            "হাড়, হাঁটু ও অস্থিসন্ধি, দীর্ঘস্থায়ী ক্লান্তি এবং স্নায়বিক চাপ",
-            "हड्डियां, घुटने व जोड़, दीर्घकालिक थकान व नसों की कमजोरी",
+            "Bones, knees/joints; alone causes pain, conjunct another graha makes that illness chronic",
+            "হাড়, হাঁটু ও অস্থিসন্ধির ব্যথা; একা ব্যথা দেয় এবং অন্য গ্রহের সাথে মিশলে সেই রোগ দীর্ঘায়িত করে",
+            "हड्डियां व जोड़ों का दर्द; अकेला केवल दर्द देता है पर किसी ग्रह से मिले तो उस रोग को लंबा करता है",
         ),
     },
     "Rahu": {
@@ -177,14 +189,14 @@ PLANET_REMEDY_DATA: dict[str, dict[str, Any]] = {
         "mantra_en": "Om Bhraam Bhreem Bhraum Sah Rahave Namah",
         "day": ("Saturday", "শনিবার", "शनिवार"),
         "charity": (
-            "Keep silver square/ball or serve stray dogs and avoid clutter around sleeping space.",
+            "Keep silver square/ball, serve stray dogs and avoid clutter around sleeping space.",
             "রূপার চৌকো টুকরো সঙ্গে রাখুন, শোবার ঘর পরিপাটি রাখুন ও কুকুরকে খাওয়ান।",
             "चांदी का चौकोर टुकड़ा पास रखें, शयन कक्ष साफ रखें व श्वान को भोजन दें।",
         ),
         "organ": (
-            "Allergies, anxiety/overthinking, gut sensitivity & erratic sleep",
-            "অ্যালার্জি, দুশ্চিন্তা, পেটের অস্বস্তি ও অনিয়মিত ঘুম",
-            "एलर्जी, मानसिक भ्रम/चिंता, पाचन संवेदनशीलता व अनियमित नींद",
+            "Allergies, depression/overthinking, sleep disorder; afflicts Devta grahas it conjoins",
+            "অ্যালার্জি, অবসাদ/অতিরিক্ত দুশ্চিন্তা, অনিদ্রা; যে শুভ গ্রহের সাথে থাকে তার অঙ্গে পীড়া বাড়ায়",
+            "एलर्जी, डिप्रेशन/मानसिक भ्रम, अनिद्रा; जिस शुभ ग्रह के साथ जुड़े उसके रोग बढ़ाता है",
         ),
     },
     "Ketu": {
@@ -198,39 +210,78 @@ PLANET_REMEDY_DATA: dict[str, dict[str, Any]] = {
             "दो रंगे कुत्ते को रोटी दें, गणेश स्तोत्र पाठ करें व काले-सफेद तिल दान करें।",
         ),
         "organ": (
-            "Spine/nerve sensitivity, feet, sudden diagnostic puzzles & urinary care",
-            "মেরুদণ্ড-স্নায়ু, পায়ের পাতা, সূক্ষ্ম রোগ ও মূত্রনালীর যত্ন",
-            "रीढ़-नसें, पैर, गुप्त स्वास्थ्य लक्षण व मूत्र पथ की सावधानी",
+            "Blockage, hair fall, nerve disorders, hernia/urinary trouble & breathing care",
+            "শরীরে ব্লকেজ, চুল পড়া, স্নায়বিক সমস্যা, হার্নিয়া/মূত্রকষ্ট ও শ্বাসযন্ত্রের যত্ন",
+            "ब्लॉकेज, बाल झड़ना, नसों के विकार, हर्निया/मूत्र परेशानी व श्वास सावधानी",
         ),
     },
 }
 
+# MEDICAL ASTRO 1.pdf: Exact trigger houses & enemy conjunctions per planet
+_MEDICAL_TRIGGERS: dict[str, tuple[set[int], set[str]]] = {
+    "Sun": ({6, 7, 8}, {"Rahu", "Ketu", "Saturn"}),
+    "Moon": ({6, 8, 9, 12}, {"Rahu", "Ketu", "Saturn"}),
+    "Mars": ({4, 6, 8}, {"Rahu", "Ketu", "Saturn"}),
+    "Mercury": ({6, 8, 12}, {"Rahu", "Ketu", "Moon"}),
+    "Jupiter": ({1, 6, 8}, set()),
+    "Venus": ({6, 8}, set()),
+    "Saturn": ({6, 8}, {"Sun", "Moon", "Mars", "Jupiter", "Venus", "Mercury", "Rahu", "Ketu"}),
+    "Rahu": ({2, 6, 9, 12}, {"Sun", "Moon", "Mars", "Jupiter", "Venus", "Mercury"}),
+    "Ketu": ({1, 6, 8}, set()),
+}
+
+# MEDICAL ASTRO 1.pdf: All 12 Rashis anatomical & lifestyle guidance (sign index 0..11)
+_RASHI_MEDICAL_ZONES: dict[int, tuple[str, str, str]] = {
+    0: ("Brain, head, face, upper jaw, migraine & mental stress", "মস্তিষ্ক, মাথা, মুখমণ্ডল, মাথাব্যথা ও মানসিক চাপ", "मस्तिष्क, सिर, चेहरा, माइग्रेन व मानसिक तनाव"),
+    1: ("Throat, neck, food pipe, thyroid & blood sugar vigilance", "গলা, ঘাড়, খাদ্যনালী, থাইরয়েড ও সুগার নিয়ন্ত্রণ", "गला, गर्दन, भोजन नली, थायरॉइड व मधुमेह सावधानी"),
+    2: ("Lungs, arms/shoulders, skin/nerves & eat on regular timings", "ফুসফুস, বাহু-কাঁধ, ত্বক-স্নায়ু; নিয়মিত সময়ে আহার জরুরি", "फेफड़े, बांहें-कंधे, त्वचा व नसें; समय पर भोजन आवश्यक"),
+    3: ("Stomach, chest/lungs, hydration & gentle digestion care", "পাকস্থলী, বক্ষ, জলশূন্যতা রোধ ও হজমের যত্ন", "पेट, वक्ष-फेफड़े, पानी की कमी से बचाव व पाचन देखभाल"),
+    4: ("Heart, blood sugar, allergies & avoid hurried eating", "হৃৎপিণ্ড, ব্লাড সুগার ও অ্যালার্জি; তাড়াহুড়ো করে খাবেন না", "हृदय, शुगर, एलर्जी व जल्दी-जल्दी भोजन न करें"),
+    5: ("Hands/fingers, nerve compression, lower spine & gut infection", "আঙুল, স্নায়ুর চাপ, কোমরের নিচের মেরুদণ্ড ও ইনফেকশন", "हाथ-उंगलियां, नस दबना, निचली रीढ़ व संक्रमण"),
+    6: ("Kidneys, uric acid, lower back/skin & timely meal discipline", "কিডনি, ইউরিক অ্যাসিড, ত্বক ও সঠিক সময়ে আহার", "किडनी, यूरिक एसिड, त्वचा व समय पर भोजन"),
+    7: ("Pelvic/appendix, nose, piles & eat light smaller portions", "পেলভিক/অ্যাপেন্ডিক্স, নাক ও অর্শ; হালকা ও পরিমিত আহার", "अपेंडिक्स, नाक, बवासीर; हल्का और कम मात्रा में भोजन"),
+    8: ("Hips, sciatic nerves, joint swelling & avoid stimulants", "নিতম্ব, স্নায়ু ও গাঁটের ফোলাভাব; নেশাদ্রব্য বর্জনীয়", "कूल्हे, नसें व जोड़ों की सूजन; व्यसन से बचें"),
+    9: ("Knees, all joints, acidity, cold limbs & calm mind", "হাঁটু, অস্থিসন্ধি, অ্যাসিডিটি ও হাত-পায়ে ঠান্ডা ভাব", "घुटने, जोड़, एसिडिटी, हाथ-पैर ठंडे पड़ना व तनाव"),
+    10: ("Blood circulation, legs/ankles, limit excess tea/coffee", "রক্ত সঞ্চালন, পা-গোড়ালি; অতিরিক্ত চা-কফি কমান", "रक्त संचार, पैर-एड़ी; अत्यधिक चाय-कॉफी सीमित करें"),
+    11: ("Joint aches, legs/feet & lower-back posture support", "গাঁটের ব্যথা, পা ও কোমরের নিচের অংশের যত্ন", "जोड़ों का दर्द, पैर व कमर दर्द की सावधानी"),
+}
+
+# rules.txt: Gender-aware BNN Retrograde Past Karma rules
 _RETRO_KARMA_BNN: dict[str, tuple[str, str, str]] = {
     "Mars": (
-        "Retrograde Mars Dasha activates pending sibling/property disputes and impulsiveness — settle land/contract papers calmly.",
-        "বক্রী মঙ্গল দশায় ভাইবোন বা জমি-সম্পত্তি সংক্রান্ত বকেয়া কর্ম ও রাগ নিয়ন্ত্রণ জরুরি।",
-        "वक्री मंगल दशा में भाई-बहन या भूमि/संपत्ति के पुराने विवाद और क्रोध नियंत्रण पर ध्यान दें।",
+        "Retrograde Mars activates pending sibling, land/property or anger-control karma — verify deeds calmly.",
+        "বক্রী মঙ্গল ছোট ভাইবোন, জমি-সম্পত্তি ও রাগ-নিয়ন্ত্রণের বকেয়া কর্ম জাগায় — নথিপত্র শান্তভাবে যাচাই করুন।",
+        "वक्री मंगल छोटे भाई-बहन, भूमि/संपत्ति व क्रोध नियंत्रण से जुड़े पुराने अधूरे कर्म सक्रिय करता है।",
     ),
     "Saturn": (
-        "Retrograde Saturn Dasha demands patient endurance; delayed career rewards ripen fully only after disciplined effort.",
-        "বক্রী শনি দশায় কাজের ফল কিছুটা দেরিতে এলেও ধৈর্য ও সততায় স্থায়ী প্রতিষ্ঠা মেলে।",
-        "वक्री शनि दशा में परिश्रम का पूर्ण फल कुछ विलंब से किंतु स्थायी रूप से प्राप्त होता है।",
+        "Retrograde Saturn brings back pending elder-sibling/workplace duties; rewards ripen after patient persistence.",
+        "বক্রী শনি কর্মক্ষেত্র ও বড় ভাই-বোনের বকেয়া দায়িত্ব ফেরায়; ধৈর্য ও সততায় দেরিতে হলেও স্থায়ী ফল মেলে।",
+        "वक्री शनि बड़े भाई व कार्यक्षेत्र के अधूरे दायित्व सामने लाता है; धैर्य और अनुशासन से स्थायी सफलता मिलती है।",
     ),
     "Jupiter": (
-        "Retrograde Jupiter Dasha reconnects past mentors, resumes paused studies, and calls for practicing wisdom humbly.",
-        "বক্রী বৃহস্পতি দশায় পুরোনো গুরু/শিক্ষার সাথে পুনঃসংযোগ ও নম্রভাবে জ্ঞান চর্চা শুভ।",
-        "वक्री गुरु दशा में पुराने गुरु/अध्ययन से पुनः जुड़ाव एवं विनम्र आचरण लाभकारी है।",
+        "Retrograde Jupiter reconnects past teachers/fathers, paused studies & male-child/wisdom responsibilities.",
+        "বক্রী বৃহস্পতি পুরোনো গুরু, পিতা বা অসম্পূর্ণ শিক্ষা ও সন্তানের দায়িত্ব পুনরায় সামনে আনে।",
+        "वक्री गुरु पुराने शिक्षक/पिता, अधूरे अध्ययन व संतान संबंधी पुराने कर्मों को पुनः सक्रिय करता है।",
     ),
     "Venus": (
-        "Retrograde Venus Dasha resurfaces unfinished love, marriage expectations, or luxury expenditure lessons.",
-        "বক্রী শুক্র দশায় পুরোনো সম্পর্ক, দাম্পত্য প্রত্যাশা বা বিলাসবহুল ব্যয়ের পরীক্ষা আসে।",
-        "वक्री शुक्र दशा में पुराने संबंध, दांपत्य अपेक्षाएं अथवा विलासिता व्यय की परीक्षा होती है।",
+        "Retrograde Venus resurfaces old relationship/spouse expectations and calls for balanced luxury/respect.",
+        "বক্রী শুক্র পুরোনো প্রেম, দাম্পত্য প্রত্যাশা ও বিলাসব্যয়ের হিসাব সামনে আনে; সম্পর্কে সম্মান বজায় রাখুন।",
+        "वक्री शुक्र पुराने प्रेम/दांपत्य अपेक्षाओं व विलासिता व्यय की परीक्षा लेता है; रिश्तों में सम्मान रखें।",
     ),
     "Mercury": (
-        "Retrograde Mercury Dasha brings back old business agreements/clients and favors re-checking paperwork before signing.",
-        "বক্রী বুধ দশায় পুরোনো ব্যবসা-চুক্তি ফিরে আসে; যেকোনো কাগজপত্র দু-বার যাচাই করে সই করুন।",
-        "वक्री बुध दशा में पुराने व्यापारिक समझौते लौटते हैं; दस्तावेज दो बार जांच कर हस्ताक्षर करें।",
+        "Retrograde Mercury revives past clients/agreements; education path & profession often diverge — double-check paperwork.",
+        "বক্রী বুধ পুরোনো ব্যবসা-চুক্তি ও ক্লায়েন্ট ফেরায় (অনেক সময় পড়াশোনার চেয়ে ভিন্ন পেশা দেয়); নথি দু-বার দেখুন।",
+        "वक्री बुध पुराने व्यापारिक समझौते व क्लाइंट लौटाता है (शिक्षा से भिन्न क्षेत्र भी देता है); दस्तावेज दो बार जांचें।",
     ),
+}
+
+_AYANAMSA_SWE_MAP: dict[str, int] = {
+    "krishnamurti": swe.SIDM_KRISHNAMURTI,
+    "lahiri": swe.SIDM_LAHIRI,
+    "bv_raman": swe.SIDM_RAMAN,
+    "yukteshwar": swe.SIDM_YUKTESHWAR,
+    "suryasiddhanta": swe.SIDM_SURYASIDDHANTA,
+    "true_pushya": getattr(swe, "SIDM_TRUE_PUSHYA", swe.SIDM_LAHIRI),
 }
 
 
@@ -248,8 +299,38 @@ def _sign_name(sign_num_1_to_12: int, lang: str) -> str:
     return {"bn": SIGN_BN[idx], "hi": SIGN_HI[idx]}.get(lang, SIGN_EN[idx])
 
 
+def _live_transit_positions(eval_dt: datetime, ayanamsa: str) -> dict[str, dict[str, Any]]:
+    """Compute sidereal transit sign numbers at `eval_dt` cleanly via thread-safe `ephemeris.swe`."""
+    out: dict[str, dict[str, Any]] = {}
+    jd = swe.julday(
+        eval_dt.year,
+        eval_dt.month,
+        eval_dt.day,
+        eval_dt.hour + eval_dt.minute / 60.0 + eval_dt.second / 3600.0,
+    )
+    swe_mode = _AYANAMSA_SWE_MAP.get(ayanamsa, swe.SIDM_LAHIRI)
+    bodies = {
+        "Jupiter": swe.JUPITER,
+        "Saturn": swe.SATURN,
+        "Mars": swe.MARS,
+        "Venus": swe.VENUS,
+        "Rahu": swe.TRUE_NODE,
+    }
+    try:
+        swe.set_sid_mode(swe_mode)
+        for name, pid in bodies.items():
+            pos, _ = swe.calc_ut(jd, pid, swe.FLG_SIDEREAL | swe.FLG_SPEED)
+            lon = float(pos[0]) % 360.0
+            out[name] = {"sign_num": int(lon / 30.0) + 1, "longitude": lon}
+        ketu_lon = (out["Rahu"]["longitude"] + 180.0) % 360.0
+        out["Ketu"] = {"sign_num": int(ketu_lon / 30.0) + 1, "longitude": ketu_lon}
+    finally:
+        swe.set_sid_mode(swe.SIDM_LAHIRI)
+    return out
+
+
 def _kp_dba_activation(kp_res: Any, running: Any, lang: str) -> dict[str, Any]:
-    """Derive KP Dasha-Bhukti-Antara (DBA) active houses & life-event triggers."""
+    """Derive KP Dasha-Bhukti-Antara (DBA) active houses, Sub-Lord promise & Ruling Planets match."""
     md = running.mahadasha
     ad = running.antardasha
     pd = running.pratyantardasha
@@ -264,23 +345,49 @@ def _kp_dba_activation(kp_res: Any, running: Any, lang: str) -> dict[str, Any]:
             "all": sorted({int(h) for h in (ps.all_signified_houses or [])}),
             "strong": sorted({int(h) for h in (*(ps.level_a or []), *(ps.level_b or []))}),
             "star": getattr(pobj, "star_lord", "") if pobj else "",
+            "sub": getattr(pobj, "sub_lord", "") if pobj else "",
         }
+
+    rp_dob = set(getattr(getattr(kp_res, "ruling_planets_dob", None), "fruitful_planets", None) or [])
+    rp_cast = set(getattr(getattr(kp_res, "ruling_planets_casting", None), "fruitful_planets", None) or [])
 
     combined: set[int] = set()
     strong_combined: set[int] = set()
+    rp_matched: list[str] = []
     roles: list[dict[str, Any]] = []
+
     for lvl_en, lvl_bn, lvl_hi, pname in (
         ("Mahadasha", "মহাদশা", "महादशा", md),
         ("Antardasha", "অন্তর্দশা", "अंतर्दशा", ad),
         ("Pratyantardasha", "প্রত্যন্তর্দশা", "प्रत्यंतर्दशा", pd),
     ):
-        info = sig_map.get(pname, {"all": [], "strong": [], "star": ""})
+        info = sig_map.get(pname, {"all": [], "strong": [], "star": "", "sub": ""})
         combined.update(info["all"])
         strong_combined.update(info["strong"])
         pobj = p_map.get(pname)
         is_retro = bool(getattr(pobj, "is_retrograde", False))
         star_l = info["star"]
+        sub_l = info["sub"]
         star_retro = bool(getattr(p_map.get(star_l), "is_retrograde", False)) if star_l else False
+
+        sub_houses = sig_map.get(sub_l, {}).get("all", []) if sub_l else []
+        good_sub = len(set(sub_houses) & {1, 2, 5, 6, 9, 10, 11})
+        bad_sub = len(set(sub_houses) & {8, 12})
+        sub_verdict = (
+            _pick(lang, "Supportive Sub-Lord", "সহায়ক সাব-লর্ড", "सहायक सब-लॉर्ड")
+            if good_sub > bad_sub
+            else (
+                _pick(lang, "Obstructive Sub-Lord (8/12)", "বাধাদায়ী সাব-লর্ড (৮/১২)", "अवरोधक सब-लॉर्ड (8/12)")
+                if bad_sub > good_sub
+                else _pick(lang, "Mixed Sub-Lord", "মিশ্র সাব-লর্ড", "मिश्रित सब-लॉर्ड")
+            )
+        )
+
+        in_dob = pname in rp_dob
+        in_cast = pname in rp_cast
+        if (in_dob or in_cast) and pname not in rp_matched:
+            rp_matched.append(pname)
+
         roles.append(
             {
                 "level": _pick(lang, lvl_en, lvl_bn, lvl_hi),
@@ -288,11 +395,33 @@ def _kp_dba_activation(kp_res: Any, running: Any, lang: str) -> dict[str, Any]:
                 "planet_key": pname,
                 "houses": info["all"],
                 "strong_houses": info["strong"],
+                "star_lord": _pl(star_l, lang) if star_l else "",
+                "sub_lord": _pl(sub_l, lang) if sub_l else "",
+                "sub_lord_houses": sub_houses,
+                "sub_verdict": sub_verdict,
+                "in_rp": bool(in_dob or in_cast),
                 "is_untenanted": pname in untenanted,
                 "is_retrograde": is_retro,
                 "star_lord_retrograde": star_retro,
             }
         )
+
+    rp_matched_local = [_pl(p, lang) for p in rp_matched]
+    rp_verdict = (
+        _pick(
+            lang,
+            f"Ruling Planets Confirm Timing ({', '.join(rp_matched_local)} present in active RP).",
+            f"রুলিং প্ল্যানেটস দ্বারা সময় অনুমোদিত ({', '.join(rp_matched_local)} সক্রিয় RP তালিকায় আছে)।",
+            f"रूलिंग प्लैनेट्स द्वारा समय पुष्ट ({', '.join(rp_matched_local)} सक्रिय RP में हैं)।",
+        )
+        if rp_matched_local
+        else _pick(
+            lang,
+            "Active DBA lords diverge from current Ruling Planets — verify Pratyantar or Horary timing.",
+            "চলমান DBA ও বর্তমান রুলিং প্ল্যানেটস ভিন্ন — সূক্ষ্ম বা হোরারি সময় মিলিয়ে নিন।",
+            "सक्रिय DBA और रूलिंग प्लैनेट्स भिन्न हैं — सूक्ष्म या होरारी समय से पुष्टि करें।",
+        )
+    )
 
     event_rules = [
         ("Marriage & Partnership", "বিবাহ ও অংশীদারিত্ব", "विवाह एवं साझेदारी", {2, 7, 11}, {1, 6, 10, 12}),
@@ -334,11 +463,7 @@ def _kp_dba_activation(kp_res: Any, running: Any, lang: str) -> dict[str, Any]:
             }
         )
 
-    retro_flags = [
-        r["planet"]
-        for r in roles
-        if r["is_retrograde"] or r["star_lord_retrograde"]
-    ]
+    retro_flags = [r["planet"] for r in roles if r["is_retrograde"] or r["star_lord_retrograde"]]
     retro_note = (
         _pick(
             lang,
@@ -360,6 +485,10 @@ def _kp_dba_activation(kp_res: Any, running: Any, lang: str) -> dict[str, Any]:
         "joint_houses": sorted(combined),
         "strong_houses": sorted(strong_combined),
         "retrograde_note": retro_note,
+        "rp_verdict": rp_verdict,
+        "rp_matched": rp_matched_local,
+        "dob_fruitful": [_pl(x, lang) for x in (getattr(getattr(kp_res, "ruling_planets_dob", None), "fruitful_planets", None) or [])],
+        "casting_fruitful": [_pl(x, lang) for x in (getattr(getattr(kp_res, "ruling_planets_casting", None), "fruitful_planets", None) or [])],
         "events": active_events,
     }
 
@@ -389,6 +518,78 @@ def _remedy_for_active_dasha(running: Any, lang: str, asc_sign: int, houses_map:
     }
 
 
+def _medical_organ_watch(
+    planet_name: str,
+    p_info_map: dict[str, dict[str, Any]],
+    gender: str,
+    lang: str,
+) -> dict[str, Any]:
+    """Build exact MEDICAL ASTRO 1.pdf trigger status for a Dasha lord."""
+    info = p_info_map.get(planet_name, {})
+    house_num = int(info.get("house_num", 1) or 1)
+    sign_idx = (int(info.get("sign_num", 1) or 1) - 1) % 12
+    co_tenants = [p for p, d in p_info_map.items() if p != planet_name and int(d.get("house_num", 0)) == house_num]
+
+    risk_houses, trigger_enemies = _MEDICAL_TRIGGERS.get(planet_name, ({6, 8}, set()))
+    in_risk_house = house_num in risk_houses
+    enemy_hits = [c for c in co_tenants if c in trigger_enemies]
+    elevated = in_risk_house or bool(enemy_hits)
+
+    meta = PLANET_REMEDY_DATA.get(planet_name, PLANET_REMEDY_DATA["Jupiter"])
+    organ_focus = _pick(lang, *meta["organ"])
+    sign_anatomy = _pick(lang, *_RASHI_MEDICAL_ZONES.get(sign_idx, _RASHI_MEDICAL_ZONES[0]))
+
+    reasons: list[str] = []
+    if in_risk_house:
+        reasons.append(
+            _pick(
+                lang,
+                f"Placed in sensitive Medical House {house_num}",
+                f"সংবেদনশীল {house_num}ম মেডিকেল ভাবে অবস্থিত",
+                f"संवेदनशील {house_num}वें चिकित्सा भाव में स्थित",
+            )
+        )
+    if enemy_hits:
+        hits_str = ", ".join(_pl(c, lang) for c in enemy_hits)
+        reasons.append(
+            _pick(
+                lang,
+                f"Co-joined with {hits_str}",
+                f"{hits_str}-এর সাথে যুক্ত",
+                f"{hits_str} के साथ युति",
+            )
+        )
+    if "Saturn" in co_tenants and planet_name != "Saturn":
+        reasons.append(
+            _pick(
+                lang,
+                "Saturn conjunction prolongs recovery (Medical Astro Rule #7)",
+                "শনির সাথে যুতির ফলে রোগ দীর্ঘস্থায়ী হতে পারে — নিয়মিত যত্ন নিন",
+                "शनि युति के कारण रोग लंबा चल सकता है — नियमित उपचार रखें",
+            )
+        )
+    if not reasons:
+        reasons.append(
+            _pick(
+                lang,
+                "Not in primary affliction house — preventive care suffices",
+                "প্রবল রোগ-স্থানে নেই — সাধারণ প্রতিরোধমূলক যত্নই যথেষ্ট",
+                "मुख्य रोग भाव में नहीं — सामान्य सावधानी पर्याप्त है",
+            )
+        )
+
+    return {
+        "planet": _pl(planet_name, lang),
+        "sign": _sign_name(sign_idx + 1, lang),
+        "house": house_num,
+        "status": _pick(lang, "Elevated Watch", "বিশেষ সতর্কতা", "विशेष सावधानी") if elevated else _pick(lang, "Preventive", "প্রতিরোধমূলক", "निवारक"),
+        "elevated": elevated,
+        "organ_focus": organ_focus,
+        "sign_anatomy": sign_anatomy,
+        "reasons": reasons,
+    }
+
+
 def build_dasha_canon_bundle(
     *,
     kp_res: Any,
@@ -399,54 +600,88 @@ def build_dasha_canon_bundle(
     payload: Any,
     lang: str,
 ) -> dict[str, Any]:
-    """Build multi-canon Dasha bundle reusing Jaimini, Kalachakra, Ashtottari, Mudda, Lal Kitab, Numerology & BNN."""
+    """Build multi-canon Dasha bundle unifying Jaimini, Kalachakra, Ashtottari, Mudda, Lal Kitab, Numerology & BNN."""
     running = kp_res.current_running_dasha
     lons: dict[str, float] = {}
     houses_map: dict[str, int] = {}
     d1_chart_planets: list[dict[str, Any]] = []
-    retro_set: set[str] = set()
+    p_info_map: dict[str, dict[str, Any]] = {}
+    retro_list: list[str] = []
 
     for p in kp_res.planets or []:
         lons[p.name] = float(p.longitude)
+        h_num = int(getattr(p, "bhav_house", 1))
+        s_num = int(p.sign_index) + 1
         if p.name != "Asc":
-            houses_map[p.name.lower()] = int(getattr(p, "bhav_house", 1))
-        if getattr(p, "is_retrograde", False):
-            retro_set.add(p.name)
+            houses_map[p.name.lower()] = h_num
+            p_info_map[p.name] = {"house_num": h_num, "sign_num": s_num}
+        if getattr(p, "is_retrograde", False) and p.name != "Asc":
+            retro_list.append(p.name)
         d1_chart_planets.append(
             {
                 "name": p.name,
-                "sign_num": int(p.sign_index) + 1,
-                "house_num": int(getattr(p, "bhav_house", 1)),
+                "sign_num": s_num,
+                "house_num": h_num,
                 "is_retrograde": bool(getattr(p, "is_retrograde", False)),
             }
         )
 
-    # Ensure all 9 Lal Kitab planets exist in houses_map
     for lk_p in ("sun", "moon", "mars", "mercury", "jupiter", "venus", "saturn", "rahu", "ketu"):
         houses_map.setdefault(lk_p, 1)
 
     age_years = max(0.0, (eval_dt - birth_dt).total_seconds() / (365.25 * 86400.0))
 
-    # 1. KP DBA Activation
+    # 1. KP DBA Activation + Sub-Lord Promise + Ruling Planets Match
     kp_dba = _kp_dba_activation(kp_res, running, lang) if running else {}
 
-    # 2. Jaimini Chara Dasha
+    # 2. Jaimini Chara Dasha + 7 Chara Karakas + 12 Antardashas
     chara_res: dict[str, Any] = {}
     try:
         birth_naive = birth_dt.replace(tzinfo=None)
         eval_naive = eval_dt.replace(tzinfo=None)
         raw_chara = chara_dasha(asc_sign=asc_sign_index + 1, lons=lons, birth=birth_naive, now=eval_naive)
+        karakas = compute_jaimini_chara_karakas(lons, lang=lang)
         curr_md_ch = next((p for p in raw_chara["periods"] if p["is_current"]), raw_chara["periods"][0] if raw_chara["periods"] else None)
-        curr_ad_ch = (
-            next((a for a in curr_md_ch["antardashas"] if a["is_current"]), curr_md_ch["antardashas"][0])
-            if curr_md_ch and curr_md_ch.get("antardashas")
-            else None
+        curr_ads_ch = (curr_md_ch or {}).get("antardashas") or []
+        curr_ad_ch = next((a for a in curr_ads_ch if a["is_current"]), curr_ads_ch[0] if curr_ads_ch else None)
+
+        dir_raw = str(raw_chara["direction"]).lower()
+        is_direct = ("zodiacal" in dir_raw and "anti" not in dir_raw) or "direct" in dir_raw or "savya" in dir_raw
+        dir_loc = (
+            _pick(lang, "Direct (Savya)", "সম্মুখ (সব্য)", "प्रत्यक्ष (सव्य)")
+            if is_direct
+            else _pick(lang, "Reverse (Apasavya)", "বিপরীত (অপসব্য)", "विपरीत (अपसव्य)")
         )
+        cur_md_sign_en = SIGN_EN[(curr_md_ch["sign"] - 1) % 12] if curr_md_ch else ""
+        cur_ad_sign_en = SIGN_EN[(curr_ad_ch["sign"] - 1) % 12] if curr_ad_ch else ""
+        active_karakas = [
+            {
+                "abbr": abbr,
+                "karaka_name": kd["karaka_name"],
+                "planet": kd["planet_local"],
+                "sign": kd["sign_local"],
+                "degree": kd["degree_str"],
+                "role": kd["role"],
+                "in_active_md_or_ad": kd["sign"] in (cur_md_sign_en, cur_ad_sign_en),
+            }
+            for abbr, kd in karakas.items()
+        ]
         chara_res = {
-            "direction": raw_chara["direction"],
+            "direction": dir_loc,
             "current_sign": _sign_name(curr_md_ch["sign"], lang) if curr_md_ch else "-",
             "current_lord": _pl(curr_md_ch["lord"], lang) if curr_md_ch else "-",
             "current_antar_sign": _sign_name(curr_ad_ch["sign"], lang) if curr_ad_ch else "-",
+            "karakas": active_karakas,
+            "active_antardashas": [
+                {
+                    "sign": _sign_name(a["sign"], lang),
+                    "lord": _pl(SIGN_LORDS[(a["sign"] - 1) % 12], lang),
+                    "start_date": a["start"].strftime("%d-%m-%Y"),
+                    "end_date": a["end"].strftime("%d-%m-%Y"),
+                    "is_current": bool(a["is_current"]),
+                }
+                for a in curr_ads_ch
+            ],
             "periods": [
                 {
                     "sign": _sign_name(p["sign"], lang),
@@ -462,7 +697,7 @@ def build_dasha_canon_bundle(
     except Exception:
         chara_res = {}
 
-    # 3. Kalachakra Dasha
+    # 3. Kalachakra Dasha with Genuine BPHS Gati, Deha, Jeeva & Antardashas
     kc_res: dict[str, Any] = {}
     try:
         raw_kc = calculate_kalachakra_dasha(moon_lon=moon_lon, birth_dt=birth_dt, now_dt=eval_dt, lang=lang)
@@ -474,15 +709,20 @@ def build_dasha_canon_bundle(
             "direction": raw_kc.get("varga") or "",
             "deha": raw_kc.get("deha_local") or raw_kc.get("deha") or "",
             "jeeva": raw_kc.get("jeeva_local") or raw_kc.get("jeeva") or "",
-            "gati": raw_kc.get("balance_text") or "",
+            "gati": (kc_cur_md or {}).get("gati_local") or "",
+            "nakshatra": raw_kc.get("nakshatra_local") or raw_kc.get("nakshatra") or "",
+            "pada": raw_kc.get("pada"),
+            "paramayus": raw_kc.get("paramayus"),
+            "balance_text": raw_kc.get("balance_text") or "",
             "current_md": (kc_cur_md or {}).get("sign_local") or (kc_cur_md or {}).get("sign") or raw_kc.get("balance_sign") or "",
             "current_ad": (kc_cur_ad or {}).get("sign_local") or (kc_cur_ad or {}).get("sign") or "",
+            "active_antardashas": kc_antars,
             "periods": kc_maha,
         }
     except Exception:
         kc_res = {}
 
-    # 4. Ashtottari Dasha
+    # 4. Ashtottari Dasha (28 Stars incl. Abhijit + Antardashas + Rahu applicability hint)
     ash_res: dict[str, Any] = {}
     try:
         raw_ash = calculate_ashtottari_dasha(moon_lon=moon_lon, birth_dt=birth_dt, now_dt=eval_dt, lang=lang)
@@ -490,9 +730,29 @@ def build_dasha_canon_bundle(
         ash_cur_md = next((m for m in ash_maha if m.get("is_current")), ash_maha[0] if ash_maha else None)
         ash_antars = (ash_cur_md or {}).get("antardashas", [])
         ash_cur_ad = next((a for a in ash_antars if a.get("is_current")), ash_antars[0] if ash_antars else None)
+        rahu_house = houses_map.get("rahu", 1)
+        ash_applies = rahu_house != 1
         ash_res = {
+            "balance_planet": raw_ash.get("balance_planet") or "",
+            "balance_text": raw_ash.get("balance_text") or "",
+            "applicability": (
+                _pick(
+                    lang,
+                    f"BPHS Eligible: Rahu is in House {rahu_house} (outside 1st house).",
+                    f"পরাশরী মতে প্রযোজ্য: রাহু লগ্নের বাইরে {rahu_house}ম ভাবে অবস্থান করছে।",
+                    f"पाराशरी नियम अनुसार उपयुक्त: राहु लग्न के बाहर {rahu_house}वें भाव में है।",
+                )
+                if ash_applies
+                else _pick(
+                    lang,
+                    "Reference Only: Rahu sits in 1st house; compare alongside Vimshottari.",
+                    "তুলনামূলক পাঠ: রাহু ১ম ভাবে থাকায় বিংশোত্তরী ও অষ্টোত্তরী মিলিয়ে দেখুন।",
+                    "संदर्भ हेतु: राहु लग्न में होने से विंशोत्तरी व अष्टोत्तरी दोनों देखें।",
+                )
+            ),
             "current_md": (ash_cur_md or {}).get("lord_local") or (ash_cur_md or {}).get("lord") or raw_ash.get("balance_planet") or "",
             "current_ad": (ash_cur_ad or {}).get("lord_local") or (ash_cur_ad or {}).get("lord") or "",
+            "active_antardashas": ash_antars,
             "periods": ash_maha,
         }
     except Exception:
@@ -523,21 +783,57 @@ def build_dasha_canon_bundle(
     except Exception:
         mudda_res = {}
 
-    # 6. 1952 Lal Kitab 35-Year Cycle & Remedies
+    # 6. 1952 Lal Kitab 35-Year Cycle + Dormant/Blind/Dharmi + MD/AD Canonical Upay + Varshphal Year
     lk_cycle: dict[str, Any] = {}
     try:
         c35 = cycle_35(age_years)
+        lk_analysis = lk_analyse(houses_map, lang, natal=True, with_top_remedies=True)
+        yr_no = min(MAX_TABLE_AGE, max(1, lk_running_year(birth_dt.date(), eval_dt.date())))
+        ann_h = lk_annual_houses(houses_map, yr_no)
+        ann_tbl = {row["planet"]: row for row in lk_planet_table(ann_h, lang)}
+        natal_tbl = {row["planet"]: row for row in lk_analysis.get("planets", [])}
+
+        md_key = (running.mahadasha if running else "Jupiter").lower()
+        ad_key = (running.antardasha if running else "Mercury").lower()
+        md_nat = natal_tbl.get(md_key, {})
+        md_ann = ann_tbl.get(md_key, {})
+        ad_nat = natal_tbl.get(ad_key, {})
+        ad_ann = ann_tbl.get(ad_key, {})
+
+        def _pack_lk_planet(nat_row: dict[str, Any], ann_row: dict[str, Any]) -> dict[str, Any]:
+            if not nat_row:
+                return {}
+            return {
+                "name": nat_row.get("name", ""),
+                "natal_house": nat_row.get("house"),
+                "annual_house": ann_row.get("house"),
+                "pakka_ghar": nat_row.get("pakka_ghar"),
+                "dormant": bool(nat_row.get("dormant")),
+                "dormant_reasons": nat_row.get("dormant_reasons", []),
+                "dignity_name": nat_row.get("dignity_name"),
+                "nature": nat_row.get("nature"),
+                "title": nat_row.get("title"),
+                "precautions": (nat_row.get("precautions") or [])[:3],
+                "remedies": (nat_row.get("remedies") or [])[:3],
+                "annual_remedies": (ann_row.get("remedies") or [])[:2],
+            }
+
         lk_cycle = {
             "active_planet": _pl(c35["planet"].title(), lang),
             "round": c35["round"],
             "from_age": c35["from_age"],
             "to_age": c35["to_age"],
             "sequence": [{"planet": _pl(x["planet"].title(), lang), "years": x["years"]} for x in c35["sequence"]],
+            "varshphal_year_no": yr_no,
+            "chart_kinds": lk_analysis.get("chart_kinds", []),
+            "md_planet_lk": _pack_lk_planet(md_nat, md_ann),
+            "ad_planet_lk": _pack_lk_planet(ad_nat, ad_ann),
+            "top_remedies": (lk_analysis.get("top_remedies") or [])[:5],
         }
     except Exception:
         lk_cycle = {}
 
-    # 7. Vedic Numerology 4-Tier Dasha (Mulank + Bhagyank)
+    # 7. Vedic Numerology 4-Tier Dasha + Relationship Band
     num_dasha: dict[str, Any] = {}
     try:
         dob_str = f"{payload.year:04d}-{payload.month:02d}-{payload.day:02d}"
@@ -550,7 +846,7 @@ def build_dasha_canon_bundle(
         cur_ad_n = next((a for a in antars_n if a.get("is_current")), antars_n[0] if antars_n else None)
         p_key = f"planet_{lang}" if lang in ("en", "bn", "hi") else "planet_en"
         s_key = f"synergy_{lang}" if lang in ("en", "bn", "hi") else "synergy_en"
-        # Compute 3rd-tier Pratyantar number/window inside active Antardasha
+
         pd_num = None
         if cur_ad_n:
             try:
@@ -560,15 +856,27 @@ def build_dasha_canon_bundle(
                 cursor_d = 0
                 pd_n = cur_ad_n["number"]
                 ev_d = eval_dt.date()
-                for _ in range(9):
+                for idx_p in range(9):
                     cursor_d += pd_n
                     seg_e = ad_s + timedelta(days=round(total_ad_d * cursor_d / 45))
-                    if ev_d <= seg_e or _ == 8:
+                    if ev_d <= seg_e or idx_p == 8:
                         pd_num = pd_n
                         break
                     pd_n = (pd_n % 9) + 1
             except Exception:
                 pd_num = None
+
+        syn_en = str((cur_ad_n or {}).get("synergy_en", "")).lower()
+        band = (
+            _pick(lang, "Friend", "মিত্র", "मित्र")
+            if "friend" in syn_en or "ally" in syn_en or "harmon" in syn_en or "support" in syn_en
+            else (
+                _pick(lang, "Enemy / Challenging", "শত্রু / সংগ্রাম", "शत्रु / चुनौती")
+                if "enemy" in syn_en or "challeng" in syn_en or "friction" in syn_en
+                else _pick(lang, "Neutral", "সম", "सम")
+            )
+        )
+
         num_dasha = {
             "mulank": mulank,
             "bhagyank": bhagyank,
@@ -579,6 +887,7 @@ def build_dasha_canon_bundle(
             "md_planet": (cur_md_n or {}).get(p_key) or (cur_md_n or {}).get("planet_en", ""),
             "ad_planet": (cur_ad_n or {}).get(p_key) or (cur_ad_n or {}).get("planet_en", ""),
             "synergy_label": (cur_ad_n or {}).get(s_key) or (cur_ad_n or {}).get("synergy_en", ""),
+            "relationship_band": band,
             "timeline": [
                 {
                     "number": m.get("number"),
@@ -594,21 +903,86 @@ def build_dasha_canon_bundle(
     except Exception:
         num_dasha = {}
 
-    # 8. BNN Retrograde Past-Karma + Guru Round + Medical & Siddh Sutras
+    # 8. BNN Dasha-Lord x Live Transit Overlays + Full Retrograde Karma + MEDICAL ASTRO 1 + Siddh Sutras
     bnn_medical: dict[str, Any] = {}
     try:
         md_name = running.mahadasha if running else "Jupiter"
         ad_name = running.antardasha if running else "Mercury"
+        pd_name = running.pratyantardasha if running else ""
+        active_lords = {md_name, ad_name, pd_name} - {""}
+        gender = getattr(payload, "gender", "male") or "male"
+
+        # Gender & role aware retrograde karma alerts across ALL natal retro planets (MD/AD highlighted first)
+        ordered_retro = [p for p in (md_name, ad_name) if p in retro_list] + [
+            p for p in retro_list if p not in (md_name, ad_name)
+        ]
         retro_alerts: list[str] = []
-        for pname in (md_name, ad_name):
-            if pname in retro_set and pname in _RETRO_KARMA_BNN:
-                retro_alerts.append(_pick(lang, *_RETRO_KARMA_BNN[pname]))
+        seen_retro: set[str] = set()
+        for pname in ordered_retro:
+            if pname in seen_retro or pname not in _RETRO_KARMA_BNN:
+                continue
+            seen_retro.add(pname)
+            base_msg = _pick(lang, *_RETRO_KARMA_BNN[pname])
+            tag = (
+                _pick(lang, f"[{_pl(pname, lang)} - ACTIVE IN DASHA] ", f"[{_pl(pname, lang)} - চলমান দশায় সক্রিয়] ", f"[{_pl(pname, lang)} - दशा में सक्रिय] ")
+                if pname in (md_name, ad_name)
+                else f"[{_pl(pname, lang)}] "
+            )
+            extra_gender = ""
+            if pname == "Mars" and gender == "female":
+                extra_gender = _pick(
+                    lang,
+                    " (Female Chart BNN Note: extra harmony & health sensitivity with husband/Mangal Karaka.)",
+                    " (নারী কুণ্ডলী BNN সূত্র: জীবনসঙ্গীর সাথে বোঝাপড়া ও স্বাস্থ্যে বাড়তি যত্ন আবশ্যক।)",
+                    " (स्त्री कुंडली BNN सूत्र: पति के साथ सामंजस्य एवं स्वास्थ्य पर विशेष ध्यान दें।)",
+                )
+            elif pname == "Venus" and gender == "male":
+                extra_gender = _pick(
+                    lang,
+                    " (Male Chart BNN Note: practice patience & respect in marriage/Venus karma.)",
+                    " (পুরুষ কুণ্ডলী BNN সূত্র: দাম্পত্য জীবনে শ্রদ্ধা, সম্মান ও ধৈর্য বজায় রাখা শুভ।)",
+                    " (पुरुष कुंडली BNN सूत्र: दांपत्य जीवन में सम्मान और धैर्य बनाए रखें।)",
+                )
+            retro_alerts.append(f"{tag}{base_msg}{extra_gender}")
+
+        # Live BNN Dasha-Lord x Transit Overlays reusing evaluate_lagna_gochar_overlays
+        ayanamsa_code = getattr(payload, "ayanamsa", "krishnamurti") or "krishnamurti"
+        transit_pos = _live_transit_positions(eval_dt, ayanamsa_code)
+
+        class _SimplePlanet:
+            def __init__(self, row: dict[str, Any]) -> None:
+                self.name = row["name"]
+                self.sign_num = row["sign_num"]
+                self.house_num = row["house_num"]
+                self.is_retrograde = row["is_retrograde"]
+
+        gochar_bnn = evaluate_lagna_gochar_overlays(
+            d1_planets=[_SimplePlanet(row) for row in d1_chart_planets],
+            transit_positions=transit_pos,
+            gender=gender,
+            language=lang,
+        )
+        dasha_overlays = [
+            {
+                "transit_planet": _pl(ov["transit_planet"], lang),
+                "natal_planet": _pl(ov["natal_planet"], lang),
+                "relation_label": ov["relation_label"],
+                "strength": ov["strength"],
+                "strength_label": ov["strength_label"],
+                "source": ov["source"],
+                "effect": ov["effect"],
+                "touches_md": ov["natal_planet"] == md_name,
+                "touches_ad": ov["natal_planet"] == ad_name,
+            }
+            for ov in gochar_bnn.get("all_overlays", [])
+            if ov.get("natal_planet") in active_lords
+        ][:12]
 
         guru_round = max(1, int(age_years // 12) + 1)
         siddh_out = evaluate_kundli_siddh_sutras(
             d1_asc_sign=asc_sign_index + 1,
             d1_planets=d1_chart_planets,
-            gender=getattr(payload, "gender", "male"),
+            gender=gender,
             language=lang,
             birth_hour=getattr(payload, "hour", None),
             native_name=getattr(payload, "name", "Native"),
@@ -624,6 +998,12 @@ def build_dasha_canon_bundle(
         bnn_medical = {
             "guru_round": guru_round,
             "retrograde_karma_alerts": retro_alerts,
+            "dasha_transit_overlays": dasha_overlays,
+            "bnn_event_triggers": (gochar_bnn.get("event_triggers") or [])[:6],
+            "medical_organ_watch": [
+                _medical_organ_watch(md_name, p_info_map, gender, lang),
+                _medical_organ_watch(ad_name, p_info_map, gender, lang),
+            ],
             "medical_yogas": (siddh_out.get("medical_yogas") or [])[:5],
             "astro_vastu": (siddh_out.get("astro_vastu") or [])[:4],
             "siddh_sutras": matched_sutras,
