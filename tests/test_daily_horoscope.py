@@ -257,3 +257,70 @@ def test_daily_horoscope_advanced_client_features():
             assert d.yoga_name != ""
             assert d.yoga_name_bn != ""
             assert d.classical_remedy != ""
+
+
+def test_daily_horoscope_precision_fixes_and_client_canon():
+    """Verifies Panchang transition times, clock-aligned biorhythm, NO_VEDHA, colors, Lal Kitab & BNN/Dasha."""
+    # Tuesday test (2026-10-20 is Tuesday — Rahu Kaal is ~2:35 PM - 4:00 PM)
+    req_tue = DailyHoroscopeRequest(
+        date="2026-10-20",
+        language="bn",
+        latitude=28.6139,   # New Delhi (non-Kolkata observer)
+        longitude=77.2090,
+        timezone=5.5,
+        birth_date="1995-08-20",
+        birth_time="09:15",
+        birth_latitude=22.5726,
+        birth_longitude=88.3639,
+        birth_timezone=5.5,
+        gender="male",
+    )
+    res = calculate_daily_horoscope(req_tue)
+
+    # 1. Localized Panchang + Kaals + Transition timings
+    assert res.panchang.yamaganda != ""
+    assert res.panchang.gulika_kaal != ""
+    assert res.panchang.moon_sign_end_time != ""
+    assert res.panchang.nakshatra_end_time != ""
+    assert res.panchang.tithi_end_time != ""
+    assert res.panchang.nakshatra_name_en != ""
+    assert res.panchang.nakshatra != res.panchang.nakshatra_name_en  # Bengali localized
+
+    # 2. Clock-aligned 24h Biorhythm: sunrise hour slot (~06:00) uses day ruler Hora (Mars on Tuesday)
+    sunrise_hour_int = int(res.panchang.sunrise.split(":")[0])
+    assert res.biorhythm_timeline[sunrise_hour_int].dominant_graha == res.vara_lord
+
+    # 3. Lucky colors match client_rules.COLOURS in BN (not all identical white/yellow)
+    unique_colors = {s.lucky_color for s in res.signs}
+    assert len(unique_colors) >= 8
+
+    # 4. Safe Lucky Time never equals Tuesday Rahu Kaal
+    for s in res.signs:
+        assert s.lucky_time != res.panchang.rahu_kaal
+        assert len(s.multi_planet_gochar) == 9
+        assert s.lal_kitab_daily_upay != ""
+        assert s.siddh_sutra_note != ""
+        assert s.transit_nakshatra_insight != ""
+        assert s.favorable_direction in {"পূর্ব", "পশ্চিম", "উত্তর", "দক্ষিণ"}
+
+    # 5. Personalized Running Dasha + BNN triggers + Real Ashtakavarga
+    assert res.personalized_profile is not None
+    assert res.personalized_profile.running_mahadasha != ""
+    assert res.personalized_profile.running_antardasha != ""
+    assert res.personalized_profile.running_dasha_lord_transit != ""
+    assert len(res.personalized_profile.bnn_daily_triggers) > 0
+    assert res.calculation_meta.get("is_natal_chart_based") is True
+
+
+def test_moon_mercury_no_vedha_exemption_and_house_1_vedha():
+    """Moon-Mercury never cause Vedha (gochar.NO_VEDHA), while house 1->5 Vedha by Mars is detected."""
+    from app.services.astrology.daily_horoscope import _calculate_gochar_vedha
+
+    # Moon in House 1 (sign 0), Mercury in House 5 (sign 4) -> exempt by NO_VEDHA
+    active_merc, _, _ = _calculate_gochar_vedha(0, 0, 1, {"Mercury": 4}, "en")
+    assert active_merc is False
+
+    # Moon in House 1 (sign 0), Mars in House 5 (sign 4) -> true Vedha active
+    active_mars, vp, _ = _calculate_gochar_vedha(0, 0, 1, {"Mars": 4}, "en")
+    assert active_mars is True
+    assert vp == "Mars"

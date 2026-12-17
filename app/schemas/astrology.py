@@ -2060,11 +2060,23 @@ class DailyHoroscopeRequest(BaseModel):
         default=None, description="Native birth date YYYY-MM-DD for personalized transit chart"
     )
     birth_time: str | None = Field(default=None, description="Native birth time HH:MM")
+    birth_latitude: float | None = Field(
+        default=None, ge=-90.0, le=90.0, description="Birth latitude (defaults to observer latitude)"
+    )
+    birth_longitude: float | None = Field(
+        default=None, ge=-180.0, le=180.0, description="Birth longitude (defaults to observer longitude)"
+    )
+    birth_timezone: float | None = Field(
+        default=None, ge=-12.0, le=14.0, description="Birth timezone offset (defaults to observer timezone)"
+    )
     birth_rashi_index: int | None = Field(
         default=None, ge=0, le=11, description="Native Janma Rashi index 0 to 11"
     )
     birth_lagna_index: int | None = Field(
         default=None, ge=0, le=11, description="Native Janma Lagna index 0 to 11"
+    )
+    gender: Literal["male", "female", "other"] = Field(
+        default="male", description="Native gender for BNN transit synergetic rules"
     )
 
 
@@ -2140,6 +2152,7 @@ class AshtakavargaTransitPoints(BaseModel):
     strength_grade_bn: str = "মধ্যম (ভারসাম্যপূর্ণ)"
     strength_grade_hi: str = "मध्यम (संतुलित)"
     score_multiplier: float = 1.0
+    is_natal_chart_based: bool = False
 
 
 class NumerologyDailySynergy(BaseModel):
@@ -2206,6 +2219,12 @@ class PersonalizedNakshatraProfile(BaseModel):
     sacred_tree: str
     beej_mantra: str
     tara_bala: TaraBalaSummary
+    birth_nakshatra_pada: int = 1
+    running_mahadasha: str = ""
+    running_antardasha: str = ""
+    active_dasha_end_date: str = ""
+    running_dasha_lord_transit: str = ""
+    bnn_daily_triggers: list[dict[str, str]] = Field(default_factory=list)
 
 
 class DailySignHoroscope(BaseModel):
@@ -2247,12 +2266,17 @@ class DailySignHoroscope(BaseModel):
     client_classifications: dict[str, Any] = Field(default_factory=dict)
     nakshatra_pada_shift: dict[str, Any] = Field(default_factory=dict)
     planetary_drishtis: list[PlanetaryDrishtiItem] = Field(default_factory=list)
+    multi_planet_gochar: list[dict[str, Any]] = Field(default_factory=list)
+    lal_kitab_daily_upay: str = ""
+    siddh_sutra_note: str = ""
+    transit_nakshatra_insight: str = ""
 
 
 class DailyPanchangSummary(BaseModel):
     tithi: str
     paksha: str
     nakshatra: str
+    nakshatra_name_en: str = ""
     nakshatra_pada: int
     yoga: str
     karana: str
@@ -2261,6 +2285,11 @@ class DailyPanchangSummary(BaseModel):
     sunset: str
     abhijit_muhurat: str
     rahu_kaal: str
+    yamaganda: str = ""
+    gulika_kaal: str = ""
+    moon_sign_end_time: str = ""
+    nakshatra_end_time: str = ""
+    tithi_end_time: str = ""
     disha_shoola: str = ""
     disha_remedy: str = ""
     favorable_chandra_rashis: list[str] = Field(default_factory=list)

@@ -957,11 +957,13 @@ async def _execute_local_tool(
                 language=norm_lang,
             )
             vedic_report = full_res.vedic_numerology
-            vedic_missing = [int(m.get("digit")) for m in (vedic_report.missing_numbers if vedic_report else [])]
+            def _fld(obj: Any, key: str, default: Any = None) -> Any:
+                return obj.get(key, default) if isinstance(obj, dict) else getattr(obj, key, default)
+            vedic_missing = [int(_fld(m, "digit", 0)) for m in (vedic_report.missing_numbers if vedic_report else []) if _fld(m, "digit", None) is not None]
             active_vedic_yogas = [
-                m.get(f"name_{norm_lang}") or m.get("name_en")
+                _fld(m, f"name_{norm_lang}") or _fld(m, "name_en")
                 for m in (vedic_report.yogas if vedic_report else [])
-                if m.get("is_active")
+                if _fld(m, "is_active")
             ]
 
             summary = {
