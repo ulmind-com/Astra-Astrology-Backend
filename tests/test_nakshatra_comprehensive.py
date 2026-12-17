@@ -162,3 +162,109 @@ def test_nakshatra_api_http_endpoint():
     assert data["star_lord"] == "Saturn"
     assert data["dasha_balance"]["dasha_lord_en"] == "Saturn"
     assert data["dasha_balance"]["total_cycle_years"] == 19
+    assert data["ascendant_rashi_index"] is not None
+    assert data["ascendant_rashi_index"] != data["rashi_index"]  # Taurus Lagna vs Cancer Moon
+    assert len(data.get("thirty_day_tara_calendar", [])) == 30
+    assert len(data.get("partner_compatibility", [])) == 27
+    assert data.get("kalapurusha_body_part", {}).get("body_part_bn")
+    assert data.get("panchak_status", {}).get("natal") is not None
+    assert data.get("abhijit_status", {}).get("kalachakra_deha_local")
+    assert data.get("namakshar_sound_profile") is not None
+
+
+def test_nakshatra_ascendant_localization_ayanamsa_and_pushkara_fix():
+    """Verify Lagna index != Moon index, Pushkara Navamsha localization, and thread ayanamsa reset."""
+    from app.services.astrology.ephemeris import current_sid_mode, swe
+
+    payload = NakshatraCalculateRequest(
+        name="Test Native",
+        gender="female",
+        day=19,
+        month=3,
+        year=1992,
+        hour=12,
+        minute=12,
+        second=0,
+        period="24H",
+        place="Mumbai",
+        latitude=19.2333,
+        longitude=72.1167,
+        timezone=5.5,
+        ayanamsa="bv_raman",
+        language="bn",
+        unknown_time=True,
+        node_type="true",
+    )
+    result = calculate_nakshatra(payload)
+
+    # Moon is in Virgo (5) while Lagna is Gemini (2)
+    assert result.ascendant_rashi_index == 2
+    assert result.ascendant_rashi_name_en == "Gemini"
+    assert result.ascendant_rashi_name_bn == "মিথুন"
+    assert result.ascendant_rashi_name_hi == "मिथुन"
+    assert result.ascendant_nakshatra_index is not None
+    assert result.ascendant_pada in (1, 2, 3, 4)
+    assert result.is_birth_time_estimated is True
+    assert result.calculation is not None
+    assert result.calculation.node_type == "true"
+
+    # Pushkara navamsha_sign_bn/hi must not be raw English
+    assert result.pushkara.navamsha_sign_bn != result.pushkara.navamsha_sign_en
+    assert result.pushkara.navamsha_sign_hi != result.pushkara.navamsha_sign_en
+
+    # Padas must also include localized navamsha signs
+    assert result.padas[0].navamsha_sign_bn and result.padas[0].navamsha_sign_bn != result.padas[0].navamsha_sign
+
+    # Tarabala must include localized 27-nakshatra lists
+    assert len(result.tarabala[0].nakshatras_bn) == len(result.tarabala[0].nakshatras)
+    assert result.tarabala[0].nakshatras_bn[0] != result.tarabala[0].nakshatras[0]
+
+    # Thread-local ayanamsa must always reset back to Lahiri after calculate_nakshatra
+    assert current_sid_mode()[0] == swe.SIDM_LAHIRI
+
+    # Client rules must preserve localized theme_local and localized because
+    assert result.client_rules is not None
+    assert result.client_rules.nakshatra_name_local
+    if result.client_rules.matched:
+        assert result.client_rules.matched[0].theme_local
+
+
+def test_unsupplied_mula_to_revati_retains_classical_techniques_and_abhijit_arc():
+    """Mula-Revati keeps has_client_source=False while exposing classical_techniques, and Abhijit arc works."""
+    # 28 Jan 1995 places Moon in Mula (index 18)
+    mula_res = calculate_nakshatra(
+        NakshatraCalculateRequest(
+            name="Mula",
+            gender="male",
+            day=28,
+            month=1,
+            year=1995,
+            hour=12,
+            minute=0,
+            period="24H",
+            place="Mumbai",
+            latitude=19.2333,
+            longitude=72.1167,
+            timezone=5.5,
+            ayanamsa="lahiri",
+            language="hi",
+        )
+    )
+    assert mula_res.client_rules is not None
+    assert mula_res.client_rules.has_client_source is False
+    assert mula_res.client_rules.matched == []
+    assert len(mula_res.client_rules.classical_techniques) >= 1
+    assert mula_res.client_rules.classical_techniques[0].theme_local
+
+    # Check direct Abhijit window detection inside 276.67..280.89 deg
+    from datetime import datetime
+    from app.services.astrology.nakshatra_advanced import compute_abhijit_and_kalachakra
+
+    abhi = compute_abhijit_and_kalachakra(
+        moon_lon=278.5,
+        birth_dt=datetime(1995, 1, 1, 12, 0, 0),
+        now_dt=datetime(2026, 1, 1, 12, 0, 0),
+        lang="bn",
+    )
+    assert abhi["is_abhijit"] is True
+    assert abhi["kalachakra_paramayus"] > 0

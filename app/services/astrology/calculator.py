@@ -582,237 +582,307 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
     sidm_constant, ayanamsa_display_name = AYANAMSA_MAP.get(
         payload.ayanamsa, (swe.SIDM_LAHIRI, "Lahiri (Chitra Paksha)")
     )
-    swe.set_sid_mode(sidm_constant)
-    ayanamsa_deg = swe.get_ayanamsa_ut(jd_ut)
+    use_true_node = getattr(payload, "node_type", "mean") == "true"
+    node_body = swe.TRUE_NODE if use_true_node else swe.MEAN_NODE
 
-    calc_flags = swe.FLG_SIDEREAL | swe.FLG_SPEED
-    moon_res, _ = swe.calc_ut(jd_ut, swe.MOON, calc_flags)
-    moon_lon = moon_res[0] % 360.0
+    try:
+        swe.set_sid_mode(sidm_constant)
+        ayanamsa_deg = swe.get_ayanamsa_ut(jd_ut)
 
-    cusps, asc_lon, _cusp_warnings = _build_cusps(jd_ut, lat, lon, "whole_sign")
+        calc_flags = swe.FLG_SIDEREAL | swe.FLG_SPEED
+        moon_res, _ = swe.calc_ut(jd_ut, swe.MOON, calc_flags)
+        moon_lon = moon_res[0] % 360.0
 
-    # The client's nakshatra techniques are conditional on placements - "if the 9th
-    # lord sits here", "if a malefic aspects it" - so the whole chart has to be
-    # computed, not just the Moon. Whole-sign houses are used because that is the
-    # frame Vedic technique rules assume.
-    sun_res, _ = swe.calc_ut(jd_ut, swe.SUN, calc_flags)
-    sun_lon = sun_res[0] % 360.0
+        cusps, asc_lon, _cusp_warnings = _build_cusps(jd_ut, lat, lon, "whole_sign")
 
-    chart_planets: list[PlanetPosition] = []
-    for pid, pname, psymbol in PLANET_IDS:
-        pres, _ = swe.calc_ut(jd_ut, pid, calc_flags)
+        # The client's nakshatra techniques are conditional on placements - "if the 9th
+        # lord sits here", "if a malefic aspects it" - so the whole chart has to be
+        # computed, not just the Moon. Whole-sign houses are used because that is the
+        # frame Vedic technique rules assume.
+        sun_res, _ = swe.calc_ut(jd_ut, swe.SUN, calc_flags)
+        sun_lon = sun_res[0] % 360.0
+
+        chart_planets: list[PlanetPosition] = []
+        for pid, pname, psymbol in PLANET_IDS:
+            pres, _ = swe.calc_ut(jd_ut, pid, calc_flags)
+            chart_planets.append(
+                _planet_position(
+                    pname, psymbol, pres[0] % 360.0, cusps,
+                    is_retrograde=bool(len(pres) > 3 and pres[3] < 0),
+                )
+            )
+        _rahu_res, _ = swe.calc_ut(jd_ut, node_body, calc_flags)
+        _rahu_lon = _rahu_res[0] % 360.0
+        _rahu_retro = True if not use_true_node else bool(len(_rahu_res) > 3 and _rahu_res[3] < 0)
+        chart_planets.append(_planet_position("Rahu", "\u260a", _rahu_lon, cusps, is_retrograde=_rahu_retro))
         chart_planets.append(
-            _planet_position(
-                pname, psymbol, pres[0] % 360.0, cusps,
-                is_retrograde=bool(len(pres) > 3 and pres[3] < 0),
-            )
-        )
-    _rahu_res, _ = swe.calc_ut(jd_ut, swe.MEAN_NODE, calc_flags)
-    _rahu_lon = _rahu_res[0] % 360.0
-    chart_planets.append(_planet_position("Rahu", "\u260a", _rahu_lon, cusps, is_retrograde=True))
-    chart_planets.append(
-        _planet_position("Ketu", "\u260b", (_rahu_lon + 180.0) % 360.0, cusps, is_retrograde=True)
-    )
-
-    nak_idx = int(moon_lon / nak_span_deg) % 27
-    offset_in_nak = moon_lon % nak_span_deg
-    pada = int(offset_in_nak / pada_span_deg) + 1
-    offset_in_pada = offset_in_nak % pada_span_deg
-    elapsed_percent = round((offset_in_nak / nak_span_deg) * 100.0, 2)
-
-    rashi_idx = int(moon_lon / 30.0) % 12
-    rashi_info = RASHIS_DATA[rashi_idx]
-    asc_rashi_idx = int(asc_lon / 30.0) % 12
-    moon_house_from_lagna = ((rashi_idx - asc_rashi_idx) % 12) + 1
-
-    nak_meta = NAKSHATRAS_MASTER[nak_idx]
-    star_lord = nak_meta["lord"]
-    kp_sub_lord = calculate_kp_sub_lord(star_lord, offset_in_nak)
-
-    lang_pref = getattr(payload, "language", "en") or "en"
-    if lang_pref not in ("en", "bn", "hi"):
-        lang_pref = "en"
-
-    # 4. Build Padas List
-    padas_list: list[NakshatraPadaDetail] = []
-    for p in nak_meta["padas"]:
-        p_rashi_idx = p["rashi_idx"]
-        p_rashi = RASHIS_DATA[p_rashi_idx]
-        p_num = p["pada"]
-        padas_list.append(
-            NakshatraPadaDetail(
-                pada=p_num,
-                rashi_index=p_rashi_idx,
-                rashi_name_en=p_rashi["name_en"],
-                rashi_name_bn=p_rashi["name_bn"],
-                rashi_name_hi=p_rashi["name_hi"],
-                navamsha_sign=p["navamsha"],
-                namakshar=p[f"namakshar_{lang_pref}"],
-                namakshar_en=p["namakshar_en"],
-                namakshar_bn=p["namakshar_bn"],
-                namakshar_hi=p["namakshar_hi"],
-                is_native_pada=(p_num == pada),
-            )
+            _planet_position("Ketu", "\u260b", (_rahu_lon + 180.0) % 360.0, cusps, is_retrograde=_rahu_retro)
         )
 
-    # 5. Avakahada Chakra
-    paya_dict = calculate_paya(moon_house_from_lagna)
-    avakahada = AvakahadaChakra(
-        gana=nak_meta[f"gana_{lang_pref}"],
-        yoni=nak_meta[f"yoni_{lang_pref}"],
-        yoni_animal=nak_meta[f"yoni_{lang_pref}"],
-        nadi=nak_meta[f"nadi_{lang_pref}"],
-        varna=RASHI_VARNA[rashi_idx][lang_pref],
-        vashya=RASHI_VASHYA[rashi_idx][lang_pref],
-        tatva=RASHI_TATVA[rashi_idx][lang_pref],
-        paya=paya_dict[lang_pref],
-    )
+        nak_idx = int(moon_lon / nak_span_deg) % 27
+        offset_in_nak = moon_lon % nak_span_deg
+        pada = int(offset_in_nak / pada_span_deg) + 1
+        offset_in_pada = offset_in_nak % pada_span_deg
+        elapsed_percent = round((offset_in_nak / nak_span_deg) * 100.0, 2)
 
-    # 6. Tarabala
-    raw_tarabala = calculate_tarabala_table(nak_idx)
-    tarabala_list: list[TarabalaItem] = []
-    for t in raw_tarabala:
-        tarabala_list.append(
-            TarabalaItem(
-                tara_index=t["tara_index"],
-                tara_name=t["tara_name"] if lang_pref == "en" else (t["tara_name_bn"] if lang_pref == "bn" else t["tara_name_hi"]),
-                tara_name_bn=t["tara_name_bn"],
-                tara_name_hi=t["tara_name_hi"],
-                is_auspicious=t["is_auspicious"],
-                significance=t["significance"] if lang_pref == "en" else (t["significance_bn"] if lang_pref == "bn" else t["significance_hi"]),
-                nakshatras=t["nakshatras"],
+        rashi_idx = int(moon_lon / 30.0) % 12
+        rashi_info = RASHIS_DATA[rashi_idx]
+        asc_rashi_idx = int(asc_lon / 30.0) % 12
+        moon_house_from_lagna = ((rashi_idx - asc_rashi_idx) % 12) + 1
+
+        nak_meta = NAKSHATRAS_MASTER[nak_idx]
+        star_lord = nak_meta["lord"]
+        kp_sub_lord = calculate_kp_sub_lord(star_lord, offset_in_nak)
+
+        lang_pref = getattr(payload, "language", "en") or "en"
+        if lang_pref not in ("en", "bn", "hi"):
+            lang_pref = "en"
+
+        _sign_name_bn = {r["name_en"]: r["name_bn"] for r in RASHIS_DATA}
+        _sign_name_hi = {r["name_en"]: r["name_hi"] for r in RASHIS_DATA}
+
+        # 4. Build Padas List
+        padas_list: list[NakshatraPadaDetail] = []
+        for p in nak_meta["padas"]:
+            p_rashi_idx = p["rashi_idx"]
+            p_rashi = RASHIS_DATA[p_rashi_idx]
+            p_num = p["pada"]
+            nav_en = p["navamsha"]
+            padas_list.append(
+                NakshatraPadaDetail(
+                    pada=p_num,
+                    rashi_index=p_rashi_idx,
+                    rashi_name_en=p_rashi["name_en"],
+                    rashi_name_bn=p_rashi["name_bn"],
+                    rashi_name_hi=p_rashi["name_hi"],
+                    navamsha_sign=nav_en,
+                    navamsha_sign_bn=_sign_name_bn.get(nav_en, nav_en),
+                    navamsha_sign_hi=_sign_name_hi.get(nav_en, nav_en),
+                    namakshar=p[f"namakshar_{lang_pref}"],
+                    namakshar_en=p["namakshar_en"],
+                    namakshar_bn=p["namakshar_bn"],
+                    namakshar_hi=p["namakshar_hi"],
+                    is_native_pada=(p_num == pada),
+                )
             )
+
+        # 5. Avakahada Chakra
+        paya_dict = calculate_paya(moon_house_from_lagna)
+        avakahada = AvakahadaChakra(
+            gana=nak_meta[f"gana_{lang_pref}"],
+            yoni=nak_meta[f"yoni_{lang_pref}"],
+            yoni_animal=nak_meta[f"yoni_{lang_pref}"],
+            nadi=nak_meta[f"nadi_{lang_pref}"],
+            varna=RASHI_VARNA[rashi_idx][lang_pref],
+            vashya=RASHI_VASHYA[rashi_idx][lang_pref],
+            tatva=RASHI_TATVA[rashi_idx][lang_pref],
+            paya=paya_dict[lang_pref],
         )
 
-    # 7. Traits & Interpretations
-    current_namakshar = nak_meta["padas"][pada - 1][f"namakshar_{lang_pref}"]
-    traits = NakshatraTraits(
-        overview=_lang(nak_meta["overview"], lang_pref),
-        strengths=_lang(nak_meta["strengths"], lang_pref),
-        cautions_and_pitfalls=_lang(nak_meta["cautions_and_pitfalls"], lang_pref),
-        beneficial_actions_and_remedies=_lang(nak_meta["beneficial_actions_and_remedies"], lang_pref),
-        career_fields=_lang(nak_meta["career_fields"], lang_pref),
-        lucky_color=nak_meta[f"lucky_color_{lang_pref}"],
-        lucky_numbers=nak_meta["lucky_numbers"],
-        lucky_gemstone=nak_meta[f"lucky_gemstone_{lang_pref}"],
-        ruling_deity=nak_meta[f"deity_{lang_pref}"],
-        symbol=nak_meta[f"symbol_{lang_pref}"],
-        sacred_tree=nak_meta[f"sacred_tree_{lang_pref}"],
-        beej_mantra=nak_meta["beej_mantra"],
-    )
+        # 6. Tarabala
+        raw_tarabala = calculate_tarabala_table(nak_idx)
+        tarabala_list: list[TarabalaItem] = []
+        for t in raw_tarabala:
+            tarabala_list.append(
+                TarabalaItem(
+                    tara_index=t["tara_index"],
+                    tara_name=t["tara_name"] if lang_pref == "en" else (t["tara_name_bn"] if lang_pref == "bn" else t["tara_name_hi"]),
+                    tara_name_en=t["tara_name"],
+                    tara_name_bn=t["tara_name_bn"],
+                    tara_name_hi=t["tara_name_hi"],
+                    is_auspicious=t["is_auspicious"],
+                    significance=t["significance"] if lang_pref == "en" else (t["significance_bn"] if lang_pref == "bn" else t["significance_hi"]),
+                    significance_en=t["significance"],
+                    significance_bn=t["significance_bn"],
+                    significance_hi=t["significance_hi"],
+                    nakshatras=t["nakshatras"],
+                    nakshatras_en=t["nakshatras_en"],
+                    nakshatras_bn=t["nakshatras_bn"],
+                    nakshatras_hi=t["nakshatras_hi"],
+                )
+            )
 
-    # 8. Full multi-language bundles for instantaneous client-side tab switching
-    translations_bundle: dict[str, Any] = {}
-    for l_code in ("en", "bn", "hi"):
-        translations_bundle[l_code] = {
-            "nakshatra_name": nak_meta[f"name_{l_code}"],
-            "deity": nak_meta[f"deity_{l_code}"],
-            "symbol": nak_meta[f"symbol_{l_code}"],
-            "sacred_tree": nak_meta[f"sacred_tree_{l_code}"],
-            "lucky_color": nak_meta[f"lucky_color_{l_code}"],
-            "lucky_gemstone": nak_meta[f"lucky_gemstone_{l_code}"],
-            "gana": nak_meta[f"gana_{l_code}"],
-            "yoni": nak_meta[f"yoni_{l_code}"],
-            "nadi": nak_meta[f"nadi_{l_code}"],
-            "varna": RASHI_VARNA[rashi_idx][l_code],
-            "vashya": RASHI_VASHYA[rashi_idx][l_code],
-            "tatva": RASHI_TATVA[rashi_idx][l_code],
-            "paya": paya_dict[l_code],
-            "current_namakshar": nak_meta["padas"][pada - 1][f"namakshar_{l_code}"],
-            "overview": _lang(nak_meta["overview"], l_code),
-            "strengths": _lang(nak_meta["strengths"], l_code),
-            "cautions_and_pitfalls": _lang(nak_meta["cautions_and_pitfalls"], l_code),
-            "beneficial_actions_and_remedies": _lang(nak_meta["beneficial_actions_and_remedies"], l_code),
-            "career_fields": _lang(nak_meta["career_fields"], l_code),
-            "rashi_name": rashi_info[f"name_{l_code}"],
-        }
+        # 7. Traits & Interpretations
+        current_namakshar = nak_meta["padas"][pada - 1][f"namakshar_{lang_pref}"]
+        traits = NakshatraTraits(
+            overview=_lang(nak_meta["overview"], lang_pref),
+            strengths=_lang(nak_meta["strengths"], lang_pref),
+            cautions_and_pitfalls=_lang(nak_meta["cautions_and_pitfalls"], lang_pref),
+            beneficial_actions_and_remedies=_lang(nak_meta["beneficial_actions_and_remedies"], lang_pref),
+            career_fields=_lang(nak_meta["career_fields"], lang_pref),
+            lucky_color=nak_meta[f"lucky_color_{lang_pref}"],
+            lucky_numbers=nak_meta["lucky_numbers"],
+            lucky_gemstone=nak_meta[f"lucky_gemstone_{lang_pref}"],
+            ruling_deity=nak_meta[f"deity_{lang_pref}"],
+            symbol=nak_meta[f"symbol_{lang_pref}"],
+            sacred_tree=nak_meta[f"sacred_tree_{lang_pref}"],
+            beej_mantra=nak_meta["beej_mantra"],
+        )
 
-    # --- Panchang -----------------------------------------------------------
-    panchang_data = build_panchang(
-        swe, jd_ut, sun_lon, moon_lon, nak_idx, lat, lon, offset_hours, lang_pref
-    )
-    panchang = BirthPanchang(**panchang_data)
-
-    # --- Paya ---------------------------------------------------------------
-    # Paya is not defined in any document the client supplied, and the rule in use
-    # here - the Moon's house counted from the lagna - disagrees with the client's
-    # own reference report on both of the worked charts in it. The value is still
-    # shown, because removing it would be a silent change, but it is marked
-    # disputed and carries the evidence so nobody treats it as settled.
-    _PAYA_NOTICE = {
-        "en": (
-            "Paya is not defined in any of the supplied resource documents, and this "
-            "value disagrees with the client's own reference report on both of its "
-            "worked charts. Treat it as unconfirmed until the intended rule is supplied."
-        ),
-        "bn": (
-            "প্রদত্ত কোনো নথিতে পায়ার সংজ্ঞা নেই, এবং এই মান ক্লায়েন্টের নিজস্ব নমুনা "
-            "রিপোর্টের দুটি কুণ্ডলীতেই মেলে না। সঠিক নিয়ম না পাওয়া পর্যন্ত এটি অনিশ্চিত ধরুন।"
-        ),
-        "hi": (
-            "प्रदत्त किसी भी दस्तावेज़ में पाया की परिभाषा नहीं है, तथा यह मान क्लाइंट की "
-            "अपनी संदर्भ रिपोर्ट की दोनों कुंडलियों से मेल नहीं खाता। सही नियम मिलने तक "
-            "इसे अपुष्ट मानें।"
-        ),
-    }
-    paya = DisputedValue(
-        value=paya_dict[lang_pref],
-        is_disputed=True,
-        notice=_PAYA_NOTICE.get(lang_pref, _PAYA_NOTICE["en"]),
-        evidence=[
-            "Client reference chart 1 (Moon in Hasta, 4th from lagna): report gives Silver, this rule gives Iron.",
-            "Client reference chart 2 (Moon in Krittika, 3rd from lagna): report gives Iron, this rule gives Copper.",
-            "Every other Avakahada field matches that reference exactly on both charts.",
-        ],
-    )
-
-    # --- The client's own nakshatra techniques, applied to this chart --------
-    asc_nak_idx = int(asc_lon / nak_span_deg) % 27
-    chart_facts = client_nakshatra_rules.build_chart_facts(
-        planets=[
-            {
-                "name": p.name,
-                "sign_index": p.sign_index,
-                "nakshatra_index": NAKSHATRA_INDEX_BY_NAME.get(p.nakshatra, 0),
-                "house": p.house,
+        # 8. Full multi-language bundles for instantaneous client-side tab switching
+        translations_bundle: dict[str, Any] = {}
+        for l_code in ("en", "bn", "hi"):
+            translations_bundle[l_code] = {
+                "nakshatra_name": nak_meta[f"name_{l_code}"],
+                "deity": nak_meta[f"deity_{l_code}"],
+                "symbol": nak_meta[f"symbol_{l_code}"],
+                "sacred_tree": nak_meta[f"sacred_tree_{l_code}"],
+                "lucky_color": nak_meta[f"lucky_color_{l_code}"],
+                "lucky_gemstone": nak_meta[f"lucky_gemstone_{l_code}"],
+                "gana": nak_meta[f"gana_{l_code}"],
+                "yoni": nak_meta[f"yoni_{l_code}"],
+                "nadi": nak_meta[f"nadi_{l_code}"],
+                "varna": RASHI_VARNA[rashi_idx][l_code],
+                "vashya": RASHI_VASHYA[rashi_idx][l_code],
+                "tatva": RASHI_TATVA[rashi_idx][l_code],
+                "paya": paya_dict[l_code],
+                "current_namakshar": nak_meta["padas"][pada - 1][f"namakshar_{l_code}"],
+                "overview": _lang(nak_meta["overview"], l_code),
+                "strengths": _lang(nak_meta["strengths"], l_code),
+                "cautions_and_pitfalls": _lang(nak_meta["cautions_and_pitfalls"], l_code),
+                "beneficial_actions_and_remedies": _lang(nak_meta["beneficial_actions_and_remedies"], l_code),
+                "career_fields": _lang(nak_meta["career_fields"], l_code),
+                "rashi_name": rashi_info[f"name_{l_code}"],
             }
-            for p in chart_planets
-        ],
-        ascendant_sign_index=asc_rashi_idx,
-        ascendant_nakshatra_index=asc_nak_idx,
-    )
-    technique_result = client_nakshatra_rules.evaluate_techniques(
-        nak_idx, chart_facts, lang_pref
-    )
 
-    b_date_str = f"{payload.day:02d}-{payload.month:02d}-{payload.year}"
-    b_time_str = (
-        f"{int(hour):02d}:{minute:02d}:{second:02d} ({tz_info.offset_label}"
-        + (f" {tz_info.abbreviation}" if tz_info.abbreviation else "")
-        + ")"
-    )
+        # --- Panchang -----------------------------------------------------------
+        panchang_data = build_panchang(
+            swe, jd_ut, sun_lon, moon_lon, nak_idx, lat, lon, offset_hours, lang_pref
+        )
+        panchang = BirthPanchang(**panchang_data)
 
-    # 9. Classical Advancements: Gandanta, Pushkara, Dasha Balance, Live Daily Tara Bala, Disposition
-    gandanta_data = calculate_gandanta(moon_lon, nak_idx, pada)
-    gandanta_obj = GandantaInfo(**gandanta_data)
+        # --- Paya ---------------------------------------------------------------
+        _PAYA_NOTICE = {
+            "en": (
+                "Paya is not defined in any of the supplied resource documents, and this "
+                "value disagrees with the client's own reference report on both of its "
+                "worked charts. Treat it as unconfirmed until the intended rule is supplied."
+            ),
+            "bn": (
+                "প্রদত্ত কোনো নথিতে পায়ার সংজ্ঞা নেই, এবং এই মান ক্লায়েন্টের নিজস্ব নমুনা "
+                "রিপোর্টের দুটি কুণ্ডলীতেই মেলে না। সঠিক নিয়ম না পাওয়া পর্যন্ত এটি অনিশ্চিত ধরুন।"
+            ),
+            "hi": (
+                "प्रदत्त किसी भी दस्तावेज़ में पाया की परिभाषा नहीं है, तथा यह मान क्लाइंट की "
+                "अपनी संदर्भ रिपोर्ट की दोनों कुंडलियों से मेल नहीं खाता। सही नियम मिलने तक "
+                "इसे अपुष्ट मानें।"
+            ),
+        }
+        paya = DisputedValue(
+            value=paya_dict[lang_pref],
+            is_disputed=True,
+            notice=_PAYA_NOTICE.get(lang_pref, _PAYA_NOTICE["en"]),
+            evidence=[
+                "Client reference chart 1 (Moon in Hasta, 4th from lagna): report gives Silver, this rule gives Iron.",
+                "Client reference chart 2 (Moon in Krittika, 3rd from lagna): report gives Iron, this rule gives Copper.",
+                "Every other Avakahada field matches that reference exactly on both charts.",
+            ],
+        )
 
-    navamsha_sign = nak_meta["padas"][pada - 1]["navamsha"]
-    pushkara_data = calculate_pushkara(rashi_idx, moon_lon % 30.0, navamsha_sign, pada)
-    pushkara_obj = PushkaraInfo(**pushkara_data)
+        # --- The client's own nakshatra techniques, applied to this chart --------
+        asc_nak_idx = int(asc_lon / nak_span_deg) % 27
+        asc_offset_in_nak = asc_lon % nak_span_deg
+        asc_pada = int(asc_offset_in_nak / pada_span_deg) + 1
+        asc_nak_meta = NAKSHATRAS_MASTER[asc_nak_idx]
 
-    dasha_bal_data = calculate_dasha_balance(star_lord, offset_in_nak)
-    dasha_bal_obj = DashaBalanceAtBirth(**dasha_bal_data)
+        chart_facts = client_nakshatra_rules.build_chart_facts(
+            planets=[
+                {
+                    "name": p.name,
+                    "sign_index": p.sign_index,
+                    "nakshatra_index": NAKSHATRA_INDEX_BY_NAME.get(p.nakshatra, 0),
+                    "house": p.house,
+                }
+                for p in chart_planets
+            ],
+            ascendant_sign_index=asc_rashi_idx,
+            ascendant_nakshatra_index=asc_nak_idx,
+        )
+        technique_result = client_nakshatra_rules.evaluate_techniques(
+            nak_idx, chart_facts, lang_pref
+        )
 
-    now_dt = datetime.now(UTC)
-    jd_now = swe.julday(
-        now_dt.year, now_dt.month, now_dt.day,
-        now_dt.hour + now_dt.minute / 60.0 + now_dt.second / 3600.0,
-    )
-    daily_tb_data = calculate_daily_tara_bala(swe, jd_now, nak_idx)
-    daily_tb_obj = DailyTaraBalaInfo(**daily_tb_data)
+        b_date_str = f"{payload.day:02d}-{payload.month:02d}-{payload.year}"
+        b_time_str = (
+            f"{int(hour):02d}:{minute:02d}:{second:02d} ({tz_info.offset_label}"
+            + (f" {tz_info.abbreviation}" if tz_info.abbreviation else "")
+            + ")"
+        )
 
-    disp_data = get_nakshatra_disposition(nak_idx)
-    disp_obj = NakshatraDispositionInfo(**disp_data)
+        # 9. Classical Advancements: Gandanta, Pushkara, Dasha Balance, Live Daily Tara Bala, Disposition
+        gandanta_data = calculate_gandanta(moon_lon, nak_idx, pada)
+        gandanta_obj = GandantaInfo(**gandanta_data)
+
+        navamsha_sign = nak_meta["padas"][pada - 1]["navamsha"]
+        pushkara_data = calculate_pushkara(rashi_idx, moon_lon % 30.0, navamsha_sign, pada)
+        pushkara_obj = PushkaraInfo(**pushkara_data)
+
+        dasha_bal_data = calculate_dasha_balance(star_lord, offset_in_nak)
+        dasha_bal_obj = DashaBalanceAtBirth(**dasha_bal_data)
+
+        now_dt = datetime.now(UTC)
+        jd_now = swe.julday(
+            now_dt.year, now_dt.month, now_dt.day,
+            now_dt.hour + now_dt.minute / 60.0 + now_dt.second / 3600.0,
+        )
+        daily_tb_data = calculate_daily_tara_bala(swe, jd_now, nak_idx, sidm_constant=sidm_constant)
+        daily_tb_obj = DailyTaraBalaInfo(**daily_tb_data)
+
+        disp_data = get_nakshatra_disposition(nak_idx)
+        disp_obj = NakshatraDispositionInfo(**disp_data)
+
+        # 10. Advanced Resource & Classical Integrations
+        from app.services.astrology.nakshatra_advanced import (
+            compute_30_day_tara_calendar,
+            compute_abhijit_and_kalachakra,
+            compute_namakshar_sound_insight,
+            compute_other_planet_nakshatras,
+            compute_panchak_pair,
+            get_kalapurusha_body_part,
+        )
+        from app.services.astrology.vedic_advanced_charts import calculate_tarabala_and_milan
+
+        birth_local_dt = datetime(payload.year, payload.month, payload.day, int(hour), minute, second)
+        now_local_naive = (now_dt + timedelta(hours=offset_hours)).replace(tzinfo=None)
+        birth_wd_sun0 = (birth_local_dt.weekday() + 1) % 7
+        today_wd_sun0 = (now_local_naive.weekday() + 1) % 7
+        curr_moon_lon = float(daily_tb_data.get("current_moon_longitude", moon_lon))
+
+        kalapurusha_bp = get_kalapurusha_body_part(nak_idx, lang_pref)
+        panchak_info = compute_panchak_pair(moon_lon, birth_wd_sun0, curr_moon_lon, today_wd_sun0, lang_pref)
+        abhijit_info = compute_abhijit_and_kalachakra(
+            moon_lon=moon_lon,
+            birth_dt=birth_local_dt,
+            now_dt=now_local_naive,
+            lang=lang_pref,
+        )
+        partner_milan = calculate_tarabala_and_milan(nak_idx, lang_pref).get("milan_table", [])
+        tara_cal_30d = compute_30_day_tara_calendar(
+            swe,
+            sidm_constant,
+            nak_idx,
+            now_dt.replace(tzinfo=None),
+            offset_hours,
+            lang_pref,
+        )
+        other_planet_insights = compute_other_planet_nakshatras(
+            asc_nak_idx=asc_nak_idx,
+            facts=chart_facts,
+            moon_nak_idx=nak_idx,
+            lang=lang_pref,
+        )
+        namakshar_sound = compute_namakshar_sound_insight(
+            nak_meta["padas"][pada - 1]["namakshar_en"],
+            lang_pref,
+        )
+    finally:
+        swe.set_sid_mode(swe.SIDM_LAHIRI)
+
+    calc_warnings = [tz_info.note] if tz_info.note else []
+    if getattr(payload, "unknown_time", False):
+        calc_warnings.append(
+            "Birth time was marked unknown (12:00 PM fallback used); Ascendant, Moon degree/pada, and Dasha balance are time-sensitive."
+        )
 
     return NakshatraCalculateResponse(
         name=payload.name.strip() or "Seeker",
@@ -866,17 +936,32 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
         timezone_resolution=tz_info,
         planets=chart_planets,
         ascendant_longitude=round(asc_lon, 4),
+        ascendant_rashi_index=asc_rashi_idx,
         ascendant_rashi_name_en=RASHIS_DATA[asc_rashi_idx]["name_en"],
+        ascendant_rashi_name_bn=RASHIS_DATA[asc_rashi_idx]["name_bn"],
+        ascendant_rashi_name_hi=RASHIS_DATA[asc_rashi_idx]["name_hi"],
+        ascendant_nakshatra_index=asc_nak_idx,
         ascendant_nakshatra_name=NAKSHATRAS_DATA[asc_nak_idx]["name"],
+        ascendant_nakshatra_name_bn=asc_nak_meta["name_bn"],
+        ascendant_nakshatra_name_hi=asc_nak_meta["name_hi"],
+        ascendant_pada=asc_pada,
+        is_birth_time_estimated=bool(getattr(payload, "unknown_time", False)),
+        kalapurusha_body_part=kalapurusha_bp,
+        panchak_status=panchak_info,
+        abhijit_status=abhijit_info,
+        partner_compatibility=partner_milan,
+        thirty_day_tara_calendar=tara_cal_30d,
+        other_planet_nakshatra_insights=other_planet_insights,
+        namakshar_sound_profile=namakshar_sound,
         calculation=CalculationMeta(
             engine="swiss_ephemeris",
             engine_version=getattr(swe, "version", None),
             ephemeris="NASA JPL DE440",
             ayanamsa_key=payload.ayanamsa,
             house_system_key="whole_sign",
-            node_type="mean",
+            node_type="true" if use_true_node else "mean",
             julian_day_ut=round(jd_ut, 6),
-            warnings=[tz_info.note] if tz_info.note else [],
+            warnings=calc_warnings,
         ),
     )
 

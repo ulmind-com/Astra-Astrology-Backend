@@ -350,6 +350,14 @@ class NakshatraCalculateRequest(BaseModel):
         default="en",
         description="Preferred language for output traits, cautions, and remedies (en, bn, hi)",
     )
+    unknown_time: bool = Field(
+        default=False,
+        description="True when the native's exact birth time is unknown and noon fallback was used",
+    )
+    node_type: Literal["mean", "true"] = Field(
+        default="mean",
+        description="Lunar node convention: 'mean' (traditional) or 'true' (oscillating)",
+    )
 
 
 class NakshatraPadaDetail(BaseModel):
@@ -359,6 +367,8 @@ class NakshatraPadaDetail(BaseModel):
     rashi_name_bn: str
     rashi_name_hi: str
     navamsha_sign: str
+    navamsha_sign_bn: str | None = None
+    navamsha_sign_hi: str | None = None
     namakshar: str
     namakshar_en: str
     namakshar_bn: str
@@ -371,11 +381,18 @@ class TarabalaItem(BaseModel):
         int  # 1 to 9 (Janma, Sampat, Vipat, Kshema, Pratyak, Sadhana, Naidhana, Mitra, Param Mitra)
     )
     tara_name: str
+    tara_name_en: str | None = None
     tara_name_bn: str
     tara_name_hi: str
     is_auspicious: bool
     significance: str
+    significance_en: str | None = None
+    significance_bn: str | None = None
+    significance_hi: str | None = None
     nakshatras: list[str]
+    nakshatras_en: list[str] = Field(default_factory=list)
+    nakshatras_bn: list[str] = Field(default_factory=list)
+    nakshatras_hi: list[str] = Field(default_factory=list)
 
 
 class NakshatraTraits(BaseModel):
@@ -436,9 +453,11 @@ class NakshatraTechnique(BaseModel):
 
     technique_no: int
     theme: str
+    theme_local: str | None = None
     rule: str
     source: str  # book and technique number
     because: list[str] = Field(default_factory=list)  # why it applies to this chart
+    because_local: list[str] = Field(default_factory=list)
 
 
 class NakshatraBookReference(BaseModel):
@@ -456,13 +475,16 @@ class ClientNakshatraRules(BaseModel):
 
     nakshatra_index: int
     nakshatra_name: str
+    nakshatra_name_local: str | None = None
     has_client_source: bool
     matched: list[NakshatraTechnique] = Field(default_factory=list)
     not_matched: list[NakshatraTechnique] = Field(default_factory=list)
     total_available: int = 0
     is_afflicted: bool = False
     affliction_reasons: list[str] = Field(default_factory=list)
+    affliction_reasons_local: list[str] = Field(default_factory=list)
     book_reference: NakshatraBookReference | None = None
+    classical_techniques: list[NakshatraTechnique] = Field(default_factory=list)
     unavailable_note: str | None = None
 
 
@@ -636,8 +658,25 @@ class NakshatraCalculateResponse(BaseModel):
     # The chart the techniques were evaluated against
     planets: list[PlanetPosition] = Field(default_factory=list)
     ascendant_longitude: float | None = None
+    ascendant_rashi_index: int | None = None
     ascendant_rashi_name_en: str | None = None
+    ascendant_rashi_name_bn: str | None = None
+    ascendant_rashi_name_hi: str | None = None
+    ascendant_nakshatra_index: int | None = None
     ascendant_nakshatra_name: str | None = None
+    ascendant_nakshatra_name_bn: str | None = None
+    ascendant_nakshatra_name_hi: str | None = None
+    ascendant_pada: int | None = None
+    is_birth_time_estimated: bool = False
+
+    # Advanced Client Resource & Classical Engines
+    kalapurusha_body_part: dict[str, Any] | None = None
+    panchak_status: dict[str, Any] | None = None
+    abhijit_status: dict[str, Any] | None = None
+    partner_compatibility: list[dict[str, Any]] = Field(default_factory=list)
+    thirty_day_tara_calendar: list[dict[str, Any]] = Field(default_factory=list)
+    other_planet_nakshatra_insights: list[dict[str, Any]] = Field(default_factory=list)
+    namakshar_sound_profile: dict[str, Any] | None = None
 
 
 # =============================================================================

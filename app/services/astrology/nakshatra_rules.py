@@ -3056,13 +3056,18 @@ TARABALA_DEFINITIONS = [
 def calculate_tarabala_table(birth_nakshatra_idx: int) -> list[dict[str, Any]]:
     """Calculates the 9-Tara Tarabala mapping across all 27 nakshatras from the birth nakshatra."""
     # 9 groups, each containing 3 Nakshatras
-    groups: dict[int, list[str]] = {i: [] for i in range(1, 10)}
+    groups_en: dict[int, list[str]] = {i: [] for i in range(1, 10)}
+    groups_bn: dict[int, list[str]] = {i: [] for i in range(1, 10)}
+    groups_hi: dict[int, list[str]] = {i: [] for i in range(1, 10)}
 
     for m in range(27):
         # 1-indexed count from birth nakshatra
         count = ((m - birth_nakshatra_idx) % 27) + 1
         tara_idx = ((count - 1) % 9) + 1
-        groups[tara_idx].append(NAKSHATRAS_MASTER[m]["name_en"])
+        meta = NAKSHATRAS_MASTER[m]
+        groups_en[tara_idx].append(meta["name_en"])
+        groups_bn[tara_idx].append(meta["name_bn"])
+        groups_hi[tara_idx].append(meta["name_hi"])
 
     result: list[dict[str, Any]] = []
     for defn in TARABALA_DEFINITIONS:
@@ -3077,7 +3082,10 @@ def calculate_tarabala_table(birth_nakshatra_idx: int) -> list[dict[str, Any]]:
                 "significance": defn["significance_en"],
                 "significance_bn": defn["significance_bn"],
                 "significance_hi": defn["significance_hi"],
-                "nakshatras": groups[t_idx],
+                "nakshatras": groups_en[t_idx],
+                "nakshatras_en": groups_en[t_idx],
+                "nakshatras_bn": groups_bn[t_idx],
+                "nakshatras_hi": groups_hi[t_idx],
             }
         )
     return result
@@ -3340,6 +3348,19 @@ def calculate_gandanta(moon_lon: float, nak_idx: int, pada: int) -> dict[str, An
 # Pushkara Bhaga degree points in each of the 12 signs
 PUSHKARA_BHAGA_DEGREES = [21.0, 14.0, 18.0, 8.0, 19.0, 9.0, 24.0, 11.0, 23.0, 14.0, 19.0, 9.0]
 
+_NAVAMSHA_SIGN_NAMES_BN: dict[str, str] = {
+    "Aries": "মেষ", "Taurus": "বৃষ", "Gemini": "মিথুন", "Cancer": "কর্কট",
+    "Leo": "সিংহ", "Virgo": "কন্যা", "Libra": "তুলা", "Scorpio": "বৃশ্চিক",
+    "Sagittarius": "ধনু", "Capricorn": "মকর", "Aquarius": "কুম্ভ", "Pisces": "মীন",
+}
+
+_NAVAMSHA_SIGN_NAMES_HI: dict[str, str] = {
+    "Aries": "मेष", "Taurus": "वृषभ", "Gemini": "मिथुन", "Cancer": "कर्क",
+    "Leo": "सिंह", "Virgo": "कन्या", "Libra": "तुला", "Scorpio": "वृश्चिक",
+    "Sagittarius": "धनु", "Capricorn": "मकर", "Aquarius": "कुंभ", "Pisces": "मीन",
+}
+
+
 def calculate_pushkara(rashi_idx: int, degree_in_sign: float, navamsha_sign: str, pada: int) -> dict[str, Any]:
     """Calculates whether the Moon is in Pushkara Navamsha (24 sacred zones)
     or Pushkara Bhaga (exact royal conferring degree).
@@ -3374,8 +3395,8 @@ def calculate_pushkara(rashi_idx: int, degree_in_sign: float, navamsha_sign: str
         "is_pushkara_navamsha": is_pn,
         "is_pushkara_bhaga": is_pb,
         "navamsha_sign_en": navamsha_sign,
-        "navamsha_sign_bn": navamsha_sign,
-        "navamsha_sign_hi": navamsha_sign,
+        "navamsha_sign_bn": _NAVAMSHA_SIGN_NAMES_BN.get(navamsha_sign, navamsha_sign),
+        "navamsha_sign_hi": _NAVAMSHA_SIGN_NAMES_HI.get(navamsha_sign, navamsha_sign),
         "pada_number": pada,
         "degree_in_sign": round(degree_in_sign, 4),
         "degree_in_sign_formatted": deg_str,
@@ -3445,7 +3466,8 @@ def calculate_dasha_balance(star_lord: str, deg_in_nak: float) -> dict[str, Any]
     b_years = int(total_remain_years)
     rem_months = (total_remain_years - b_years) * 12.0
     b_months = int(rem_months)
-    b_days = int(round((rem_months - b_months) * 30.0))
+    # Use mean tropical Gregorian month (365.2425 / 12 = 30.436875) to match Dasha Calculator
+    b_days = int(round((rem_months - b_months) * 30.436875))
 
     if b_days >= 30:
         b_days -= 30
@@ -3584,12 +3606,22 @@ TARA_NAMES = [
     },
 ]
 
-def calculate_daily_tara_bala(swe_module, jd_now: float, birth_nak_idx: int) -> dict[str, Any]:
-    """Calculates live real-time Tara Bala transit from the current NASA JPL ephemeris Moon position."""
-    swe_module.set_sid_mode(swe_module.SIDM_LAHIRI)
-    calc_flags = swe_module.FLG_SIDEREAL | swe_module.FLG_SPEED
-    moon_res, _ = swe_module.calc_ut(jd_now, swe_module.MOON, calc_flags)
-    curr_moon_lon = moon_res[0] % 360.0
+def calculate_daily_tara_bala(
+    swe_module,
+    jd_now: float,
+    birth_nak_idx: int,
+    sidm_constant: int | None = None,
+) -> dict[str, Any]:
+    """Calculates live real-time Tara Bala transit in the requested sidereal ayanamsa."""
+    target_sidm = sidm_constant if sidm_constant is not None else swe_module.SIDM_LAHIRI
+    prev_mode = swe_module.current_sid_mode()[0] if hasattr(swe_module, "current_sid_mode") else swe_module.SIDM_LAHIRI
+    try:
+        swe_module.set_sid_mode(target_sidm)
+        calc_flags = swe_module.FLG_SIDEREAL | swe_module.FLG_SPEED
+        moon_res, _ = swe_module.calc_ut(jd_now, swe_module.MOON, calc_flags)
+        curr_moon_lon = moon_res[0] % 360.0
+    finally:
+        swe_module.set_sid_mode(prev_mode)
 
     nak_span = 360.0 / 27.0
     curr_nak_idx = int(curr_moon_lon / nak_span) % 27
@@ -3599,6 +3631,7 @@ def calculate_daily_tara_bala(swe_module, jd_now: float, birth_nak_idx: int) -> 
     tara_info = TARA_NAMES[step - 1]
 
     return {
+        "current_moon_longitude": round(curr_moon_lon, 4),
         "current_moon_nakshatra_index": curr_nak_idx,
         "current_moon_nakshatra_name_en": curr_meta["name_en"],
         "current_moon_nakshatra_name_bn": curr_meta["name_bn"],

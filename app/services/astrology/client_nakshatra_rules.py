@@ -906,40 +906,135 @@ def build_chart_facts(
     }
 
 
-def _is_afflicted(nak_index: int, facts: dict[str, Any]) -> tuple[bool, list[str]]:
-    """A nakshatra is afflicted when a malefic sits in it or aspects it.
+_PLANET_NAMES_LOCAL: dict[str, dict[str, str]] = {
+    "Sun": {"en": "Sun", "bn": "সূর্য", "hi": "सूर्य"},
+    "Moon": {"en": "Moon", "bn": "চন্দ্র", "hi": "चंद्र"},
+    "Mars": {"en": "Mars", "bn": "মঙ্গল", "hi": "मंगल"},
+    "Mercury": {"en": "Mercury", "bn": "বুধ", "hi": "बुध"},
+    "Jupiter": {"en": "Jupiter", "bn": "বৃহস্পতি", "hi": "गुरु"},
+    "Venus": {"en": "Venus", "bn": "শুক্র", "hi": "शुक्र"},
+    "Saturn": {"en": "Saturn", "bn": "শনি", "hi": "शनि"},
+    "Rahu": {"en": "Rahu", "bn": "রাহু", "hi": "राहु"},
+    "Ketu": {"en": "Ketu", "bn": "কেতু", "hi": "केतु"},
+    "the ascendant": {"en": "the ascendant", "bn": "লগ্ন", "hi": "लग्न"},
+}
 
-    The books also count 'the nakshatra lord is afflicted'. That needs the lord's own
-    dignity, which this calculator does not yet judge, so only the two mechanical
-    tests are applied and the reason is always reported alongside the verdict.
-    """
-    reasons: list[str] = []
+
+def _lp(name: str, lang: Lang) -> str:
+    return _PLANET_NAMES_LOCAL.get(name, {}).get(lang, name)
+
+
+def _is_afflicted(
+    nak_index: int, facts: dict[str, Any], lang: Lang = "en"
+) -> tuple[bool, list[str], list[str]]:
+    """A nakshatra is afflicted when a malefic sits in it or aspects it."""
+    reasons_en: list[str] = []
+    reasons_local: list[str] = []
     for p in facts["by_nakshatra"].get(nak_index, []):
         if p["name"] in NATURAL_MALEFICS:
-            reasons.append(f"{p['name']} is placed here")
+            pname = p["name"]
+            ploc = _lp(pname, lang)
+            reasons_en.append(f"{pname} is placed here")
+            if lang == "bn":
+                reasons_local.append(f"{ploc} এখানে অবস্থান করছে")
+            elif lang == "hi":
+                reasons_local.append(f"{ploc} यहाँ स्थित है")
+            else:
+                reasons_local.append(f"{pname} is placed here")
     for name in facts["aspected_nakshatras"].get(nak_index, []):
         if name in NATURAL_MALEFICS:
-            reasons.append(f"{name} aspects it")
-    return bool(reasons), sorted(set(reasons))
+            ploc = _lp(name, lang)
+            reasons_en.append(f"{name} aspects it")
+            if lang == "bn":
+                reasons_local.append(f"{ploc} এখানে দৃষ্টি দিচ্ছে")
+            elif lang == "hi":
+                reasons_local.append(f"{ploc} की दृष्टि यहाँ है")
+            else:
+                reasons_local.append(f"{name} aspects it")
+    # Deduplicate preserving order
+    en_sorted = sorted(set(reasons_en))
+    loc_seen: list[str] = []
+    for item in reasons_local:
+        if item not in loc_seen:
+            loc_seen.append(item)
+    return bool(en_sorted), en_sorted, loc_seen
 
 
-def _matches(technique: dict[str, Any], nak_index: int, facts: dict[str, Any]) -> tuple[bool, list[str]]:
-    """Whether a technique's condition holds, and why."""
+def _format_why(kind: str, items: list[str], lang: Lang, extra: str = "") -> tuple[str, str]:
+    joined_en = ", ".join(items)
+    joined_loc = ", ".join(_lp(x, lang) for x in items)
+    if kind == "always":
+        en = "applies to this birth star itself"
+        loc = "এই জন্ম নক্ষত্রের নিজস্ব ফল" if lang == "bn" else "इस जन्म नक्षत्र पर स्वतः लागू" if lang == "hi" else en
+        return en, loc
+    if kind == "moon":
+        en = "the Moon is here"
+        loc = "চন্দ্র এখানে অবস্থান করছে" if lang == "bn" else "चंद्रमा यहाँ स्थित है" if lang == "hi" else en
+        return en, loc
+    if kind == "placed":
+        en = f"{joined_en} placed here"
+        loc = f"{joined_loc} এখানে অবস্থান করছে" if lang == "bn" else f"{joined_loc} यहाँ स्थित है" if lang == "hi" else en
+        return en, loc
+    if kind == "focal":
+        en = f"{joined_en} (a focal point) here"
+        loc = f"{joined_loc} (প্রধান কেন্দ্রবিন্দু) এখানে অবস্থিত" if lang == "bn" else f"{joined_loc} (प्रमुख केंद्र) यहाँ स्थित है" if lang == "hi" else en
+        return en, loc
+    if kind == "lagna":
+        en = "the ascendant falls here"
+        loc = "জন্ম লগ্ন এই নক্ষত্রে পড়েছে" if lang == "bn" else "लग्न इस नक्षत्र में स्थित है" if lang == "hi" else en
+        return en, loc
+    if kind == "aspects":
+        en = f"{joined_en} aspects it"
+        loc = f"{joined_loc} এখানে দৃষ্টিপাত করছে" if lang == "bn" else f"{joined_loc} की दृष्टि यहाँ है" if lang == "hi" else en
+        return en, loc
+    if kind == "house_lords":
+        # items are stringified ints
+        hs = sorted(int(h) for h in items)
+        en = ", ".join(f"the {h}th lord" for h in hs) + " is placed here"
+        if lang == "bn":
+            loc = ", ".join(f"{h}-ম ভাবপতি" for h in hs) + " এখানে অবস্থান করছে"
+        elif lang == "hi":
+            loc = ", ".join(f"{h}वें भाव का स्वामी" for h in hs) + " यहाँ स्थित है"
+        else:
+            loc = en
+        return en, loc
+    if kind == "in_houses":
+        en = f"{joined_en} here sits in house {extra}"
+        if lang == "bn":
+            loc = f"{joined_loc} এখানে {extra}-ম ভাবে রয়েছে"
+        elif lang == "hi":
+            loc = f"{joined_loc} यहाँ {extra}वें भाव में स्थित है"
+        else:
+            loc = en
+        return en, loc
+    return kind, kind
+
+
+def _matches(
+    technique: dict[str, Any], nak_index: int, facts: dict[str, Any], lang: Lang = "en"
+) -> tuple[bool, list[str], list[str]]:
+    """Whether a technique's condition holds, returning both English & localized reasons."""
     when = technique["when"]
     occupants = facts["by_nakshatra"].get(nak_index, [])
-    why: list[str] = []
+    why_en: list[str] = []
+    why_loc: list[str] = []
     satisfied = False
 
     if when.get("always"):
-        return True, ["applies to this birth star itself"]
+        e, l = _format_why("always", [], lang)
+        return True, [e], [l]
 
     if when.get("moon") and any(p["name"] == "Moon" for p in occupants):
         satisfied = True
-        why.append("the Moon is here")
+        e, l = _format_why("moon", [], lang)
+        why_en.append(e)
+        why_loc.append(l)
 
     if when.get("any_planet") and occupants:
         satisfied = True
-        why.append(", ".join(p["name"] for p in occupants) + " placed here")
+        e, l = _format_why("placed", [p["name"] for p in occupants], lang)
+        why_en.append(e)
+        why_loc.append(l)
 
     if when.get("key_planet"):
         key = {"Sun", "Moon", facts["lagna_lord"]}
@@ -948,52 +1043,61 @@ def _matches(technique: dict[str, Any], nak_index: int, facts: dict[str, Any]) -
             found.append("the ascendant")
         if found:
             satisfied = True
-            why.append(", ".join(found) + " (a focal point) here")
+            e, l = _format_why("focal", found, lang)
+            why_en.append(e)
+            why_loc.append(l)
 
     if when.get("lagna") and facts["ascendant_nakshatra_index"] == nak_index:
         satisfied = True
-        why.append("the ascendant falls here")
+        e, l = _format_why("lagna", [], lang)
+        why_en.append(e)
+        why_loc.append(l)
 
     if when.get("aspected") and facts["aspected_nakshatras"].get(nak_index):
         satisfied = True
-        why.append(", ".join(sorted(set(facts["aspected_nakshatras"][nak_index]))) + " aspects it")
+        e, l = _format_why("aspects", sorted(set(facts["aspected_nakshatras"][nak_index])), lang)
+        why_en.append(e)
+        why_loc.append(l)
 
     wanted_planets = when.get("planet")
     if wanted_planets:
         found = [p["name"] for p in occupants if p["name"] in wanted_planets]
         if found:
             satisfied = True
-            why.append(", ".join(found) + " placed here")
+            e, l = _format_why("placed", found, lang)
+            why_en.append(e)
+            why_loc.append(l)
 
     wanted_houses = when.get("house_lord")
     if wanted_houses:
         names = {p["name"] for p in occupants}
-        found = [h for h in wanted_houses if facts["house_lords"][h] in names]
+        found = [str(h) for h in wanted_houses if facts["house_lords"][h] in names]
         if found:
             satisfied = True
-            why.append(
-                ", ".join(f"the {h}th lord" for h in sorted(found)) + " is placed here"
-            )
+            e, l = _format_why("house_lords", found, lang)
+            why_en.append(e)
+            why_loc.append(l)
 
     if when.get("afflicted"):
-        afflicted, reasons = _is_afflicted(nak_index, facts)
+        afflicted, r_en, r_loc = _is_afflicted(nak_index, facts, lang)
         if not afflicted:
-            return False, []
+            return False, [], []
         satisfied = True
-        why.extend(reasons)
+        why_en.extend(r_en)
+        why_loc.extend(r_loc)
 
     wanted_in_houses = when.get("in_houses")
     if wanted_in_houses:
         found = [p["name"] for p in occupants if p["house"] in wanted_in_houses]
         if not found:
-            return False, []
+            return False, [], []
         satisfied = True
-        why.append(
-            ", ".join(found) + " here sits in house "
-            + "/".join(str(p["house"]) for p in occupants if p["house"] in wanted_in_houses)
-        )
+        houses_str = "/".join(str(p["house"]) for p in occupants if p["house"] in wanted_in_houses)
+        e, l = _format_why("in_houses", found, lang, extra=houses_str)
+        why_en.append(e)
+        why_loc.append(l)
 
-    return satisfied, why
+    return satisfied, why_en, why_loc
 
 
 def evaluate_techniques(
@@ -1005,7 +1109,7 @@ def evaluate_techniques(
     not_matched: list[dict[str, Any]] = []
 
     for technique in available:
-        ok, why = _matches(technique, nak_index, facts)
+        ok, why_en, why_loc = _matches(technique, nak_index, facts, lang)
         raw_theme = technique["theme"]
         th_tri = THEME_LABELS_TRI.get(raw_theme)
         theme_local = (
@@ -1021,12 +1125,13 @@ def evaluate_techniques(
             "source": technique["source"],
         }
         if ok:
-            entry["because"] = why
+            entry["because"] = why_loc if lang != "en" else why_en
+            entry["because_local"] = why_loc
             matched.append(entry)
         else:
             not_matched.append(entry)
 
-    afflicted, affliction_reasons = _is_afflicted(nak_index, facts)
+    afflicted, affliction_reasons_en, affliction_reasons_loc = _is_afflicted(nak_index, facts, lang)
     has_source = nak_index < 18
     nak_local = (
         NAKSHATRA_NAMES_BN[nak_index]
@@ -1041,7 +1146,7 @@ def evaluate_techniques(
         for technique in CLASSICAL_TECHNIQUES_19_27:
             if technique["nak"] != nak_index:
                 continue
-            ok, why = _matches(technique, nak_index, facts)
+            ok, why_en, why_loc = _matches(technique, nak_index, facts, lang)
             raw_theme = technique["theme"]
             th_tri = THEME_LABELS_TRI.get(raw_theme)
             theme_local = (
@@ -1049,13 +1154,21 @@ def evaluate_techniques(
                 if th_tri
                 else raw_theme.title()
             )
+            default_loc = (
+                f"{nak_local} নক্ষত্রের শাস্ত্রীয় যোগ"
+                if lang == "bn"
+                else f"{nak_local} नक्षत्र का शास्त्रीय फल"
+                if lang == "hi"
+                else f"Nakshatra {NAKSHATRA_NAMES[nak_index]} classical placement"
+            )
             classical_matched.append({
                 "technique_no": technique["no"],
                 "theme": raw_theme,
                 "theme_local": theme_local,
                 "rule": technique["rule"].get(lang) or technique["rule"]["en"],
                 "source": technique["source"],
-                "because": why if ok else [f"Nakshatra {NAKSHATRA_NAMES[nak_index]} classical placement"],
+                "because": (why_loc if lang != "en" else why_en) if ok else [default_loc],
+                "because_local": why_loc if ok else [default_loc],
             })
 
     return {
@@ -1067,7 +1180,8 @@ def evaluate_techniques(
         "not_matched": not_matched,
         "total_available": len(available),
         "is_afflicted": afflicted,
-        "affliction_reasons": affliction_reasons,
+        "affliction_reasons": affliction_reasons_loc if lang != "en" else affliction_reasons_en,
+        "affliction_reasons_local": affliction_reasons_loc,
         "book_reference": BOOK_REFERENCE.get(nak_index) or CLASSICAL_BOOK_REFERENCE_19_27.get(nak_index),
         "classical_techniques": classical_matched,
         "unavailable_note": None
