@@ -455,6 +455,34 @@ def _story_html(
                 ],
             )
         )
+        for sub_title, sub_rows in (
+            (
+                T("Active Antardasha (Minor)", "চলমান অন্তর্দশা (মাইনর)", "सक्रिय अंतर्दशा (माइनर)"),
+                getattr(d, "current_antardasha_periods", None) or [],
+            ),
+            (
+                T("Active Pratyantardasha (Sub-Minor)", "চলমান প্রত্যন্তর্দশা", "सक्रिय प्रत्यंतर्दशा"),
+                getattr(d, "current_pratyantardasha_periods", None) or [],
+            ),
+            (
+                T("Active Sookshma Dasha", "চলমান সূক্ষ্ম দশা", "सक्रिय सूक्ष्म दशा"),
+                getattr(d, "current_sookshma_periods", None) or [],
+            ),
+        ):
+            if sub_rows:
+                parts.append(
+                    table(
+                        [sub_title, T("From", "থেকে", "से"), T("To", "পর্যন্ত", "तक")],
+                        [
+                            [
+                                esc(tr(sr.planet, lang)),
+                                esc(num(sr.start_date, lang)),
+                                esc(num(sr.end_date, lang)),
+                            ]
+                            for sr in sub_rows
+                        ],
+                    )
+                )
     if dc:
         sandhi_detail = getattr(dc, "dasha_sandhi_details", "") or ""
         sandhi_html = f"<p class='small'>{esc(sandhi_detail)}</p>" if sandhi_detail else ""
@@ -802,6 +830,26 @@ def _story_html(
                 )
             if bnn_syn.get("progeny_summary"):
                 parts.append(f"<div class='box'>{esc(bnn_syn['progeny_summary'])}</div>")
+            for sub_lbl, rows_key in (
+                (T("BNN Love, Loyalty & Reconciliation", "ভৃগু নন্দী নাড়ী প্রেম ও বিশ্বস্ততা", "भृगु नंदी नाड़ी प्रेम व निष्ठा"), "love"),
+                (T("BNN Marital Harmony & Legal Shield", "দাম্পত্য বিবাদ, মধ্যস্থতা ও সুরক্ষা", "दांपत्य विवाद, समझौता व सुरक्षा"), "disputes"),
+                (T("BNN Progeny & Medical Deep-Dive", "বিস্তারিত সন্তান ও চিকিৎসা বিচার", "विस्तृत संतान व चिकित्सा सूत्र"), "progeny"),
+            ):
+                if rows_key == "love":
+                    merged = (bnn_syn.get("groom_love_insights") or []) + (bnn_syn.get("bride_love_insights") or [])
+                elif rows_key == "disputes":
+                    merged = (bnn_syn.get("groom_disputes_insights") or []) + (bnn_syn.get("bride_disputes_insights") or [])
+                else:
+                    merged = (bnn_syn.get("bride_progeny_insights") or []) + (bnn_syn.get("groom_progeny_insights") or [])
+                if merged:
+                    parts.append(
+                        f"<p><b>{esc(sub_lbl)}</b></p><ul>"
+                        + "".join(
+                            f"<li><b>{esc(it.get('headline', ''))}</b>: {esc(it.get('detail', ''))}</li>"
+                            for it in merged[:8]
+                        )
+                        + "</ul>"
+                    )
 
         kp_syn = adv.get("kp") or {}
         if isinstance(kp_syn, dict) and (kp_syn.get("groom") or kp_syn.get("bride")):
@@ -809,6 +857,7 @@ def _story_html(
                 f"<h3>{esc(T('KP 7th Cuspal Sub-Lord Marriage Promise', 'কেপি ৭ম কাস্পাল সাব-লর্ড বিবাহ প্রমিস', 'केपी 7वां कस्पल सब-लॉर्ड विवाह प्रॉमिस'))}</h3>"
             )
             kp_rows = []
+            kp_extras: list[str] = []
             for p_lbl, kpd in ((r.groom.name, kp_syn.get("groom")), (r.bride.name, kp_syn.get("bride"))):
                 if isinstance(kpd, dict):
                     sigs = ", ".join(num(h, lang) for h in (kpd.get("signified_houses") or []))
@@ -821,6 +870,18 @@ def _story_html(
                             esc(str(kpd.get("verdict", "-"))),
                         ]
                     )
+                    detail_bits = [
+                        x
+                        for x in (
+                            kpd.get("age_difference_note"),
+                            kpd.get("meeting_channel_note"),
+                            kpd.get("partner_profession_note"),
+                            ", ".join(kpd.get("risk_flags") or []),
+                        )
+                        if x
+                    ]
+                    if detail_bits:
+                        kp_extras.append(f"<li><b>{esc(p_lbl)}</b>: {esc(' | '.join(detail_bits))}</li>")
             if kp_rows:
                 parts.append(
                     table(
@@ -834,6 +895,8 @@ def _story_html(
                         kp_rows,
                     )
                 )
+            if kp_extras:
+                parts.append(f"<ul>{''.join(kp_extras)}</ul>")
 
         d9j = adv.get("d9_jaimini") or {}
         if isinstance(d9j, dict) and d9j:
@@ -854,6 +917,11 @@ def _story_html(
                             esc(str(d9j.get("groom_upapada", "-"))),
                             esc(str(d9j.get("bride_upapada", "-"))),
                         ],
+                        [
+                            esc(T("D9 7th Lord", "নবাংশ ৭ম পতি", "नवांश 7वां स्वामी")),
+                            esc(str(d9j.get("groom_d9_7th_lord", "-"))),
+                            esc(str(d9j.get("bride_d9_7th_lord", "-"))),
+                        ],
                     ],
                 )
             )
@@ -864,7 +932,8 @@ def _story_html(
         siddh_syn = adv.get("siddh_sutras") or {}
         g_sutras = (siddh_syn.get("groom_sutras") or []) if isinstance(siddh_syn, dict) else []
         b_sutras = (siddh_syn.get("bride_sutras") or []) if isinstance(siddh_syn, dict) else []
-        if g_sutras or b_sutras:
+        vastu_syn = (siddh_syn.get("astro_vastu_remedies") or []) if isinstance(siddh_syn, dict) else []
+        if g_sutras or b_sutras or vastu_syn:
             parts.append(
                 f"<h3>{esc(T('Siddh Jyotish Marriage Sutras', 'সিদ্ধ জ্যোতিষ বিবাহ সূত্র', 'सिद्ध ज्योतिष विवाह सूत्र'))}</h3>"
             )
@@ -878,6 +947,15 @@ def _story_html(
                         )
                         + "</ul>"
                     )
+            if vastu_syn:
+                parts.append(
+                    f"<p><b>{esc(T('Siddh Astro-Vastu & Household Harmony', 'সিদ্ধ অ্যাস্ট্রো-বাস্তু ও গৃহশান্তি', 'सिद्ध एस्ट्रो-वास्तु व गृह शांति'))}</b></p><ul>"
+                    + "".join(
+                        f"<li><b>{esc(it.get('title', ''))}</b>: {esc(it.get('description', ''))}</li>"
+                        for it in vastu_syn[:6]
+                    )
+                    + "</ul>"
+                )
 
         lk_syn = adv.get("lal_kitab") or {}
         if isinstance(lk_syn, dict) and lk_syn:
@@ -886,6 +964,16 @@ def _story_html(
             )
             if lk_syn.get("seventh_house_note"):
                 parts.append(f"<p>{esc(lk_syn['seventh_house_note'])}</p>")
+            sp_rins = lk_syn.get("stri_or_putra_rin") or []
+            gk = lk_syn.get("groom_chart_kinds") or []
+            bk = lk_syn.get("bride_chart_kinds") or []
+            if gk or bk or sp_rins:
+                parts.append(
+                    f"<p class='small'><b>{esc(T('Teva Type & Rin', 'টেওয়া ধরন ও ঋণ', 'टेवा प्रकार व ऋण'))}</b>: "
+                    f"{g_name}: {esc(', '.join(gk) or '-')}; {b_name}: {esc(', '.join(bk) or '-')}"
+                    + (f" — {esc(', '.join(sp_rins))}" if sp_rins else "")
+                    + "</p>"
+                )
             c_rems = lk_syn.get("couple_remedies") or []
             if c_rems:
                 parts.append(bullets([str(x) for x in c_rems]))

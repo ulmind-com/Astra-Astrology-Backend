@@ -213,16 +213,27 @@ def test_kundli_matching_client_reference_benchmark():
     assert res.forecast.financial_prosperity_score >= 80
     assert all("Bhakoot Dosha" not in r for r in res.forecast.remedies_guidance)
 
-    # 8. Real Sookshma Dasha & Dasha Sandhi fields populated
+    # 8. Real Sookshma Dasha, Dasha Sandhi & 4-tier sub-period schedules populated
     assert res.dasha_comparison is not None
     assert res.dasha_comparison.groom_sookshma
     assert res.dasha_comparison.bride_sookshma
     assert res.dasha_comparison.dasha_sandhi_details
+    assert len(res.dasha_comparison.groom_dasha.current_antardasha_periods) == 9
+    assert len(res.dasha_comparison.groom_dasha.current_pratyantardasha_periods) == 9
+    assert len(res.dasha_comparison.groom_dasha.current_sookshma_periods) == 9
 
-    # 9. Advanced multi-canon synastry populated
+    # 9. Advanced multi-canon synastry populated (BNN love/disputes/progeny, KP details, D9 7th lord, Siddh, Lal Kitab, Numerology)
     assert res.advanced_synastry
     for key in ("bnn", "kp", "d9_jaimini", "siddh_sutras", "lal_kitab", "numerology"):
         assert res.advanced_synastry.get(key) is not None
+    bnn_s = res.advanced_synastry["bnn"]
+    assert len(bnn_s["bride_progeny_insights"]) >= 1
+    assert "groom_love_insights" in bnn_s and "groom_disputes_insights" in bnn_s
+    assert res.advanced_synastry["kp"]["groom"]["age_difference_note"]
+    assert res.advanced_synastry["kp"]["groom"]["partner_profession_note"]
+    assert res.advanced_synastry["d9_jaimini"]["groom_d9_7th_lord"]
+    assert "astro_vastu_remedies" in res.advanced_synastry["siddh_sutras"]
+    assert "stri_or_putra_rin" in res.advanced_synastry["lal_kitab"]
 
 
 def test_vedha_three_way_and_degree_aware_vashya() -> None:

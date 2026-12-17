@@ -164,8 +164,12 @@ def _bnn_couple_synastry(
 
     b_mar_insights = _dom_insights(b_bnn, "marriage_relationship")
     g_mar_insights = _dom_insights(g_bnn, "marriage_relationship")
-    g_progeny_insights = _dom_insights(g_bnn, "progeny_children")
-    b_progeny_insights = _dom_insights(b_bnn, "progeny_children")
+    b_love_insights = _dom_insights(b_bnn, "love_loyalty")
+    g_love_insights = _dom_insights(g_bnn, "love_loyalty")
+    b_legal_insights = _dom_insights(b_bnn, "disputes_legal")
+    g_legal_insights = _dom_insights(g_bnn, "disputes_legal")
+    g_progeny_insights = _dom_insights(g_bnn, "childbirth_progeny")
+    b_progeny_insights = _dom_insights(b_bnn, "childbirth_progeny")
 
     # Cross-chart BNN Karaka synastry (BNN_Complete_Marriage_FAQ_Guide.pdf Q27)
     b_ven = int(b_raw["Venus"]["lon"] / 30.0) % 12 + 1
@@ -266,6 +270,45 @@ def _bnn_couple_synastry(
             }
         )
 
+    # In-Laws & Papa-Kartari cross check (Sun/Moon + Rahu/Ketu & malefics flanking Venus/Mars)
+    b_sun_s = int(b_raw["Sun"]["lon"] / 30.0) % 12 + 1
+    b_rah_s = int(b_raw["Rahu"]["lon"] / 30.0) % 12 + 1
+    b_ket_s = int(b_raw["Ketu"]["lon"] / 30.0) % 12 + 1
+    g_sun_s = int(g_raw["Sun"]["lon"] / 30.0) % 12 + 1
+    g_rah_s = int(g_raw["Rahu"]["lon"] / 30.0) % 12 + 1
+    g_ket_s = int(g_raw["Ketu"]["lon"] / 30.0) % 12 + 1
+
+    inlaw_caution = (
+        b_moo in (b_rah_s, b_ket_s)
+        or b_sun_s in (b_rah_s, b_ket_s)
+        or g_moo in (g_rah_s, g_ket_s)
+        or g_sun_s in (g_rah_s, g_ket_s)
+    )
+    links.append(
+        {
+            "label": _pick(lang, "In-Laws & Boundaries (Sun/Moon-Rahu)", "শ্বশুরবাড়ি ও পারিবারিক সীমানা", "ससुराल व पारिवारिक सीमाएँ"),
+            "tone": "caution" if inlaw_caution else "positive",
+            "detail": _pick(
+                lang,
+                (
+                    "Sun or Moon connects with the Rahu-Ketu axis; healthy mutual boundaries with extended/in-law families prevent outside interference."
+                    if inlaw_caution
+                    else "Sun and Moon are free from Rahu-Ketu eclipse tension, favoring supportive extended families and smooth household boundaries."
+                ),
+                (
+                    "সূর্য বা চন্দ্র রাহু-কেতু অক্ষে থাকায় উভয় পরিবারের (শ্বশুরবাড়ি) হস্তক্ষেপ এড়িয়ে স্বামী-স্ত্রীর পারস্পরিক স্বচ্ছতা বজায় রাখা শুভ।"
+                    if inlaw_caution
+                    else "সূর্য ও চন্দ্র রাহু-কেতুর পীড়ন থেকে মুক্ত থাকায় উভয় পরিবারের আন্তরিক সহযোগিতা ও শান্তি বজায় থাকবে।"
+                ),
+                (
+                    "सूर्य या चंद्रमा राहु-केतु अक्ष से जुड़े हैं; बाहरी/ससुराल पक्ष के हस्तक्षेप से बचने हेतु आपसी संवाद व सीमाएँ स्पष्ट रखें।"
+                    if inlaw_caution
+                    else "सूर्य व चंद्रमा राहु-केतु के ग्रहण प्रभाव से मुक्त हैं, जिससे परिवार व ससुराल पक्ष से अच्छा सहयोग मिलेगा।"
+                ),
+            ),
+        }
+    )
+
     cross_score = max(25, min(98, cross_score))
 
     # Joint Progeny Check (bnn_childbirth_notes.pdf: Sun/Venus from Jupiter in 1,2,3,5,7,9,11)
@@ -304,10 +347,14 @@ def _bnn_couple_synastry(
         "links": links,
         "groom_marriage_insights": b_mar_insights,
         "bride_marriage_insights": g_mar_insights,
+        "groom_love_insights": b_love_insights,
+        "bride_love_insights": g_love_insights,
+        "groom_disputes_insights": b_legal_insights,
+        "bride_disputes_insights": g_legal_insights,
         "progeny_verified": progeny_ok,
         "progeny_summary": progeny_summary,
-        "bride_progeny_insights": g_progeny_insights[:6],
-        "groom_progeny_insights": b_progeny_insights[:4],
+        "bride_progeny_insights": g_progeny_insights,
+        "groom_progeny_insights": b_progeny_insights,
     }
 
 
@@ -332,13 +379,20 @@ def _kp_person_marriage(data: dict[str, Any], placidus_cusps: list[float], lang:
                     return i + 1
         return 1
 
+    cusp4_lon = placidus_cusps[3] % 360.0
+    cusp5_lon = placidus_cusps[4] % 360.0
+    _, c4_star, c4_sub, _, _ = _get_star_and_sub_lord(cusp4_lon)
+    _, c5_star, c5_sub, _, _ = _get_star_and_sub_lord(cusp5_lon)
+
     cusp_signs = [int((c % 360.0) / 30.0) % 12 + 1 for c in placidus_cusps]
     planet_sigs: dict[str, set[int]] = {}
     planet_star: dict[str, str] = {}
+    planet_sign: dict[str, int] = {}
     for pname in ("Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"):
         lon = raw[pname]["lon"]
         occ_h = _placidus_house(lon)
         s_num = int(lon / 30.0) % 12 + 1
+        planet_sign[pname] = s_num
         _, star_l, _, _, _ = _get_star_and_sub_lord(lon)
         planet_star[pname] = star_l
         owned = {
@@ -346,7 +400,6 @@ def _kp_person_marriage(data: dict[str, Any], placidus_cusps: list[float], lang:
             for h in range(12)
             if SIGN_LORDS[(cusp_signs[h] - 1) % 12] == pname
         }
-        # Rahu/Ketu represent their sign lord
         if pname in ("Rahu", "Ketu"):
             sl = SIGN_LORDS[(s_num - 1) % 12]
             owned.update(
@@ -356,21 +409,29 @@ def _kp_person_marriage(data: dict[str, Any], placidus_cusps: list[float], lang:
             )
         planet_sigs[pname] = {occ_h} | owned
 
+    def _csl_chain(sub_l: str, star_l: str) -> set[int]:
+        sigs = set(planet_sigs.get(sub_l, set()))
+        s_of_sub = planet_star.get(sub_l)
+        if s_of_sub:
+            sigs |= planet_sigs.get(s_of_sub, set())
+        if star_l:
+            sigs |= planet_sigs.get(star_l, set())
+        return sigs
+
     csl_sigs = set(planet_sigs.get(c7_sub, set()))
     star_of_csl = planet_star.get(c7_sub)
     if star_of_csl:
         csl_sigs |= planet_sigs.get(star_of_csl, set())
     all_sigs = sorted(csl_sigs)
+    c4_sigs = _csl_chain(c4_sub, c4_star)
+    c5_sigs = _csl_chain(c5_sub, c5_star)
 
     fav_hits = sorted(h for h in (2, 7, 11) if h in csl_sigs)
     love_hits = sorted(h for h in (5, 7, 11) if h in csl_sigs)
     neg_hits = sorted(h for h in (1, 6, 10, 12) if h in csl_sigs)
 
     if 7 in csl_sigs or (2 in csl_sigs and 11 in csl_sigs):
-        if len(neg_hits) >= 3 and 7 not in csl_sigs:
-            band = "mixed"
-        else:
-            band = "promised"
+        band = "mixed" if (len(neg_hits) >= 3 and 7 not in csl_sigs) else "promised"
     elif fav_hits:
         band = "mixed"
     elif neg_hits:
@@ -382,6 +443,48 @@ def _kp_person_marriage(data: dict[str, Any], placidus_cusps: list[float], lang:
         style = _pick(lang, "Love / Self-Choice Affinity (5-7-11)", "প্রেম / নিজের পছন্দে বিবাহ যোগ (৫-৭-১১)", "प्रेम / स्वयं-चयन विवाह योग (5-7-11)")
     else:
         style = _pick(lang, "Traditional / Family-Supported Alliance", "পারিবারিক সম্মতিতে শুভ বিবাহ যোগ", "पारिवारिक सहमति से शुभ विवाह")
+
+    # KP Age Gap rule (KP Hidden Secrets p.49)
+    if c7_sub == "Saturn":
+        age_gap = _pick(lang, "Larger age difference (7th CSL Saturn)", "বয়সের বড় ব্যবধানের যোগ (৭ম CSL শনি)", "बड़ा आयु अंतर संभावित (7वां CSL शनि)")
+    elif c7_sub in ("Rahu", "Ketu"):
+        age_gap = _pick(lang, "Unconventional / inter-background match (7th CSL Rahu/Ketu)", "ভিন্ন সংস্কৃতি/পরিবেশ থেকে সঙ্গী (৭ম CSL রাহু/কেতু)", "अपरंपरागत / भिन्न पृष्ठभूमि योग (7वां CSL राहु/केतु)")
+    else:
+        age_gap = _pick(lang, "Normal age difference ~3–4 years", "স্বাভাবিক বয়সের ব্যবধান (~৩–৪ বছর)", "सामान्य आयु अंतर (~3–4 वर्ष)")
+
+    # KP Where / How Partner Meets (p.48)
+    meet_parts: list[str] = []
+    if 4 in csl_sigs:
+        meet_parts.append(_pick(lang, "Same locality/hometown (4th)", "একই শহর বা পরিচিত এলাকা (৪র্থ)", "समान क्षेत्र/निवास से (चौथा भाव)"))
+    if 3 in csl_sigs and (c7_sub == "Mercury" or star_of_csl == "Mercury"):
+        meet_parts.append(_pick(lang, "Online/matrimonial/media (3rd+Mercury)", "অনলাইন/ম্যাট্রিমনিয়াল/মিডিয়া (৩য়+বুধ)", "ऑनलाइन/मैट्रिमोनियल/मीडिया (तीसरा+बुध)"))
+    if 3 in csl_sigs and (c7_sub == "Venus" or star_of_csl == "Venus"):
+        meet_parts.append(_pick(lang, "Social circle / marriage event (3rd+Venus)", "সামাজিক বা বিবাহ অনুষ্ঠান (৩য়+শুক্র)", "सामाजिक समारोह / विवाह मंडल (तीसरा+शुक्र)"))
+    if 9 in csl_sigs or 12 in csl_sigs:
+        meet_parts.append(_pick(lang, "Long-distance / foreign connection (9th/12th)", "দূরবর্তী বা প্রবাসী সংযোগ (৯ম/১২শ)", "दूरस्थ या विदेशी संपर्क (9वां/12वां)"))
+    meeting_note = "; ".join(meet_parts) if meet_parts else _pick(lang, "Family / mutual acquaintance network", "পরিবার বা পরিচিতজনদের মাধ্যমে", "परिवार या परिचितों के माध्यम से")
+
+    # KP Working Partner & Profession (4th CSL -> 4, 8, 12) (p.48)
+    working_partner = all(h in c4_sigs for h in (4, 8, 12)) or (10 in c4_sigs and 6 in c4_sigs)
+    prof_note = _pick(
+        lang,
+        f"4th CSL {_pl(c4_sub, 'en')} links houses {', '.join(str(x) for x in sorted(c4_sigs))}" + (" — indicates an earning/working spouse." if working_partner else " — domestic & career balance supported."),
+        f"৪র্থ CSL {_pl(c4_sub, 'bn')} ({', '.join(str(x) for x in sorted(c4_sigs))} ভাব)" + (" — কর্মজীবী বা উপার্জনশীল জীবনসঙ্গীর যোগ।" if working_partner else " — গৃহ ও কর্মজীবনের সুন্দর ভারসাম্য।"),
+        f"चौथा CSL {_pl(c4_sub, 'hi')} ({', '.join(str(x) for x in sorted(c4_sigs))} भाव)" + (" — कार्यरत/कमाने वाले जीवनसाथी का योग।" if working_partner else " — घर व करियर में संतुलन।"),
+    )
+
+    # KP Dual-Sign Second Marriage / Delay / Breakup Guard (p.46-48)
+    dual_signs = {3, 6, 9, 12}
+    dual_c7 = (planet_sign.get(c7_sub, 1) in dual_signs) or c7_sub == "Mercury" or star_of_csl == "Mercury"
+    risk_flags: list[str] = []
+    if all(h in csl_sigs for h in (4, 6, 10)):
+        risk_flags.append(_pick(lang, "Delay factor (4-6-10)", "বিবাহে বিলম্ব যোগ (৪-৬-১০)", "विलंब कारक (4-6-10)"))
+    if 4 in planet_sigs.get(star_of_csl or "", set()):
+        risk_flags.append(_pick(lang, "Pre-marriage proposal hesitation (4th in star)", "বিয়ের আগে প্রস্তাব বা সম্পর্কে দ্বিধা (নক্ষত্রে ৪র্থ)", "विवाह पूर्व अड़चन सतर्कता (नक्षत्र में चौथा)"))
+    if all(h in c5_sigs for h in (6, 12)):
+        risk_flags.append(_pick(lang, "5th CSL 6-12 romance test", "প্রেম সম্পর্কে ধৈর্যের পরীক্ষা (৫ম CSL ৬-১২)", "प्रेम संबंध परीक्षा (पांचवाँ CSL 6-12)"))
+    if dual_c7 and all(h in csl_sigs for h in (6, 10, 12)):
+        risk_flags.append(_pick(lang, "Dual-sign/Mercury + 6-10-12: careful counseling", "দ্বৈত/বুধ + ৬-১০-১২: পারস্পরিক বোঝাপড়া জরুরি", "द्विस्वभाव/बुध + 6-10-12: परामर्श आवश्यक"))
 
     verdict = {
         "promised": _pick(
@@ -414,6 +517,10 @@ def _kp_person_marriage(data: dict[str, Any], placidus_cusps: list[float], lang:
         "caution_houses": neg_hits,
         "promise_band": band,
         "marriage_style": style,
+        "age_difference_note": age_gap,
+        "meeting_channel_note": meeting_note,
+        "partner_profession_note": prof_note,
+        "risk_flags": risk_flags,
         "verdict": verdict,
     }
 
@@ -456,7 +563,19 @@ def _d9_jaimini_synastry(boy_data: dict[str, Any], girl_data: dict[str, Any], la
     b_ul = _upapada_sign(b_raw, b_asc)
     g_ul = _upapada_sign(g_raw, g_asc)
 
-    # Navamsa (D9) Venus & Mars cross-chart aspect
+    # Navamsa (D9) Venus & Mars cross-chart aspect + D9 7th Lord strength
+    b_d9_asc = int(b_raw["Asc"]["lon"] / (360.0 / 108.0)) % 12 + 1
+    g_d9_asc = int(g_raw["Asc"]["lon"] / (360.0 / 108.0)) % 12 + 1
+    b_d9_7_sign = ((b_d9_asc - 1 + 6) % 12) + 1
+    g_d9_7_sign = ((g_d9_asc - 1 + 6) % 12) + 1
+    b_d9_7_lord = SIGN_LORDS[(b_d9_7_sign - 1) % 12]
+    g_d9_7_lord = SIGN_LORDS[(g_d9_7_sign - 1) % 12]
+    b_d9_7_lord_sign = int(b_raw[b_d9_7_lord]["lon"] / (360.0 / 108.0)) % 12 + 1
+    g_d9_7_lord_sign = int(g_raw[g_d9_7_lord]["lon"] / (360.0 / 108.0)) % 12 + 1
+    b_d9_7_lord_h = _dist(b_d9_asc, b_d9_7_lord_sign)
+    g_d9_7_lord_h = _dist(g_d9_asc, g_d9_7_lord_sign)
+    d9_7_lord_good = b_d9_7_lord_h not in (6, 8, 12) and g_d9_7_lord_h not in (6, 8, 12)
+
     b_d9_ven = int(b_raw["Venus"]["lon"] / (360.0 / 108.0)) % 12 + 1
     g_d9_mar = int(g_raw["Mars"]["lon"] / (360.0 / 108.0)) % 12 + 1
     d9_dist = _dist(b_d9_ven, g_d9_mar)
@@ -465,7 +584,14 @@ def _d9_jaimini_synastry(boy_data: dict[str, Any], girl_data: dict[str, Any], la
     ul_cross_good = _dist(b_ul, g_asc) in (1, 5, 7, 9) or _dist(g_ul, b_asc) in (1, 5, 7, 9) or _dist(b_ul, g_ul) in (1, 5, 7, 9)
     dk_cross_good = _dist(b_dk_sign, g_dk_sign) in (1, 5, 7, 9, 3, 11)
 
-    score = 50 + (20 if lagna_good else 0) + (15 if d9_good else 5) + (10 if ul_cross_good else 0) + (5 if dk_cross_good else 0)
+    score = (
+        45
+        + (18 if lagna_good else 0)
+        + (14 if d9_good else 4)
+        + (10 if d9_7_lord_good else 0)
+        + (8 if ul_cross_good else 0)
+        + (5 if dk_cross_good else 0)
+    )
 
     return {
         "score": min(98, score),
@@ -480,13 +606,15 @@ def _d9_jaimini_synastry(boy_data: dict[str, Any], girl_data: dict[str, Any], la
         "bride_darakaraka": f"{_pl(g_dk, lang)} ({_sign_name(g_dk_sign, lang)}, {g_dk_deg}°)",
         "groom_upapada": _sign_name(b_ul, lang),
         "bride_upapada": _sign_name(g_ul, lang),
+        "groom_d9_7th_lord": f"{_pl(b_d9_7_lord, lang)} (D9 H{b_d9_7_lord_h}, {_sign_name(b_d9_7_lord_sign, lang)})",
+        "bride_d9_7th_lord": f"{_pl(g_d9_7_lord, lang)} (D9 H{g_d9_7_lord_h}, {_sign_name(g_d9_7_lord_sign, lang)})",
         "ul_cross_good": ul_cross_good,
         "d9_venus_mars_distance": d9_dist,
         "d9_note": _pick(
             lang,
-            f"Navamsa (D9) Groom Venus in {_sign_name(b_d9_ven, 'en')} & Bride Mars in {_sign_name(g_d9_mar, 'en')} ({d9_dist}th axis — {'supportive' if d9_good else 'needs warmth'}).",
-            f"নবাংশে (D9) বরের শুক্র ({_sign_name(b_d9_ven, 'bn')}) ও কনের মঙ্গল ({_sign_name(g_d9_mar, 'bn')}) {d9_dist}-ম স্থানে ({'আত্মিক সামঞ্জস্য শুভ' if d9_good else 'আন্তরিকতা ও ধৈর্য জরুরি'})।",
-            f"नवांश (D9) में वर शुक्र ({_sign_name(b_d9_ven, 'hi')}) व वधू मंगल ({_sign_name(g_d9_mar, 'hi')}) {d9_dist}वें अक्ष में हैं ({'आंतरिक सामंजस्य शुभ' if d9_good else 'संवाद बनाए रखें'})।",
+            f"Navamsa (D9) 7th Lords in H{b_d9_7_lord_h}/H{g_d9_7_lord_h}; Groom Venus ({_sign_name(b_d9_ven, 'en')}) & Bride Mars ({_sign_name(g_d9_mar, 'en')}) at {d9_dist}th axis ({'supportive' if d9_good else 'needs warmth'}).",
+            f"নবাংশ (D9) ৭ম পতি H{b_d9_7_lord_h}/H{g_d9_7_lord_h} ভাবে; বরের শুক্র ({_sign_name(b_d9_ven, 'bn')}) ও কনের মঙ্গল ({_sign_name(g_d9_mar, 'bn')}) {d9_dist}-ম স্থানে ({'আত্মিক সামঞ্জস্য শুভ' if d9_good else 'আন্তরিকতা জরুরি'})।",
+            f"नवांश (D9) 7वें स्वामी H{b_d9_7_lord_h}/H{g_d9_7_lord_h} में; वर शुक्र ({_sign_name(b_d9_ven, 'hi')}) व वधू मंगल ({_sign_name(g_d9_mar, 'hi')}) {d9_dist}वें अक्ष में ({'आंतरिक सामंजस्य शुभ' if d9_good else 'संवाद बनाए रखें'})।",
         ),
     }
 
@@ -513,7 +641,7 @@ def _siddh_marriage_sutras(
         "family",
     )
 
-    def _filter(data: dict[str, Any], p_in: Any, gender: str) -> list[dict[str, str]]:
+    def _filter(data: dict[str, Any], p_in: Any, gender: str) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
         res = evaluate_kundli_siddh_sutras(
             d1_asc_sign=data["quad_charts"].d1_asc_sign,
             d1_planets=data["quad_charts"].d1_planets,
@@ -533,16 +661,36 @@ def _siddh_marriage_sutras(
                         "rule_ref": str(s.get("rule_ref") or ""),
                     }
                 )
-        return matched[:5]
+        vastu_items: list[dict[str, str]] = []
+        for v in (res.get("astro_vastu") or []) + (res.get("remedies") or []):
+            vastu_items.append(
+                {
+                    "title": str(v.get("title") or ""),
+                    "description": str(v.get("description") or ""),
+                    "rule_ref": str(v.get("rule_ref") or ""),
+                }
+            )
+        return matched, vastu_items
+
+    g_s, g_v = _filter(boy_data, groom_input, "male")
+    b_s, b_v = _filter(girl_data, bride_input, "female")
+    seen_v: set[str] = set()
+    joint_vastu: list[dict[str, str]] = []
+    for it in g_v + b_v:
+        t = it["title"]
+        if t and t not in seen_v:
+            seen_v.add(t)
+            joint_vastu.append(it)
 
     return {
-        "groom_sutras": _filter(boy_data, groom_input, "male"),
-        "bride_sutras": _filter(girl_data, bride_input, "female"),
+        "groom_sutras": g_s,
+        "bride_sutras": b_s,
+        "astro_vastu_remedies": joint_vastu,
     }
 
 
 def _lal_kitab_couple(boy_data: dict[str, Any], girl_data: dict[str, Any], lang: str) -> dict[str, Any]:
-    from app.services.astrology.lal_kitab_engine import debts
+    from app.services.astrology.lal_kitab_engine import chart_kinds, debts, dormancy
 
     def _houses_map(data: dict[str, Any]) -> dict[str, int]:
         out: dict[str, int] = {}
@@ -555,6 +703,10 @@ def _lal_kitab_couple(boy_data: dict[str, Any], girl_data: dict[str, Any], lang:
     g_h = _houses_map(girl_data)
     b_debts = debts(b_h, lang)
     g_debts = debts(g_h, lang)
+    b_kinds = chart_kinds(b_h, lang)
+    g_kinds = chart_kinds(g_h, lang)
+    b_ven_sleep = dormancy("venus", b_h).get("status") == "sleeping"
+    g_ven_sleep = dormancy("venus", g_h).get("status") == "sleeping"
 
     key_remedies: list[str] = []
     for d in b_debts + g_debts:
@@ -562,21 +714,36 @@ def _lal_kitab_couple(boy_data: dict[str, Any], girl_data: dict[str, Any], lang:
         if rem and rem not in key_remedies:
             key_remedies.append(rem)
 
+    stri_putra_flags: list[str] = []
+    for role_lbl, d_list in (("Groom", b_debts), ("Bride", g_debts)):
+        for d in d_list:
+            did = str(d.get("id") or "").lower()
+            if did in ("stri", "putra", "matri", "pitri"):
+                stri_putra_flags.append(f"{role_lbl}: {d['name']}")
+
     # 7th house state
     b_7 = [k.title() for k, v in b_h.items() if v == 7]
     g_7 = [k.title() for k, v in g_h.items() if v == 7]
+    sleep_flag = (
+        _pick(lang, "Venus awakened by spouse link or house-7 care advised.", "শুক্র/৭ম ভাব জাগ্রত রাখতে উপায় শুভ।", "शुक्र/सप्तम भाव जागरण उपाय लाभकारी।")
+        if (b_ven_sleep or g_ven_sleep)
+        else _pick(lang, "Venus & 7th house remain actively supported.", "উভয়ের শুক্র ও ৭ম ভাব সক্রিয়।", "दोनों के शुक्र व सप्तम भाव सक्रिय हैं।")
+    )
     sleeping_7th_note = _pick(
         lang,
-        f"7th house occupants — Groom: {', '.join(_pl(x, 'en') for x in b_7) or 'Empty (check Venus/Mercury)'}; Bride: {', '.join(_pl(x, 'en') for x in g_7) or 'Empty (check Mars/Venus)'}.",
-        f"৭ম ভাবে গ্রহ — বর: {', '.join(_pl(x, 'bn') for x in b_7) or 'খালি (শুক্র/বুধের উপায় কার্যকর)'}; কনে: {', '.join(_pl(x, 'bn') for x in g_7) or 'খালি (মঙ্গল/শুক্রের উপায় কার্যকর)'}।",
-        f"7वें भाव में ग्रह — वर: {', '.join(_pl(x, 'hi') for x in b_7) or 'रिक्त (शुक्र/बुध उपाय लाभकारी)'}; वधू: {', '.join(_pl(x, 'hi') for x in g_7) or 'रिक्त (मंगल/शुक्र उपाय लाभकारी)'}।",
+        f"7th house — Groom: {', '.join(_pl(x, 'en') for x in b_7) or 'Empty (Soya H7)'}; Bride: {', '.join(_pl(x, 'en') for x in g_7) or 'Empty (Soya H7)'}. {sleep_flag}",
+        f"৭ম ভাব — বর: {', '.join(_pl(x, 'bn') for x in b_7) or 'খালি (সুপ্ত ৭ম ভাব)'}; কনে: {', '.join(_pl(x, 'bn') for x in g_7) or 'খালি (সুপ্ত ৭ম ভাব)'}। {sleep_flag}",
+        f"7वाँ भाव — वर: {', '.join(_pl(x, 'hi') for x in b_7) or 'रिक्त (सुप्त सप्तम)'}; वधू: {', '.join(_pl(x, 'hi') for x in g_7) or 'रिक्त (सुप्त सप्तम)'}। {sleep_flag}",
     )
 
     return {
         "groom_debts": [{"name": d["name"], "remedy": d["remedy"], "source": d["source"]} for d in b_debts],
         "bride_debts": [{"name": d["name"], "remedy": d["remedy"], "source": d["source"]} for d in g_debts],
+        "groom_chart_kinds": [str(k.get("name") or "") for k in b_kinds],
+        "bride_chart_kinds": [str(k.get("name") or "") for k in g_kinds],
+        "stri_or_putra_rin": stri_putra_flags,
         "seventh_house_note": sleeping_7th_note,
-        "couple_remedies": key_remedies[:5],
+        "couple_remedies": key_remedies,
     }
 
 

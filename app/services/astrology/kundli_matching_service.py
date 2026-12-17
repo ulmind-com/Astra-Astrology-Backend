@@ -764,9 +764,12 @@ def _compute_person_vimshottari_dasha(m_lon: float, birth_moment: datetime) -> P
     balance_days = rem_fraction * start_span_years * 365.25
     now = datetime.now(UTC)
 
-    # Build sequence of Mahadashas from birth
+    # Build sequence of Mahadashas from birth plus full 4-tier active AD/PD/Sookshma schedules
     current_dt = birth_moment
     seq_items: list[DashaPeriodItem] = []
+    ad_periods: list[DashaPeriodItem] = []
+    pd_periods: list[DashaPeriodItem] = []
+    sd_periods: list[DashaPeriodItem] = []
     curr_md = start_lord
     curr_ad = start_lord
     curr_pd = start_lord
@@ -799,20 +802,48 @@ def _compute_person_vimshottari_dasha(m_lon: float, birth_moment: datetime) -> P
                 ad_l = DASHA_ORDER[(ad_lord_start_idx + j) % 9]
                 ad_dur = (md_years * DASHA_YEARS[ad_l] * 365.25) / TOTAL_DASHA_YEARS
                 ad_end = ad_start + timedelta(days=ad_dur)
+                ad_periods.append(
+                    DashaPeriodItem(
+                        level="Antardasha (Minor)",
+                        planet=ad_l,
+                        start_date=ad_start.strftime("%d-%m-%Y"),
+                        end_date=ad_end.strftime("%d-%m-%Y"),
+                    )
+                )
                 if ad_start <= now <= ad_end:
                     curr_ad = ad_l
-                    # Find Pratyantardasha within current Antardasha
                     pd_start = ad_start
                     pd_lord_start_idx = DASHA_ORDER.index(ad_l)
                     for k in range(9):
                         pd_l = DASHA_ORDER[(pd_lord_start_idx + k) % 9]
                         pd_dur = (ad_dur * DASHA_YEARS[pd_l]) / TOTAL_DASHA_YEARS
                         pd_end = pd_start + timedelta(days=pd_dur)
+                        pd_periods.append(
+                            DashaPeriodItem(
+                                level="Pratyantardasha (Sub-Minor)",
+                                planet=pd_l,
+                                start_date=pd_start.strftime("%d-%m-%Y"),
+                                end_date=pd_end.strftime("%d-%m-%Y"),
+                            )
+                        )
                         if pd_start <= now <= pd_end:
                             curr_pd = pd_l
-                            break
+                            sd_start = pd_start
+                            sd_lord_start_idx = DASHA_ORDER.index(pd_l)
+                            for m in range(9):
+                                sd_l = DASHA_ORDER[(sd_lord_start_idx + m) % 9]
+                                sd_dur = (pd_dur * DASHA_YEARS[sd_l]) / TOTAL_DASHA_YEARS
+                                sd_end = sd_start + timedelta(days=sd_dur)
+                                sd_periods.append(
+                                    DashaPeriodItem(
+                                        level="Sookshma Dasha",
+                                        planet=sd_l,
+                                        start_date=sd_start.strftime("%d-%m-%Y"),
+                                        end_date=sd_end.strftime("%d-%m-%Y"),
+                                    )
+                                )
+                                sd_start = sd_end
                         pd_start = pd_end
-                    break
                 ad_start = ad_end
 
         current_dt = md_end_dt
@@ -823,6 +854,9 @@ def _compute_person_vimshottari_dasha(m_lon: float, birth_moment: datetime) -> P
         current_antardasha=curr_ad,
         current_pratyantardasha=curr_pd,
         dasha_sequence=seq_items,
+        current_antardasha_periods=ad_periods,
+        current_pratyantardasha_periods=pd_periods,
+        current_sookshma_periods=sd_periods,
     )
 
 

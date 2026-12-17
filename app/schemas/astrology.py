@@ -1911,6 +1911,9 @@ class PersonDashaOverview(BaseModel):
     current_antardasha: str = ""
     current_pratyantardasha: str = ""
     dasha_sequence: list[DashaPeriodItem] = Field(default_factory=list)
+    current_antardasha_periods: list[DashaPeriodItem] = Field(default_factory=list)
+    current_pratyantardasha_periods: list[DashaPeriodItem] = Field(default_factory=list)
+    current_sookshma_periods: list[DashaPeriodItem] = Field(default_factory=list)
 
 
 class DashaComparisonResult(BaseModel):
