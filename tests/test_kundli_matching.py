@@ -180,6 +180,11 @@ def test_kundli_matching_client_reference_benchmark():
     assert res.bride.janam_rasi == "Taurus"
     assert res.bride.janam_nakshatra == "Krittika"
 
+    # The reference calls Sanjay (10.5%) not Manglik and Neha (16%) "less effective",
+    # and its match result says neither is Manglik: "This match is recommended".
+    assert res.doshas.manglik_match is True
+    assert res.manglik_detail["bride_severity"] in ("none", "mild")
+
     # 2. Ashtakoot Milan: exactly 21 / 36 points in client reference report!
     assert res.total_received == 21.0
     assert res.total_out_of == 36.0

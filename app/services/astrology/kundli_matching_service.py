@@ -44,7 +44,7 @@ from app.schemas.astrology import (
 from app.services.astrology.house_utils import sidereal_houses
 from app.services.astrology.doshas import assess_manglik, manglik_match
 from app.services.astrology.kp_calculator import _get_star_and_sub_lord
-from app.services.astrology.kundli_matching_synastry import build_couple_advanced_synastry
+from app.services.astrology.kundli_matching_synastry import _pl, build_couple_advanced_synastry
 from app.services.astrology.timezone_resolver import resolve as resolve_timezone
 
 UTC = dt_timezone.utc
@@ -877,7 +877,7 @@ def _evaluate_dasha_sandhi(
             except ValueError:
                 continue
             if now - timedelta(days=180) <= dt <= horizon:
-                out.append((dt, f"{seq[idx].planet}->{seq[idx + 1].planet}"))
+                out.append((dt, f"{_pl(seq[idx].planet, lang)}->{_pl(seq[idx + 1].planet, lang)}"))
         return out
 
     b_tr = _transitions(boy_dasha.dasha_sequence)
@@ -2072,10 +2072,10 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
 
     if payload.language == "bn":
         dasha_verd = "দশা সন্ধি সতর্কতা সহ দশা বিশ্লেষণ" if sandhi_present else "অনুকূল দশা চক্র ও গ্রহের শুভ প্রবাহ"
-        dasha_desc = f"বরের বর্তমানে {b_dasha.current_mahadasha} মহাদশা ({b_dasha.current_antardasha} অন্তর্দশা) এবং কনের {g_dasha.current_mahadasha} মহাদশা ({g_dasha.current_antardasha} অন্তর্দশা) চলমান। {sandhi_details}"
+        dasha_desc = f"বরের বর্তমানে {_pl(b_dasha.current_mahadasha, 'bn')} মহাদশা ({_pl(b_dasha.current_antardasha, 'bn')} অন্তর্দশা) এবং কনের {_pl(g_dasha.current_mahadasha, 'bn')} মহাদশা ({_pl(g_dasha.current_antardasha, 'bn')} অন্তর্দশা) চলমান। {sandhi_details}"
     elif payload.language == "hi":
         dasha_verd = "दशा संधि सतर्कता सहित दशा विश्लेषण" if sandhi_present else "अनुकूल दशा चक्र एवं शुभ ग्रहीय प्रभाव"
-        dasha_desc = f"वर की वर्तमान में {b_dasha.current_mahadasha} महादशा ({b_dasha.current_antardasha} अंतर्दशा) एवं वधू की {g_dasha.current_mahadasha} महादशा ({g_dasha.current_antardasha} अंतर्दशा) चल रही है। {sandhi_details}"
+        dasha_desc = f"वर की वर्तमान में {_pl(b_dasha.current_mahadasha, 'hi')} महादशा ({_pl(b_dasha.current_antardasha, 'hi')} अंतर्दशा) एवं वधू की {_pl(g_dasha.current_mahadasha, 'hi')} महादशा ({_pl(g_dasha.current_antardasha, 'hi')} अंतर्दशा) चल रही है। {sandhi_details}"
     else:
         dasha_verd = "Dasha Sandhi Caution Advised" if sandhi_present else "Harmonious Dasha Progression"
         dasha_desc = f"Groom undergoes {b_dasha.current_mahadasha}/{b_dasha.current_antardasha} while Bride undergoes {g_dasha.current_mahadasha}/{g_dasha.current_antardasha}. {sandhi_details}"

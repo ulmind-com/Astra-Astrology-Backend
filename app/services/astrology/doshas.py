@@ -362,22 +362,34 @@ def manglik_match(groom: ManglikResult, bride: ManglikResult, lang: Lang = "en")
     The client's reference states the principle plainly: when the dosha is cancelled
     on both sides, or absent on both, the match is unaffected.
     """
-    both_clear = not groom.is_manglik and not bride.is_manglik
-    both_manglik = groom.is_manglik and bride.is_manglik
-    one_sided = groom.is_manglik != bride.is_manglik
+    # For matching, only a moderate or strong affliction counts. The client's
+    # reference report calls a 16% chart "present, however less effective" on its
+    # own page, yet its match result says "nor is the girl a Manglik ... This match
+    # is recommended". A mild chart is named in the text but is never an obstacle.
+    g_counts = groom.severity in ("moderate", "strong")
+    b_counts = bride.severity in ("moderate", "strong")
+    both_manglik = g_counts and b_counts
+    one_sided = g_counts != b_counts
 
-    if both_clear:
-        key = "both_clear"
-    elif both_manglik:
+    if both_manglik:
         key = "both_manglik"
-    else:
+    elif one_sided:
         key = "one_sided"
+    elif groom.is_manglik or bride.is_manglik:
+        key = "mild_only"
+    else:
+        key = "both_clear"
 
     text = {
         "both_clear": {
             "en": "Neither chart carries a Manglik affliction, so it has no bearing on this match.",
             "bn": "কোনো কুণ্ডলীতেই মাঙ্গলিক দোষ নেই, তাই এই মিলনে এর কোনো প্রভাব নেই।",
             "hi": "किसी भी कुंडली में मांगलिक दोष नहीं है, अतः इस मिलन पर इसका कोई प्रभाव नहीं।",
+        },
+        "mild_only": {
+            "en": "Any Manglik influence here is mild, so it does not count against this match.",
+            "bn": "এখানে মাঙ্গলিক প্রভাব সামান্য, তাই এই মিলনে এটি বাধা হিসেবে গণ্য হয় না।",
+            "hi": "यहाँ मांगलिक प्रभाव अल्प है, अतः इस मिलन में यह बाधा नहीं माना जाता।",
         },
         "both_manglik": {
             "en": "Both charts carry the affliction. Classically a Manglik pairing offsets itself, so it is not treated as an obstacle here.",
