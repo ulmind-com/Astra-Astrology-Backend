@@ -1042,6 +1042,7 @@ async def get_daily_horoscope_get(
     latitude: float = Query(default=22.5726, ge=-90.0, le=90.0),
     longitude: float = Query(default=88.3639, ge=-180.0, le=180.0),
     timezone: float = Query(default=5.5, ge=-12.0, le=14.0),
+    ayanamsa: str = Query(default="lahiri", pattern="^(lahiri|krishnamurti|bv_raman|yukteshwar)$"),
     user: OptionalUser = None,
 ) -> ApiResponse[DailyHoroscopeResponse]:
     """Query parameter interface for Daily Horoscope (Moon Transit Gochar & Panchang)."""
@@ -1058,6 +1059,7 @@ async def get_daily_horoscope_get(
         latitude=latitude,
         longitude=longitude,
         timezone=timezone,
+        ayanamsa=ayanamsa,  # type: ignore[arg-type]
     )
     result = _guard(calculate_daily_horoscope, req, "daily-horoscope")
     msg = f"Daily Horoscope for {result.date} ({result.day_of_week})"
@@ -1410,15 +1412,18 @@ async def get_daily_panchang_endpoint(
     longitude: float = Query(default=88.3639, ge=-180.0, le=180.0),
     timezone: float = Query(default=5.5, ge=-12.0, le=14.0),
     language: str = Query(default="en"),
+    ayanamsa: str = Query(default="lahiri"),
 ) -> ApiResponse[DailyPanchangSummary]:
     """Calculates 100% NASA JPL ephemeris Vedic Daily Panchang (Tithi, Nakshatra, Yoga, Karana, Vara, Horas, Choghadiyas)."""
     lang = language if language in ("en", "bn", "hi") else "en"
+    ayan = ayanamsa if ayanamsa in ("lahiri", "krishnamurti", "bv_raman", "yukteshwar") else "lahiri"
     payload = DailyHoroscopeRequest(
-        target_date=target_date,
+        date=target_date,
         latitude=latitude,
         longitude=longitude,
         timezone=timezone,
         language=lang,
+        ayanamsa=ayan,
     )
     horo_response = calculate_daily_horoscope(payload)
     return ApiResponse(

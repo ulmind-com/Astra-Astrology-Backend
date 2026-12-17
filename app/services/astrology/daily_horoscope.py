@@ -2295,9 +2295,10 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
         except Exception:
             pass
 
+    ayan_key = getattr(payload, "ayanamsa", "lahiri") or "lahiri"
     target_date_str = target_date.strftime("%Y-%m-%d")
     cache_key = (
-        f"{target_date_str}:{lang}:{round(payload.latitude or 22.5726, 2)}:{round(payload.longitude or 88.3639, 2)}:{round(tz_offset, 2)}:"
+        f"{target_date_str}:{lang}:{ayan_key}:{round(payload.latitude or 22.5726, 2)}:{round(payload.longitude or 88.3639, 2)}:{round(tz_offset, 2)}:"
         f"{payload.sign}:{payload.birth_nakshatra_index}:{payload.birth_date}:{payload.birth_time}:"
         f"{payload.birth_latitude}:{payload.birth_longitude}:{payload.birth_timezone}:"
         f"{payload.birth_rashi_index}:{payload.birth_lagna_index}:{payload.gender}"
@@ -2306,8 +2307,14 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
         return _DAILY_HOROSCOPE_CACHE[cache_key]
 
     try:
-        # Set Lahiri Sidereal mode (standard Vedic ayanamsha)
-        swe.set_sid_mode(swe.SIDM_LAHIRI)
+        # Set requested Sidereal Ayanamsha mode (always reset in finally)
+        ayan_mode_map = {
+            "lahiri": swe.SIDM_LAHIRI,
+            "krishnamurti": swe.SIDM_KRISHNAMURTI,
+            "bv_raman": swe.SIDM_RAMAN,
+            "yukteshwar": swe.SIDM_YUKTESHWAR,
+        }
+        swe.set_sid_mode(ayan_mode_map.get(ayan_key, swe.SIDM_LAHIRI))
 
         # Weekday determination (0=Mon..6=Sun; Vedic vara_idx: 0=Sun..6=Sat)
         weekday_idx = target_date.weekday()
@@ -2340,6 +2347,26 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
             _, _, _, next_sunrise_h = swe.revjul(next_rise_ut + tz_offset / 24.0)
         except Exception:
             next_sunrise_h = sunrise_h
+
+        # Astronomical Moonrise & Moonset anchored to local midnight
+        moonrise_time = ""
+        moonset_time = ""
+        try:
+            mr_res = swe.rise_trans(jd_local_midnight, swe.MOON, swe.CALC_RISE | swe.BIT_DISC_CENTER, geopos)
+            mr_ut = float(mr_res[1][0])
+            if jd_local_midnight <= mr_ut < jd_local_midnight + 1.0:
+                _, _, _, mr_h = swe.revjul(mr_ut + tz_offset / 24.0)
+                moonrise_time = _fmt_time_str(mr_h)
+        except Exception:
+            moonrise_time = ""
+        try:
+            ms_res = swe.rise_trans(jd_local_midnight, swe.MOON, swe.CALC_SET | swe.BIT_DISC_CENTER, geopos)
+            ms_ut = float(ms_res[1][0])
+            if jd_local_midnight <= ms_ut < jd_local_midnight + 1.0:
+                _, _, _, ms_h = swe.revjul(ms_ut + tz_offset / 24.0)
+                moonset_time = _fmt_time_str(ms_h)
+        except Exception:
+            moonset_time = ""
 
         # Evaluate Udaya Panchang & Gochar at local Sunrise JD (standard Vedic Panchang)
         jd = rise_ut if rise_ut is not None else (jd_local_midnight + sunrise_h / 24.0)
@@ -2424,9 +2451,20 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
         g_end = (sunrise_h + guli_part * day_part) % 24.0
         gulika_str = f"{_fmt_time_str(g_start)} – {_fmt_time_str(g_end)}"
 
-        # Midday Abhijit start/end hours for biorhythm alignment
+        # Midday Abhijit, Brahma, Vijaya, Godhuli & Durmuhurat windows
         ab_start = (midday_h - muhurat_len / 2.0) % 24.0
         ab_end = (midday_h + muhurat_len / 2.0) % 24.0
+        night_span = (next_sunrise_h - sunset_h) if next_sunrise_h > sunset_h else (next_sunrise_h + 24.0 - sunset_h)
+        night_span = max(night_span, 1.0)
+        night_muhurat_len = night_span / 15.0
+        brahma_str = f"{_fmt_time_str(sunrise_h - 2.0 * night_muhurat_len)} – {_fmt_time_str(sunrise_h - 1.0 * night_muhurat_len)}"
+        vijaya_str = f"{_fmt_time_str(sunrise_h + 10.0 * muhurat_len)} – {_fmt_time_str(sunrise_h + 11.0 * muhurat_len)}"
+        godhuli_str = f"{_fmt_time_str(sunset_h - 0.4)} – {_fmt_time_str(sunset_h + 0.4)}"
+        dur_table = {0: [8, 9], 1: [4, 11], 2: [5], 3: [6, 7], 4: [4, 9], 5: [2, 3], 6: [14]}
+        dur_str = ", ".join(
+            f"{_fmt_time_str(sunrise_h + (m_num - 1) * muhurat_len)} – {_fmt_time_str(sunrise_h + m_num * muhurat_len)}"
+            for m_num in dur_table.get(weekday_idx % 7, [1])
+        )
 
         # 24 Planetary Horas Calculation
         horas_list = _calculate_24_horas(sunrise_h, sunset_h, next_sunrise_h, vara_data["lord"])
@@ -2466,15 +2504,120 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
             if nav_m:
                 navamsha_today = nav_m.get(lang, navamsha_raw_today)
         akshara_today = pada_info_today.get(f"namakshar_{lang}", pada_info_today.get("namakshar_en", ""))
+        nak_deity_today = nak_master_today.get(f"deity_{lang}", nak_master_today.get("deity_en", ""))
+        nak_gana_today = nak_master_today.get(f"gana_{lang}", nak_master_today.get("gana_en", ""))
+        nak_nadi_today = nak_master_today.get(f"nadi_{lang}", nak_master_today.get("nadi_en", ""))
+
         chandrashtama_rashi_idx = (moon_sign_idx - 7) % 12
         chandrashtama_rashi_name = SIGN_NAMES_ORDERED[chandrashtama_rashi_idx].get(lang, SIGN_NAMES_ORDERED[chandrashtama_rashi_idx]["en"])
+        tithi_idx_int = int(tithi_data.get("index", 1))
+        within_t = ((tithi_idx_int - 1) % 15) + 1
+        if within_t in (1, 6, 11):
+            t_grp_str = {"en": "Nanda", "bn": "নন্দা তিথি", "hi": "नंदा तिथि"}[lang]
+        elif within_t in (2, 7, 12):
+            t_grp_str = {"en": "Bhadra", "bn": "ভদ্রা তিথি", "hi": "भद्रा तिथि"}[lang]
+        elif within_t in (3, 8, 13):
+            t_grp_str = {"en": "Jaya", "bn": "জয়া তিথি", "hi": "जया तिथि"}[lang]
+        elif within_t in (4, 9, 14):
+            t_grp_str = {"en": "Rikta", "bn": "রিক্তা তিথি", "hi": "रिक्ता तिथि"}[lang]
+        else:
+            t_grp_str = {"en": "Purna", "bn": "পূর্ণা তিথি", "hi": "पूर्णा तिथि"}[lang]
+
         panchang_karma, is_gandamoola, is_bhadra = _compute_panchang_karma_verdict(
-            int(tithi_data.get("index", 1)),
+            tithi_idx_int,
             int(yoga_data.get("index", 1)),
             int(karana_data.get("index", 1)),
             nak_idx,
             lang,
         )
+
+        # Classical Hindu Lunar Months (Amanta & Purnimanta), Samvat, বঙ্গাব্দ, Ritu & Ayana
+        elongation_deg = (moon_lon - sun_lon) % 360.0
+        est_nm_jd = jd - (elongation_deg / 12.19075)
+        nm_sun_res, _ = swe.calc_ut(est_nm_jd, swe.SUN, swe.FLG_SIDEREAL)
+        nm_sun_sign = int((float(nm_sun_res[0]) % 360.0) / 30.0) % 12
+        amanta_idx = (nm_sun_sign + 1) % 12  # Sun in Pisces (11) -> Chaitra (0)
+        purnimanta_idx = amanta_idx if tithi_idx_int <= 15 else (amanta_idx + 1) % 12
+        hindu_months = [
+            ("Chaitra", "চৈত্র", "चैत्र"), ("Vaishakha", "বৈশাখ", "वैशाख"),
+            ("Jyeshtha", "জ্যৈষ্ঠ", "ज्येष्ठ"), ("Ashadha", "আষাঢ়", "आषाढ़"),
+            ("Shravana", "শ্রাবণ", "श्रावण"), ("Bhadrapada", "ভাদ্র", "भाद्रपद"),
+            ("Ashvina", "আশ্বিন", "आश्विन"), ("Kartika", "কার্তিক", "कार्तिक"),
+            ("Margashirsha", "অগ্রহায়ণ", "मार्गशीर्ष"), ("Pausha", "পৌষ", "पौष"),
+            ("Magha", "মাঘ", "माघ"), ("Phalguna", "ফাল্গুন", "फाल्गुन"),
+        ]
+        lang_i = 1 if lang == "bn" else 2 if lang == "hi" else 0
+        hindu_month_amanta = hindu_months[amanta_idx][lang_i]
+        hindu_month_purnimanta = hindu_months[purnimanta_idx][lang_i]
+
+        cal_yr = target_date.year
+        before_chaitra = (target_date.month <= 3 and amanta_idx >= 9)
+        vikram_samvat = (cal_yr + 56) if before_chaitra else (cal_yr + 57)
+        shaka_samvat = (cal_yr - 79) if before_chaitra else (cal_yr - 78)
+        before_boishakh = (target_date.month <= 3) or (target_date.month == 4 and sun_sign_idx == 11)
+        bengali_year = (cal_yr - 594) if before_boishakh else (cal_yr - 593)
+
+        ritus = [
+            ("Vasanta (Spring)", "বসন্ত ঋতু", "वसंत ऋतु"),
+            ("Grishma (Summer)", "গ্রীষ্ম ঋতু", "ग्रीष्म ऋतु"),
+            ("Varsha (Monsoon)", "বর্ষা ঋতু", "वर्षा ऋतु"),
+            ("Sharad (Autumn)", "শরৎ ঋতু", "शरद ऋतु"),
+            ("Hemanta (Pre-Winter)", "হেমন্ত ঋতু", "हेमंत ऋतु"),
+            ("Shishira (Winter)", "শীত ঋতু", "शिशिर ऋतु"),
+        ]
+        ritu_idx = ((sun_sign_idx + 1) % 12) // 2
+        ritu_str = ritus[ritu_idx][lang_i]
+        ayana_str = (
+            ("Uttarayan", "উত্তরায়ণ", "उत्तरायण")[lang_i]
+            if sun_sign_idx in (9, 10, 11, 0, 1, 2)
+            else ("Dakshinayan", "দক্ষিণায়ন", "दक्षिणायन")[lang_i]
+        )
+
+        # Classical Siddhi Yogas (Vara x Nakshatra x Tithi)
+        special_yogas: list[str] = []
+        sarvartha_map = {
+            0: {0, 7, 11, 12, 18, 20, 25},
+            1: {3, 4, 6, 7, 21},
+            2: {0, 2, 8, 20},
+            3: {2, 3, 4, 12, 16},
+            4: {0, 6, 7, 16, 26},
+            5: {0, 16, 21, 26},
+            6: {3, 14, 21},
+        }
+        amrit_map = {(0, 12), (1, 4), (1, 21), (2, 0), (3, 16), (4, 7), (5, 26), (6, 3)}
+        if vara_idx == 4 and nak_idx == 7:
+            special_yogas.append({"en": "Guru Pushya Yoga", "bn": "গুরু পুষ্যা যোগ", "hi": "गुरु पुष्य योग"}[lang])
+        if vara_idx == 0 and nak_idx == 7:
+            special_yogas.append({"en": "Ravi Pushya Yoga", "bn": "রবি পুষ্যা যোগ", "hi": "रवि पुष्य योग"}[lang])
+        if (vara_idx, nak_idx) in amrit_map:
+            special_yogas.append({"en": "Amrit Siddhi Yoga", "bn": "অমৃত সিদ্ধি যোগ", "hi": "अमृत सिद्धि योग"}[lang])
+        if nak_idx in sarvartha_map.get(vara_idx, set()):
+            special_yogas.append({"en": "Sarvartha Siddhi Yoga", "bn": "সর্বার্থ সিদ্ধি যোগ", "hi": "सर्वार्थ सिद्धि योग"}[lang])
+        if vara_idx in (0, 2, 6) and within_t in (2, 7, 12) and nak_idx in (2, 6, 11, 15, 20, 24):
+            special_yogas.append({"en": "Tripushkara Yoga", "bn": "ত্রিপুষ্কর যোগ", "hi": "त्रिपुष्कर योग"}[lang])
+        elif vara_idx in (0, 2, 6) and within_t in (2, 7, 12) and nak_idx in (4, 13, 22):
+            special_yogas.append({"en": "Dwipushkara Yoga", "bn": "দ্বিপুষ্কর যোগ", "hi": "द्विपुष्कर योग"}[lang])
+
+        # Match today's Festival / Vrat / Ekadashi live
+        daily_vrat_str = ""
+        try:
+            from app.services.astrology.festival_calculator import calculate_festivals_for_year
+            todays_fests = [
+                f for f in calculate_festivals_for_year(cal_yr, target_date.date())
+                if f.date == target_date_str
+            ]
+            if todays_fests:
+                daily_vrat_str = " · ".join(f.name.get(lang, f.name.get("en", "")) for f in todays_fests)
+            elif within_t == 11:
+                daily_vrat_str = {"en": "Ekadashi Vrat", "bn": "একাদশী ব্রত", "hi": "एकादशी व्रत"}[lang]
+            elif within_t == 13:
+                daily_vrat_str = {"en": "Pradosh Vrat", "bn": "প্রদোষ ব্রত", "hi": "प्रदोष व्रत"}[lang]
+            elif tithi_idx_int == 15:
+                daily_vrat_str = {"en": "Purnima Vrat & Satyanarayana Puja", "bn": "পূর্ণিমা ব্রত ও সত্যনারায়ণ পূজা", "hi": "पूर्णिमा व्रत एवं सत्यनारायण पूजा"}[lang]
+            elif tithi_idx_int == 30:
+                daily_vrat_str = {"en": "Amavasya Pitru Tarpan", "bn": "অমাবস্যা ও পিতৃতর্পণ", "hi": "अमावस्या एवं पितृ तर्पण"}[lang]
+        except Exception:
+            daily_vrat_str = ""
 
         panchang_summary = DailyPanchangSummary(
             tithi=tithi_data.get("name", ""),
@@ -2487,17 +2630,36 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
             vara=vara_data.get(lang, vara_data["en"]),
             sunrise=sunrise_time,
             sunset=sunset_time,
+            moonrise=moonrise_time,
+            moonset=moonset_time,
             abhijit_muhurat=abhijit_str,
             rahu_kaal=rahu_kaal_str,
             yamaganda=yamaganda_str,
             gulika_kaal=gulika_str,
+            brahma_muhurat=brahma_str,
+            vijaya_muhurat=vijaya_str,
+            godhuli_muhurat=godhuli_str,
+            durmuhurat=dur_str,
             moon_sign_end_time=moon_sign_end_str,
             nakshatra_end_time=nak_end_str,
             tithi_end_time=tithi_end_str,
             nakshatra_navamsha=navamsha_today,
             nakshatra_akshara=akshara_today,
+            nakshatra_deity=nak_deity_today,
+            nakshatra_gana=nak_gana_today,
+            nakshatra_nadi=nak_nadi_today,
+            tithi_group=t_grp_str,
             chandrashtama_rashi=chandrashtama_rashi_name,
             panchang_karma_verdict=panchang_karma,
+            hindu_month_amanta=hindu_month_amanta,
+            hindu_month_purnimanta=hindu_month_purnimanta,
+            vikram_samvat=vikram_samvat,
+            shaka_samvat=shaka_samvat,
+            bengali_year=bengali_year,
+            ritu=ritu_str,
+            ayana=ayana_str,
+            special_yogas=special_yogas,
+            daily_vrat_festival=daily_vrat_str,
             is_gandamoola_nakshatra=is_gandamoola,
             is_bhadra_karana=is_bhadra,
             disha_shoola=disha_shoola_text,
@@ -2987,11 +3149,29 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
             "bn": "NASA JPL DE440 (খগোল গণনা)",
             "hi": "NASA JPL DE440 (खगोल गणना)",
         }[lang]
-        meta_ayan = {
-            "en": "Lahiri (Chitra Paksha)",
-            "bn": "লাহিড়ী (চিত্রপক্ষ অয়নাংশ)",
-            "hi": "लाहिड़ी (चित्रा पक्ष अयनांश)",
-        }[lang]
+        ayan_labels = {
+            "lahiri": {
+                "en": "Lahiri (Chitra Paksha)",
+                "bn": "লাহিড়ী (চিত্রপক্ষ অয়নাংশ)",
+                "hi": "लाहिड़ी (चित्रा पक्ष अयनांश)",
+            },
+            "krishnamurti": {
+                "en": "KP (Krishnamurti)",
+                "bn": "কেপি (কৃষ্ণমূর্তি অয়নাংশ)",
+                "hi": "केपी (कृष्णमूर्ति अयनांश)",
+            },
+            "bv_raman": {
+                "en": "BV Raman",
+                "bn": "বি. ভি. রমন অয়নাংশ",
+                "hi": "बी. वी. रमन अयनांश",
+            },
+            "yukteshwar": {
+                "en": "Sri Yukteshwar",
+                "bn": "শ্রীযুক্তেশ্বর অয়নাংশ",
+                "hi": "श्री युक्तेश्वर अयनांश",
+            },
+        }
+        meta_ayan = ayan_labels.get(ayan_key, ayan_labels["lahiri"])[lang]
         meta_prec = {
             "en": "Astronomical sub-second arc accuracy",
             "bn": "আর্ক-সেকেন্ড সূক্ষ্ম জ্যোতির্বৈজ্ঞানিক নির্ভুলতা",

@@ -706,12 +706,15 @@ _SUN_RADIUS_ARCSEC_AT_1AU = 959.63
 _HORIZON_REFRACTION_DEG = (
     0.60988  # refraction (1013.25 hPa, 0 C) plus solar parallax, as Swiss uses
 )
+_EARTH_EQUATORIAL_KM = 6378.137
+_MOON_RADIUS_KM = 1737.4
+_AU_KM = 149597870.7
 
 
-def _sun_equatorial(jd_ut: float) -> tuple[float, float, float, float]:
-    """Apparent RA and declination of the Sun (radians), its distance (AU), and GAST (deg)."""
+def _body_equatorial(body: int, jd_ut: float) -> tuple[float, float, float, float]:
+    """Apparent RA and declination of a body (radians), its distance (AU), and GAST (deg)."""
     fr = _frame(jd_ut)
-    lam, beta, dist, *_ = _apparent(SUN, jd_ut, fr)
+    lam, beta, dist, *_ = _apparent(body, jd_ut, fr)
     e = fr.eps_true * _DEG
     lr, br = lam * _DEG, beta * _DEG
     dec = math.asin(math.sin(br) * math.cos(e) + math.cos(br) * math.sin(e) * math.sin(lr))
@@ -719,28 +722,39 @@ def _sun_equatorial(jd_ut: float) -> tuple[float, float, float, float]:
     return ra, dec, dist, _gast_deg(jd_ut, fr)
 
 
-def _sun_altitude(jd_ut: float, lat: float, lon: float) -> tuple[float, float]:
-    """Geocentric true altitude of the Sun's centre (deg) and its distance (AU)."""
-    ra, dec, dist, gast = _sun_equatorial(jd_ut)
+def _body_altitude(body: int, jd_ut: float, lat: float, lon: float) -> tuple[float, float]:
+    """Geocentric true altitude of a body's centre (deg) and its distance (AU)."""
+    ra, dec, dist, gast = _body_equatorial(body, jd_ut)
     ha = (gast + lon) * _DEG - ra
     phi = lat * _DEG
     alt = math.asin(math.sin(phi) * math.sin(dec) + math.cos(phi) * math.cos(dec) * math.cos(ha))
     return alt / _DEG, dist
 
 
-def _h0(dist: float, disc_center: bool) -> float:
+def _h0(dist: float, disc_center: bool, body: int = SUN) -> float:
+    if body == MOON:
+        dist_km = max(1000.0, dist * _AU_KM)
+        parallax_deg = math.asin(min(1.0, _EARTH_EQUATORIAL_KM / dist_km)) / _DEG
+        # _HORIZON_REFRACTION_DEG includes tiny solar parallax (~0.0024 deg); use pure 34' (~0.5667) + Moon parallax
+        h0 = -0.5667 + parallax_deg
+        if not disc_center:
+            h0 -= math.asin(min(1.0, _MOON_RADIUS_KM / dist_km)) / _DEG
+        return h0
     h0 = -_HORIZON_REFRACTION_DEG
     if not disc_center:
         h0 -= _SUN_RADIUS_ARCSEC_AT_1AU / dist / 3600.0
     return h0
 
 
-def _event_near(t: float, lat: float, lon: float, rising: bool, disc_center: bool) -> float | None:
-    """The Sun's rise (or set) closest to `t`, by iterating on the hour angle. None if it fails."""
+def _event_near(
+    t: float, lat: float, lon: float, rising: bool, disc_center: bool, body: int = SUN
+) -> float | None:
+    """Rise (or set) closest to `t`, by iterating on the hour angle. None if it fails."""
     phi = lat * _DEG
-    for _ in range(12):
-        ra, dec, dist, gast = _sun_equatorial(t)
-        cos_h0 = (math.sin(_h0(dist, disc_center) * _DEG) - math.sin(phi) * math.sin(dec)) / (
+    turn_rate = 360.98564736629 if body == SUN else 347.805  # Moon lags ~13.18 deg/day
+    for _ in range(15):
+        ra, dec, dist, gast = _body_equatorial(body, t)
+        cos_h0 = (math.sin(_h0(dist, disc_center, body) * _DEG) - math.sin(phi) * math.sin(dec)) / (
             math.cos(phi) * math.cos(dec)
         )
         if not -1.0 < cos_h0 < 1.0:
@@ -748,7 +762,7 @@ def _event_near(t: float, lat: float, lon: float, rising: bool, disc_center: boo
         h0 = math.acos(cos_h0) / _DEG
         target = -h0 if rising else h0
         ha = (gast + lon - ra / _DEG) % 360.0
-        dt = (((target - ha) + 180.0) % 360.0 - 180.0) / 360.98564736629
+        dt = (((target - ha) + 180.0) % 360.0 - 180.0) / turn_rate
         t += dt
         if abs(dt) < 2e-8:  # ~2 ms
             return t
@@ -756,13 +770,13 @@ def _event_near(t: float, lat: float, lon: float, rising: bool, disc_center: boo
 
 
 def _scan_event(
-    jd_ut: float, lat: float, lon: float, rising: bool, disc_center: bool
+    jd_ut: float, lat: float, lon: float, rising: bool, disc_center: bool, body: int = SUN
 ) -> float | None:
     """Slow, robust search used where the hour-angle iteration does not converge."""
 
     def f(t: float) -> float:
-        alt, dist = _sun_altitude(t, lat, lon)
-        return alt - _h0(dist, disc_center)
+        alt, dist = _body_altitude(body, t, lat, lon)
+        return alt - _h0(dist, disc_center, body)
 
     step = 1.0 / 24.0
     t0 = jd_ut
@@ -797,13 +811,13 @@ def rise_trans(
     attemp: float = 0.0,
     flags: int = 0,
 ) -> tuple[int, tuple[float, ...]]:
-    """Like `swe.rise_trans` for the Sun: the next rise or set after `jd_ut`.
+    """Like `swe.rise_trans` for the Sun and Moon: the next rise or set after `jd_ut`.
 
-    Returns (0, (jd, 0, ...)) when found, (-2, zeros) when the Sun stays above
+    Returns (0, (jd, 0, ...)) when found, (-2, zeros) when the body stays above
     or below the horizon (polar day or night).
     """
-    if body != SUN:
-        raise Error("rise_trans supports the Sun only")
+    if body not in (SUN, MOON):
+        raise Error("rise_trans supports Sun and Moon only")
     lon, lat = float(geopos[0]), float(geopos[1])
     rising = bool(rsmi & CALC_RISE)
     if not rising and not rsmi & CALC_SET:
@@ -813,7 +827,7 @@ def rise_trans(
     found: float | None = None
     t = jd_ut
     for _ in range(3):
-        ev = _event_near(t, lat, lon, rising, disc_center)
+        ev = _event_near(t, lat, lon, rising, disc_center, body)
         if ev is None:
             found = None
             break
@@ -822,7 +836,7 @@ def rise_trans(
             break
         t = ev + 1.0
     if found is None:
-        found = _scan_event(jd_ut, lat, lon, rising, disc_center)
+        found = _scan_event(jd_ut, lat, lon, rising, disc_center, body)
     if found is None:
         return -2, (0.0,) * 10
     return 0, (found, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)

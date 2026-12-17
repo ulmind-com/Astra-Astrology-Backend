@@ -398,3 +398,34 @@ def test_sunrise_to_sunrise_vedic_vara_rollover(monkeypatch):
     assert res.date == "2026-12-17"
     assert res.day_of_week == "Thursday"
     assert res.vara_lord == "Jupiter"
+
+
+def test_panchang_daily_honors_date_and_ayanamsa():
+    """Verify GET /panchang/daily honors ?date=YYYY-MM-DD, ayanamsa, and returns enriched canon fields."""
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    client = TestClient(app)
+    resp = client.get(
+        "/api/v1/astrology/panchang/daily",
+        params={"date": "2026-10-20", "language": "hi", "ayanamsa": "krishnamurti"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body.get("success") is True
+    data = body["data"]
+    assert data["vara"] == "मंगलवार"
+    assert data["moonrise"] != ""
+    assert data["brahma_muhurat"] != ""
+    assert data["vikram_samvat"] > 2080
+    assert data["hindu_month_purnimanta"] != ""
+    assert isinstance(data["special_yogas"], list)
+
+    # Also verify GET /horoscope/daily forwards ayanamsa cleanly
+    resp_dh = client.get(
+        "/api/v1/astrology/horoscope/daily",
+        params={"date": "2026-10-20", "language": "hi", "ayanamsa": "krishnamurti"},
+    )
+    assert resp_dh.status_code == 200
+    ayan_label = resp_dh.json()["data"]["calculation_meta"]["ayanamsha"]
+    assert ("कृष्णमूर्ति" in ayan_label) or ("Krishnamurti" in ayan_label)

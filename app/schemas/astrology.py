@@ -2078,6 +2078,9 @@ class DailyHoroscopeRequest(BaseModel):
     gender: Literal["male", "female", "other"] = Field(
         default="male", description="Native gender for BNN transit synergetic rules"
     )
+    ayanamsa: Literal["lahiri", "krishnamurti", "bv_raman", "yukteshwar"] = Field(
+        default="lahiri", description="Sidereal Ayanamsha system for Panchang & Gochar"
+    )
 
 
 class HoraItem(BaseModel):
@@ -2286,17 +2289,36 @@ class DailyPanchangSummary(BaseModel):
     vara: str  # Day of week (e.g. Ravivara / Sunday)
     sunrise: str
     sunset: str
+    moonrise: str = ""
+    moonset: str = ""
     abhijit_muhurat: str
     rahu_kaal: str
     yamaganda: str = ""
     gulika_kaal: str = ""
+    brahma_muhurat: str = ""
+    vijaya_muhurat: str = ""
+    godhuli_muhurat: str = ""
+    durmuhurat: str = ""
     moon_sign_end_time: str = ""
     nakshatra_end_time: str = ""
     tithi_end_time: str = ""
     nakshatra_navamsha: str = ""
     nakshatra_akshara: str = ""
+    nakshatra_deity: str = ""
+    nakshatra_gana: str = ""
+    nakshatra_nadi: str = ""
+    tithi_group: str = ""
     chandrashtama_rashi: str = ""
     panchang_karma_verdict: str = ""
+    hindu_month_amanta: str = ""
+    hindu_month_purnimanta: str = ""
+    vikram_samvat: int = 0
+    shaka_samvat: int = 0
+    bengali_year: int = 0
+    ritu: str = ""
+    ayana: str = ""
+    special_yogas: list[str] = Field(default_factory=list)
+    daily_vrat_festival: str = ""
     is_gandamoola_nakshatra: bool = False
     is_bhadra_karana: bool = False
     disha_shoola: str = ""

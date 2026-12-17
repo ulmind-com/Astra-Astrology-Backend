@@ -7,15 +7,19 @@ from httpx import AsyncClient
 @pytest.mark.asyncio
 async def test_panchang_daily_endpoint(client: AsyncClient):
     params = {
-        "date": "2026-11-23",
-        "latitude": 22.5726,
-        "longitude": 88.3639,
+        "date": "2026-10-20",
+        "latitude": 28.6139,
+        "longitude": 77.2090,
         "timezone": 5.5,
         "language": "bn",
     }
     res = await client.get("/api/v1/astrology/panchang/daily", params=params)
     assert res.status_code == 200
-    data = res.json()["data"]
+    body = res.json()
+    # Must honor the requested ?date=2026-10-20 (Tuesday -> মঙ্গলবার), NOT silently default to today!
+    assert "2026-10-20" in body["message"]
+    data = body["data"]
+    assert data["vara"] == "মঙ্গলবার"
     assert "tithi" in data
     assert "nakshatra" in data
     assert "yoga" in data
@@ -24,6 +28,16 @@ async def test_panchang_daily_endpoint(client: AsyncClient):
     assert "sunset" in data
     assert "abhijit_muhurat" in data
     assert "rahu_kaal" in data
+    assert data["brahma_muhurat"] != ""
+    assert data["vijaya_muhurat"] != ""
+    assert data["godhuli_muhurat"] != ""
+    assert data["durmuhurat"] != ""
+    assert data["vikram_samvat"] >= 2080
+    assert data["shaka_samvat"] >= 1945
+    assert data["bengali_year"] >= 1430
+    assert data["hindu_month_amanta"] != ""
+    assert data["ritu"] != ""
+    assert data["ayana"] != ""
 
 
 @pytest.mark.asyncio

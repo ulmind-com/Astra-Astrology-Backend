@@ -45,7 +45,10 @@ async def test_get_muhurat_endpoint():
         # Check Horas (24 total)
         assert len(data["horas"]) == 24
 
-        # Check Milestone Guidance
+        # Check Milestone Guidance + Amrit Kaal + Localized Nakshatra
+        assert data["amrit_kaal"] is not None
+        assert data["amrit_kaal"]["formatted"] != ""
+        assert data["panchang_summary"]["nakshatra"] != ""
         assert len(data["milestone_muhurats"]) >= 8
         vivah = next(m for m in data["milestone_muhurats"] if m["id"] == "vivah")
         assert "name" in vivah

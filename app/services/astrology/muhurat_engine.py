@@ -472,31 +472,32 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
     now_utc = datetime.now(timezone.utc)
     current_user_hour_dec = (now_utc.hour + now_utc.minute / 60.0 + tz_offset) % 24.0
 
-    # Julian day for local day start
+    # Julian day for local midnight converted to UT (consistent with daily_horoscope & panchang)
     geopos = (lon, lat, 0.0)
-    jd_day_start = swe.julday(target_date.year, target_date.month, target_date.day, 0.0)
+    jd_day_start = swe.julday(target_date.year, target_date.month, target_date.day, 0.0) - (tz_offset / 24.0)
 
     # 1. Astronomical Sunrise & Sunset using NASA JPL ephemeris
+    rise_ut_jd: float | None = None
     try:
-        rise_res = swe.rise_trans(jd_day_start, swe.SUN, swe.CALC_RISE, geopos)
-        _, _, _, rise_ut = swe.revjul(rise_res[1][0])
-        sunrise_h = (rise_ut + tz_offset) % 24.0
+        rise_res = swe.rise_trans(jd_day_start, swe.SUN, swe.CALC_RISE | swe.BIT_DISC_CENTER, geopos)
+        rise_ut_jd = float(rise_res[1][0])
+        _, _, _, sunrise_h = swe.revjul(rise_ut_jd + tz_offset / 24.0)
     except Exception as exc:
         logger.warning(f"NASA JPL ephemeris sunrise calculation fallback: {exc}")
         sunrise_h = 5.75  # 05:45 AM fallback
 
     try:
-        set_res = swe.rise_trans(jd_day_start, swe.SUN, swe.CALC_SET, geopos)
-        _, _, _, set_ut = swe.revjul(set_res[1][0])
-        sunset_h = (set_ut + tz_offset) % 24.0
+        set_res = swe.rise_trans(jd_day_start, swe.SUN, swe.CALC_SET | swe.BIT_DISC_CENTER, geopos)
+        set_ut_jd = float(set_res[1][0])
+        _, _, _, sunset_h = swe.revjul(set_ut_jd + tz_offset / 24.0)
     except Exception as exc:
         logger.warning(f"NASA JPL ephemeris sunset calculation fallback: {exc}")
         sunset_h = 17.5  # 05:30 PM fallback
 
     try:
-        next_rise_res = swe.rise_trans(jd_day_start + 1.0, swe.SUN, swe.CALC_RISE, geopos)
-        _, _, _, next_rise_ut = swe.revjul(next_rise_res[1][0])
-        next_sunrise_h = (next_rise_ut + tz_offset) % 24.0
+        next_rise_res = swe.rise_trans(jd_day_start + 1.0, swe.SUN, swe.CALC_RISE | swe.BIT_DISC_CENTER, geopos)
+        next_rise_ut_jd = float(next_rise_res[1][0])
+        _, _, _, next_sunrise_h = swe.revjul(next_rise_ut_jd + tz_offset / 24.0)
     except Exception:
         next_sunrise_h = sunrise_h
 
@@ -799,26 +800,105 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
             )
         )
 
-    # 5. Milestone Muhurats Compatibility Evaluation for Today
+    # 5. Authentic Udaya Panchang (at local Sunrise JD) + Amrit Kaal + Milestone Evaluation
+    from app.services.astrology.nakshatra_rules import NAKSHATRAS_MASTER
+
+    udaya_jd = rise_ut_jd if rise_ut_jd is not None else (jd_day_start + sunrise_h / 24.0)
+    try:
+        swe.set_sid_mode(swe.SIDM_LAHIRI)
+        moon_res, _ = swe.calc_ut(udaya_jd, swe.MOON, swe.FLG_SIDEREAL | swe.FLG_SPEED)
+        sun_res, _ = swe.calc_ut(udaya_jd, swe.SUN, swe.FLG_SIDEREAL | swe.FLG_SPEED)
+        moon_lon = float(moon_res[0]) % 360.0
+        sun_lon = float(sun_res[0]) % 360.0
+
+        tithi_info = calculate_tithi(sun_lon, moon_lon, lang)
+        yoga_info = calculate_yoga(sun_lon, moon_lon, lang)
+        karana_info = calculate_karana(sun_lon, moon_lon, lang)
+
+        span = 360.0 / 27.0
+        nak_idx = int(moon_lon / span) % 27
+        nak_master = NAKSHATRAS_MASTER[nak_idx]
+        nak_name = nak_master.get(f"name_{lang}", nak_master["name_en"])
+
+        # Classical Amrit Kaal window from current Nakshatra Varjyam + 24 Ghati (duration 4 Ghatis)
+        # 60 Ghatis = full Nakshatra traverse; Amrit offset = (Varjyam_Ghati + 24) % 60
+        varjyam_start_ghatis = [
+            50, 24, 30, 40, 14, 21, 30, 20, 32,
+            30, 20, 18, 21, 20, 14, 14, 10, 14,
+            20, 24, 20, 10, 10, 18, 16, 24, 30,
+        ]
+        nak_start_deg = nak_idx * span
+        deg_done = (moon_lon - nak_start_deg) % 360.0
+        moon_speed = max(10.0, float(moon_res[3]) if len(moon_res) > 3 else 13.176)
+        nak_dur_days = span / moon_speed
+        nak_entry_jd = udaya_jd - (deg_done / moon_speed)
+        amrit_ghati = (varjyam_start_ghatis[nak_idx] + 24) % 60
+        amrit_start_jd = nak_entry_jd + (amrit_ghati / 60.0) * nak_dur_days
+        amrit_end_jd = amrit_start_jd + (4.0 / 60.0) * nak_dur_days
+        if amrit_end_jd < jd_day_start:
+            amrit_start_jd += nak_dur_days
+            amrit_end_jd += nak_dur_days
+        _, _, _, am_s_h = swe.revjul(amrit_start_jd + tz_offset / 24.0)
+        _, _, _, am_e_h = swe.revjul(amrit_end_jd + tz_offset / 24.0)
+        amrit_win = MuhuratTimingWindow(
+            id="amrit_kaal",
+            name={"en": "Amrit Kaal", "bn": "অমৃত কাল", "hi": "अमृत काल"},
+            start_time=_fmt_time(am_s_h),
+            end_time=_fmt_time(am_e_h),
+            formatted=f"{_fmt_time(am_s_h)} – {_fmt_time(am_e_h)}",
+            quality="super_auspicious",
+            is_active=_is_active_window(am_s_h, am_e_h, current_user_hour_dec),
+            description={
+                "en": f"Classical Amrit Kaal nectar window for {nak_master['name_en']} Nakshatra (supreme for initiating auspicious rites).",
+                "bn": f"{nak_master['name_bn']} নক্ষত্রের শাস্ত্রীয় অমৃত কাল — সর্ববিধ শুভ কার্যের পরম প্রশস্ত ক্ষণ।",
+                "hi": f"{nak_master['name_hi']} नक्षत्र का शास्त्रीय अमृत काल — शुभ कार्यों हेतु अत्यंत फलदायी।",
+            },
+            activities_recommended=["Initiating sacred ceremonies", "Long-term agreements", "Important travel"],
+            activities_prohibited=[],
+        )
+    finally:
+        swe.set_sid_mode(swe.SIDM_LAHIRI)
+
+    tithi_idx = int(tithi_info.get("index", 1))
+    tithi_within = ((tithi_idx - 1) % 15) + 1
+    karana_idx = int(karana_info.get("index", 1))
+    is_bhadra_today = karana_idx in (8, 15, 22, 29, 36, 43, 50)
+    is_rikta_today = tithi_within in (4, 9, 14)
+    is_amavasya_today = tithi_idx == 30
+
+    # Milestone Muhurats Compatibility Evaluation using BOTH Vara and Today's Tithi/Bhadra/Nakshatra
     milestones: list[MuhuratMilestoneItem] = []
     weekday_name_en = weekday_meta["en"]
 
     for m in MILESTONES_CANON:
-        # Check if today's weekday is favorable for this milestone
         is_vara_fav = weekday_name_en in m["best_vara"]
-        if is_vara_fav:
+        if (is_amavasya_today or is_bhadra_today) and m["id"] in ("vivah", "griha", "business", "namakaran"):
+            compat = "Avoid"
+            reason = {
+                "en": f"Caution: Today has {'Amavasya' if is_amavasya_today else 'Vishti (Bhadra) Karana'}. Postpone {m['name']['en']} ceremonies.",
+                "bn": f"সতর্কতা: আজ {'অমাবস্যা' if is_amavasya_today else 'বিষ্টি (ভদ্রা) করণ'} চলমান। {m['name']['bn']} স্থগিত রাখা শ্রেয়।",
+                "hi": f"सावधानी: आज {'अमावस्या' if is_amavasya_today else 'विष्टि (भद्रा) करण'} होने से {m['name']['hi']} टालना श्रेयस्कर है।",
+            }
+        elif is_rikta_today and m["id"] in ("vivah", "griha", "business"):
+            compat = "Moderate"
+            reason = {
+                "en": f"Today falls on a Rikta Tithi ({tithi_info['name']}). Proceed only in Abhijit or Amrit/Shubh window with prayer.",
+                "bn": f"আজ রিক্তা তিথি ({tithi_info['name']})। জরুরি হলে কেবল অভিজিৎ বা অমৃত/শুভ মুহূর্তে সম্পন্ন করুন।",
+                "hi": f"आज रिक्ता तिथि ({tithi_info['name']}) है। अति आवश्यक होने पर केवल अभिजित या अमृत चौघड़िया में करें।",
+            }
+        elif is_vara_fav:
             compat = "Favorable"
             reason = {
-                "en": f"Today is {weekday_name_en}, governed by {weekday_lord}, matching scriptural canons for {m['name']['en']}.",
-                "bn": f"আজ {weekday_meta['bn']} ({weekday_lord} গ্রহের বার), যা {m['name']['bn']}র জন্য শাস্ত্রীয়ভাবে অনুকূল।",
-                "hi": f"आज {weekday_meta['hi']} है जो {m['name']['hi']} के लिए शास्त्रसम्मत शुभ वार है।",
+                "en": f"Today is {weekday_name_en} ({tithi_info['name']} · {nak_name}), favorable by scriptural canons for {m['name']['en']}.",
+                "bn": f"আজ {weekday_meta['bn']} ({tithi_info['name']} · {nak_name}), যা {m['name']['bn']}-এর জন্য শাস্ত্রীয়ভাবে অনুকূল।",
+                "hi": f"आज {weekday_meta['hi']} ({tithi_info['name']} · {nak_name}) है जो {m['name']['hi']} के लिए शास्त्रसम्मत शुभ है।",
             }
         else:
             compat = "Moderate"
             reason = {
-                "en": f"Today is {weekday_name_en}. Proceed only during auspicious Choghadiya (Amrit/Shubh) or Abhijit window.",
-                "bn": f"আজ {weekday_meta['bn']}। নিতান্ত আবশ্যক হলে কেবল অমৃত বা শুভ চোগড়িয়া অথবা অভিজিৎ মুহূর্তে সম্পাদন করুন।",
-                "hi": f"आज {weekday_meta['hi']} है। केवल अमृत या शुभ चौघड़िया में ही कार्य करें।",
+                "en": f"Today is {weekday_name_en}. Proceed only during auspicious Choghadiya (Amrit/Shubh), Amrit Kaal, or Abhijit.",
+                "bn": f"আজ {weekday_meta['bn']}। নিতান্ত আবশ্যক হলে কেবল অমৃত/শুভ চৌঘড়িয়া বা অভিজিৎ মুহূর্তে সম্পাদন করুন।",
+                "hi": f"आज {weekday_meta['hi']} है। केवल अमृत या शुभ चौघड़िया अथवा अभिजित मुहूर्त में ही कार्य करें।",
             }
 
         milestones.append(
@@ -840,29 +920,6 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
             )
         )
 
-    # 6. Basic Panchang Summary for Context
-    swe.set_sid_mode(swe.SIDM_LAHIRI)
-    jd_noon = swe.julday(target_date.year, target_date.month, target_date.day, 12.0)
-    moon_res, _ = swe.calc_ut(jd_noon, swe.MOON, swe.FLG_SIDEREAL | swe.FLG_SPEED)
-    sun_res, _ = swe.calc_ut(jd_noon, swe.SUN, swe.FLG_SIDEREAL | swe.FLG_SPEED)
-    moon_lon = float(moon_res[0]) % 360.0
-    sun_lon = float(sun_res[0]) % 360.0
-
-    tithi_info = calculate_tithi(sun_lon, moon_lon, lang)
-    yoga_info = calculate_yoga(sun_lon, moon_lon, lang)
-    karana_info = calculate_karana(sun_lon, moon_lon, lang)
-
-    span = 360.0 / 27.0
-    nak_idx = int(moon_lon / span) % 27
-    nakshatra_names = [
-        "Ashwini", "Bharani", "Krittika", "Rohini", "Mrigashira", "Ardra",
-        "Punarvasu", "Pushya", "Ashlesha", "Magha", "Purva Phalguni", "Uttara Phalguni",
-        "Hasta", "Chitra", "Swati", "Vishakha", "Anuradha", "Jyeshtha",
-        "Mula", "Purva Ashadha", "Uttara Ashadha", "Shravana", "Dhanishta", "Shatabhisha",
-        "Purva Bhadrapada", "Uttara Bhadrapada", "Revati"
-    ]
-    nak_name = nakshatra_names[nak_idx]
-
     panchang_summary = {
         "tithi": tithi_info["name"],
         "nakshatra": nak_name,
@@ -874,6 +931,7 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
     core_windows = [
         abhijit_win,
         brahma_win,
+        amrit_win,
         rahu_win,
         yama_win,
         guli_win,
@@ -897,7 +955,7 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
         yamaganda=yama_win,
         gulika_kaal=guli_win,
         durmuhurat=dur_muhurats,
-        amrit_kaal=None,
+        amrit_kaal=amrit_win,
         vijaya_muhurat=vijaya_win,
         godhuli_muhurat=godhuli_win,
         choghadiyas=choghadiyas,
