@@ -313,6 +313,21 @@ def _nak_name_and_lord(lon_deg: float) -> tuple[str, str]:
     return n["name"], n["lord"]
 
 
+def _sidereal_lon_safe(jd: float, pid: int, offset: float = 0.0) -> float:
+    """Compute sidereal longitude safely across all ayanamsas & Moshier/DE440 backends.
+
+    Workaround for pyswisseph Moshier C quirk where swe.TRUE_NODE + swe.FLG_SIDEREAL
+    under SIDM_TRUE_PUSHYA raises `jd -0.001010 outside Moshier planet range`.
+    """
+    try:
+        pos, _ = swe.calc_ut(jd, pid, swe.FLG_SIDEREAL)
+        return (float(pos[0]) + offset) % 360.0
+    except Exception:
+        pos_trop, _ = swe.calc_ut(jd, pid, 0)
+        ayan = float(swe.get_ayanamsa_ut(jd))
+        return (float(pos_trop[0]) - ayan + offset) % 360.0
+
+
 def _build_planet_scripts(
     planets: list[Any],
     sig_map: dict[str, Any],
@@ -595,8 +610,7 @@ def _rp_hierarchy_and_transits(
                 _, ascmc = sidereal_houses(jd, lat, lon, b"P")
                 deg = float(ascmc[0]) % 360.0
             else:
-                pos, _ = swe.calc_ut(jd, int(body_id or swe.SUN), swe.FLG_SIDEREAL)
-                deg = float(pos[0]) % 360.0
+                deg = _sidereal_lon_safe(jd, int(body_id or swe.SUN))
             s_idx = int(deg / 30.0) % 12
             sign_l = RASHIS_DATA[s_idx]["lord"]
             _, star_l = _nak_name_and_lord(deg)
@@ -685,12 +699,10 @@ def _dasha_pravesh_paddhati(
                 continue
             jd = swe.julday(dt.year, dt.month, dt.day, 12.0)
             if ad.lord == "Ketu":
-                pos, _ = swe.calc_ut(jd, swe.TRUE_NODE, swe.FLG_SIDEREAL)
-                lon = (float(pos[0]) + 180.0) % 360.0
+                lon = _sidereal_lon_safe(jd, swe.TRUE_NODE, offset=180.0)
             else:
                 pid = PLANET_PID.get(ad.lord, swe.JUPITER)
-                pos, _ = swe.calc_ut(jd, pid, swe.FLG_SIDEREAL)
-                lon = float(pos[0]) % 360.0
+                lon = _sidereal_lon_safe(jd, pid)
 
             s_idx = int(lon / 30.0) % 12
             sign_lord = RASHIS_DATA[s_idx]["lord"]

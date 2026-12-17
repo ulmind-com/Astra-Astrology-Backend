@@ -516,3 +516,27 @@ def test_kp_horary_retrograde_guards_and_p71_gayatri():
     assert mar_uni.promise_score == 15
     assert "Retrograde" in mar_uni.answer_badge
 
+    # True Pushya + Horary 108 regression (guarantees Rahu/Ketu Dasha Pravesh safety)
+    tp_res = calculate_kp(
+        KPCalculateRequest(
+            name="True Pushya Horary",
+            gender="male",
+            day=15,
+            month=8,
+            year=1995,
+            hour=10,
+            minute=30,
+            second=0,
+            place="Kolkata, India",
+            latitude=22.5726,
+            longitude=88.3639,
+            timezone=5.5,
+            query_timezone=0.0,
+            ayanamsa="true_pushya",
+            horary_number=108,
+            language="en",
+        )
+    )
+    assert tp_res.panchang.ayanamsa_name == "True Pushya"
+    assert len(tp_res.kp_extensions.get("dasha_pravesh", [])) >= 4
+
