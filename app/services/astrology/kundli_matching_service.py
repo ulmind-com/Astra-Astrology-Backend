@@ -8,7 +8,6 @@ and the Client's Reference Benchmarks (matching-pdf-english.pdf).
 """
 
 from datetime import datetime, timedelta, timezone as dt_timezone
-import math
 from typing import Any
 
 try:
@@ -44,6 +43,8 @@ from app.schemas.astrology import (
 )
 from app.services.astrology.house_utils import sidereal_houses
 from app.services.astrology.doshas import assess_manglik, manglik_match
+from app.services.astrology.kp_calculator import _get_star_and_sub_lord
+from app.services.astrology.kundli_matching_synastry import build_couple_advanced_synastry
 from app.services.astrology.timezone_resolver import resolve as resolve_timezone
 
 UTC = dt_timezone.utc
@@ -121,6 +122,9 @@ VEDHA_PAIRS = {
     (10, 25), (25, 10),  # Purva Phalguni - Uttara Bhadrapada
     (11, 24), (24, 11),  # Uttara Phalguni - Purva Bhadrapada
     (12, 23), (23, 12),  # Hasta - Shatabhisha
+    (4, 13), (13, 4),    # Mrigashira - Chitra (3-way Nakshatra Vedha)
+    (13, 22), (22, 13),  # Chitra - Dhanishta
+    (4, 22), (22, 4),    # Mrigashira - Dhanishta
 }
 
 # Sworn Enemies in Yoni (Score 0)
@@ -225,6 +229,63 @@ RASHI_TRAITS = {
     12: {"pos": ["Compassionate", "Religious", "Grateful", "Artistic", "Intuitive"], "neg": ["Superstitious", "Weak Willed", "Timid", "Depressive"], "summary": "Poetic and spiritual soul with boundless empathy and creative imagination."},
 }
 
+_RASHI_TRAITS_I18N: dict[int, dict[str, dict[str, Any]]] = {
+    1: {
+        "bn": {"pos": ["সাহসী", "উদ্যোগী", "গতিশীল", "উদ্যমী", "দৃঢ়চেতা"], "neg": ["অধৈর্য", "রাগী", "আক্রমণাত্মক", "অস্থির"], "summary": "কর্মচঞ্চল, স্বতঃস্ফূর্ত এবং নেতৃত্বগুণসম্পন্ন প্রকৃতি।"},
+        "hi": {"pos": ["साहसी", "अग्रणी", "ऊर्जावान", "उत्साही", "दृढ़निश्चयी"], "neg": ["अधीर", "क्रोधी", "उग्र", "चंचल"], "summary": "सक्रिय, सहज एवं नेतृत्व-प्रधान स्वभाव।"},
+    },
+    2: {
+        "bn": {"pos": ["ধৈর্যশীল", "নির্ভরযোগ্য", "স্নেহশীল", "শিল্পমনা", "অধ্যবসায়ী"], "neg": ["জেদী", "অধিকারপ্রবণ", "অনমনীয়", "অভিমানী"], "summary": "স্থির, স্নেহময় এবং পারিবারিক সৌন্দর্য ও নিরাপত্তা-প্রত্যাশী।"},
+        "hi": {"pos": ["धैर्यवान", "विश्वसनीय", "स्नेही", "कलाप्रिय", "लगनशील"], "neg": ["जिद्दी", "अधिकारवादी", "अनम्य", "असंतुष्ट"], "summary": "स्थिर, स्नेही और घरेलू सुख व सौंदर्य के प्रति समर्पित।"},
+    },
+    3: {
+        "bn": {"pos": ["বুদ্ধিমান", "মানিয়ে নেওয়ার ক্ষমতা", "বহুমুখী", "বাগ্মী", "কৌতূহলী"], "neg": ["অস্থির", "দুশ্চিন্তাগ্রস্ত", "দ্বিধাগ্রস্ত", "ভাসাভাসা"], "summary": "বুদ্ধিদীপ্ত বাগ্মী যিনি বৈচিত্র্যময় চিন্তায় প্রাণবন্ত থাকেন।"},
+        "hi": {"pos": ["बुद्धिमान", "अनुकूलनशील", "बहुमुखी", "वाक्पटु", "जिज्ञासु"], "neg": ["अस्थिर", "चिंतित", "चंचल मन", "सतही"], "summary": "तीक्ष्ण बुद्धि और संवाद-कुशल जो मानसिक विविधता में खिलते हैं।"},
+    },
+    4: {
+        "bn": {"pos": ["সহানুভূতিশীল", "অন্তর্দৃষ্টিসম্পন্ন", "রক্ষণশীল", "নিবেদিতপ্রাণ", "সংবেদনশীল"], "neg": ["মেজাজি", "অতিরিক্ত আবেগী", "সতর্ক", "আঁকড়ে ধরা"], "summary": "গভীর আবেগপ্রবণ, সহমর্মী এবং পরিবারকেন্দ্রিক অভিভাবক।"},
+        "hi": {"pos": ["दयालु", "अंतर्ज्ञानी", "संरक्षक", "समर्पित", "संवेदनशील"], "neg": ["भावुक", "अति-संवेदनशील", "शंकालु", "आसक्त"], "summary": "गहन भावुक, सहानुभूतिशील और परिवार-केन्द्रित संरक्षक।"},
+    },
+    5: {
+        "bn": {"pos": ["উদার", "সৃজনশীল", "উষ্ণহৃদয়", "বিশ্বস্ত", "মর্যাদাশীল"], "neg": ["অহংকারী", "কর্তৃত্বপরায়ণ", "আত্মকেন্দ্রিক", "অসহিষ্ণু"], "summary": "মহৎ ও মর্যাদাপূর্ণ, প্রবল আত্মসম্মান ও উচ্চাকাঙ্ক্ষী স্বভাব।"},
+        "hi": {"pos": ["उदार", "रचनात्मक", "सौहार्दपूर्ण", "निष्ठावान", "गरिमामय"], "neg": ["अहंकारी", "अधिकार जताने वाले", "आत्मकेंद्रित", "असहिष्णु"], "summary": "उदार, तेजस्वी तथा प्रबल आत्मसम्मान व महत्वाकांक्षा से युक्त।"},
+    },
+    6: {
+        "bn": {"pos": ["বিশ্লেষণধর্মী", "পরিকল্পনাকারী", "বহুমুখী", "মানিয়ে নেওয়ার ক্ষমতা", "যৌক্তিক"], "neg": ["দ্বিধাগ্রস্ত", "অস্থির", "সমালোচক", "হিসেবি"], "summary": "শৃঙ্খলাপরায়ণ, যুক্তিবাদী এবং বাস্তবসম্মত সেবামনস্কতা।"},
+        "hi": {"pos": ["विवेकी", "योजनाकार", "बहुमुखी", "व्यवहारिक", "तार्किक"], "neg": ["द्विधाग्रस्त", "अधीर", "आलोचक", "गणनात्मक"], "summary": "सुव्यवस्थित, विश्लेषणात्मक और सेवा-भावना से युक्त मन।"},
+    },
+    7: {
+        "bn": {"pos": ["কূটনৈতিক", "রোমান্টিক", "আকর্ষণীয়", "সামাজিক", "আদর্শবাদী"], "neg": ["সিদ্ধান্তহীন", "সহজবিশ্বাসী", "সহজে প্রভাবিত", "দ্বিধান্বিত"], "summary": "সম্প্রীতি, শৈল্পিক ভারসাম্য ও সৌম্য অংশীদারিত্বের প্রত্যাশী।"},
+        "hi": {"pos": ["कूटनीतिक", "प्रेमी", "आकर्षक", "मिलनसार", "आदर्शवादी"], "neg": ["अनिर्णायक", "भोले", "प्रभाव में आने वाले", "संकोची"], "summary": "संतुलन, कलात्मक सौंदर्य और सौम्य जीवनसाथी के आकांक्षी।"},
+    },
+    8: {
+        "bn": {"pos": ["আবেগঘন", "অন্তর্দৃষ্টিসম্পন্ন", "দৃঢ়সংকল্প", "বিশ্বস্ত", "রূপান্তরকারী"], "neg": ["গোপনচারী", "ঈর্ষাপরায়ণ", "ক্ষোভপ্রবণ", "অনমনীয়"], "summary": "গভীর আবেগ, অটল ইচ্ছাশক্তি ও তীক্ষ্ণ অন্তর্দৃষ্টির অধিকারী।"},
+        "hi": {"pos": ["गहन भावुक", "अंतर्ज्ञानी", "दृढ़ संकल्प", "निष्ठावान", "परिवर्तनकारी"], "neg": ["गोपनीय", "ईर्ष्यालु", "प्रतिशोधी", "अनम्य"], "summary": "गहरी भावनाएं, अटूट इच्छाशक्ति और तीक्ष्ण अंतर्दृष्टि।"},
+    },
+    9: {
+        "bn": {"pos": ["আশাবাদী", "দার্শনিক", "সৎ", "আন্তরিক", "স্বাধীনচেতা"], "neg": ["স্পষ্টবক্তা", "অস্থির", "অতি-আত্মবিশ্বাসী", "আবেগতাড়িত"], "summary": "সত্যসন্ধানী, অ্যাডভেঞ্চারপ্রিয় এবং উচ্চ নৈতিক আদর্শে বিশ্বাসী।"},
+        "hi": {"pos": ["आशावादी", "दार्शनिक", "ईमानदार", "सच्चे", "स्वतंत्रचेता"], "neg": ["स्पष्टवादी", "चंचल", "अति-आत्मविश्वासी", "आवेगी"], "summary": "सत्य के अन्वेषी, साहसी और उच्च नैतिक आदर्शों वाले।"},
+    },
+    10: {
+        "bn": {"pos": ["শৃঙ্খলাবদ্ধ", "বাস্তববাদী", "উচ্চাকাঙ্ক্ষী", "ধৈর্যশীল", "বিচক্ষণ"], "neg": ["কঠোর", "ভাগ্যবাদী", "নিরাশাবাদী", "দাবিদার"], "summary": "অটল অধ্যবসায়, সামাজিক দায়িত্ব ও সহনশীলতার প্রতীক।"},
+        "hi": {"pos": ["अनुशासित", "व्यवहारिक", "महत्वाकांक्षी", "धैर्यवान", "विवेकशील"], "neg": ["कठोर", "भाग्यवादी", "निराशावादी", "अपेक्षाशील"], "summary": "अटूट परिश्रम, कर्तव्यनिष्ठा और दीर्घकालिक सहनशीलता।"},
+    },
+    11: {
+        "bn": {"pos": ["উদ্ভাবনী", "বন্ধুত্বপূর্ণ", "মানবতাবাদী", "প্রগতিশীল", "মৌলিক"], "neg": ["উদাসীন", "দূরত্ববোধ", "অপ্রত্যাশিত", "বিদ্রোহী"], "summary": "দূরদর্শী বুদ্ধিবৃত্তি ও সাম্যের আদর্শে অনুপ্রাণিত।"},
+        "hi": {"pos": ["नवाचारी", "मित्रवत", "मानवतावादी", "प्रगतिशील", "मौलिक"], "neg": ["विरक्त", "संकोची", "अप्रत्याशित", "विद्रोही"], "summary": "भविष्यदृष्टा बुद्धिजीवी एवं समानता के आदर्शों से प्रेरित।"},
+    },
+    12: {
+        "bn": {"pos": ["করুণাময়", "ধার্মিক", "কৃতজ্ঞ", "শিল্পীমনা", "অন্তর্দৃষ্টিসম্পন্ন"], "neg": ["কুসংস্কারাচ্ছন্ন", "দুর্বলচিত্ত", "ভীরু", "হতাশাপ্রবণ"], "summary": "কাব্যিক ও আধ্যাত্মিক মন যা অফুরন্ত সহানুভূতি ও কল্পনায় পূর্ণ।"},
+        "hi": {"pos": ["करुणामय", "धार्मिक", "कृतज्ञ", "कलात्मक", "अंतर्ज्ञानी"], "neg": ["अंधविश्वासी", "दुर्बल संकल्प", "संकोची", "उदासीन"], "summary": "काव्यात्मक और आध्यात्मिक हृदय जिसमें अपार सहानुभूति है।"},
+    },
+}
+
+
+def _get_rashi_traits(sign_num: int, lang: str) -> dict[str, Any]:
+    if lang in ("bn", "hi") and sign_num in _RASHI_TRAITS_I18N:
+        return _RASHI_TRAITS_I18N[sign_num][lang]
+    return RASHI_TRAITS.get(sign_num, RASHI_TRAITS[1])
+
 
 def _format_dms(deg_in_sign: float, sign_name: str) -> str:
     d = int(deg_in_sign)
@@ -252,6 +313,35 @@ def _format_full_degree(lon: float) -> str:
         m = 0
         d += 1
     return f"{d}° {m} ' {s}\""
+
+
+def _effective_vashya(sign_idx: int, deg_in_sign: float, default_vashya: str) -> str:
+    """Sagittarius (0-15° Manava, 15-30° Chatushpada) & Capricorn (0-15° Chatushpada, 15-30° Jalachara)."""
+    if sign_idx == 8:  # Sagittarius
+        return "Manava" if deg_in_sign < 15.0 else "Chatushpada"
+    if sign_idx == 9:  # Capricorn
+        return "Chatushpada" if deg_in_sign < 15.0 else "Jalachara"
+    return default_vashya
+
+
+def _vashya_koota_score(b_vashya: str, g_vashya: str, b_sign_num: int, g_sign_num: int) -> float:
+    """Classical Muhurta Chintamani Vashya Koota matrix (max 2.0)."""
+    if b_sign_num == 8 and g_sign_num == 8:
+        return 2.0
+    if b_vashya == g_vashya:
+        return 2.0
+    pair = (b_vashya, g_vashya)
+    if pair in (("Manava", "Chatushpada"), ("Chatushpada", "Manava")):
+        return 1.0
+    if pair in (("Keeta", "Chatushpada"), ("Chatushpada", "Keeta"), ("Keeta", "Manava"), ("Manava", "Keeta"), ("Keeta", "Jalachara"), ("Jalachara", "Keeta")):
+        return 1.0
+    if pair in (("Chatushpada", "Jalachara"), ("Jalachara", "Chatushpada")):
+        return 1.0
+    if pair in (("Manava", "Jalachara"), ("Jalachara", "Manava")):
+        return 0.5
+    if "Vanachara" in pair:
+        return 0.0
+    return 0.5
 
 
 def _calculate_person_chart(p: KundliMatchingPersonInput, lang: str = "en") -> dict[str, Any]:
@@ -295,49 +385,59 @@ def _calculate_person_chart(p: KundliMatchingPersonInput, lang: str = "en") -> d
         + moment.microsecond / 3_600_000_000.0
     )
 
+    placidus_cusps: list[float] = []
     if HAS_SWISSEPH and swe is not None:
         tjd_ut = swe.julday(moment.year, moment.month, moment.day, utc_hours)
-        if p.ayanamsa == "krishnamurti":
-            swe.set_sid_mode(swe.SIDM_KRISHNAMURTI)
-        elif p.ayanamsa == "bv_raman":
-            swe.set_sid_mode(swe.SIDM_RAMAN)
-        elif p.ayanamsa == "yukteshwar":
-            swe.set_sid_mode(swe.SIDM_YUKTESHWAR)
-        else:
+        try:
+            if p.ayanamsa == "krishnamurti":
+                swe.set_sid_mode(swe.SIDM_KRISHNAMURTI)
+            elif p.ayanamsa == "bv_raman":
+                swe.set_sid_mode(swe.SIDM_RAMAN)
+            elif p.ayanamsa == "yukteshwar":
+                swe.set_sid_mode(swe.SIDM_YUKTESHWAR)
+            else:
+                swe.set_sid_mode(swe.SIDM_LAHIRI)
+
+            h_sys_code = b"P" if p.house_system == "placidus" else (b"W" if p.house_system == "whole_sign" else b"E")
+            cusps, ascmc = sidereal_houses(tjd_ut, lat, lon, h_sys_code)
+            cusps_list = [c % 360.0 for c in cusps]
+            if h_sys_code == b"P":
+                placidus_cusps = list(cusps_list)
+            else:
+                p_cusps, _ = sidereal_houses(tjd_ut, lat, lon, b"P")
+                placidus_cusps = [c % 360.0 for c in p_cusps]
+            asc_lon = ascmc[0] % 360.0
+
+            planet_ids = {
+                "Sun": swe.SUN,
+                "Moon": swe.MOON,
+                "Mars": swe.MARS,
+                "Mercury": swe.MERCURY,
+                "Jupiter": swe.JUPITER,
+                "Venus": swe.VENUS,
+                "Saturn": swe.SATURN,
+                "Rahu": swe.MEAN_NODE,
+            }
+
+            raw_planets: dict[str, dict[str, Any]] = {}
+            for p_name, p_code in planet_ids.items():
+                res, _ = swe.calc_ut(tjd_ut, p_code, swe.FLG_SIDEREAL | swe.FLG_SPEED)
+                plon = res[0] % 360.0
+                is_retro = res[3] < 0 if p_name != "Rahu" else True
+                raw_planets[p_name] = {"lon": plon, "is_retro": is_retro}
+
+            ra_lon = raw_planets["Rahu"]["lon"]
+            raw_planets["Ketu"] = {"lon": (ra_lon + 180.0) % 360.0, "is_retro": True}
+            raw_planets["Asc"] = {"lon": asc_lon, "is_retro": False}
+        finally:
             swe.set_sid_mode(swe.SIDM_LAHIRI)
-
-        h_sys_code = b"P" if p.house_system == "placidus" else (b"W" if p.house_system == "whole_sign" else b"E")
-        cusps, ascmc = sidereal_houses(tjd_ut, lat, lon, h_sys_code)
-        cusps_list = [c % 360.0 for c in cusps]
-        asc_lon = ascmc[0] % 360.0
-
-        planet_ids = {
-            "Sun": swe.SUN,
-            "Moon": swe.MOON,
-            "Mars": swe.MARS,
-            "Mercury": swe.MERCURY,
-            "Jupiter": swe.JUPITER,
-            "Venus": swe.VENUS,
-            "Saturn": swe.SATURN,
-            "Rahu": swe.MEAN_NODE,
-        }
-
-        raw_planets: dict[str, dict[str, Any]] = {}
-        for p_name, p_code in planet_ids.items():
-            res, _ = swe.calc_ut(tjd_ut, p_code, swe.FLG_SIDEREAL | swe.FLG_SPEED)
-            plon = res[0] % 360.0
-            is_retro = res[3] < 0 if p_name != "Rahu" else True
-            raw_planets[p_name] = {"lon": plon, "is_retro": is_retro}
-
-        ra_lon = raw_planets["Rahu"]["lon"]
-        raw_planets["Ketu"] = {"lon": (ra_lon + 180.0) % 360.0, "is_retro": True}
-        raw_planets["Asc"] = {"lon": asc_lon, "is_retro": False}
     else:
         # High precision mathematical fallback
         days_from_j2000 = (moment - datetime(2000, 1, 1, 12, 0, tzinfo=UTC)).total_seconds() / 86400.0
         moon_lon = (218.316 + 13.176396 * days_from_j2000) % 360.0
         asc_lon = ((hour_24 * 15.0 + minute * 0.25) + lon) % 360.0
         cusps_list = [(asc_lon + i * 30.0) % 360.0 for i in range(12)]
+        placidus_cusps = list(cusps_list)
         raw_planets = {
             "Sun": {"lon": (280.460 + 0.9856474 * days_from_j2000) % 360.0, "is_retro": False},
             "Moon": {"lon": moon_lon, "is_retro": False},
@@ -354,7 +454,8 @@ def _calculate_person_chart(p: KundliMatchingPersonInput, lang: str = "en") -> d
     # Extract Moon positions
     m_lon = raw_planets["Moon"]["lon"]
     m_sign_idx = int(m_lon / 30.0) % 12
-    m_rashi = RASHIS[m_sign_idx]
+    m_rashi = dict(RASHIS[m_sign_idx])
+    m_rashi["vashya"] = _effective_vashya(m_sign_idx, m_lon % 30.0, m_rashi["vashya"])
 
     nak_span = 360.0 / 27.0
     nak_idx = int(m_lon / nak_span) % 27
@@ -517,6 +618,8 @@ def _calculate_person_chart(p: KundliMatchingPersonInput, lang: str = "en") -> d
         p_pada = int(p_nak_offset / pada_span) + 1
         p_nak = NAKSHATRAS[p_nak_idx]
 
+        _, _, kp_sub_lord, _, _ = _get_star_and_sub_lord(plon)
+
         planets_table.append(
             KundliTableRow(
                 name=f"{pname}{' (R)' if raw_planets[pname]['is_retro'] and pname != 'Asc' else ''}",
@@ -525,7 +628,7 @@ def _calculate_person_chart(p: KundliMatchingPersonInput, lang: str = "en") -> d
                 nakshatra=p_nak["name"],
                 nakshatra_lord=f"{p_nak['lord']} ({p_nak['lord_code']})",
                 pada=p_pada,
-                sub_lord=p_nak["lord"],
+                sub_lord=kp_sub_lord,
                 full_degree_formatted=_format_full_degree(plon),
             )
         )
@@ -595,7 +698,56 @@ def _calculate_person_chart(p: KundliMatchingPersonInput, lang: str = "en") -> d
         "dasha_overview": dasha_overview,
         "papasamya_score": papasamya_score,
         "moment": moment,
+        "placidus_cusps": placidus_cusps,
     }
+
+
+def _compute_sookshma_dasha(m_lon: float, birth_moment: datetime) -> str:
+    """Computes current 4th-tier Vimshottari Sookshma Dasha lord."""
+    nak_span = 360.0 / 27.0
+    nak_idx = int(m_lon / nak_span) % 27
+    rem_fraction = 1.0 - ((m_lon % nak_span) / nak_span)
+    start_lord = NAKSHATRAS[nak_idx]["lord"]
+    start_idx = DASHA_ORDER.index(start_lord)
+    now = datetime.now(UTC)
+
+    md_start = birth_moment
+    for i in range(9):
+        lord = DASHA_ORDER[(start_idx + i) % 9]
+        md_days = (rem_fraction * DASHA_YEARS[lord] * 365.25) if i == 0 else (DASHA_YEARS[lord] * 365.25)
+        md_end = md_start + timedelta(days=md_days)
+        if md_start <= now <= md_end:
+            full_md_days = DASHA_YEARS[lord] * 365.25
+            ad_cursor = md_end - timedelta(days=full_md_days)
+            ad_idx0 = DASHA_ORDER.index(lord)
+            for j in range(9):
+                ad_l = DASHA_ORDER[(ad_idx0 + j) % 9]
+                ad_dur = (DASHA_YEARS[lord] * DASHA_YEARS[ad_l] * 365.25) / TOTAL_DASHA_YEARS
+                ad_end = ad_cursor + timedelta(days=ad_dur)
+                if ad_cursor <= now <= ad_end:
+                    pd_cursor = ad_cursor
+                    pd_idx0 = DASHA_ORDER.index(ad_l)
+                    for k in range(9):
+                        pd_l = DASHA_ORDER[(pd_idx0 + k) % 9]
+                        pd_dur = (ad_dur * DASHA_YEARS[pd_l]) / TOTAL_DASHA_YEARS
+                        pd_end = pd_cursor + timedelta(days=pd_dur)
+                        if pd_cursor <= now <= pd_end:
+                            sd_cursor = pd_cursor
+                            sd_idx0 = DASHA_ORDER.index(pd_l)
+                            for m in range(9):
+                                sd_l = DASHA_ORDER[(sd_idx0 + m) % 9]
+                                sd_dur = (pd_dur * DASHA_YEARS[sd_l]) / TOTAL_DASHA_YEARS
+                                sd_end = sd_cursor + timedelta(days=sd_dur)
+                                if sd_cursor <= now <= sd_end:
+                                    return sd_l
+                                sd_cursor = sd_end
+                            return pd_l
+                        pd_cursor = pd_end
+                    return ad_l
+                ad_cursor = ad_end
+            return lord
+        md_start = md_end
+    return start_lord
 
 
 def _compute_person_vimshottari_dasha(m_lon: float, birth_moment: datetime) -> PersonDashaOverview:
@@ -639,9 +791,9 @@ def _compute_person_vimshottari_dasha(m_lon: float, birth_moment: datetime) -> P
 
         if current_dt <= now <= md_end_dt:
             curr_md = lord
-            # Find Antardasha within current Mahadasha
-            ad_start = current_dt
+            # Anchor AD schedule from md_end_dt backward by full span so balance-at-birth MD aligns accurately
             md_duration_days = md_years * 365.25
+            ad_start = md_end_dt - timedelta(days=md_duration_days)
             ad_lord_start_idx = DASHA_ORDER.index(lord)
             for j in range(9):
                 ad_l = DASHA_ORDER[(ad_lord_start_idx + j) % 9]
@@ -672,6 +824,78 @@ def _compute_person_vimshottari_dasha(m_lon: float, birth_moment: datetime) -> P
         current_pratyantardasha=curr_pd,
         dasha_sequence=seq_items,
     )
+
+
+def _evaluate_dasha_sandhi(
+    boy_dasha: PersonDashaOverview,
+    girl_dasha: PersonDashaOverview,
+    lang: str,
+) -> tuple[bool, str]:
+    """Detects classical Dasha Sandhi when partners change Mahadashas within 12 months of each other or within 6 months of now."""
+    now = datetime.now(UTC).replace(tzinfo=None)
+    horizon = now + timedelta(days=365 * 10)
+
+    def _transitions(seq: list[DashaPeriodItem]) -> list[tuple[datetime, str]]:
+        out: list[tuple[datetime, str]] = []
+        for idx in range(len(seq) - 1):
+            try:
+                dt = datetime.strptime(seq[idx].end_date, "%d-%m-%Y")
+            except ValueError:
+                continue
+            if now - timedelta(days=180) <= dt <= horizon:
+                out.append((dt, f"{seq[idx].planet}->{seq[idx + 1].planet}"))
+        return out
+
+    b_tr = _transitions(boy_dasha.dasha_sequence)
+    g_tr = _transitions(girl_dasha.dasha_sequence)
+
+    near_pairs: list[tuple[datetime, datetime, str, str, int]] = []
+    for bdt, btr in b_tr:
+        for gdt, gtr in g_tr:
+            diff_days = abs((bdt - gdt).days)
+            if diff_days <= 365:
+                near_pairs.append((bdt, gdt, btr, gtr, diff_days))
+
+    immediate = [
+        (dt, tr, abs((dt - now).days))
+        for dt, tr in b_tr + g_tr
+        if abs((dt - now).days) <= 180
+    ]
+
+    if near_pairs:
+        bdt, gdt, btr, gtr, diff = min(near_pairs, key=lambda x: x[4])
+        if lang == "bn":
+            msg = (
+                f"দশা সন্ধি সতর্কতা: বরের ({btr}, {bdt:%d-%m-%Y}) ও কনের ({gtr}, {gdt:%d-%m-%Y}) "
+                f"মহাদশা পরিবর্তন মাত্র {diff} দিনের ব্যবধানে পড়ছে। এই সময় পরস্পরকে মানসিক সাপোর্ট দেওয়া ও শান্তি উপায় পালন শুভ।"
+            )
+        elif lang == "hi":
+            msg = (
+                f"दशा संधि सतर्कता: वर ({btr}, {bdt:%d-%m-%Y}) और वधू ({gtr}, {gdt:%d-%m-%Y}) "
+                f"की महादशा परिवर्तन तिथि में केवल {diff} दिन का अंतर है। इस अवधि में आपसी धैर्य व शांति उपाय श्रेष्ठ हैं।"
+            )
+        else:
+            msg = (
+                f"Dasha Sandhi detected: Groom ({btr} on {bdt:%d-%m-%Y}) and Bride ({gtr} on {gdt:%d-%m-%Y}) "
+                f"shift Mahadashas within {diff} days of each other; mutual patience & calm planning are advised."
+            )
+        return True, msg
+
+    if immediate:
+        dt, tr, diff = min(immediate, key=lambda x: x[2])
+        if lang == "bn":
+            msg = f"আসন্ন দশা সন্ধি: {tr} মহাদশা পরিবর্তন ({dt:%d-%m-%Y}) আগামী {diff} দিনের মধ্যে। জীবনের বড় সিদ্ধান্ত স্থির চিত্তে নেওয়া ভালো।"
+        elif lang == "hi":
+            msg = f"आसन्न दशा संधि: {tr} महादशा परिवर्तन ({dt:%d-%m-%Y}) अगले {diff} दिनों में है; बड़े निर्णय शांति से लें।"
+        else:
+            msg = f"Upcoming Dasha Sandhi within {diff} days ({tr} on {dt:%d-%m-%Y}); allow calm settling during the transition."
+        return True, msg
+
+    if lang == "bn":
+        return False, "আগামী ১০ বছরে বর ও কনের মহাদশা পরিবর্তন একসাথে পড়ছে না (দশা সন্ধি নেই) — এটি মানসিক ও পারিবারিক স্থায়িত্বের শুভ লক্ষণ।"
+    if lang == "hi":
+        return False, "आगामी 10 वर्षों में दोनों के महादशा परिवर्तन एक साथ नहीं पड़ रहे हैं (दशा संधि अनुपस्थित) — यह स्थिरता का शुभ संकेत है।"
+    return False, "No overlapping Mahadasha Sandhi within the next 10 years — planetary period transitions remain smoothly staggered."
 
 
 def _compute_person_papasamya(raw_planets: dict[str, dict[str, Any]], asc_sign_idx: int, moon_sign_idx: int) -> PapasamyaPersonScore:
@@ -915,12 +1139,7 @@ def _calculate_dashakoot(boy_data: dict[str, Any], girl_data: dict[str, Any], la
     # 8. VASHYA (Max 2 Points)
     b_vashya = b_rashi["vashya"]
     g_vashya = g_rashi["vashya"]
-    if b_vashya == g_vashya:
-        vashya_sc = 2.0
-    elif (b_vashya == "Manava" and g_vashya == "Chatushpada") or (b_vashya == "Chatushpada" and g_vashya == "Manava"):
-        vashya_sc = 1.0
-    else:
-        vashya_sc = 0.5
+    vashya_sc = _vashya_koota_score(b_vashya, g_vashya, b_sign_num, g_sign_num)
 
     items.append(
         DashakootItem(
@@ -1032,7 +1251,7 @@ def _evaluate_dosha_cancellations(
     boy_data: dict[str, Any],
     girl_data: dict[str, Any],
     lang: str = "en",
-) -> tuple[list[DoshaCancellationInfo], RajjuDoshaDetail]:
+) -> tuple[list[DoshaCancellationInfo], RajjuDoshaDetail, dict[str, bool]]:
     """Evaluates classical Bhanga (Cancellation) rules for Bhakoot, Nadi, Manglik, Rajju, and Vedha."""
     cancellations: list[DoshaCancellationInfo] = []
 
@@ -1131,8 +1350,8 @@ def _evaluate_dosha_cancellations(
                 if lang == "hi"
                 else "Nadi Dosha is cancelled because both share the same Rashi but have different Nakshatras."
             )
-        # Rule 3: Auspicious exempt Nakshatras
-        elif b_nak_idx in (3, 4, 5, 9, 12, 14, 16) or g_nak_idx in (3, 4, 5, 9, 12, 14, 16):
+        # Rule 3: Auspicious exempt Nakshatras (Rohini=3, Mrigashira=4, Ardra=5, Hasta=12, Anuradha=16)
+        elif b_nak_idx in (3, 4, 5, 12, 16) or g_nak_idx in (3, 4, 5, 12, 16):
             nadi_cancelled = True
             nadi_reason = (
                 "রোহিণী, মৃগশিরা, আর্দ্রা, হস্তা বা অনুরাধা নক্ষত্র জনিত কারণে নাড়ী দোষের অশুভত্ব বিনষ্ট হয়েছে।"
@@ -1252,7 +1471,82 @@ def _evaluate_dosha_cancellations(
         )
     )
 
-    return cancellations, rajju_detail
+    # 5. GANA DOSHA & GANA BHANGA (Rashi/Graha Maitri relief)
+    b_gana_val = b_nak["gana"]
+    g_gana_val = g_nak["gana"]
+    has_gana_dosha = (
+        (b_gana_val == "Rakshasa" and g_gana_val in ("Deva", "Manushya"))
+        or (g_gana_val == "Rakshasa" and b_gana_val in ("Deva", "Manushya"))
+    )
+    maitri_rel_bg = 5 if b_lord == g_lord else PLANET_FRIENDSHIP.get(b_lord, {}).get(g_lord, 0)
+    maitri_rel_gb = 5 if b_lord == g_lord else PLANET_FRIENDSHIP.get(g_lord, {}).get(b_lord, 0)
+    gana_cancelled = has_gana_dosha and (maitri_rel_bg >= 3 and maitri_rel_gb >= 3 and (maitri_rel_bg == 5 or maitri_rel_gb == 5 or b_lord == g_lord))
+    gana_canc_reason = (
+        (
+            "উভয়ের রাশিপতির মৈত্রী বা অভিন্ন অধিপতির কারণে গণ দোষের তীব্রতা প্রশমিত হয়েছে।"
+            if gana_cancelled
+            else ("গণ দোষ নেই; স্বভাবের সামঞ্জস্য শুভ।" if not has_gana_dosha else "রাক্ষস-দেব বা রাক্ষস-মনুষ্য গণ সংঘাত বিদ্যমান; ধৈর্য ও শান্তি পূজা করণীয়।")
+        )
+        if lang == "bn"
+        else (
+            "राशि स्वामी की मैत्री के कारण गण दोष का प्रभाव शांत हो गया है।"
+            if gana_cancelled
+            else ("गण दोष अनुपस्थित है; स्वभाव में संतुलन है।" if not has_gana_dosha else "राक्षस-देव अथवा राक्षस-मनुष्य गण असंगति उपस्थित है; धैर्य एवं शांति उपाय करें।")
+        )
+        if lang == "hi"
+        else (
+            f"Gana Dosha is neutralized by Rashi/Graha Maitri between {b_lord} and {g_lord}."
+            if gana_cancelled
+            else ("No Gana Dosha; behavioral temperaments align well." if not has_gana_dosha else "Rakshasa vs Deva/Manushya temperament mismatch; conscious patience and Shiva-Parvati puja advised.")
+        )
+    )
+    gana_remedy = (
+        ("গণেশ পূজা ও পারস্পরিক সহনশীলতা অনুশীলন।" if (has_gana_dosha and not gana_cancelled) else "কোনো প্রতিকারের প্রয়োজন নেই।")
+        if lang == "bn"
+        else ("श्री गणेश पूजन एवं पारस्परिक धैर्य का अभ्यास करें।" if (has_gana_dosha and not gana_cancelled) else "किसी उपाय की आवश्यकता नहीं है।")
+        if lang == "hi"
+        else ("Sri Ganesha worship and mindful communication." if (has_gana_dosha and not gana_cancelled) else "No remedy required.")
+    )
+    cancellations.append(
+        DoshaCancellationInfo(
+            dosha_name="Gana Dosha",
+            is_present=has_gana_dosha,
+            is_cancelled=gana_cancelled,
+            cancellation_reason=gana_canc_reason,
+            shastra_citation="Brihat Parashara Hora Shastra & Muhurta Chintamani",
+            severity="None" if (not has_gana_dosha or gana_cancelled) else "Moderate",
+            remedy=gana_remedy,
+        )
+    )
+
+    # 6. MANGLIK DOSHA & BILATERAL CANCELLATION
+    mm_res = manglik_match(boy_data["manglik"], girl_data["manglik"], lang)
+    has_manglik_dosha = bool(boy_data["is_manglik"] or girl_data["is_manglik"])
+    manglik_cancelled = has_manglik_dosha and (not mm_res["is_obstacle"])
+    manglik_remedy = (
+        ("মঙ্গলবার হনুমান চালীসা পাঠ ও কুম্ভ বিবাহ / মঙ্গল শান্তি পূজা।" if mm_res["is_obstacle"] else "কোনো প্রতিকারের প্রয়োজন নেই।")
+        if lang == "bn"
+        else ("मंगलवार को हनुमान चालीसा पाठ तथा मंगल शांति / कुंभ विवाह विधि करें।" if mm_res["is_obstacle"] else "किसी उपाय की आवश्यकता नहीं है।")
+        if lang == "hi"
+        else ("Tuesday Hanuman Chalisa recitation and Mangal Shanti Puja." if mm_res["is_obstacle"] else "No remedy required.")
+    )
+    cancellations.append(
+        DoshaCancellationInfo(
+            dosha_name="Manglik Dosha",
+            is_present=has_manglik_dosha,
+            is_cancelled=manglik_cancelled,
+            cancellation_reason=mm_res["summary"],
+            shastra_citation="BPHS & Phaladeepika (Mangal Dosha Parihara)",
+            severity="Strong" if mm_res["is_obstacle"] else "None",
+            remedy=manglik_remedy,
+        )
+    )
+
+    return cancellations, rajju_detail, {
+        "bhakoot_cancelled": bhakoot_cancelled,
+        "nadi_cancelled": nadi_cancelled,
+        "gana_cancelled": gana_cancelled,
+    }
 
 
 def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingResponse:
@@ -1285,24 +1579,7 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
     # 2. VASHYA KOOTA (Max 2 Points)
     b_vashya = b_rashi["vashya"]
     g_vashya = g_rashi["vashya"]
-
-    if b_vashya == g_vashya:
-        vashya_received = 2.0
-    elif (b_vashya == "Keeta" and g_vashya == "Keeta") or (b_vashya == "Chatushpada" and g_vashya == "Chatushpada"):
-        vashya_received = 2.0
-    elif (b_vashya == "Manava" and g_vashya == "Chatushpada") or (b_vashya == "Chatushpada" and g_vashya == "Manava"):
-        vashya_received = 1.0
-    elif (b_vashya == "Keeta" and g_vashya in ("Chatushpada", "Manava", "Jalachara")) or (g_vashya == "Keeta" and b_vashya in ("Chatushpada", "Manava", "Jalachara")):
-        vashya_received = 1.0
-    elif (b_vashya == "Manava" and g_vashya == "Jalachara") or (b_vashya == "Jalachara" and g_vashya == "Manava"):
-        vashya_received = 0.5
-    elif b_vashya == "Vanachara" or g_vashya == "Vanachara":
-        vashya_received = 0.0
-    else:
-        vashya_received = 1.0
-
-    if b_rashi["num"] == 8 and g_rashi["num"] == 8:
-        vashya_received = 2.0
+    vashya_received = _vashya_koota_score(b_vashya, g_vashya, b_rashi["num"], g_rashi["num"])
 
     vashya_koota = KundliMatchingKoota(
         attribute="Vashya",
@@ -1486,46 +1763,131 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
         nadi_koota,
     ]
 
+    if payload.language in ("bn", "hi"):
+        _koota_i18n = {
+            "Varna": {
+                "bn": ("স্বভাব ও কর্মশৈলী", "আত্মিক রুচি, কর্মনিষ্ঠা ও অহংবোধের সামঞ্জস্য বিচার করে।"),
+                "hi": ("स्वभाव एवं कार्यशैली", "अहं संतुलन, कार्य-नैतिकता और आध्यात्मिक झुकाव का आकलन करता है।"),
+            },
+            "Vashya": {
+                "bn": ("পারস্পরিক আকর্ষণ", "পারস্পরিক মানসিক আকর্ষণ, স্নেহ ও নিয়ন্ত্রণের ভারসাম্য নির্দেশ করে।"),
+                "hi": ("पारस्परिक आकर्षण", "परस्पर भावनात्मक आकर्षण, समर्पण और तालमेल दर्शाता है।"),
+            },
+            "Tara": {
+                "bn": ("সুখ, সমৃদ্ধি ও আয়ু", "উভয়ের স্বাস্থ্য, দীর্ঘায়ু ও ভাগ্যোন্নতির সামঞ্জস্য পরিমাপ করে।"),
+                "hi": ("सुख, समृद्धि एवं स्वास्थ्य", "दंपत्ति के स्वास्थ्य सामंजस्य, दीर्घायु और सौभाग्य का मापन करता है।"),
+            },
+            "Yoni": {
+                "bn": ("দাম্পত্য অন্তরঙ্গতা", "শারীরিক ও প্রাকৃতিক ঘনিষ্ঠতা এবং দাম্পত্য সামঞ্জস্য প্রতিফলিত করে।"),
+                "hi": ("दांपत्य अंतरंगता", "जैविक आकर्षण, सहज घनिष्ठता और शारीरिक सामंजस्य दर्शाता है।"),
+            },
+            "Maitri": {
+                "bn": ("মানসিক বন্ধুত্ব", "বৌদ্ধিক মিল, বন্ধুত্ব, মানসিক বোঝাপড়া এবং পারস্পরিক শ্রদ্ধা দেখায়।"),
+                "hi": ("बौद्धिक एवं मानसिक मित्रता", "वैचारिक तालमेल, मित्रता, भावनात्मक समझ और परस्पर सम्मान दर्शाता है।"),
+            },
+            "Gan": {
+                "bn": ("আচরণ ও মানসিকতা", "আচার-আচরণ, মানসিক গঠন এবং সাংসারিক সম্প্রীতি মূল্যায়ন করে।"),
+                "hi": ("स्वभाव एवं आचरण", "व्यावहारिक स्वभाव, मानसिक प्रकृति और घरेलू सामंजस्य का मूल्यांकन करता है।"),
+            },
+            "Bhakut": {
+                "bn": ("গৃহসুখ ও অর্থনৈতিক উন্নতি", "আর্থিক স্থিতিশীলতা, পারিবারিক সমৃদ্ধি এবং যৌথ উন্নতি বিশ্লেষণ করে।"),
+                "hi": ("परिवार एवं आर्थिक समृद्धि", "आर्थिक स्थिरता, पारिवारिक सुख और आजीवन संयुक्त प्रगति का विश्लेषण करता है।"),
+            },
+            "Nadi": {
+                "bn": ("বংশবিস্তার ও প্রাণশক্তি", "জিনগত সুস্থতা, সন্তানসুখ, স্নায়বিক সামঞ্জস্য ও দীর্ঘায়ুর প্রধান সূচক।"),
+                "hi": ("संतान एवं प्राणशक्ति", "आनुवंशिक स्वास्थ्य, संतान सुख, नाड़ी संतुलन और दीर्घायु का प्रमुख सूचक है।"),
+            },
+        }
+        for _k in kootas_list:
+            if _k.attribute in _koota_i18n:
+                _k.area_of_life, _k.description = _koota_i18n[_k.attribute][payload.language]
+
     total_score = sum(k.received for k in kootas_list)
 
-    # DOSHAS EVALUATION
+    # Calculate Extensions & Dosha Cancellations first so verdict, forecast & compatibility stay 100% consistent
+    dashakoot = _calculate_dashakoot(boy_data=boy_data, girl_data=girl_data, lang=payload.language)
+    avakahada = _generate_avakahada_comparison(boy_data=boy_data, girl_data=girl_data)
+    cancellations, rajju_detail, canc_flags = _evaluate_dosha_cancellations(
+        boy_data=boy_data, girl_data=girl_data, lang=payload.language
+    )
+
+    # DOSHAS EVALUATION (Shastric Maha-Dosha aware)
     b_rajjoo = b_nak["rajjoo"]
     g_rajjoo = g_nak["rajjoo"]
-    rajjoo_dosha = (b_rajjoo == g_rajjoo)
+    rajjoo_dosha = b_rajjoo == g_rajjoo
     rajjoo_text = "Yes" if rajjoo_dosha else "No"
 
     vedha_dosha = (b_nak_idx, g_nak_idx) in VEDHA_PAIRS
     vedha_text = "Yes" if vedha_dosha else "No"
 
+    mm_res = manglik_match(boy_data["manglik"], girl_data["manglik"], payload.language)
     b_manglik = boy_data["is_manglik"]
     g_manglik = girl_data["is_manglik"]
-    manglik_match = (b_manglik == g_manglik)
-    manglik_match_text = "Yes" if manglik_match else "No"
+    manglik_match_bool = not mm_res["is_obstacle"]
+    manglik_match_text = "Yes" if manglik_match_bool else "No"
 
     boy_m_text = "Manglik" if b_manglik else "Not a Manglik"
     girl_m_text = "Manglik" if g_manglik else "Not a Manglik"
 
-    is_compatible = (total_score >= 18.0) and manglik_match
+    nadi_active = (nadi_received < 8.0) and (not canc_flags["nadi_cancelled"])
+    bhakoot_active = (bhakut_received < 7.0) and (not canc_flags["bhakoot_cancelled"])
+    gana_active = (gana_received < 1.0) and (not canc_flags["gana_cancelled"])
+
+    is_compatible = (total_score >= 18.0) and manglik_match_bool and (not rajjoo_dosha) and (not nadi_active)
+
+    if rajjoo_dosha or nadi_active or not manglik_match_bool or total_score < 18.0:
+        compatibility_grade = (
+            "সতর্কতা (দোষ বর্তমান)" if payload.language == "bn"
+            else "सतर्कता (दोष उपस्थित)" if payload.language == "hi"
+            else "Caution (Dosha Present)"
+        )
+    elif total_score >= 28.0:
+        compatibility_grade = (
+            "উত্তম ও শ্রেষ্ঠ যোটক" if payload.language == "bn"
+            else "उत्तम एवं श्रेष्ठ मिलान" if payload.language == "hi"
+            else "Excellent"
+        )
+    elif total_score >= 24.0:
+        compatibility_grade = (
+            "অত্যন্ত শুভ" if payload.language == "bn"
+            else "अत्यंत शुभ" if payload.language == "hi"
+            else "Very Good"
+        )
+    else:
+        compatibility_grade = (
+            "মধ্যম / শুভ (প্রতিকার সহায়ক)" if payload.language == "bn"
+            else "मध्यम / शुभ (उपाय सहायक)" if payload.language == "hi"
+            else "Average (Remedial Support)"
+        )
+
+    active_blockers_en: list[str] = []
+    if rajjoo_dosha:
+        active_blockers_en.append("Rajju Dosha")
+    if nadi_active:
+        active_blockers_en.append("Uncancelled Nadi Dosha")
+    if not manglik_match_bool:
+        active_blockers_en.append("Manglik Mismatch")
+    if total_score < 18.0:
+        active_blockers_en.append("Ashtakoot below 18")
 
     if payload.language == "bn":
         verdict_summary = (
             "যোটক বিচারে সমস্ত বৈদিক উপাদান শুভ ও অনুকূল। বর ও কনে পারস্পরিক সম্প্রীতি ও দীর্ঘস্থায়ী দাম্পত্য সুখের সাথে বিবাহ বন্ধনে আবদ্ধ হতে পারেন।"
             if is_compatible
-            else "যোটক বিচারে গ্রহগত বৈষম্য রয়েছে বা গুণ গ্রহণযোগ্য মাত্রার নিচে। বিবাহ চূড়ান্ত করার পূর্বে বিশেষ বৈদিক প্রতিকার ও অভিজ্ঞ জ্যোতিষীর পরামর্শ নেওয়া বাঞ্ছনীয়।"
+            else "যোটক বিচারে মহারজ্জু/নাড়ী/মাঙ্গলিক দোষ বা গুণ-স্বল্পতা বিদ্যমান। বিবাহ চূড়ান্ত করার পূর্বে শাস্ত্রীয় শান্তি ও অভিজ্ঞ জ্যোতিষীর পরামর্শ নেওয়া আবশ্যক।"
         )
     elif payload.language == "hi":
         verdict_summary = (
             "कुंडली मिलान के सभी वैदिक घटक शुभ एवं अनुकूल हैं। वर-वधू आपसी सामंजस्य, सौहार्द तथा दीर्घकालिक दांपत्य सुख के साथ विवाह बंधन में बंध सकते हैं।"
             if is_compatible
-            else "गुण मिलान में ग्रहीय असमानता है अथवा प्राप्तांक सामान्य सीमा से कम है। विवाह संस्कार से पूर्व वैदिक शांति उपाय एवं विद्वान ज्योतिषी से परामर्श आवश्यक है।"
+            else "कुंडली मिलान में रज्जू/नाड़ी/मांगलिक दोष अथवा गुण न्यूनता विद्यमान है। विवाह संस्कार से पूर्व शास्त्रीय शांति उपाय एवं विद्वान ज्योतिषी का परामर्श आवश्यक है।"
         )
     else:
         verdict_summary = (
             "All factors are conducive for the match. The couple can go ahead with this alliance "
             "with mutual harmony and long-term domestic fulfillment."
             if is_compatible
-            else "The matching score contains astrological discord or falls below the standard threshold. "
-            "Remedial consultation is advised before solemnizing the marriage."
+            else f"Caution advised due to: {', '.join(active_blockers_en)}. Perform prescribed Vedic remedies and consult a qualified astrologer before finalizing."
         )
 
     doshas = KundliMatchingDoshas(
@@ -1535,17 +1897,12 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
         rajjoo_text=rajjoo_text,
         vedha_dosha=vedha_dosha,
         vedha_text=vedha_text,
-        manglik_match=manglik_match,
+        manglik_match=manglik_match_bool,
         manglik_match_text=manglik_match_text,
         boy_manglik_text=boy_m_text,
         girl_manglik_text=girl_m_text,
         verdict_summary=verdict_summary,
     )
-
-    # Calculate Extensions
-    dashakoot = _calculate_dashakoot(boy_data=boy_data, girl_data=girl_data, lang=payload.language)
-    avakahada = _generate_avakahada_comparison(boy_data=boy_data, girl_data=girl_data)
-    cancellations, rajju_detail = _evaluate_dosha_cancellations(boy_data=boy_data, girl_data=girl_data, lang=payload.language)
 
     # Papasamya Comparison
     b_papa = boy_data["papasamya_score"]
@@ -1587,28 +1944,34 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
     # Dasha Comparison
     b_dasha = boy_data["dasha_overview"]
     g_dasha = girl_data["dasha_overview"]
+    sandhi_present, sandhi_details = _evaluate_dasha_sandhi(b_dasha, g_dasha, payload.language)
+    groom_sookshma = _compute_sookshma_dasha(boy_data["moon_lon"], boy_data["moment"])
+    bride_sookshma = _compute_sookshma_dasha(girl_data["moon_lon"], girl_data["moment"])
 
     if payload.language == "bn":
-        dasha_verd = "অনুকূল দশা চক্র ও গ্রহের শুভ প্রবাহ"
-        dasha_desc = f"বরের বর্তমানে {b_dasha.current_mahadasha} মহাদশা এবং কনের {g_dasha.current_mahadasha} মহাদশা চলমান, যা পরস্পরের জন্য সহায়ক।"
+        dasha_verd = "দশা সন্ধি সতর্কতা সহ দশা বিশ্লেষণ" if sandhi_present else "অনুকূল দশা চক্র ও গ্রহের শুভ প্রবাহ"
+        dasha_desc = f"বরের বর্তমানে {b_dasha.current_mahadasha} মহাদশা ({b_dasha.current_antardasha} অন্তর্দশা) এবং কনের {g_dasha.current_mahadasha} মহাদশা ({g_dasha.current_antardasha} অন্তর্দশা) চলমান। {sandhi_details}"
     elif payload.language == "hi":
-        dasha_verd = "अनुकूल दशा चक्र एवं शुभ ग्रहीय प्रभाव"
-        dasha_desc = f"वर की वर्तमान में {b_dasha.current_mahadasha} महादशा एवं वधू की {g_dasha.current_mahadasha} महादशा चल रही है, जो परस्पर सहायक है।"
+        dasha_verd = "दशा संधि सतर्कता सहित दशा विश्लेषण" if sandhi_present else "अनुकूल दशा चक्र एवं शुभ ग्रहीय प्रभाव"
+        dasha_desc = f"वर की वर्तमान में {b_dasha.current_mahadasha} महादशा ({b_dasha.current_antardasha} अंतर्दशा) एवं वधू की {g_dasha.current_mahadasha} महादशा ({g_dasha.current_antardasha} अंतर्दशा) चल रही है। {sandhi_details}"
     else:
-        dasha_verd = "Harmonious Dasha Progression"
-        dasha_desc = f"Groom undergoes {b_dasha.current_mahadasha} Mahadasha, while Bride undergoes {g_dasha.current_mahadasha} Mahadasha with supportive planetary synergies."
+        dasha_verd = "Dasha Sandhi Caution Advised" if sandhi_present else "Harmonious Dasha Progression"
+        dasha_desc = f"Groom undergoes {b_dasha.current_mahadasha}/{b_dasha.current_antardasha} while Bride undergoes {g_dasha.current_mahadasha}/{g_dasha.current_antardasha}. {sandhi_details}"
 
     dasha_comp = DashaComparisonResult(
         groom_dasha=b_dasha,
         bride_dasha=g_dasha,
-        dasha_sandhi_present=False,
+        dasha_sandhi_present=sandhi_present,
+        dasha_sandhi_details=sandhi_details,
+        groom_sookshma=groom_sookshma,
+        bride_sookshma=bride_sookshma,
         dasha_compatibility_verdict=dasha_verd,
         dasha_compatibility_description=dasha_desc,
     )
 
-    # Personality Trait Comparison
-    b_traits = RASHI_TRAITS.get(boy_data["rashi_idx"] + 1, RASHI_TRAITS[1])
-    g_traits = RASHI_TRAITS.get(girl_data["rashi_idx"] + 1, RASHI_TRAITS[2])
+    # Personality Trait Comparison (localized)
+    b_traits = _get_rashi_traits(boy_data["rashi_idx"] + 1, payload.language)
+    g_traits = _get_rashi_traits(girl_data["rashi_idx"] + 1, payload.language)
 
     if payload.language == "bn":
         comp_summary = f"এই সম্পর্ক {boy_data['rashi_info']['name_bn']}-র নির্ভীক স্বভাবের সাথে {girl_data['rashi_info']['name_bn']}-র কমনীয়তার ভারসাম্য রক্ষা করে একটি সুন্দর দাম্পত্যের বিকাশ ঘটায়।"
@@ -1671,6 +2034,21 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
         kootas=kootas_list,
         doshas=doshas,
         lang=payload.language,
+        nadi_active=nadi_active,
+        bhakoot_active=bhakoot_active,
+        gana_active=gana_active,
+        dasha_sandhi_present=sandhi_present,
+        papa_balanced=papa_balanced,
+    )
+
+    advanced_synastry = build_couple_advanced_synastry(
+        boy_data=boy_data,
+        girl_data=girl_data,
+        groom_input=payload.groom,
+        bride_input=payload.bride,
+        boy_placidus_cusps=boy_data["placidus_cusps"],
+        girl_placidus_cusps=girl_data["placidus_cusps"],
+        lang=payload.language,
     )
 
     return KundliMatchingResponse(
@@ -1681,6 +2059,7 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
         total_received=total_score,
         total_out_of=36.0,
         is_compatible=is_compatible,
+        compatibility_grade=compatibility_grade,
         verdict=verdict_summary,
         selected_language=payload.language,
         forecast=forecast,
@@ -1695,6 +2074,7 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
         bride_charts=girl_data["quad_charts"],
         manglik_detail=manglik_detail,
         classical_recommendation=classical_recommendation,
+        advanced_synastry=advanced_synastry,
     )
 
 
@@ -1705,6 +2085,12 @@ def _calculate_marriage_life_forecast(
     kootas: list[KundliMatchingKoota],
     doshas: KundliMatchingDoshas,
     lang: str = "en",
+    *,
+    nadi_active: bool = False,
+    bhakoot_active: bool = False,
+    gana_active: bool = False,
+    dasha_sandhi_present: bool = False,
+    papa_balanced: bool = True,
 ) -> MarriageLifeForecast:
     """Computes in-depth classical Vedic forecasts for marriage life."""
     b_asc_idx = boy_data.get("asc_sign_idx", 0)
@@ -1772,6 +2158,8 @@ def _calculate_marriage_life_forecast(
             except Exception:
                 days_from_j2000 = (datetime(y, 7, 1, 12, 0, tzinfo=UTC) - datetime(2000, 1, 1, 12, 0, tzinfo=UTC)).total_seconds() / 86400.0
                 jup_lon = (34.351 + 0.0830853 * days_from_j2000) % 360.0
+            finally:
+                swe.set_sid_mode(swe.SIDM_LAHIRI)
         else:
             days_from_j2000 = (datetime(y, 7, 1, 12, 0, tzinfo=UTC) - datetime(2000, 1, 1, 12, 0, tzinfo=UTC)).total_seconds() / 86400.0
             jup_lon = (34.351 + 0.0830853 * days_from_j2000) % 360.0
@@ -1832,28 +2220,41 @@ def _calculate_marriage_life_forecast(
             "en": "Temperamental differences require patient understanding and mutual respect to cultivate harmonious domestic equilibrium.",
         }
 
-    # Children & Progeny Health
+    # Children & Progeny Health (honors classical Nadi Bhanga so Forecast never contradicts Dosha Cancellations)
     nadi_rec = koota_map.get("Nadi", 8.0)
-    if nadi_rec >= 8.0:
-        prog_sc = 95
-        prog_verdict = {"bn": "উত্তম সন্তান সুখ ও বংশবৃদ্ধি", "hi": "उत्कृष्ट संतान सुख एवं वंशवृद्धि", "en": "Excellent Progeny & Vitality"}
-        prog_desc = {
-            "bn": "উভয়ের নাড়ী সম্পূর্ণ ভিন্ন হওয়ায় নাড়ী দোষ শূন্য। বৈদিক শারীরতত্ত্ব অনুসারে এটি শ্রেষ্ঠ বংশবৃদ্ধি ও সুস্থ সন্তানের শুভ সূচক।",
-            "hi": "नाड़ी भिन्न होने से नाड़ी दोष सर्वथा मुक्त है। यह उत्कृष्ट आनुवंशिक अनुकूलता और स्वस्थ संतान का शुभ संकेत है।",
-            "en": "Different Nadis eliminate Nadi Dosha entirely, indicating robust physiological harmony, healthy progeny vitality, and family bliss.",
-        }
+    if not nadi_active:
+        prog_sc = 95 if nadi_rec >= 8.0 else 86
+        prog_verdict = (
+            {"bn": "উত্তম সন্তান সুখ ও বংশবৃদ্ধি", "hi": "उत्कृष्ट संतान सुख एवं वंशवृद्धि", "en": "Excellent Progeny & Vitality"}
+            if nadi_rec >= 8.0
+            else {"bn": "নাড়ী দোষ ভঙ্গ — শুভ সন্তান সুখ", "hi": "नाड़ी दोष भंग — शुभ संतान सुख", "en": "Nadi Dosha Cancelled — Favorable Progeny"}
+        )
+        prog_desc = (
+            {
+                "bn": "উভয়ের নাড়ী সম্পূর্ণ ভিন্ন হওয়ায় নাড়ী দোষ শূন্য। বৈদিক শারীরতত্ত্ব অনুসারে এটি শ্রেষ্ঠ বংশবৃদ্ধি ও সুস্থ সন্তানের শুভ সূচক।",
+                "hi": "नाड़ी भिन्न होने से नाड़ी दोष सर्वथा मुक्त है। यह उत्कृष्ट आनुवंशिक अनुकूलता और स्वस्थ संतान का शुभ संकेत है।",
+                "en": "Different Nadis eliminate Nadi Dosha entirely, indicating robust physiological harmony, healthy progeny vitality, and family bliss.",
+            }
+            if nadi_rec >= 8.0
+            else {
+                "bn": "শাস্ত্রীয় নাড়ী দোষভঙ্গ উপস্থিত থাকায় বংশবিস্তার ও সন্তান সুখে কোনো বাধা নেই।",
+                "hi": "शास्त्रीय नाड़ी दोषभंग लागू होने से संतान सुख व वंशवृद्धि सुरक्षित एवं अनुकूल है।",
+                "en": "Classical Nadi Dosha cancellation (Nadi Bhanga) applies, protecting physiological harmony and healthy progeny prospects.",
+            }
+        )
     else:
         prog_sc = 50
         prog_verdict = {"bn": "নাড়ী দোষ সংক্রান্ত সতর্কতা (প্রতিকার কাম্য)", "hi": "नाड़ी दोष (शास्त्रीय उपाय अनुशंसित)", "en": "Nadi Dosha (Remedy Recommended)"}
         prog_desc = {
             "bn": "উভয়ের একই নাড়ী থাকায় চিকিৎসকের পরামর্শের পাশাপাশি মহামৃত্যুঞ্জয় মন্ত্র জপ ও সুবর্ণ/গোধূলি দান শাস্ত্রসম্মত।",
             "hi": "समान नाड़ी होने से नाड़ी दोष उपस्थित है। महामृत्युंजय जप तथा दान-पुण्य से इसके प्रभाव को शांत किया जा सकता है।",
-            "en": "Identical Nadi indicates physiological sensitivity. Observance of Mahamrityunjaya mantra chanting neutralizes this affliction.",
+            "en": "Identical Nadi without cancellation indicates physiological sensitivity. Mahamrityunjaya mantra chanting & charitable remedies neutralize this affliction.",
         }
 
     # Conflicts & Arguments
     gana_rec = koota_map.get("Gan", 6.0)
-    base_conf = (gana_rec / 6.0) * 55.0 + (25.0 if doshas.manglik_match else 5.0) + (15.0 if not doshas.rajjoo_dosha else 5.0)
+    eff_gana = 5.0 if (gana_rec < 1.0 and not gana_active) else gana_rec
+    base_conf = (eff_gana / 6.0) * 55.0 + (25.0 if doshas.manglik_match else 5.0) + (15.0 if not doshas.rajjoo_dosha else 5.0)
     conf_sc = int(round(base_conf))
     conf_sc = max(30, min(95, conf_sc))
 
@@ -1879,16 +2280,28 @@ def _calculate_marriage_life_forecast(
             "en": "Strong-willed temperaments require conscious effort to avoid confrontation. Practicing tolerance is vital.",
         }
 
-    # Financial Prosperity
+    # Financial Prosperity (honors classical Bhakoot Bhanga)
     bhakoot_rec = koota_map.get("Bhakoot", 7.0)
-    if bhakoot_rec >= 7.0:
-        fin_sc = 92
-        f_verdict = {"bn": "বিবাহোত্তর সৌভাগ্য ও ধনসম্পদ বৃদ্ধি", "hi": "विवाह पश्चात उत्कृष्ट धनवृद्धि", "en": "Strong Wealth Accumulation"}
-        f_desc = {
-            "bn": "ভকূটের শুভ অবস্থানের ফলে বিবাহের পর যৌথ ভাগ্যোদয় ঘটবে ও আর্থিক সঞ্চয় বৃদ্ধি পাবে।",
-            "hi": "भकूट की अनुकूलता विवाह के बाद आर्थिक समृद्धि और पारिवारिक संपत्ति में वृद्धि लाती है।",
-            "en": "Auspicious Bhakoot synergy brings combined economic expansion, career growth, and stable wealth accumulation post-marriage.",
-        }
+    if not bhakoot_active:
+        fin_sc = 92 if bhakoot_rec >= 7.0 else 86
+        f_verdict = (
+            {"bn": "বিবাহোত্তর সৌভাগ্য ও ধনসম্পদ বৃদ্ধি", "hi": "विवाह पश्चात उत्कृष्ट धनवृद्धि", "en": "Strong Wealth Accumulation"}
+            if bhakoot_rec >= 7.0
+            else {"bn": "ভকূট দোষ ভঙ্গ — শুভ আর্থিক স্থিতি", "hi": "भकूट दोष भंग — शुभ आर्थिक स्थिति", "en": "Bhakoot Cancelled — Stable Prosperity"}
+        )
+        f_desc = (
+            {
+                "bn": "ভকূটের শুভ অবস্থানের ফলে বিবাহের পর যৌথ ভাগ্যোদয় ঘটবে ও আর্থিক সঞ্চয় বৃদ্ধি পাবে।",
+                "hi": "भकूट की अनुकूलता विवाह के बाद आर्थिक समृद्धि और पारिवारिक संपत्ति में वृद्धि लाती है।",
+                "en": "Auspicious Bhakoot synergy brings combined economic expansion, career growth, and stable wealth accumulation post-marriage.",
+            }
+            if bhakoot_rec >= 7.0
+            else {
+                "bn": "রাশিপতির মৈত্রী বা অভিন্ন অধিপতির কারণে ভকূট দোষ ভঙ্গ হয়েছে; ফলে অর্থনৈতিক ও পারিবারিক প্রগতি স্বাভাবিক ও শুভ থাকবে।",
+                "hi": "राशि स्वामी की मैत्री से भकूट दोष भंग हो गया है, अतः विवाह पश्चात आर्थिक उन्नति और सद्भाव बना रहेगा।",
+                "en": "Bhakoot Dosha is classically neutralized by sign-lord friendship/unity, preserving combined financial growth and domestic stability.",
+            }
+        )
     else:
         fin_sc = 52
         f_verdict = {"bn": "পরিকল্পিত ব্যয় ও আর্থিক সচেতনতা কাম্য", "hi": "सुनियोजित व्यय व बचत आवश्यक", "en": "Prudent Financial Planning Needed"}
@@ -1918,7 +2331,7 @@ def _calculate_marriage_life_forecast(
             "en": "Prioritizing physical wellness and performing traditional protective rituals will foster long-term marital security.",
         }
 
-    # Classical Remedies
+    # Classical Remedies (Strictly synchronized with active/uncancelled doshas)
     remedies: list[str] = []
     if doshas.rajjoo_dosha:
         remedies.append(
@@ -1928,7 +2341,7 @@ def _calculate_marriage_life_forecast(
             if lang == "hi"
             else "Worship of Lord Shiva and Goddess Parvati (Om Uma-Maheshwaraya Namah) to mitigate Rajjoo affliction."
         )
-    if nadi_rec < 8.0:
+    if nadi_active:
         remedies.append(
             "নাড়ী দোষ শান্তির জন্য মহামৃত্যুঞ্জয় মন্ত্র জপ (১০৮ বার) এবং যোগ্য পাত্রে সুবর্ণ বা তিল-তাম্র দান।"
             if lang == "bn"
@@ -1944,13 +2357,37 @@ def _calculate_marriage_life_forecast(
             if lang == "hi"
             else "Recitation of Sri Hanuman Chalisa or Sundarkand every Tuesday to harmonize Martian energies."
         )
-    if bhakoot_rec < 7.0:
+    if bhakoot_active:
         remedies.append(
             "ভকূট দোষ প্রশমনে শ্রী বিষ্ণু সহস্রনাম পাঠ অথবা প্রতি বৃহস্পতিবার শ্রী লক্ষ্মী-নারায়ণের অর্চনা।"
             if lang == "bn"
             else "भकूट दोष शांति हेतु श्री विष्णु सहस्रनाम का पाठ व तुलसी दल अर्पण।"
             if lang == "hi"
             else "Recitation of Sri Vishnu Sahasranama and offering Tulsi leaves on Thursdays for domestic prosperity."
+        )
+    if doshas.vedha_dosha:
+        remedies.append(
+            "বেধ দোষ শান্তির জন্য বিবাহের পূর্বে নবগ্রহ শান্তি পূজা ও নক্ষত্র হোম করণীয়।"
+            if lang == "bn"
+            else "वेध दोष शांति हेतु विवाह पूर्व नवग्रह शांति व नक्षत्र पूजन कराएं।"
+            if lang == "hi"
+            else "Perform Navagraha Shanti Puja and Janma Nakshatra Homa to pacify Vedha Dosha."
+        )
+    if dasha_sandhi_present:
+        remedies.append(
+            "দশা সন্ধির সময়ে মন স্থির রাখতে সোম ও শনিবার গায়ত্রী/নবগ্রহ মন্ত্র জপ ও অন্নদান শুভ।"
+            if lang == "bn"
+            else "दशा संधि अवधि में मानसिक शांति हेतु नवग्रह स्तोत्र पाठ व अन्नदान करें।"
+            if lang == "hi"
+            else "During overlapping Dasha Sandhi, practice Navagraha Stotra chanting and charitable anna-daan for smooth transitions."
+        )
+    if not papa_balanced:
+        remedies.append(
+            "পাপসাম্যের অসমতা দূর করতে দুর্গা সপ্তশতী পাঠ ও শুক্লপক্ষে রুদ্রাভিষেক করণীয়।"
+            if lang == "bn"
+            else "पापसाम्य संतुलन हेतु रुद्राभिषेक अथवा दुर्गा सप्तशती पाठ कराएं।"
+            if lang == "hi"
+            else "Observe Rudrabhishekam or Durga Saptashati path to harmonize imbalanced Papasamya points."
         )
     remedies.append(
         "বিবাহের পূর্বে উভয়ের কুলদেবতার আশীর্বাদ গ্রহণ ও শ্রী সত্যনারায়ণ ব্রত কথা শ্রবণ পরম কল্যাণকর।"

@@ -433,10 +433,14 @@ def _story_html(
     # 3. Dasha
     parts.append(f"<h2>{esc(T('3. Vimshottari dasha', '৩. বিংশোত্তরী দশা', '3. विंशोत्तरी दशा'))}</h2>")
     dc = r.dasha_comparison
-    for name, d in ((r.groom.name, dc.groom_dasha), (r.bride.name, dc.bride_dasha)) if dc else ():
+    for name, d, sookshma in (
+        (r.groom.name, dc.groom_dasha, getattr(dc, "groom_sookshma", "")),
+        (r.bride.name, dc.bride_dasha, getattr(dc, "bride_sookshma", "")),
+    ) if dc else ():
+        sookshma_tail = f" › {esc(tr(sookshma, lang))}" if sookshma else ""
         parts.append(
-            f"<h3>{esc(name)}</h3><p>{esc(T('Running now', 'বর্তমানে চলছে', 'वर्तमान में'))}: "
-            f"<b>{esc(tr(d.current_mahadasha, lang))}</b> › {esc(tr(d.current_antardasha, lang))} › {esc(tr(d.current_pratyantardasha, lang))}</p>"
+            f"<h3>{esc(name)}</h3><p>{esc(T('Running now (MD › AD › PD › Sookshma)', 'বর্তমানে চলছে (মহা › অন্তর › প্রত্যন্তর › সূক্ষ্ম)', 'वर्तमान में (महा › अंतर › प्रत्यंतर › सूक्ष्म)'))}: "
+            f"<b>{esc(tr(d.current_mahadasha, lang))}</b> › {esc(tr(d.current_antardasha, lang))} › {esc(tr(d.current_pratyantardasha, lang))}{sookshma_tail}</p>"
         )
         parts.append(
             table(
@@ -452,8 +456,10 @@ def _story_html(
             )
         )
     if dc:
+        sandhi_detail = getattr(dc, "dasha_sandhi_details", "") or ""
+        sandhi_html = f"<p class='small'>{esc(sandhi_detail)}</p>" if sandhi_detail else ""
         parts.append(
-            f"<div class='box'><b>{esc(dc.dasha_compatibility_verdict)}</b><p>{esc(dc.dasha_compatibility_description)}</p></div>"
+            f"<div class='box'><b>{esc(dc.dasha_compatibility_verdict)}</b><p>{esc(dc.dasha_compatibility_description)}</p>{sandhi_html}</div>"
         )
 
     # 4. Manglik
@@ -739,7 +745,7 @@ def _story_html(
                 num_cols=(1,),
             )
         )
-    if lang == "en" and r.personality:
+    if r.personality:
         pe = r.personality
         parts.append(
             f"<h3>{esc(T('Temperaments', 'স্বভাব', 'स्वभाव'))}</h3>"
@@ -773,6 +779,147 @@ def _story_html(
                     for i in insights
                 )
                 + "</ul>"
+            )
+
+    # Advanced Multi-Canon Synastry (BNN, KP 7th CSL, D9 + Jaimini UL/DK, Siddh Sutras, Lal Kitab, Numerology)
+    adv = getattr(r, "advanced_synastry", None) or {}
+    if isinstance(adv, dict) and adv:
+        bnn_syn = adv.get("bnn") or {}
+        if isinstance(bnn_syn, dict) and bnn_syn:
+            parts.append(
+                f"<h3>{esc(T('Cross-Chart BNN Synastry & Progeny Check', 'যৌথ ভৃগু নন্দী নাড়ী ও সন্তান প্রমিস বিচার', 'संयुक्त भृगु नंदी नाड़ी एवं संतान प्रॉमिस विचार'))} "
+                f"({esc(num(bnn_syn.get('synastry_score', 0), lang))}/{esc(num(100, lang))})</h3>"
+            )
+            syn_links = bnn_syn.get("links") or []
+            if syn_links:
+                parts.append(
+                    "<ul>"
+                    + "".join(
+                        f"<li><b>{esc(lk.get('label', ''))}</b>: {esc(lk.get('detail', ''))}</li>"
+                        for lk in syn_links
+                    )
+                    + "</ul>"
+                )
+            if bnn_syn.get("progeny_summary"):
+                parts.append(f"<div class='box'>{esc(bnn_syn['progeny_summary'])}</div>")
+
+        kp_syn = adv.get("kp") or {}
+        if isinstance(kp_syn, dict) and (kp_syn.get("groom") or kp_syn.get("bride")):
+            parts.append(
+                f"<h3>{esc(T('KP 7th Cuspal Sub-Lord Marriage Promise', 'কেপি ৭ম কাস্পাল সাব-লর্ড বিবাহ প্রমিস', 'केपी 7वां कस्पल सब-लॉर्ड विवाह प्रॉमिस'))}</h3>"
+            )
+            kp_rows = []
+            for p_lbl, kpd in ((r.groom.name, kp_syn.get("groom")), (r.bride.name, kp_syn.get("bride"))):
+                if isinstance(kpd, dict):
+                    sigs = ", ".join(num(h, lang) for h in (kpd.get("signified_houses") or []))
+                    kp_rows.append(
+                        [
+                            esc(p_lbl),
+                            esc(str(kpd.get("cusp7_sub_lord", "-"))),
+                            esc(sigs or "-"),
+                            esc(str(kpd.get("marriage_style", "-"))),
+                            esc(str(kpd.get("verdict", "-"))),
+                        ]
+                    )
+            if kp_rows:
+                parts.append(
+                    table(
+                        [
+                            T("Person", "ব্যক্তি", "व्यक्ति"),
+                            T("7th Sub-Lord", "৭ম সাব-লর্ড", "7वां सब-लॉर्ड"),
+                            T("Signifies", "কারক ভাব", "कारक भाव"),
+                            T("Nature", "ধরন", "प्रकृति"),
+                            T("KP Verdict", "কেপি সিদ্ধান্ত", "केपी निर्णय"),
+                        ],
+                        kp_rows,
+                    )
+                )
+
+        d9j = adv.get("d9_jaimini") or {}
+        if isinstance(d9j, dict) and d9j:
+            parts.append(
+                f"<h3>{esc(T('Navamsa (D9) & Jaimini (Darakaraka / Upapada)', 'নবাংশ (D9) ও জৈমিনি দারকারক / উপপদ লগ্ন', 'नवांश (D9) एवं जैमिनी दारकारक / उपपद लग्न'))}</h3>"
+            )
+            parts.append(
+                table(
+                    [T("Parameter", "বিষয়", "विषय"), g_name, b_name],
+                    [
+                        [
+                            esc(T("Darakaraka", "দারকারক", "दारकारक")),
+                            esc(str(d9j.get("groom_darakaraka", "-"))),
+                            esc(str(d9j.get("bride_darakaraka", "-"))),
+                        ],
+                        [
+                            esc(T("Upapada Lagna", "উপপদ লগ্ন", "उपपद लग्न")),
+                            esc(str(d9j.get("groom_upapada", "-"))),
+                            esc(str(d9j.get("bride_upapada", "-"))),
+                        ],
+                    ],
+                )
+            )
+            parts.append(
+                f"<p>{esc(d9j.get('lagna_synastry_note', ''))} {esc(d9j.get('d9_note', ''))}</p>"
+            )
+
+        siddh_syn = adv.get("siddh_sutras") or {}
+        g_sutras = (siddh_syn.get("groom_sutras") or []) if isinstance(siddh_syn, dict) else []
+        b_sutras = (siddh_syn.get("bride_sutras") or []) if isinstance(siddh_syn, dict) else []
+        if g_sutras or b_sutras:
+            parts.append(
+                f"<h3>{esc(T('Siddh Jyotish Marriage Sutras', 'সিদ্ধ জ্যোতিষ বিবাহ সূত্র', 'सिद्ध ज्योतिष विवाह सूत्र'))}</h3>"
+            )
+            for p_lbl, slist in ((r.groom.name, g_sutras), (r.bride.name, b_sutras)):
+                if slist:
+                    parts.append(
+                        f"<p><b>{esc(p_lbl)}</b></p><ul>"
+                        + "".join(
+                            f"<li><b>{esc(it.get('title', ''))}</b>: {esc(it.get('description', ''))}</li>"
+                            for it in slist
+                        )
+                        + "</ul>"
+                    )
+
+        lk_syn = adv.get("lal_kitab") or {}
+        if isinstance(lk_syn, dict) and lk_syn:
+            parts.append(
+                f"<h3>{esc(T('1952 Lal Kitab Couple Karma & Upay', '১৯৫২ লাল কিতাব যৌথ কর্মঋণ ও উপায়', '1952 लाल किताब युगल कर्म एवं उपाय'))}</h3>"
+            )
+            if lk_syn.get("seventh_house_note"):
+                parts.append(f"<p>{esc(lk_syn['seventh_house_note'])}</p>")
+            c_rems = lk_syn.get("couple_remedies") or []
+            if c_rems:
+                parts.append(bullets([str(x) for x in c_rems]))
+
+        num_syn = adv.get("numerology") or {}
+        if isinstance(num_syn, dict) and num_syn:
+            parts.append(
+                f"<h3>{esc(T('Vedic Numerology Harmony', 'বৈদিক নিউমেরোলজি সামঞ্জস্য', 'वैदिक अंकज्योतिष सामंजस्य'))} "
+                f"({esc(num(num_syn.get('compatibility_score', 0), lang))}/{esc(num(100, lang))})</h3>"
+            )
+            parts.append(
+                table(
+                    [T("Number", "সংখ্যা", "अंक"), g_name, b_name, T("Sync", "সামঞ্জস্য", "तालमेल")],
+                    [
+                        [
+                            esc(T("Mulank (Birth)", "মূলাঙ্ক", "मूलांक")),
+                            esc(num(num_syn.get("groom_mulank", "-"), lang)),
+                            esc(num(num_syn.get("bride_mulank", "-"), lang)),
+                            esc(str(num_syn.get("mulank_relation", "-"))),
+                        ],
+                        [
+                            esc(T("Bhagyank (Destiny)", "ভাগ্যাঙ্ক", "भाग्यांक")),
+                            esc(num(num_syn.get("groom_bhagyank", "-"), lang)),
+                            esc(num(num_syn.get("bride_bhagyank", "-"), lang)),
+                            esc(str(num_syn.get("bhagyank_relation", "-"))),
+                        ],
+                        [
+                            esc(T("Name Vibration", "নাম সংখ্যা", "नाम अंक")),
+                            esc(num(num_syn.get("groom_name_number", "-"), lang)),
+                            esc(num(num_syn.get("bride_name_number", "-"), lang)),
+                            esc(str(num_syn.get("name_relation", "-"))),
+                        ],
+                    ],
+                )
             )
 
     # 10. Remedies

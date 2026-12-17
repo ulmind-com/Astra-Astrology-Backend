@@ -1917,6 +1917,9 @@ class DashaComparisonResult(BaseModel):
     groom_dasha: PersonDashaOverview
     bride_dasha: PersonDashaOverview
     dasha_sandhi_present: bool = False
+    dasha_sandhi_details: str = ""
+    groom_sookshma: str = ""
+    bride_sookshma: str = ""
     dasha_compatibility_verdict: str = ""
     dasha_compatibility_description: str = ""
 
@@ -1955,6 +1958,8 @@ class KundliMatchingResponse(BaseModel):
     bride_charts: ChartPlanetSet | None = None
     manglik_detail: dict[str, Any] = Field(default_factory=dict)
     classical_recommendation: str = ""
+    compatibility_grade: str = ""
+    advanced_synastry: dict[str, Any] = Field(default_factory=dict)
 
 
 # -----------------------------------------------------------------------------

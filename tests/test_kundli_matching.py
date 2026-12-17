@@ -1,6 +1,5 @@
 """Unit & regression tests for Kundli Matching and Marriage Life Forecast."""
 
-import pytest
 from fastapi.testclient import TestClient
 from app.main import app
 from app.schemas.astrology import KundliMatchingRequest, KundliMatchingPersonInput
@@ -208,4 +207,131 @@ def test_kundli_matching_client_reference_benchmark():
     assert res.groom_charts is not None
     assert len(res.groom_charts.d1_planets) == 10
     assert len(res.groom_charts.d9_planets) == 10
+
+    # 7. Forecast honors Bhakoot Bhanga (no contradiction between cancellations and forecast)
+    assert res.forecast is not None
+    assert res.forecast.financial_prosperity_score >= 80
+    assert all("Bhakoot Dosha" not in r for r in res.forecast.remedies_guidance)
+
+    # 8. Real Sookshma Dasha & Dasha Sandhi fields populated
+    assert res.dasha_comparison is not None
+    assert res.dasha_comparison.groom_sookshma
+    assert res.dasha_comparison.bride_sookshma
+    assert res.dasha_comparison.dasha_sandhi_details
+
+    # 9. Advanced multi-canon synastry populated
+    assert res.advanced_synastry
+    for key in ("bnn", "kp", "d9_jaimini", "siddh_sutras", "lal_kitab", "numerology"):
+        assert res.advanced_synastry.get(key) is not None
+
+
+def test_vedha_three_way_and_degree_aware_vashya() -> None:
+    from app.services.astrology.kundli_matching_service import (
+        VEDHA_PAIRS,
+        _effective_vashya,
+        _vashya_koota_score,
+    )
+
+    # Mrigashira (4), Chitra (13), Dhanishta (22) form a bidirectional 3-way Vedha triad
+    for a, b in ((4, 13), (13, 4), (13, 22), (22, 13), (4, 22), (22, 4)):
+        assert (a, b) in VEDHA_PAIRS
+
+    # Sagittarius splits at 15 deg (Manava vs Chatushpada); Capricorn splits at 15 deg (Chatushpada vs Jalachara)
+    assert _effective_vashya(8, 10.0, "Manava") == "Manava"
+    assert _effective_vashya(8, 22.0, "Manava") == "Chatushpada"
+    assert _effective_vashya(9, 10.0, "Jalachara") == "Chatushpada"
+    assert _effective_vashya(9, 25.0, "Jalachara") == "Jalachara"
+    assert _vashya_koota_score("Chatushpada", "Chatushpada", 9, 10) == 2.0
+
+
+def test_uncancelled_nadi_and_rajju_block_compatibility_and_exemption_strict() -> None:
+    from app.services.astrology.doshas import assess_manglik
+    from app.services.astrology.kundli_matching_service import NAKSHATRAS, _evaluate_dosha_cancellations
+
+    clean_manglik = assess_manglik(
+        {"Mars": 2, "Sun": 2, "Saturn": 2, "Rahu": 2, "Ketu": 2, "Venus": 2}, 0, 0
+    )
+
+    # Same Adi Nadi in Ashwini (0, Aries) vs Punarvasu (6, Gemini): neither is in (Rohini=3, Mrigashira=4, Ardra=5, Hasta=12, Anuradha=16)
+    assert NAKSHATRAS[0]["nadi"] == NAKSHATRAS[6]["nadi"]
+    boy_mock = {
+        "rashi_info": {"num": 1, "lord": "Mars", "varna": "Kshatriya", "vashya": "Chatushpada", "name_en": "Aries"},
+        "nak_info": NAKSHATRAS[0],
+        "nak_idx": 0,
+        "pada": 1,
+        "is_manglik": False,
+        "manglik": clean_manglik,
+    }
+    girl_mock = {
+        "rashi_info": {"num": 3, "lord": "Mercury", "varna": "Shudra", "vashya": "Manava", "name_en": "Gemini"},
+        "nak_info": NAKSHATRAS[6],
+        "nak_idx": 6,
+        "pada": 1,
+        "is_manglik": False,
+        "manglik": clean_manglik,
+    }
+
+    cancellations, _, flags = _evaluate_dosha_cancellations(boy_mock, girl_mock, lang="en")
+    nadi_c = next(c for c in cancellations if c.dosha_name == "Nadi Dosha")
+    assert nadi_c.is_present is True
+    assert nadi_c.is_cancelled is False
+    assert flags["nadi_cancelled"] is False
+
+
+def test_matching_non_lahiri_and_historical_schema_and_milan_pdf() -> None:
+    from app.models.report_store import ReportPerson
+    from app.schemas.astrology import KundliMatchingResponse
+    from app.services.report_store.milan_pdf import build_milan_data, render_milan_pdf_from_data
+
+    # Non-Lahiri ayanamsa (KP) must compute cleanly and restore Swiss Ephemeris back to Lahiri
+    req_kp = KundliMatchingRequest(
+        groom=KundliMatchingPersonInput(
+            name="Aarav", gender="male", day=15, month=8, year=1994,
+            hour=10, minute=30, second=0, period="AM",
+            place="Delhi", latitude=28.6139, longitude=77.2090, timezone=5.5,
+            ayanamsa="krishnamurti",
+        ),
+        bride=KundliMatchingPersonInput(
+            name="Meera", gender="female", day=20, month=11, year=1996,
+            hour=4, minute=15, second=0, period="PM",
+            place="Mumbai", latitude=19.0760, longitude=72.8777, timezone=5.5,
+            ayanamsa="krishnamurti",
+        ),
+        language="bn",
+    )
+    res_bn = calculate_kundli_matching(req_kp)
+    assert res_bn.selected_language == "bn"
+    assert res_bn.compatibility_grade
+    assert res_bn.personality is not None
+    assert not res_bn.personality.groom_summary.isascii()
+
+    # Historical ReportOrder snapshot lacking newly added optional fields must still validate cleanly
+    raw_dump = res_bn.model_dump()
+    raw_dump.pop("advanced_synastry", None)
+    raw_dump.pop("compatibility_grade", None)
+    if raw_dump.get("dasha_comparison"):
+        raw_dump["dasha_comparison"].pop("dasha_sandhi_details", None)
+        raw_dump["dasha_comparison"].pop("groom_sookshma", None)
+        raw_dump["dasha_comparison"].pop("bride_sookshma", None)
+    validated = KundliMatchingResponse.model_validate(raw_dump)
+    assert validated.compatibility_grade == ""
+    assert validated.advanced_synastry == {}
+
+    # Full Milan PDF rendering across EN, BN, HI
+    g_p = ReportPerson(
+        name="Sanjay", gender="male", day=4, month=7, year=1992,
+        hour=2, minute=43, second=0, period="PM",
+        place="Mumbai", latitude=19.0833, longitude=73.0333, timezone=5.5,
+    )
+    b_p = ReportPerson(
+        name="Neha", gender="female", day=12, month=1, year=1995,
+        hour=12, minute=16, second=0, period="PM",
+        place="Mumbai", latitude=19.2333, longitude=72.2333, timezone=5.5,
+    )
+    for lang in ("en", "bn", "hi"):
+        data = build_milan_data(g_p, b_p, lang)
+        pdf_bytes = render_milan_pdf_from_data(g_p, b_p, lang, data)
+        assert pdf_bytes.startswith(b"%PDF")
+        assert len(pdf_bytes) > 25000
+
 
