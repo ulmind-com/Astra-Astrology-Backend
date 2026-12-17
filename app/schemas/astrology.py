@@ -2078,7 +2078,7 @@ class DailyHoroscopeRequest(BaseModel):
     gender: Literal["male", "female", "other"] = Field(
         default="male", description="Native gender for BNN transit synergetic rules"
     )
-    ayanamsa: Literal["lahiri", "krishnamurti", "bv_raman", "yukteshwar"] = Field(
+    ayanamsa: Literal["lahiri", "krishnamurti", "bv_raman", "yukteshwar", "true_pushya"] = Field(
         default="lahiri", description="Sidereal Ayanamsha system for Panchang & Gochar"
     )
 

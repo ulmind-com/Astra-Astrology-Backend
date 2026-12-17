@@ -431,7 +431,8 @@ def test_panchang_daily_honors_date_and_ayanamsa():
     assert isinstance(data["special_yogas"], list)
     assert isinstance(data["special_yoga_details"], list)
     assert len(data["lagna_timings"]) >= 11
-    assert len(data["milestone_muhurats"]) >= 6
+    assert len(data["milestone_muhurats"]) >= 9
+    assert any(m["id"] == "mundan" for m in data["milestone_muhurats"])
     assert data["daily_scriptural_guidance"]["daily_message"] != ""
     assert data["daily_scriptural_guidance"]["nakshatra_tree"] != ""
     assert data["daily_scriptural_guidance"]["nakshatra_mantra"] != ""
@@ -439,7 +440,7 @@ def test_panchang_daily_honors_date_and_ayanamsa():
     assert data["personalized_panchang"]["chandrabala"]["verdict"] != ""
     assert data["personalized_panchang"]["ghataka_chakra"]["janma_rashi"] != ""
 
-    # Also verify GET /horoscope/daily forwards ayanamsa cleanly
+    # Also verify GET /horoscope/daily forwards ayanamsa cleanly (including true_pushya)
     resp_dh = client.get(
         "/api/v1/astrology/horoscope/daily",
         params={"date": "2026-10-20", "language": "hi", "ayanamsa": "krishnamurti"},
@@ -447,3 +448,10 @@ def test_panchang_daily_honors_date_and_ayanamsa():
     assert resp_dh.status_code == 200
     ayan_label = resp_dh.json()["data"]["calculation_meta"]["ayanamsha"]
     assert ("कृष्णमूर्ति" in ayan_label) or ("Krishnamurti" in ayan_label)
+
+    resp_tp = client.get(
+        "/api/v1/astrology/panchang/daily",
+        params={"date": "2026-10-20", "language": "en", "ayanamsa": "true_pushya"},
+    )
+    assert resp_tp.status_code == 200
+    assert resp_tp.json()["data"]["tithi"] != ""

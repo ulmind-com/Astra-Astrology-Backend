@@ -424,7 +424,118 @@ MILESTONES_CANON: list[dict[str, Any]] = [
         "caution": "Avoid Amavasya, Rikta Tithis (4th, 9th, 14th), and Janma Nakshatra if unafflicted options are available.",
         "scripture_ref": "Parashara Grihya Sutra · Namakaran Vidhana",
     },
+    {
+        "id": "mundan",
+        "name": {"en": "Mundan Sanskar", "bn": "মুণ্ডন ও চূড়াকরণ সংস্কার", "hi": "मुंडन (चूड़ाकर्म) संस्कार"},
+        "tagline": {
+            "en": "First sacred tonsure for child's longevity, brilliance & sattvic purity",
+            "bn": "শিশুর দীর্ঘায়ু, বুদ্ধিবিকাশ ও সাত্ত্বিক পবিত্রতার জন্য প্রথম চূড়াকরণ",
+            "hi": "शिशु के दीर्घायु, तेजस्विता एवं शुद्धता हेतु प्रथम केश-छेदन संस्कार",
+        },
+        "desc": {
+            "en": "Performed during Uttarayan and bright lunar fortnights under gentle Nakshatras.",
+            "bn": "উত্তরায়ণ ও শুক্লপক্ষে কোমল নক্ষত্রে শিশুর মঙ্গল কামনায় অনুষ্ঠিত হয়।",
+            "hi": "उत्तरायण एवं शुक्ल पक्ष के मृदु-क्षिप्र नक्षत्रों में संपन्न किया जाता है।",
+        },
+        "shloka": "॥ येन आवपत् सविता क्षुरेण सोमस्य राज्ञो वरुणस्य विद्वान् ॥",
+        "shloka_meaning": {
+            "en": "“May Lord Savita bless this child with auspicious vitality and clarity of mind.”",
+            "bn": "“ভগবান সবিতা এই শিশুর আয়ু, তেজ ও প্রজ্ঞা বৃদ্ধি করুন।”",
+            "hi": "“भगवान सविता इस शिशु को दीर्घ आयु, तेज और मेधा प्रदान करें।”",
+        },
+        "best_nakshatras": "Ashwini, Mrigashira, Punarvasu, Pushya, Hasta, Chitra, Swati, Jyeshtha, Shravana, Dhanishta, Shatabhisha, Revati",
+        "best_tithis": "Dvitiya, Tritiya, Panchami, Saptami, Dashami, Ekadashi, Trayodashi",
+        "best_vara": "Monday, Wednesday, Thursday, Friday",
+        "best_choghadiya": "Amrit, Shubh, Labh",
+        "caution": "Avoid Amavasya, Rikta Tithis, combustion of Jupiter/Venus (Tara/Guru Asta), and Chaturmasya.",
+        "scripture_ref": "Ashvalayana Grihya Sutra · Chudakarana",
+    },
 ]
+
+
+def evaluate_milestone_compatibility(
+    *,
+    milestone: dict[str, Any],
+    weekday_en: str,
+    weekday_local: str,
+    tithi_name: str,
+    tithi_within: int,
+    tithi_idx: int,
+    nak_name: str,
+    nak_name_en: str,
+    is_bhadra: bool,
+    is_panchak: bool = False,
+    is_gandamoola: bool = False,
+    guru_asta: bool = False,
+    shukra_asta: bool = False,
+    lang: Lang = "en",
+) -> tuple[str, dict[str, str]]:
+    """Shared Panchang milestone compatibility evaluator (Vara, Tithi, Nakshatra, Bhadra, Panchak, Gandamoola, Combustion)."""
+    m_id = str(milestone.get("id", ""))
+    m_names = milestone.get("name", {})
+    is_rikta = tithi_within in (4, 9, 14)
+    is_amavasya = tithi_idx == 30
+    is_vara_fav = weekday_en in str(milestone.get("best_vara", ""))
+    is_nak_fav = bool(nak_name_en and nak_name_en in str(milestone.get("best_nakshatras", "")))
+
+    # Classical Guru/Shukra Combustion (Tara-Asta) blocks major Samskaras & Vivah/Griha
+    if (guru_asta or shukra_asta) and m_id in ("vivah", "griha", "namakaran", "mundan"):
+        asta_en = "Jupiter" if guru_asta else "Venus"
+        asta_bn = "বৃহস্পতি" if guru_asta else "শুক্র"
+        asta_hi = "गुरु" if guru_asta else "शुक्र"
+        return "Avoid", {
+            "en": f"Caution: {asta_en} is Combust (Asta). Postpone {m_names.get('en', m_id)} ceremonies per Muhurat Chintamani.",
+            "bn": f"সতর্কতা: বর্তমানে {asta_bn} অস্তমিত (মৌঢ্য দোষ)। {m_names.get('bn', m_id)} স্থগিত রাখা শাস্ত্রসম্মত।",
+            "hi": f"सावधानी: वर्तमान में {asta_hi} अस्त (मौढ्य दोष) है। {m_names.get('hi', m_id)} टालना शास्त्रसम्मत है।",
+        }
+
+    if (is_amavasya or is_bhadra) and m_id in ("vivah", "griha", "business", "namakaran", "mundan"):
+        return "Avoid", {
+            "en": f"Caution: Today has {'Amavasya' if is_amavasya else 'Vishti (Bhadra) Karana'}. Postpone {m_names.get('en', m_id)} ceremonies.",
+            "bn": f"সতর্কতা: আজ {'অমাবস্যা' if is_amavasya else 'বিষ্টি (ভদ্রা) করণ'} চলমান। {m_names.get('bn', m_id)} স্থগিত রাখা শ্রেয়।",
+            "hi": f"सावधानी: आज {'अमावस्या' if is_amavasya else 'विष्टि (भद्रा) करण'} होने से {m_names.get('hi', m_id)} टालना श्रेयस्कर है।",
+        }
+
+    if is_panchak and m_id in ("griha", "yatra"):
+        return "Avoid", {
+            "en": f"Caution: Active Panchak ({nak_name_en}) advises postponing {m_names.get('en', m_id)} / South-ward construction.",
+            "bn": f"সতর্কতা: আজ পঞ্চক দোষ ({nak_name}) চলায় {m_names.get('bn', m_id)} ও নির্মাণ/যাত্রা এড়িয়ে চলাই শ্রেয়।",
+            "hi": f"सावधानी: आज पंचक दोष ({nak_name}) प्रभावी होने से {m_names.get('hi', m_id)} टालना श्रेयस्कर है।",
+        }
+
+    if is_gandamoola and m_id in ("vivah", "griha", "namakaran", "mundan"):
+        return "Moderate", {
+            "en": f"Gandamoola Nakshatra ({nak_name_en}): consult peaceful Muhurat / perform Shanti before {m_names.get('en', m_id)}.",
+            "bn": f"গণ্ডমূল নক্ষত্র ({nak_name}): {m_names.get('bn', m_id)}-এর আগে নক্ষত্র শান্তি ও শুভক্ষণ যাচাই আবশ্যক।",
+            "hi": f"गंडमूल नक्षत्र ({nak_name}): {m_names.get('hi', m_id)} से पूर्व गंडमूल शांति एवं मुहूर्त विचार आवश्यक है।",
+        }
+
+    if is_rikta and m_id in ("vivah", "griha", "business", "mundan"):
+        return "Moderate", {
+            "en": f"Today falls on a Rikta Tithi ({tithi_name}). Proceed only in Abhijit or Amrit/Shubh window with prayer.",
+            "bn": f"আজ রিক্তা তিথি ({tithi_name})। জরুরি হলে কেবল অভিজিৎ বা অমৃত/শুভ মুহূর্তে সম্পন্ন করুন।",
+            "hi": f"आज रिक्ता तिथि ({tithi_name}) है। अति आवश्यक होने पर केवल अभिजित या अमृत चौघड़िया में करें।",
+        }
+
+    if is_vara_fav and is_nak_fav:
+        return "Favorable", {
+            "en": f"Highly auspicious: both {weekday_en} and {nak_name_en} Nakshatra align classically for {m_names.get('en', m_id)}.",
+            "bn": f"অতি শুভ সংযোগ: আজকের {weekday_local} ও {nak_name} নক্ষত্র উভয়ই {m_names.get('bn', m_id)}-এর জন্য পরম অনুকূল।",
+            "hi": f"अति शुभ संयोग: आज का {weekday_local} एवं {nak_name} नक्षत्र दोनों {m_names.get('hi', m_id)} हेतु श्रेष्ठ हैं।",
+        }
+
+    if is_vara_fav or is_nak_fav:
+        return "Favorable", {
+            "en": f"Today is {weekday_en} ({tithi_name} · {nak_name}), favorable by scriptural canons for {m_names.get('en', m_id)}.",
+            "bn": f"আজ {weekday_local} ({tithi_name} · {nak_name}), যা {m_names.get('bn', m_id)}-এর জন্য শাস্ত্রীয়ভাবে অনুকূল।",
+            "hi": f"आज {weekday_local} ({tithi_name} · {nak_name}) है जो {m_names.get('hi', m_id)} के लिए शास्त्रसम्मत शुभ है।",
+        }
+
+    return "Moderate", {
+        "en": f"Today is {weekday_en}. Proceed only during auspicious Choghadiya (Amrit/Shubh), Amrit Kaal, or Abhijit.",
+        "bn": f"আজ {weekday_local}। নিতান্ত আবশ্যক হলে কেবল অমৃত/শুভ চোঘড়িয়া বা অভিজিৎ মুহূর্তে সম্পাদন করুন।",
+        "hi": f"आज {weekday_local} है। केवल अमृत या शुभ चौघड़िया अथवा अभिजित मुहूर्त में ही कार्य करें।",
+    }
 
 
 def _fmt_time(dec_hour: float) -> str:
@@ -808,8 +919,19 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
         swe.set_sid_mode(swe.SIDM_LAHIRI)
         moon_res, _ = swe.calc_ut(udaya_jd, swe.MOON, swe.FLG_SIDEREAL | swe.FLG_SPEED)
         sun_res, _ = swe.calc_ut(udaya_jd, swe.SUN, swe.FLG_SIDEREAL | swe.FLG_SPEED)
+        jup_res, _ = swe.calc_ut(udaya_jd, swe.JUPITER, swe.FLG_SIDEREAL)
+        ven_res, _ = swe.calc_ut(udaya_jd, swe.VENUS, swe.FLG_SIDEREAL)
         moon_lon = float(moon_res[0]) % 360.0
         sun_lon = float(sun_res[0]) % 360.0
+        jup_lon = float(jup_res[0]) % 360.0
+        ven_lon = float(ven_res[0]) % 360.0
+
+        def _ang_dist(a: float, b: float) -> float:
+            return abs(((a - b) + 180.0) % 360.0 - 180.0)
+
+        guru_asta_today = _ang_dist(jup_lon, sun_lon) < 11.0
+        shukra_asta_today = _ang_dist(ven_lon, sun_lon) < 9.0
+        is_panchak_today = moon_lon >= 293.333333  # Dhanishta 3rd pada .. Revati
 
         tithi_info = calculate_tithi(sun_lon, moon_lon, lang)
         yoga_info = calculate_yoga(sun_lon, moon_lon, lang)
@@ -819,6 +941,8 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
         nak_idx = int(moon_lon / span) % 27
         nak_master = NAKSHATRAS_MASTER[nak_idx]
         nak_name = nak_master.get(f"name_{lang}", nak_master["name_en"])
+        nak_name_en = nak_master["name_en"]
+        is_gandamoola_today = nak_idx in (0, 8, 9, 17, 18, 26)
 
         # Classical Amrit Kaal window from current Nakshatra Varjyam + 24 Ghati (duration 4 Ghatis)
         # 60 Ghatis = full Nakshatra traverse; Amrit offset = (Varjyam_Ghati + 24) % 60
@@ -863,43 +987,29 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
     tithi_within = ((tithi_idx - 1) % 15) + 1
     karana_idx = int(karana_info.get("index", 1))
     is_bhadra_today = karana_idx in (8, 15, 22, 29, 36, 43, 50)
-    is_rikta_today = tithi_within in (4, 9, 14)
-    is_amavasya_today = tithi_idx == 30
 
-    # Milestone Muhurats Compatibility Evaluation using BOTH Vara and Today's Tithi/Bhadra/Nakshatra
+    # Milestone Muhurats Compatibility Evaluation using Vara, Tithi, Nakshatra, Bhadra, Panchak, Gandamoola & Combustion
     milestones: list[MuhuratMilestoneItem] = []
     weekday_name_en = weekday_meta["en"]
+    weekday_local_name = weekday_meta.get(lang, weekday_name_en)
 
     for m in MILESTONES_CANON:
-        is_vara_fav = weekday_name_en in m["best_vara"]
-        if (is_amavasya_today or is_bhadra_today) and m["id"] in ("vivah", "griha", "business", "namakaran"):
-            compat = "Avoid"
-            reason = {
-                "en": f"Caution: Today has {'Amavasya' if is_amavasya_today else 'Vishti (Bhadra) Karana'}. Postpone {m['name']['en']} ceremonies.",
-                "bn": f"সতর্কতা: আজ {'অমাবস্যা' if is_amavasya_today else 'বিষ্টি (ভদ্রা) করণ'} চলমান। {m['name']['bn']} স্থগিত রাখা শ্রেয়।",
-                "hi": f"सावधानी: आज {'अमावस्या' if is_amavasya_today else 'विष्टि (भद्रा) करण'} होने से {m['name']['hi']} टालना श्रेयस्कर है।",
-            }
-        elif is_rikta_today and m["id"] in ("vivah", "griha", "business"):
-            compat = "Moderate"
-            reason = {
-                "en": f"Today falls on a Rikta Tithi ({tithi_info['name']}). Proceed only in Abhijit or Amrit/Shubh window with prayer.",
-                "bn": f"আজ রিক্তা তিথি ({tithi_info['name']})। জরুরি হলে কেবল অভিজিৎ বা অমৃত/শুভ মুহূর্তে সম্পন্ন করুন।",
-                "hi": f"आज रिक्ता तिथि ({tithi_info['name']}) है। अति आवश्यक होने पर केवल अभिजित या अमृत चौघड़िया में करें।",
-            }
-        elif is_vara_fav:
-            compat = "Favorable"
-            reason = {
-                "en": f"Today is {weekday_name_en} ({tithi_info['name']} · {nak_name}), favorable by scriptural canons for {m['name']['en']}.",
-                "bn": f"আজ {weekday_meta['bn']} ({tithi_info['name']} · {nak_name}), যা {m['name']['bn']}-এর জন্য শাস্ত্রীয়ভাবে অনুকূল।",
-                "hi": f"आज {weekday_meta['hi']} ({tithi_info['name']} · {nak_name}) है जो {m['name']['hi']} के लिए शास्त्रसम्मत शुभ है।",
-            }
-        else:
-            compat = "Moderate"
-            reason = {
-                "en": f"Today is {weekday_name_en}. Proceed only during auspicious Choghadiya (Amrit/Shubh), Amrit Kaal, or Abhijit.",
-                "bn": f"আজ {weekday_meta['bn']}। নিতান্ত আবশ্যক হলে কেবল অমৃত/শুভ চৌঘড়িয়া বা অভিজিৎ মুহূর্তে সম্পাদন করুন।",
-                "hi": f"आज {weekday_meta['hi']} है। केवल अमृत या शुभ चौघड़िया अथवा अभिजित मुहूर्त में ही कार्य करें।",
-            }
+        compat, reason = evaluate_milestone_compatibility(
+            milestone=m,
+            weekday_en=weekday_name_en,
+            weekday_local=weekday_local_name,
+            tithi_name=tithi_info["name"],
+            tithi_within=tithi_within,
+            tithi_idx=tithi_idx,
+            nak_name=nak_name,
+            nak_name_en=nak_name_en,
+            is_bhadra=is_bhadra_today,
+            is_panchak=is_panchak_today,
+            is_gandamoola=is_gandamoola_today,
+            guru_asta=guru_asta_today,
+            shukra_asta=shukra_asta_today,
+            lang=lang,
+        )
 
         milestones.append(
             MuhuratMilestoneItem(

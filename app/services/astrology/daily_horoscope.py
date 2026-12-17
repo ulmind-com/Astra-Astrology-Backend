@@ -60,6 +60,7 @@ from app.services.astrology.muhurat_engine import (
     MILESTONES_CANON,
     RAHU_KAAL_PARTS,
     YAMAGANDA_PARTS,
+    evaluate_milestone_compatibility,
 )
 from app.services.astrology.nakshatra_rules import (
     NAKSHATRAS_MASTER,
@@ -2406,12 +2407,41 @@ def _calculate_12_lagna_timings(
     return results
 
 
+_EKADASHI_NAMES: dict[tuple[int, bool], tuple[str, str, str]] = {
+    (0, True): ("Kamada Ekadashi", "কামদা একাদশী ব্রত", "कामदा एकादशी व्रत"),
+    (0, False): ("Papamochani Ekadashi", "পাপমোচনী একাদশী ব্রত", "पापमोचनी एकादशी व्रत"),
+    (1, True): ("Mohini Ekadashi", "মোহিনী একাদশী ব্রত", "मोहिनी एकादशी व्रत"),
+    (1, False): ("Varuthini Ekadashi", "বরূথিনী একাদশী ব্রত", "वरूथिनी एकादशी व्रत"),
+    (2, True): ("Nirjala Ekadashi", "নির্জলা (ভীম) একাদশী ব্রত", "निर्जला एकादशी व्रत"),
+    (2, False): ("Apara Ekadashi", "অপরা একাদশী ব্রত", "अपरा एकादशी व्रत"),
+    (3, True): ("Devshayani Ekadashi", "দেবশয়নী একাদশী ব্রত", "देवशयनी एकादशी व्रत"),
+    (3, False): ("Yogini Ekadashi", "যোগিনী একাদশী ব্রত", "योगिनी एकादशी व्रत"),
+    (4, True): ("Shravana Putrada Ekadashi", "পবিত্রা (পুত্রদা) একাদশী ব্রত", "श्रावण पुत्रदा एकादशी व्रत"),
+    (4, False): ("Kamika Ekadashi", "কামিকা একাদশী ব্রত", "कामिका एकादशी व्रत"),
+    (5, True): ("Parivartini (Parsva) Ekadashi", "পার্শ্ব পরিবর্তিনী একাদশী ব্রত", "परिवर्तिनी एकादशी व्रत"),
+    (5, False): ("Aja Ekadashi", "অজা একাদশী ব্রত", "अजा एकादशी व्रत"),
+    (6, True): ("Papankusha Ekadashi", "পাশাঙ্কুশা একাদশী ব্রত", "पापांकुशा एकादशी व्रत"),
+    (6, False): ("Indira Ekadashi", "ইন্দিরা একাদশী ব্রত", "इंदिरा एकादशी व्रत"),
+    (7, True): ("Devutthana Ekadashi", "দেবউত্থান (প্রবোধিনী) একাদশী ব্রত", "देवउत्थान (प्रबोधिनी) एकादशी व्रत"),
+    (7, False): ("Rama Ekadashi", "রমা একাদশী ব্রত", "रमा एकादशी व्रत"),
+    (8, True): ("Mokshada Ekadashi", "মোক্ষদা একাদশী ব্রত", "मोक्षदा एकादशी व्रत"),
+    (8, False): ("Utpanna Ekadashi", "উৎপন্না একাদশী ব্রত", "उत्पन्ना एकादशी व्रत"),
+    (9, True): ("Pausha Putrada Ekadashi", "পৌষ পুত্রদা একাদশী ব্রত", "पौष पुत्रदा एकादशी व्रत"),
+    (9, False): ("Saphala Ekadashi", "সফলা একাদশী ব্রত", "सफला एकादशी व्रत"),
+    (10, True): ("Jaya Ekadashi", "জয়া (ভৈমী) একাদশী ব্রত", "जया एकादशी व्रत"),
+    (10, False): ("Shattila Ekadashi", "ষট্তিলা একাদশী ব্রত", "षटतिला एकादशी व्रत"),
+    (11, True): ("Amalaki Ekadashi", "আমলকী একাদশী ব্রত", "आमलकी एकादशी व्रत"),
+    (11, False): ("Vijaya Ekadashi", "বিজয়া একাদশী ব্রত", "विजया एकादशी व्रत"),
+}
+
+
 def _build_daily_vrat_and_festivals(
     cal_yr: int,
     target_date_dt: Any,
     sun_deg_in_sign: float,
     tithi_idx_int: int,
     within_t: int,
+    amanta_idx: int,
     sunrise_h: float,
     sunset_h: float,
     midday_h: float,
@@ -2478,7 +2508,13 @@ def _build_daily_vrat_and_festivals(
 
     if details is None:
         if within_t == 11:
-            daily_vrat_str = {"en": "Ekadashi Vrat", "bn": "একাদশী ব্রত", "hi": "एकादशी व्रत"}[lang]
+            is_shukla_ek = tithi_idx_int <= 15
+            ek_tri = _EKADASHI_NAMES.get(
+                (amanta_idx % 12, is_shukla_ek),
+                ("Ekadashi Vrat", "একাদশী ব্রত", "एकादशी व्रत"),
+            )
+            ek_i = 1 if lang == "bn" else 2 if lang == "hi" else 0
+            daily_vrat_str = ek_tri[ek_i]
             parana_win = f"{_fmt_time_str(next_sunrise_h)} – {_fmt_time_str(next_sunrise_h + 2.4)}"
             details = {
                 "name": f"{daily_vrat_str} ({paksha_name})",
@@ -2695,49 +2731,39 @@ def _build_milestone_compatibility(
     within_t: int,
     tithi_idx_int: int,
     nak_name: str,
+    nak_name_en: str,
     is_bhadra: bool,
+    is_panchak: bool,
+    is_gandamoola: bool,
+    guru_asta: bool,
+    shukra_asta: bool,
     lang: Lang,
 ) -> list[dict[str, Any]]:
-    """Evaluates today's compatibility across key life ceremonies (Vivah, Griha, Vehicle, Business, etc.)."""
-    is_rikta = within_t in (4, 9, 14)
-    is_amavasya = tithi_idx_int == 30
+    """Evaluates today's compatibility across key life ceremonies via shared muhurat evaluator."""
     out: list[dict[str, Any]] = []
     for m in MILESTONES_CANON:
         m_name = m["name"].get(lang, m["name"]["en"])
-        is_vara_fav = weekday_en in m.get("best_vara", "")
-        if (is_amavasya or is_bhadra) and m["id"] in ("vivah", "griha", "business", "namakaran"):
-            compat = "Avoid"
-            reason = {
-                "en": f"Avoid today due to {'Amavasya' if is_amavasya else 'Bhadra (Vishti) Karana'}.",
-                "bn": f"আজ {'অমাবস্যা' if is_amavasya else 'বিষ্টি (ভদ্রা) করণ'} থাকায় {m_name} স্থগিত রাখুন।",
-                "hi": f"आज {'अमावस्या' if is_amavasya else 'विष्टि (भद्रा) करण'} होने से {m_name} टालें।",
-            }[lang]
-        elif is_rikta and m["id"] in ("vivah", "griha", "business"):
-            compat = "Moderate"
-            reason = {
-                "en": f"Rikta Tithi ({tithi_name}) — proceed only in Abhijit or Amrit Choghadiya.",
-                "bn": f"রিক্তা তিথি ({tithi_name}) — কেবল অভিজিৎ বা অমৃত চোঘড়িয়ায় জরুরি কার্য করুন।",
-                "hi": f"रिक्ता तिथि ({tithi_name}) — केवल अभिजित या अमृत चौघड़िया में ही शुभ है।",
-            }[lang]
-        elif is_vara_fav:
-            compat = "Favorable"
-            reason = {
-                "en": f"{weekday_local} ({tithi_name} · {nak_name}) supports {m_name}.",
-                "bn": f"{weekday_local} ({tithi_name} · {nak_name}) {m_name}-এর জন্য শাস্ত্রীয়ভাবে অনুকূল।",
-                "hi": f"{weekday_local} ({tithi_name} · {nak_name}) {m_name} के लिए शास्त्रसम्मत शुभ है।",
-            }[lang]
-        else:
-            compat = "Moderate"
-            reason = {
-                "en": f"{weekday_local} — choose Amrit/Shubh Choghadiya or Abhijit Muhurat.",
-                "bn": f"{weekday_local} — অমৃত/শুভ চোঘড়িয়া বা অভিজিৎ মুহূর্ত বেছে নিন।",
-                "hi": f"{weekday_local} — अमृत/शुभ चौघड़िया या अभिजित मुहूर्त में करें।",
-            }[lang]
+        compat, reason_tri = evaluate_milestone_compatibility(
+            milestone=m,
+            weekday_en=weekday_en,
+            weekday_local=weekday_local,
+            tithi_name=tithi_name,
+            tithi_within=within_t,
+            tithi_idx=tithi_idx_int,
+            nak_name=nak_name,
+            nak_name_en=nak_name_en,
+            is_bhadra=is_bhadra,
+            is_panchak=is_panchak,
+            is_gandamoola=is_gandamoola,
+            guru_asta=guru_asta,
+            shukra_asta=shukra_asta,
+            lang=lang,
+        )
         out.append({
             "id": m["id"],
             "name": m_name,
             "today_compatibility": compat,
-            "today_reason": reason,
+            "today_reason": reason_tri[lang],
             "best_choghadiya": m.get("best_choghadiya", ""),
             "shloka": m.get("shloka", ""),
         })
@@ -2905,6 +2931,7 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
             "krishnamurti": swe.SIDM_KRISHNAMURTI,
             "bv_raman": swe.SIDM_RAMAN,
             "yukteshwar": swe.SIDM_YUKTESHWAR,
+            "true_pushya": getattr(swe, "SIDM_TRUE_PUSHYA", 29),
         }
         swe.set_sid_mode(ayan_mode_map.get(ayan_key, swe.SIDM_LAHIRI))
 
@@ -3229,6 +3256,7 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
             sun_deg_in_sign=sun_deg_in_sign,
             tithi_idx_int=tithi_idx_int,
             within_t=within_t,
+            amanta_idx=amanta_idx,
             sunrise_h=sunrise_h,
             sunset_h=sunset_h,
             midday_h=midday_h,
@@ -3247,6 +3275,11 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
             lang=lang,
         )
 
+        jup_lon_today = planet_longitudes.get("Jupiter", 0.0)
+        ven_lon_today = planet_longitudes.get("Venus", 0.0)
+        guru_asta_today = abs(((jup_lon_today - sun_lon) + 180.0) % 360.0 - 180.0) < 11.0
+        shukra_asta_today = abs(((ven_lon_today - sun_lon) + 180.0) % 360.0 - 180.0) < 9.0
+
         milestone_muhurats_list = _build_milestone_compatibility(
             weekday_en=weekday_en,
             weekday_local=vara_data.get(lang, vara_data["en"]),
@@ -3254,7 +3287,12 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
             within_t=within_t,
             tithi_idx_int=tithi_idx_int,
             nak_name=nak_master_today.get(f"name_{lang}", nak_master_today["name_en"]),
+            nak_name_en=nak_master_today["name_en"],
             is_bhadra=is_bhadra,
+            is_panchak=panchak_info.is_panchak,
+            is_gandamoola=is_gandamoola,
+            guru_asta=guru_asta_today,
+            shukra_asta=shukra_asta_today,
             lang=lang,
         )
 
@@ -3865,6 +3903,11 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
                 "en": "Sri Yukteshwar",
                 "bn": "শ্রীযুক্তেশ্বর অয়নাংশ",
                 "hi": "श्री युक्तेश्वर अयनांश",
+            },
+            "true_pushya": {
+                "en": "True Pushya (Siddhanta)",
+                "bn": "ট্রু পুষ্যা অয়নাংশ",
+                "hi": "ट्रू पुष्य अयनांश",
             },
         }
         meta_ayan = ayan_labels.get(ayan_key, ayan_labels["lahiri"])[lang]

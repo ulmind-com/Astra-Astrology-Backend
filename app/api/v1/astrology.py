@@ -1042,7 +1042,7 @@ async def get_daily_horoscope_get(
     latitude: float = Query(default=22.5726, ge=-90.0, le=90.0),
     longitude: float = Query(default=88.3639, ge=-180.0, le=180.0),
     timezone: float = Query(default=5.5, ge=-12.0, le=14.0),
-    ayanamsa: str = Query(default="lahiri", pattern="^(lahiri|krishnamurti|bv_raman|yukteshwar)$"),
+    ayanamsa: str = Query(default="lahiri", pattern="^(lahiri|krishnamurti|bv_raman|yukteshwar|true_pushya)$"),
     birth_nakshatra_index: int | None = Query(default=None, ge=0, le=26),
     birth_rashi_index: int | None = Query(default=None, ge=0, le=11),
     user: OptionalUser = None,
@@ -1422,7 +1422,7 @@ async def get_daily_panchang_endpoint(
 ) -> ApiResponse[DailyPanchangSummary]:
     """Calculates 100% NASA JPL ephemeris Vedic Daily Panchang (Tithi, Nakshatra, Yoga, Karana, Vara, Horas, Choghadiyas)."""
     lang = language if language in ("en", "bn", "hi") else "en"
-    ayan = ayanamsa if ayanamsa in ("lahiri", "krishnamurti", "bv_raman", "yukteshwar") else "lahiri"
+    ayan = ayanamsa if ayanamsa in ("lahiri", "krishnamurti", "bv_raman", "yukteshwar", "true_pushya") else "lahiri"
     payload = DailyHoroscopeRequest(
         date=target_date,
         latitude=latitude,
