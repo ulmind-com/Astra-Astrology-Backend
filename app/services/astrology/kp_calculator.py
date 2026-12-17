@@ -37,7 +37,7 @@ from app.services.astrology.rashi_rules import (
     RASHIS_DATA,
 )
 
-# Resilient Swiss Ephemeris import
+# Resilient NASA JPL ephemeris import
 try:
     from app.services.astrology.ephemeris import swe
 
@@ -45,7 +45,7 @@ try:
 except (ImportError, Exception) as exc:
     swe = None  # type: ignore
     HAS_SWISSEPH = False
-    logger.warning(f"Swiss Ephemeris not available in kp_calculator: {exc}")
+    logger.warning(f"NASA JPL ephemeris not available in kp_calculator: {exc}")
 
 TITHIS_LIST = [
     "Shukla Pratipada",
@@ -901,6 +901,7 @@ def _calculate_kp_life_events(
     planets: list[KPPlanetDetail],
     badhaka_house: int,
     language: str = "en",
+    is_horary: bool = False,
 ) -> list[KPEventAnalysisItem]:
     """Analyzes 8 primary life domains based on Cuspal Sub Lord (CSL) house groups
     and classical principles from Rahul Kaushik's client book (Ch 2, 3, 4, 5, 6).
@@ -1030,39 +1031,56 @@ def _calculate_kp_life_events(
         sub_fav = [h for h in ev["favorable"] if h in sub_signified]
         sub_unfav = [h for h in ev["unfavorable"] if h in sub_signified]
 
-        # KP Rules 2, 4 & 5 (KP Astrology Basics and Rules.pdf):
-        # - 12th from a house negates it (unfavorable group).
-        # - Sub-lord of a planet qualifies its result; CSL determines promise.
-        is_hard_denied = (len(fav_matches) == 0 and len(unfav_matches) > 0) or (
-            len(sub_fav) == 0 and len(sub_unfav) > 0 and len(fav_matches) <= len(unfav_matches)
-        )
+        csl_retro = bool(getattr(csl_p, "is_retrograde", False)) and csl_name not in ("Rahu", "Ketu")
+        star_p = planet_map.get(csl_star) if csl_star else None
+        star_retro = bool(getattr(star_p, "is_retrograde", False)) and csl_star not in ("Rahu", "Ketu")
+        untenanted_csl = bool(getattr(csl_p, "is_untenanted", False))
 
-        if is_hard_denied:
-            promise_score = max(15, 35 - len(unfav_matches) * 5)
-            v_en = "Denied / Negated by Cuspal Sub-Lord"
-            v_bn = "কুসপ্যাল সাব-লর্ড দ্বারা ফল অস্বীকৃত বা বাধাগ্রস্ত"
-            v_hi = "कस्पल उपस्वामी द्वारा अस्वीकृत / बाधित"
+        # KP Rules 2, 4, 5 & Hidden Secrets P54-55:
+        # - Horary: CSL in star of retrograde planet -> Strict Denial; CSL retrograde -> On hold until direct.
+        # - Untenanted CSL of primary cusp acts as a Fruitful Significator even with lean houses.
+        if is_horary and star_retro:
+            promise_score = 15
+            v_en = "Strict Denial (Horary CSL Star Retrograde)"
+            v_bn = "হোরারি অস্বীকার — মূল CSL-এর নক্ষত্র-লর্ড বক্রী"
+            v_hi = "होरारी अस्वीकृति — CSL का नक्षत्र स्वामी वक्री"
+        elif is_horary and csl_retro:
+            promise_score = 38
+            v_en = "On Hold Until CSL Turns Direct (Horary)"
+            v_bn = "হোরারি স্থগিত — CSL মার্গী না হওয়া পর্যন্ত অপেক্ষা"
+            v_hi = "होरारी प्रतीक्षा — CSL मार्गी होने तक विलंब"
         else:
-            raw_score = (
-                50
-                + (len(fav_matches) * 14)
-                + (len(sub_fav) * 6)
-                - (len(unfav_matches) * 10)
-                - (len(sub_unfav) * 4)
+            is_hard_denied = (len(fav_matches) == 0 and len(unfav_matches) > 0) or (
+                len(sub_fav) == 0 and len(sub_unfav) > 0 and len(fav_matches) <= len(unfav_matches) and not untenanted_csl
             )
-            promise_score = max(15, min(95, raw_score))
-            if promise_score >= 70:
-                v_en = "Promised & Highly Favorable"
-                v_bn = "শাস্ত্রসম্মত প্রতিশ্রুত ও অত্যন্ত শুভ"
-                v_hi = "कस्पल उपस्वामी द्वारा पूर्ण व शुभ फलदायी"
-            elif promise_score >= 45:
-                v_en = "Promised with Delay / Mixed"
-                v_bn = "মিশ্র ফলপ্রসূ / বিলম্বে প্রাপ্তি"
-                v_hi = "मिश्रित फल / विलंब से सिद्धि"
+
+            if is_hard_denied:
+                promise_score = max(15, 35 - len(unfav_matches) * 5)
+                v_en = "Denied / Negated by Cuspal Sub-Lord"
+                v_bn = "কুসপ্যাল সাব-লর্ড দ্বারা ফল অস্বীকৃত বা বাধাগ্রস্ত"
+                v_hi = "कस्पल उपस्वामी द्वारा अस्वीकृत / बाधित"
             else:
-                v_en = "Weak / Challenging Promise"
-                v_bn = "দুর্বল যোগ / সতর্কতা প্রয়োজন"
-                v_hi = "दुर्बल योग / सावधानी अपेक्षित"
+                raw_score = (
+                    50
+                    + (len(fav_matches) * 14)
+                    + (len(sub_fav) * 6)
+                    + (8 if untenanted_csl else 0)
+                    - (len(unfav_matches) * 10)
+                    - (len(sub_unfav) * 4)
+                )
+                promise_score = max(15, min(95, raw_score))
+                if promise_score >= 70:
+                    v_en = "Promised & Highly Favorable" + (" (Untenanted CSL)" if untenanted_csl else "")
+                    v_bn = "শাস্ত্রসম্মত প্রতিশ্রুত ও অত্যন্ত শুভ" + (" (Untenanted CSL)" if untenanted_csl else "")
+                    v_hi = "कस्पल उपस्वामी द्वारा पूर्ण व शुभ फलदायी" + (" (Untenanted CSL)" if untenanted_csl else "")
+                elif promise_score >= 45:
+                    v_en = "Promised with Delay / Mixed"
+                    v_bn = "মিশ্র ফলপ্রসূ / বিলম্বে প্রাপ্তি"
+                    v_hi = "मिश्रित फल / विलंब से सिद्धि"
+                else:
+                    v_en = "Weak / Challenging Promise"
+                    v_bn = "দুর্বল যোগ / সতর্কতা প্রয়োজন"
+                    v_hi = "दुर्बल योग / सावधानी अपेक्षित"
 
         title = ev.get(f"title_{language}", ev["title_en"])
         verdict = v_bn if language == "bn" else v_hi if language == "hi" else v_en
@@ -1165,6 +1183,7 @@ def evaluate_unified_event_timing(
     bnn_windows: list[dict[str, Any]] | None = None,
     reference_dt: datetime | None = None,
     language: str = "en",
+    is_horary: bool = False,
 ) -> list[UnifiedEventTimingItem]:
     """Unified KP CSL Promise + Ashtakavarga SAV + Vimshottari Dasha + BNN Double-Transit calculator.
 
@@ -1576,6 +1595,40 @@ def evaluate_unified_event_timing(
             f"खरीद व रजिस्ट्री की अवधि: {p_rng}।" + (" 4थे/11वें पर डबल-ट्रांजिट सहायक है।" if p_dt else ""),
         ),
     ))
+
+    # Apply Book P54-55 Untenanted CSL Boost & Horary Retrograde Rejection Guards consistently
+    for item in items:
+        csl_pl = planet_map.get(item.cuspal_sub_lord)
+        star_pl = planet_map.get(item.csl_star_lord) if item.csl_star_lord else None
+        is_csl_retro = bool(getattr(csl_pl, "is_retrograde", False)) and item.cuspal_sub_lord not in ("Rahu", "Ketu")
+        is_star_retro = bool(getattr(star_pl, "is_retrograde", False)) and item.csl_star_lord not in ("Rahu", "Ketu")
+        is_untenanted = bool(getattr(csl_pl, "is_untenanted", False))
+
+        if is_untenanted and item.promise_status != "no":
+            item.promise_score = min(98, item.promise_score + 6)
+            item.recommendation_tag += _kp_pick(lang, " · Untenanted CSL Boost", " · Untenanted CSL বল", " · Untenanted CSL बल")
+
+        if is_horary and is_star_retro:
+            item.promise_status = "no"
+            item.promise_score = 15
+            item.answer_badge = _kp_pick(lang, "DENIED · CSL Star Retrograde", "অস্বীকৃত · CSL নক্ষত্র বক্রী", "अस्वीकृत · CSL नक्षत्र वक्री")
+            item.summary += _kp_pick(
+                lang,
+                f" Horary Rule (P54): {item.cuspal_sub_lord}'s Star Lord ({item.csl_star_lord}) is retrograde — matter will not fructify.",
+                f" হোরারি বিধি (পৃষ্ঠা ৫৪): {item.cuspal_sub_lord_local}-এর নক্ষত্র পতি ({item.csl_star_lord_local}) বক্রী হওয়ায় হোরারিতে কাজটি হবে না।",
+                f" होरारी नियम (पृष्ठ 54): {item.cuspal_sub_lord_local} का नक्षत्र स्वामी ({item.csl_star_lord_local}) वक्री होने से कार्य सिद्ध नहीं होगा।",
+            )
+        elif is_horary and is_csl_retro:
+            if item.promise_status == "yes":
+                item.promise_status = "conditional"
+            item.promise_score = min(item.promise_score, 52)
+            item.answer_badge = _kp_pick(lang, "HOLD · Until CSL Direct", "স্থগিত · CSL মার্গী হওয়া পর্যন্ত", "प्रतीक्षा · CSL मार्गी होने तक")
+            item.summary += _kp_pick(
+                lang,
+                f" Horary Rule (P54): Cuspal Sub Lord {item.cuspal_sub_lord} is retrograde — progress resumes once it turns direct.",
+                f" হোরারি বিধি (পৃষ্ঠা ৫৪): মূল CSL {item.cuspal_sub_lord_local} বক্রী থাকায় মার্গী না হওয়া পর্যন্ত কাজটি আটকে থাকবে।",
+                f" होरारी नियम (पृष्ठ 54): मुख्य CSL {item.cuspal_sub_lord_local} वक्री है — मार्गी होने के बाद ही कार्य बनेगा।",
+            )
 
     return items
 
@@ -2637,6 +2690,7 @@ def _calculate_kp_inner(
         planets=planets_table,
         badhaka_house=badhaka_maraka.badhaka_house,
         language=payload.language,
+        is_horary=horary_details is not None,
     )
     sav_houses_kp: list[int] | None = None
     bnn_wins_kp: list[dict[str, Any]] | None = None
@@ -2685,6 +2739,7 @@ def _calculate_kp_inner(
         bnn_windows=bnn_wins_kp,
         reference_dt=now_local_dt,
         language=payload.language,
+        is_horary=horary_details is not None,
     )
     aspects = _calculate_kp_aspects(planets_table, language=payload.language)
     cur_md_item = next((m for m in dashas_list if m.is_current), dashas_list[0] if dashas_list else None)
@@ -2715,6 +2770,9 @@ def _calculate_kp_inner(
             ayanamsa_code=ayanamsa_code,
             is_horary=horary_details is not None,
             lang=payload.language,
+            lat=lat,
+            lon=lon,
+            tz_offset=cast_tz,
         )
 
     # Panchang Object

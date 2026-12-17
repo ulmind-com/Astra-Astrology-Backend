@@ -431,12 +431,88 @@ def test_kp_ayanamsa_rp_nodes_query_tz_and_canon_extensions():
         "dasha_pravesh",
         "house_rotations",
         "special_remedies_and_gayatri",
+        "clinical_profile",
+        "deep_life_insights",
     }
     assert expected.issubset(ext.keys())
     assert len(ext["planet_scripts"]) == 9
-    assert len(ext["comprehensive_queries"]) == 24
+    assert len(ext["comprehensive_queries"]) == 50
+    prop_sell = next(q for q in ext["comprehensive_queries"] if q["key"] == "property_sell")
+    assert prop_sell["primary_cusp"] == 10
     assert len(ext["rp_transit_pinpointer"].get("hierarchy", [])) == 7
-    assert len(ext["house_rotations"]) == 4
-    assert len(ext["special_remedies_and_gayatri"].get("protocols", [])) == 5
-    assert len(ext["special_remedies_and_gayatri"].get("gayatri_9", [])) == 9
+    assert "jupiter_year_windows" in ext["rp_transit_pinpointer"]
+    assert "lagna_hour_windows" in ext["rp_transit_pinpointer"]
+    assert len(ext["dasha_pravesh"]) >= 4
+    assert len(ext["house_rotations"]) == 12
+    assert len(ext["house_rotations"][0]["rows"]) == 12
+    rem_sec = ext["special_remedies_and_gayatri"]
+    assert len(rem_sec.get("protocols", [])) == 6
+    assert len(rem_sec.get("planetary_43day_remedies", [])) == 9
+    assert len(rem_sec.get("gayatri_9", [])) == 9
+    assert "longevity" in ext["clinical_profile"]
+    assert "recommended_pathy" in ext["clinical_profile"]
+    assert "disease_profile" in ext["clinical_profile"]
+    assert "career_selector" in ext["deep_life_insights"]
+    assert "property_loan" in ext["deep_life_insights"]
+    assert "relationship_profile" in ext["deep_life_insights"]
+
+
+def test_kp_horary_retrograde_guards_and_p71_gayatri():
+    """Validates Horary Retrograde Star Strict Denial (P54), Untenanted CSL rule (P55),
+    and exact Rahul Kaushik Book P70-71 Gayatri Mantras.
+    """
+    from app.services.astrology.kp_calculator import _calculate_kp_life_events, evaluate_unified_event_timing
+    from app.services.astrology.kp_extensions import PLANET_GAYATRI_9
+
+    jup_m = next(g["mantra_en"] for g in PLANET_GAYATRI_9 if g["planet"] == "Jupiter")
+    ven_m = next(g["mantra_en"] for g in PLANET_GAYATRI_9 if g["planet"] == "Venus")
+    assert "Sura achaarya" in jup_m
+    assert "Rajad abhaaya" in ven_m
+
+    base = calculate_kp(
+        KPCalculateRequest(
+            name="Horary Guard Audit",
+            gender="male",
+            day=15,
+            month=8,
+            year=1995,
+            hour=10,
+            minute=30,
+            second=0,
+            place="Kolkata, India",
+            latitude=22.5726,
+            longitude=88.3639,
+            timezone=5.5,
+            ayanamsa="krishnamurti",
+            horary_number=108,
+            language="en",
+        )
+    )
+    assert base.horary_details is not None
+    c7_csl = base.cusps[6].sub_lord
+    c7_star = next(p.star_lord for p in base.planets if p.name == c7_csl)
+    # Copy planets and force c7_star to retrograde (if non-node) to assert Strict Denial path
+    test_star = "Saturn" if c7_star in ("Rahu", "Ketu") else c7_star
+    p_copy = [p.model_copy(update={"is_retrograde": (p.name == test_star)}) for p in base.planets]
+    if c7_star in ("Rahu", "Ketu"):
+        p_copy = [
+            p.model_copy(update={"star_lord": test_star} if p.name == c7_csl else {})
+            for p in p_copy
+        ]
+    evs = _calculate_kp_life_events(base.cusps, base.planet_significators, p_copy, badhaka_house=11, language="en", is_horary=True)
+    mar_ev = next(e for e in evs if e.primary_cusp == 7)
+    assert mar_ev.promise_score == 15
+    assert "Strict Denial" in mar_ev.verdict
+    uni = evaluate_unified_event_timing(
+        cusps=base.cusps,
+        planet_sigs=base.planet_significators,
+        planets=p_copy,
+        dashas_list=base.dashas,
+        language="en",
+        is_horary=True,
+    )
+    mar_uni = next(u for u in uni if u.question_key == "marriage")
+    assert mar_uni.promise_status == "no"
+    assert mar_uni.promise_score == 15
+    assert "Retrograde" in mar_uni.answer_badge
 
