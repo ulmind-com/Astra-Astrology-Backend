@@ -296,7 +296,7 @@ def get_auspicious_transit_for_date(target_date: date_type) -> dict[str, Any]:
         rahu_lon = float(rahu_res[0][0]) % 360.0
         ketu_lon = (rahu_lon + 180.0) % 360.0
     except Exception as exc:
-        logger.warning("Could not calculate exact planetary positions with swisseph: {}", exc)
+        logger.warning("Could not calculate exact planetary positions: {}", exc)
         sun_lon = 0.0
         moon_lon = 0.0
         rahu_lon = 0.0

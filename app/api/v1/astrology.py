@@ -565,7 +565,7 @@ async def get_kundli_matching(
 ) -> ApiResponse[KundliMatchingResponse]:
     """Calculates 100% accurate Kundli Matching (Horoscope Compatibility) for Groom & Bride,
     including 8 Ashtakoot Gunas (36 Points), Rajjoo Dosha, Vedha Dosha, Manglik compatibility,
-    and comparative planetary charts using Swiss Ephemeris.
+    and comparative planetary charts using NASA JPL ephemeris.
     """
     cost = await prepare_feature_charge("kundli_matching", "Kundli Matching", user)
     result = _guard(calculate_kundli_matching, payload, "kundli-matching")
@@ -1014,7 +1014,7 @@ async def get_daily_horoscope_post(
     user: OptionalUser = None,
 ) -> ApiResponse[DailyHoroscopeResponse]:
     """Calculates 100% in-house Daily Horoscope based on:
-    1. Swiss Ephemeris sidereal planetary coordinates (Lahiri Ayanamsha)
+    1. NASA JPL ephemeris sidereal planetary coordinates (Lahiri Ayanamsha)
     2. Classical Vedic Moon transit (Gochar) through 12 Bhavas relative to Janma Rashi
     3. Client's Rashi attributes and beneficial remedies
     4. Exact Daily Panchang (Tithi, Nakshatra, Yoga, Karana, Abhijit Muhurat, Rahu Kaal)
@@ -1122,7 +1122,7 @@ async def get_annual_horoscope_report_post(
     user: OptionalUser = None,
 ) -> ApiResponse[AnnualHoroscopeResponse]:
     """Calculates 100% in-house 1-Year Annual Horoscope & Lal Kitab Varshphal Report based on:
-    1. Swiss Ephemeris sidereal coordinates & precise Solar Return (Varshpravesh) moment
+    1. NASA JPL ephemeris sidereal coordinates & precise Solar Return (Varshpravesh) moment
     2. Varshphal Lagna & 9 Grahas house placements
     3. 6 Life Pillars Forecast & 4 Quarters Roadmap
     4. Authentic Lal Kitab Remedies & Precautions strictly from client canon
@@ -1310,7 +1310,7 @@ async def get_lal_kitab(
 @router.get(
     "/festivals",
     response_model=ApiResponse[FestivalCalendarResponse],
-    summary="Get dynamic 100% accurate Vedic Festival Calendar calculated via Swiss Ephemeris",
+    summary="Get dynamic 100% accurate Vedic Festival Calendar calculated via NASA JPL ephemeris",
 )
 async def get_festivals_endpoint(
     year: int | None = Query(
@@ -1328,7 +1328,7 @@ async def get_festivals_endpoint(
 ) -> ApiResponse[FestivalCalendarResponse]:
     """Calculates all authentic Vedic festivals for the requested year dynamically.
 
-    1. Uses Swiss Ephemeris 2.10 (pyswisseph) and Lahiri Ayanamsha.
+    1. Uses NASA JPL DE440 planetary positions and Lahiri Ayanamsha.
     2. Identifies exact solar ingresses (Makar Sankranti, Pohela Boishakh) and lunisolar tithis.
     3. Provides dynamic relative days remaining and real-time next upcoming festival spotlight.
     4. Supports multilingual metadata (English, Bengali, Hindi), sacred shlokas, and rituals.
@@ -1402,7 +1402,7 @@ async def get_upcoming_festivals_endpoint(
 @router.get(
     "/panchang/daily",
     response_model=ApiResponse[DailyPanchangSummary],
-    summary="Get 100% Swiss Ephemeris Vedic Daily Panchang",
+    summary="Get 100% NASA JPL ephemeris Vedic Daily Panchang",
 )
 async def get_daily_panchang_endpoint(
     target_date: str | None = Query(default=None, alias="date", description="Target ISO date YYYY-MM-DD"),
@@ -1411,7 +1411,7 @@ async def get_daily_panchang_endpoint(
     timezone: float = Query(default=5.5, ge=-12.0, le=14.0),
     language: str = Query(default="en"),
 ) -> ApiResponse[DailyPanchangSummary]:
-    """Calculates 100% Swiss Ephemeris Vedic Daily Panchang (Tithi, Nakshatra, Yoga, Karana, Vara, Horas, Choghadiyas)."""
+    """Calculates 100% NASA JPL ephemeris Vedic Daily Panchang (Tithi, Nakshatra, Yoga, Karana, Vara, Horas, Choghadiyas)."""
     lang = language if language in ("en", "bn", "hi") else "en"
     payload = DailyHoroscopeRequest(
         target_date=target_date,
@@ -1511,7 +1511,7 @@ async def get_muhurat_endpoint(
     timezone: float = Query(default=5.5, ge=-12.0, le=14.0, description="Observer timezone offset in hours"),
     language: str = Query(default="en", description="Preferred response language: 'en', 'bn', or 'hi'"),
 ) -> ApiResponse[MuhuratResponse]:
-    """Calculates 100% Swiss Ephemeris Vedic Muhurat, Core Kaal Windows (Abhijit, Rahu, Yamaganda,
+    """Calculates 100% NASA JPL ephemeris Vedic Muhurat, Core Kaal Windows (Abhijit, Rahu, Yamaganda,
     Gulika, Brahma, Vijaya, Godhuli), 16 Choghadiyas, 24 Planetary Horas, and Milestone Guidance.
     """
     lang = language if language in ("en", "bn", "hi") else "en"
@@ -1535,7 +1535,7 @@ async def get_muhurat_endpoint(
 async def post_muhurat_endpoint(
     payload: MuhuratRequest,
 ) -> ApiResponse[MuhuratResponse]:
-    """Calculates 100% Swiss Ephemeris Vedic Muhurat from POST payload."""
+    """Calculates 100% NASA JPL ephemeris Vedic Muhurat from POST payload."""
     data = calculate_muhurat_report(payload)
     lang = payload.language if payload.language in ("en", "bn", "hi") else "en"
     msg = f"Vedic Muhurat calculated for {data.date} ({data.weekday.get(lang, data.weekday.get('en'))})"
@@ -1550,7 +1550,7 @@ async def post_muhurat_endpoint(
 async def calculate_gochar_endpoint(
     payload: GocharCalculateRequest,
 ) -> ApiResponse[GocharCalculateResponse]:
-    """Calculates Swiss Ephemeris Gochar transits, Phaladeepika Vedha, BPHS 337-bindu
+    """Calculates NASA JPL ephemeris Gochar transits, Phaladeepika Vedha, BPHS 337-bindu
     Ashtakavarga strength, Sade Sati/Dhaiya periods, and upcoming sign ingresses.
     """
     data = _guard(calculate_gochar_report, payload, "gochar")
@@ -1571,7 +1571,7 @@ async def get_live_gochar_endpoint(
     rashi: int | None = Query(default=None, ge=1, le=12, description="Optional Janma Rashi (1-12)"),
     ingress_days: int = Query(default=180, ge=30, le=365, description="Upcoming ingress window in days"),
 ) -> ApiResponse[LiveGocharResponse]:
-    """Returns real-time Swiss Ephemeris planetary transit positions, exact DMS,
+    """Returns real-time NASA JPL ephemeris planetary transit positions, exact DMS,
     Nakshatra/Pada, upcoming sign ingresses, and optional Rashi-relative Gochar & Vedha.
     """
     data = _guard(

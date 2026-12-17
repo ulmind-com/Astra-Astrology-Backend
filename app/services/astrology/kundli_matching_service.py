@@ -2,7 +2,7 @@
 Calculates 100% accurate Vedic Ashtakoot (36 Gunas), Dashakoot (10 Poruthams),
 Dosha Cancellations (Bhakoot Bhanga, Nadi Bhanga, Manglik Bhanga), Papasamya,
 Side-by-Side Avakahada Chakra, Vimshottari Dasha comparison, Quad Charts (D1, Chalit, Moon, D9),
-and Personality traits comparison using Swiss Ephemeris.
+and Personality traits comparison using NASA JPL ephemeris.
 Strictly conforms to Brihat Parashara Hora Shastra, Muhurta Chintamani, Phaladeepika,
 and the Client's Reference Benchmarks (matching-pdf-english.pdf).
 """

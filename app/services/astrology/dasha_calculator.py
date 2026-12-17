@@ -2,7 +2,7 @@
 
 Based on client resource documents:
 - Rahul Pandat PDFs/Kusthi Rules/matching-pdf-english.pdf (4-level Vimshottari Dasha with exact timestamps)
-- Astrology Data and API Solutions - Google Gemini.pdf (self-hosted pyswisseph, exact Moon degrees)
+- Astrology Data and API Solutions - Google Gemini.pdf (self-hosted ephemeris, exact Moon degrees)
 - Basics of Kundali Reading Explained.pdf (Functional benefic/malefic, Yogakaraka, Maraka, house placements)
 - Rahul Kaushik - KP Astrology: The Hidden Secrets.pdf (Ch. 9 remedies, Dasha balance & Sub-lord interactions)
 
@@ -44,7 +44,7 @@ from app.services.astrology.kp_calculator import (
     calculate_kp,
 )
 
-# Swiss Ephemeris for real-time transit calculation
+# NASA JPL ephemeris for real-time transit calculation
 try:
     from app.services.astrology.ephemeris import swe
 
@@ -52,7 +52,7 @@ try:
 except (ImportError, Exception) as exc:
     swe = None  # type: ignore
     HAS_SWISSEPH = False
-    logger.warning(f"Swiss Ephemeris not available in dasha_calculator: {exc}")
+    logger.warning(f"NASA JPL ephemeris not available in dasha_calculator: {exc}")
 
 # Yogini Dasha definitions (36-year cycle)
 YOGINI_NAMES = [

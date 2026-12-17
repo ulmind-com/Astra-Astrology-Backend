@@ -1,6 +1,6 @@
 """Gochar (planetary transit) engine.
 
-Everything here is computed from the Swiss Ephemeris with the same settings
+Everything here is computed from the NASA JPL ephemeris with the same settings
 as the natal chart in `kundli_service` (sidereal, chosen ayanamsa, true node
 for Rahu), so a transit and a birth chart always line up.
 
@@ -162,7 +162,7 @@ def ashtakavarga(natal_signs: dict[str, int]) -> dict[str, Any]:
 
 def _require() -> None:
     if not HAS_SWISSEPH or swe is None:
-        raise RuntimeError("Swiss Ephemeris is not available on this server.")
+        raise RuntimeError("NASA JPL ephemeris is not available on this server.")
 
 
 def _set_ayanamsa(ayanamsa: str) -> None:
@@ -174,8 +174,7 @@ def _set_ayanamsa(ayanamsa: str) -> None:
         "bv_raman": swe.SIDM_RAMAN,
         "yukteshwar": getattr(swe, "SIDM_YUKTESHWAR", swe.SIDM_KRISHNAMURTI),
         "suryasiddhanta": getattr(swe, "SIDM_SURYASIDDHANTA", swe.SIDM_KRISHNAMURTI),
-        # True Pushya requires external Swiss Ephemeris .se1 files in Moshier builds; fall back cleanly to Lahiri
-        "true_pushya": swe.SIDM_LAHIRI,
+        "true_pushya": swe.SIDM_TRUE_PUSHYA,
     }.get(code, swe.SIDM_LAHIRI)
     swe.set_sid_mode(mode)
 
@@ -1472,7 +1471,7 @@ def calculate_live_gochar(
     rashi: int | None = None,
     ingress_days: int = 180,
 ) -> Any:
-    """Computes live Swiss Ephemeris Gochar positions, exact DMS, Nakshatra/Pada,
+    """Computes live NASA JPL ephemeris Gochar positions, exact DMS, Nakshatra/Pada,
     and optional Rashi-relative Phaladeepika transit results & Sade Sati status.
     """
     from app.schemas.astrology import (

@@ -1684,7 +1684,7 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
     year = payload.year
     birth_dt = datetime(year, month, day, hour_24, minute, second)
 
-    # 2. Swiss Ephemeris configuration
+    # 2. NASA JPL ephemeris configuration
     if HAS_SWISSEPH and swe is not None:
         jd_dob = swe.julday(moment.year, moment.month, moment.day, utc_hours)
 
@@ -1772,7 +1772,7 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
             "is_retro": True,
         }
     else:
-        # Fallback approximation if swisseph not present
+        # Fallback approximation if the ephemeris is not present
         jd_dob = 2453187.0
         ayan_name = "Lahiri"
         asc_lon = 141.5987

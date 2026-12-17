@@ -1,7 +1,7 @@
 """Vedic Festival Calendar Service.
 
 Calculates 100% accurate, dynamic, authentic Vedic festivals for any Gregorian
-year using Swiss Ephemeris 2.10 (pyswisseph) and classical lunisolar astronomical
+year using the NASA JPL DE440 ephemeris and classical lunisolar astronomical
 rules (Lahiri Ayanamsha).
 
 Eliminates all hardcoding. Real-time dynamic calculation relative to current date.
@@ -1220,6 +1220,6 @@ def get_festival_calendar(
         total_count=len(festivals),
         next_upcoming=next_upcoming,
         festivals=festivals,
-        engine="Swiss Ephemeris 2.10 (pyswisseph)",
+        engine="NASA JPL DE440",
         calculated_at=datetime.now(UTC).isoformat(),
     )

@@ -1,6 +1,6 @@
 """Lal Kitab birth chart (Teva) and annual chart (Varshphal).
 
-The positions come from Swiss Ephemeris exactly as the Kundli computes them
+The positions come from NASA JPL ephemeris exactly as the Kundli computes them
 (same ayanamsa, same true node), so the Lal Kitab chart always agrees with the
 D1 chart the user already sees. Everything after that is a lookup in the
 cited tables of lal_kitab_rules.py; no rule is written into the code itself.

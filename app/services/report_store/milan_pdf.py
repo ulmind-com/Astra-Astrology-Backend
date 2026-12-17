@@ -259,14 +259,14 @@ def _cover(pdf: ReportPdf, r: Any, groom: ReportPerson, bride: ReportPerson) -> 
             _t(
                 lang,
                 "Prepared by the DivinLink Vedic engine from the birth details you gave: Lahiri ayanamsa, "
-                "Swiss Ephemeris positions, classical Ashtakoot and Dashakoot rules. The same details always "
+                "NASA JPL ephemeris positions, classical Ashtakoot and Dashakoot rules. The same details always "
                 "give the same report. Astrology is guidance, not a guarantee; for a decision as important as "
                 "marriage, please also speak with an astrologer and your family.",
                 "আপনার দেওয়া জন্মতথ্য থেকে DivinLink-এর বৈদিক ইঞ্জিন এই রিপোর্ট তৈরি করেছে: লাহিড়ী অয়নাংশ, "
-                "সুইস এফিমেরিস গ্রহস্থিতি, শাস্ত্রীয় অষ্টকূট ও দশকূট নিয়ম। একই তথ্য দিলে সবসময় একই রিপোর্ট আসবে। "
+                "নাসা জেপিএল এফিমেরিস গ্রহস্থিতি, শাস্ত্রীয় অষ্টকূট ও দশকূট নিয়ম। একই তথ্য দিলে সবসময় একই রিপোর্ট আসবে। "
                 "জ্যোতিষ পথনির্দেশ, নিশ্চয়তা নয়; বিবাহের মতো বড় সিদ্ধান্তে একজন জ্যোতিষী ও পরিবারের সঙ্গেও কথা বলুন।",
                 "यह रिपोर्ट आपके दिए जन्म विवरण से DivinLink के वैदिक इंजन ने बनाई है: लाहिड़ी अयनांश, "
-                "स्विस एफ़िमेरिस ग्रह स्थिति, शास्त्रीय अष्टकूट और दशकूट नियम। एक ही विवरण पर हमेशा एक ही रिपोर्ट बनेगी। "
+                "नासा जेपीएल एफ़ेमेरिस ग्रह स्थिति, शास्त्रीय अष्टकूट और दशकूट नियम। एक ही विवरण पर हमेशा एक ही रिपोर्ट बनेगी। "
                 "ज्योतिष मार्गदर्शन है, गारंटी नहीं; विवाह जैसे बड़े निर्णय में ज्योतिषी और परिवार से भी बात करें।",
             )
         )
@@ -1064,14 +1064,14 @@ def _story_html(
         "<p class='small'>"
         + esc(
             T(
-                "Planet positions: Swiss Ephemeris, sidereal with Lahiri ayanamsa, mean nodes. Ashtakoot and Dashakoot by the "
+                "Planet positions: NASA JPL ephemeris, sidereal with Lahiri ayanamsa, mean nodes. Ashtakoot and Dashakoot by the "
                 "classical tables, with cancellations from Muhurta Chintamani, Brihat Parashara Hora Shastra and Phaladeepika. "
                 "Marriage readings from the Bhrigu Nandi Nadi rules and remedies from the Lal Kitab collection in the DivinLink library. "
                 "Birth time accuracy matters: a few minutes can change the Ascendant and the Navamsa.",
-                "গ্রহস্থিতি: সুইস এফিমেরিস, লাহিড়ী অয়নাংশে নিরয়ন, মধ্য রাহু-কেতু। অষ্টকূট ও দশকূট শাস্ত্রীয় সারণি অনুযায়ী, খণ্ডন মুহূর্ত চিন্তামণি, "
+                "গ্রহস্থিতি: নাসা জেপিএল এফিমেরিস, লাহিড়ী অয়নাংশে নিরয়ন, মধ্য রাহু-কেতু। অষ্টকূট ও দশকূট শাস্ত্রীয় সারণি অনুযায়ী, খণ্ডন মুহূর্ত চিন্তামণি, "
                 "বৃহৎ পরাশর হোরা শাস্ত্র ও ফলদীপিকা থেকে। বিবাহ বিচার ভৃগু নন্দী নাড়ী নিয়মে, প্রতিকার DivinLink-এর লাল কিতাব সংগ্রহ থেকে। "
                 "জন্মসময় সঠিক হওয়া জরুরি: কয়েক মিনিটের তফাতে লগ্ন ও নবাংশ বদলে যেতে পারে।",
-                "ग्रह स्थिति: स्विस एफ़िमेरिस, लाहिड़ी अयनांश से निरयन, मध्य राहु-केतु। अष्टकूट और दशकूट शास्त्रीय तालिकाओं से, परिहार मुहूर्त चिंतामणि, "
+                "ग्रह स्थिति: नासा जेपीएल एफ़ेमेरिस, लाहिड़ी अयनांश से निरयन, मध्य राहु-केतु। अष्टकूट और दशकूट शास्त्रीय तालिकाओं से, परिहार मुहूर्त चिंतामणि, "
                 "बृहत् पराशर होरा शास्त्र और फलदीपिका से। विवाह विचार भृगु नंदी नाड़ी नियमों से, उपाय DivinLink के लाल किताब संग्रह से। "
                 "जन्म समय की शुद्धता ज़रूरी है: कुछ मिनट का अंतर लग्न और नवांश बदल सकता है।",
             )

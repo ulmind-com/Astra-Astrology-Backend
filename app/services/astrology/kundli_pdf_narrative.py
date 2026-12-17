@@ -1,6 +1,6 @@
 """Rich Personalized Story & Web-Parity Content Builder for Kundli PDFs (en/bn/hi).
 
-Transforms deterministic Swiss Ephemeris, BPHS, Dasha, Kaal Purusha, Nakshatra,
+Transforms deterministic NASA JPL ephemeris, BPHS, Dasha, Kaal Purusha, Nakshatra,
 Planetary Dignity, and Live Gochar data into engaging, publication-grade story
 chapters and tables so the PDF matches 100% of `/kundli` web insights and
 delivers a 65-85+ page 'Value for Money' dossier with zero blank filler.
@@ -1212,7 +1212,7 @@ def build_monthly_gochar_story(
     c_name: str,
     lang: str = "en",
 ) -> list[dict[str, str]]:
-    """Weave upcoming 12-month Swiss Ephemeris ingresses into seasonal narrative windows."""
+    """Weave upcoming 12-month NASA JPL ephemeris ingresses into seasonal narrative windows."""
     if not tl_data:
         return []
     quarters: list[tuple[tuple[str, str, str], list[dict[str, Any]]]] = [

@@ -11,7 +11,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
-import swisseph as swe
 from beanie import PydanticObjectId
 from fastapi.testclient import TestClient
 
@@ -24,6 +23,7 @@ from app.services import settings as settings_service
 from app.services.astrology import ephemeris
 from app.services.astrology import lal_kitab_engine as L
 from app.services.astrology import lal_kitab_rules as R
+from app.services.astrology.ephemeris import swe
 
 
 def _req(**overrides) -> LalKitabRequest:

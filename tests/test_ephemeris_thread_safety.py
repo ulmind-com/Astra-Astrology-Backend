@@ -5,10 +5,8 @@ import time
 
 import pytest
 
-swisseph = pytest.importorskip("swisseph")
-
-from app.services.astrology import calculator, gochar, kp_calculator, kundli_service  # noqa: E402
-from app.services.astrology.ephemeris import current_sid_mode, swe  # noqa: E402
+from app.services.astrology import calculator, ephem_engine, gochar, kp_calculator, kundli_service
+from app.services.astrology.ephemeris import current_sid_mode, swe
 
 JD = 2446080.5  # 1985-01-15
 
@@ -37,8 +35,7 @@ def test_mode_is_per_thread():
 def test_parallel_threads_keep_their_own_ayanamsa():
     expected = {}
     for mode in (swe.SIDM_LAHIRI, swe.SIDM_KRISHNAMURTI, swe.SIDM_RAMAN):
-        swisseph.set_sid_mode(mode)
-        expected[mode] = swisseph.calc_ut(JD, swisseph.SUN, swisseph.FLG_SIDEREAL)[0][0]
+        expected[mode] = ephem_engine.calc_ut(JD, swe.SUN, swe.FLG_SIDEREAL, sid_mode=mode)[0][0]
     assert len(set(expected.values())) == 3  # the modes really differ
 
     wrong = []
@@ -59,8 +56,11 @@ def test_parallel_threads_keep_their_own_ayanamsa():
 
 
 def test_passthrough_of_constants_errors_and_pure_helpers():
-    assert swe.SIDM_LAHIRI == swisseph.SIDM_LAHIRI
-    assert swe.Error is swisseph.Error
-    assert swe.julday(2000, 1, 1, 12.0) == swisseph.julday(2000, 1, 1, 12.0)
+    assert swe.SIDM_LAHIRI == ephem_engine.SIDM_LAHIRI == 1  # same numbers as pyswisseph
+    assert swe.Error is ephem_engine.Error
+    assert swe.julday(2000, 1, 1, 12.0) == 2451545.0
+    assert swe.revjul(2451545.25) == (2000, 1, 1, 18.0)
+    with pytest.raises(swe.Error):
+        swe.set_sid_mode(12345)
     with pytest.raises(AttributeError):
         _ = swe.no_such_function

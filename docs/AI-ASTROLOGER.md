@@ -8,7 +8,7 @@ The assistant answers from **two** places, and the difference matters:
 
 | | Source | Trustworthy because |
 | :--- | :--- | :--- |
-| Computed | `calculate_kundli_tool`, `calculate_matchmaking_tool`, `calculate_numerology_tool`, `get_daily_horoscope_tool` | Swiss Ephemeris. Exact, and never retrieved from any document. |
+| Computed | `calculate_kundli_tool`, `calculate_matchmaking_tool`, `calculate_numerology_tool`, `get_daily_horoscope_tool` | NASA JPL ephemeris. Exact, and never retrieved from any document. |
 | Retrieved | `search_vedic_rules_tool` → `knowledge_service.search_knowledge` | Passages from the client's own resources, cited back. |
 
 This is why the gate is not the one a pure document assistant would use — see below.

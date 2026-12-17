@@ -1,4 +1,4 @@
-"""100% In-House Vedic Muhurat & Kaal Calculation Engine via Swiss Ephemeris.
+"""100% In-House Vedic Muhurat & Kaal Calculation Engine via NASA JPL ephemeris.
 
 Calculates:
 1. Astronomical Sunrise, Sunset, Next Sunrise & Solar Noon for exact geographic coordinates.
@@ -476,13 +476,13 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
     geopos = (lon, lat, 0.0)
     jd_day_start = swe.julday(target_date.year, target_date.month, target_date.day, 0.0)
 
-    # 1. Astronomical Sunrise & Sunset using Swiss Ephemeris
+    # 1. Astronomical Sunrise & Sunset using NASA JPL ephemeris
     try:
         rise_res = swe.rise_trans(jd_day_start, swe.SUN, swe.CALC_RISE, geopos)
         _, _, _, rise_ut = swe.revjul(rise_res[1][0])
         sunrise_h = (rise_ut + tz_offset) % 24.0
     except Exception as exc:
-        logger.warning(f"Swiss Ephemeris sunrise calculation fallback: {exc}")
+        logger.warning(f"NASA JPL ephemeris sunrise calculation fallback: {exc}")
         sunrise_h = 5.75  # 05:45 AM fallback
 
     try:
@@ -490,7 +490,7 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
         _, _, _, set_ut = swe.revjul(set_res[1][0])
         sunset_h = (set_ut + tz_offset) % 24.0
     except Exception as exc:
-        logger.warning(f"Swiss Ephemeris sunset calculation fallback: {exc}")
+        logger.warning(f"NASA JPL ephemeris sunset calculation fallback: {exc}")
         sunset_h = 17.5  # 05:30 PM fallback
 
     try:
@@ -904,6 +904,6 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
         horas=horas,
         milestone_muhurats=milestones,
         panchang_summary=panchang_summary,
-        engine="Swiss Ephemeris 2.10 (pyswisseph)",
+        engine="NASA JPL DE440",
         calculated_at=datetime.now(timezone.utc).strftime("%d %B %Y, %H:%M UTC"),
     )

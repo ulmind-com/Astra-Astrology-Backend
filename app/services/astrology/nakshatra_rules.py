@@ -3585,7 +3585,7 @@ TARA_NAMES = [
 ]
 
 def calculate_daily_tara_bala(swe_module, jd_now: float, birth_nak_idx: int) -> dict[str, Any]:
-    """Calculates live real-time Tara Bala transit from the current Swiss Ephemeris Moon position."""
+    """Calculates live real-time Tara Bala transit from the current NASA JPL ephemeris Moon position."""
     swe_module.set_sid_mode(swe_module.SIDM_LAHIRI)
     calc_flags = swe_module.FLG_SIDEREAL | swe_module.FLG_SPEED
     moon_res, _ = swe_module.calc_ut(jd_now, swe_module.MOON, calc_flags)

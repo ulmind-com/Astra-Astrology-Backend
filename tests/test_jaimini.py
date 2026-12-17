@@ -9,6 +9,7 @@ from datetime import datetime
 import pytest
 
 from app.schemas.astrology import KundliCalculateRequest
+from app.services.astrology.ephemeris import swe
 from app.services.astrology.jaimini import (
     _sunrise_before,
     arudha,
@@ -19,8 +20,6 @@ from app.services.astrology.jaimini import (
 )
 from app.services.astrology.kundli_pdf_generator import PLANET_NAMES, parse_full_degree
 from app.services.astrology.kundli_service import calculate_kundli
-
-swe = pytest.importorskip("swisseph")
 
 REQ = KundliCalculateRequest(day=15, month=5, year=1992, hour=14, minute=30, period="24H", name="x")
 

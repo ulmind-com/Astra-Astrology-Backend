@@ -47,3 +47,6 @@ logs/
 *.log
 uploads/
 tmp/
+
+# NASA JPL ephemeris, downloaded by the Dockerfile (114 MB, not in git)
+data/ephemeris/

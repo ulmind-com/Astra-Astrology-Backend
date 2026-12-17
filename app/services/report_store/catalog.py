@@ -43,13 +43,13 @@ _COMMON_FAQ = [
         ),
         answer=_t(
             "DivinLink's Vedic engine calculates your chart from your exact date, time and place "
-            "of birth (Swiss Ephemeris, Lahiri ayanamsa) and writes the report from our "
+            "of birth (NASA JPL ephemeris, Lahiri ayanamsa) and writes the report from our "
             "astrologers' rule books. It is not written by hand.",
             "আপনার জন্মের সঠিক তারিখ, সময় ও স্থান থেকে DivinLink-এর বৈদিক ইঞ্জিন আপনার কুণ্ডলী গণনা করে "
-            "(সুইস এফিমেরিস, লাহিড়ী অয়নাংশ) এবং আমাদের জ্যোতিষীদের নিয়মগ্রন্থ অনুযায়ী রিপোর্ট লেখে। "
+            "(নাসা জেপিএল এফিমেরিস, লাহিড়ী অয়নাংশ) এবং আমাদের জ্যোতিষীদের নিয়মগ্রন্থ অনুযায়ী রিপোর্ট লেখে। "
             "এটি হাতে লেখা নয়।",
             "आपके जन्म की सही तारीख, समय और स्थान से DivinLink का वैदिक इंजन आपकी कुंडली की गणना करता है "
-            "(स्विस एफ़ेमेरिस, लाहिड़ी अयनांश) और हमारे ज्योतिषियों के नियम-ग्रंथों के अनुसार रिपोर्ट लिखता है। "
+            "(नासा जेपीएल एफ़ेमेरिस, लाहिड़ी अयनांश) और हमारे ज्योतिषियों के नियम-ग्रंथों के अनुसार रिपोर्ट लिखता है। "
             "यह हाथ से नहीं लिखी जाती।",
         ),
     ),

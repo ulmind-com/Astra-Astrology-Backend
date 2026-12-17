@@ -17,10 +17,10 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pymupdf
-import swisseph as swe
 
 from app.models.report_store import ReportPerson
 from app.services.astrology import gochar, tajika
+from app.services.astrology.ephemeris import swe
 from app.services.astrology.house_utils import sidereal_houses
 from app.services.astrology.lal_kitab_data import get_combination
 from app.services.astrology.mudda_dasha import lord_at, mudda_dasha
@@ -440,12 +440,12 @@ def _cover(
         + esc(
             _t(
                 lang,
-                "Prepared by the DivinLink Vedic engine from your birth details: Lahiri ayanamsa, Swiss Ephemeris, the Tajika "
+                "Prepared by the DivinLink Vedic engine from your birth details: Lahiri ayanamsa, NASA JPL ephemeris, the Tajika "
                 "(Varshaphala) method for the year chart and Mudda dasha, and real planetary transits for every month. "
                 "The same details always give the same report. Astrology is guidance, not a guarantee.",
-                "আপনার জন্মতথ্য থেকে DivinLink-এর বৈদিক ইঞ্জিন এই রিপোর্ট তৈরি করেছে: লাহিড়ী অয়নাংশ, সুইস এফিমেরিস, বর্ষকুণ্ডলী ও মুদ্দা দশার জন্য "
+                "আপনার জন্মতথ্য থেকে DivinLink-এর বৈদিক ইঞ্জিন এই রিপোর্ট তৈরি করেছে: লাহিড়ী অয়নাংশ, নাসা জেপিএল এফিমেরিস, বর্ষকুণ্ডলী ও মুদ্দা দশার জন্য "
                 "তাজিক (বর্ষফল) পদ্ধতি এবং প্রতি মাসের প্রকৃত গ্রহগোচর। একই তথ্য দিলে সবসময় একই রিপোর্ট আসবে। জ্যোতিষ পথনির্দেশ, নিশ্চয়তা নয়।",
-                "यह रिपोर्ट आपके जन्म विवरण से DivinLink के वैदिक इंजन ने बनाई है: लाहिड़ी अयनांश, स्विस एफ़िमेरिस, वर्ष कुंडली और मुद्दा दशा के लिए "
+                "यह रिपोर्ट आपके जन्म विवरण से DivinLink के वैदिक इंजन ने बनाई है: लाहिड़ी अयनांश, नासा जेपीएल एफ़ेमेरिस, वर्ष कुंडली और मुद्दा दशा के लिए "
                 "ताजिक (वर्षफल) पद्धति, और हर महीने का वास्तविक ग्रह गोचर। एक ही विवरण पर हमेशा एक ही रिपोर्ट बनेगी। ज्योतिष मार्गदर्शन है, गारंटी नहीं।",
             )
         )

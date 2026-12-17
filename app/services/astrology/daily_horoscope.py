@@ -1,7 +1,7 @@
 """100% In-House Daily Horoscope (দৈনিক রাশিফল) calculation service.
 
 Calculated strictly using:
-1. Swiss Ephemeris 2.10 (pyswisseph) astronomical sidereal positions (Lahiri Ayanamsha).
+1. the NASA JPL DE440 ephemeris astronomical sidereal positions (Lahiri Ayanamsha).
 2. Classical Vedic Moon Transit (গোচর / Gochar) principles across the 12 Bhavas.
 3. Client's Rashi classification rules (client_rules.py, rashi_rules.py, panchang.py).
 4. ZERO third-party APIs. 100% accurate, private, and deterministic.
@@ -450,7 +450,7 @@ HOUSE_BASE_SCORES: dict[int, dict[str, int]] = {
 
 
 def _calculate_julian_day(date_obj: datetime, hour_utc: float) -> float:
-    """Computes exact Julian Day using Swiss Ephemeris."""
+    """Computes exact Julian Day using NASA JPL ephemeris."""
     return float(swe.julday(date_obj.year, date_obj.month, date_obj.day, hour_utc))
 
 
@@ -1692,7 +1692,7 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
     yoga_data = calculate_yoga(sun_lon, moon_lon, lang)
     karana_data = calculate_karana(sun_lon, moon_lon, lang)
 
-    # Astronomical Sunrise & Sunset using Swiss Ephemeris
+    # Astronomical Sunrise & Sunset using NASA JPL ephemeris
     geopos = (payload.longitude, payload.latitude, 0.0)
     jd_day_start = swe.julday(target_date.year, target_date.month, target_date.day, 0.0)
 
@@ -2022,7 +2022,7 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
         biorhythm_timeline=biorhythm_timeline,
         dual_transit=dual_insight,
         calculation_meta={
-            "engine": "Swiss Ephemeris 2.10 (pyswisseph)",
+            "engine": "NASA JPL DE440",
             "ayanamsha": "Lahiri (Chitra Paksha)",
             "calculation_method": "Vedic Gochar (Moon Transit Relative to Janma Rashi) with Vedha & 24 Horas",
             "precision": "Astronomical sub-second arc accuracy",

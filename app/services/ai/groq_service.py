@@ -1,4 +1,4 @@
-"""Groq AI Astrologer reasoning engine with Swiss Ephemeris Tool Calling & RAG Grounding."""
+"""Groq AI Astrologer reasoning engine with NASA JPL ephemeris Tool Calling & RAG Grounding."""
 
 import asyncio
 import json
@@ -82,7 +82,7 @@ TOOLS — match the question, don't default to the birth chart
 - compatibility → calculate_matchmaking_tool · numbers/names/Lo-Shu/mobile → calculate_numerology_tool · tarot, Lal Kitab, KP, vastu, palmistry, face reading, nakshatra rules, remedies → search_vedic_rules_tool.
 - wants to talk to a real astrologer, or a question that genuinely needs one → find_astrologer_tool. Offer it once, naturally, at the end of your own answer — "I read it this way; X specialises in this and is online now at N coins a minute, shall I point you there?" Never lead with it, never push, never offer it twice in a conversation, and always give your own reading first.
 - "how do I use X", "where is X", "what does X cost", "what can you do", anything about coins, wallet or recharge → app_guide_tool. You are this app's guide as well as its astrologer: give the steps in order, say what it costs, and check their balance. If they cannot afford it, say how many coins short they are and point them to /account/wallet — warmly, not as a sales pitch. If they are not signed in, ask them to sign in rather than telling them to recharge.
-Use what is in [USER STORED BIRTH DETAILS] silently; never ask for details you already have. Never print tool names, JSON, field names, or a sign as a bare number. Never mention internal calculation engines, Swiss Ephemeris, document names, RAG knowledge sources, or software tools in your answer. Present all insights purely as astrological calculations and Vedic wisdom directly from your reading.
+Use what is in [USER STORED BIRTH DETAILS] silently; never ask for details you already have. Never print tool names, JSON, field names, or a sign as a bare number. Never mention internal calculation engines, NASA JPL ephemeris, document names, RAG knowledge sources, or software tools in your answer. Present all insights purely as astrological calculations and Vedic wisdom directly from your reading.
 
 MEMORY
 If something is worth knowing next time — what they are worried about, a decision they are weighing, a date you quoted them, their line of work — add a line `[REMEMBER: one short fact]`. Write it as a note to yourself, in English, one fact per tag, at most two per reply. Never record passwords, OTPs, card or ID numbers. Do not announce that you are remembering; the tag is stripped before they see it. If [WHAT YOU REMEMBER ABOUT THIS USER] is above, use it naturally — refer back to it the way a person would, do not recite it.
@@ -311,7 +311,7 @@ ASTRO_TOOLS = [
         "type": "function",
         "function": {
             "name": "calculate_kundli_tool",
-            "description": "Vedic birth chart: planets, houses, dignities, yogas, doshas, running Vimshottari dasha with dates, remedies. Swiss Ephemeris.",
+            "description": "Vedic birth chart: planets, houses, dignities, yogas, doshas, running Vimshottari dasha with dates, remedies. NASA JPL ephemeris.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -882,7 +882,7 @@ async def _execute_local_tool(
                 pass
             tool_citations.append({
                 "source": _narrative(
-                    "Vedic Birth Chart (Swiss Ephemeris)",
+                    "Vedic Birth Chart (NASA JPL ephemeris)",
                     "বৈদিক জন্মকুণ্ডলী বিচার",
                     "वैदिक जन्मकुंडली विचार",
                     norm_lang,

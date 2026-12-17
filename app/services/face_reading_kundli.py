@@ -4,7 +4,7 @@ Implements the classical astrological face-reading treatise by Dharmender Kumar 
 (Patwari) from client document `e14262e36257a165.pdf` and Samudrika Shastra.
 
 Key capabilities:
-1. Calculates native's D1 Lagna, Lagna Lord, and Planetary Cusps using Swiss Ephemeris.
+1. Calculates native's D1 Lagna, Lagna Lord, and Planetary Cusps using NASA JPL ephemeris.
 2. Synchronizes 12 Horoscope Bhavas (Houses) to 12 Facial Zones.
 3. Cross-verifies Lagna Lord physiognomic traits (Sun, Moon, Mars, Mercury, Jupiter, Venus, Saturn, Rahu, Ketu).
 4. Analyzes 25+ First-House Planet-Pair Conjunctions (Bansal Lesson 10).

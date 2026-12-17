@@ -124,12 +124,12 @@ def test_tri_rashi_pati_follows_day_or_night():
     assert (tri(day), tri(night)) == ("Sun", "Jupiter")  # Aries Varsha Lagna
 
 
-@pytest.mark.skipif(not tajika.HAS_SWISSEPH, reason="needs Swiss Ephemeris")
+@pytest.mark.skipif(not tajika.HAS_SWISSEPH, reason="needs the JPL ephemeris")
 @pytest.mark.parametrize(
     ("y", "m", "d"), [(2004, 6, 30), (1985, 1, 15), (1996, 2, 29), (1990, 12, 31)]
 )
 def test_solar_return_is_exact(y, m, d):
-    import swisseph as swe
+    from app.services.astrology.ephemeris import swe
 
     tajika._set_ayanamsa("lahiri")
     natal_sun = tajika._sun_lon(swe.julday(y, m, d, 6.0))

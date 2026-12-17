@@ -1,7 +1,7 @@
 """100% In-House 1-Year Annual Horoscope & Lal Kitab Varshphal Prediction Engine.
 
 Calculates:
-1. Exact Natal Lagna, Moon Rashi, Nakshatra, and Pada via Swiss Ephemeris 2.10 (Lahiri Ayanamsha).
+1. Exact Natal Lagna, Moon Rashi, Nakshatra, and Pada via the NASA JPL DE440 ephemeris (Lahiri Ayanamsha).
 2. Exact Solar Return (Varshpravesh) moment for the target year.
 3. Varshphal Lagna and 9 Grahas Bhava (House) placements (1 through 12).
 4. Authentic Lal Kitab Remedies, Precautions (Do's & Don'ts), Shubh Phal & Ashubh Phal strictly from client canon.
@@ -141,7 +141,7 @@ def generate_annual_lal_kitab_report(
 ) -> dict[str, Any]:
     """Generates the comprehensive 1-Year Annual Horoscope & Lal Kitab Varshphal Report.
     
-    100% deterministic, private, and calculated strictly from Swiss Ephemeris sidereal
+    100% deterministic, private, and calculated strictly from NASA JPL ephemeris sidereal
     planetary longitudes and the authentic Lal Kitab canon.
     """
     lang = language if language in ("bn", "hi", "en") else "en"

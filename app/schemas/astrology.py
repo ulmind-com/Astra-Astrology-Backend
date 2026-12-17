@@ -1979,7 +1979,7 @@ class KundliMatchingResponse(BaseModel):
 
 
 # -----------------------------------------------------------------------------
-# Daily Horoscope (100% In-House Swiss Ephemeris Moon Transit & Panchang Engine)
+# Daily Horoscope (100% In-House NASA JPL ephemeris Moon Transit & Panchang Engine)
 # -----------------------------------------------------------------------------
 class DailyHoroscopeRequest(BaseModel):
     date: str | None = Field(
@@ -2331,7 +2331,7 @@ class AnnualReportVerificationResponse(BaseModel):
     summary_text: str | None = None
     curated_remedies_count: int = 0
     verified_at: str
-    engine: str = "Astra Cryptographic Verification Network (Swiss Ephemeris 2.10)"
+    engine: str = "Astra Cryptographic Verification Network (NASA JPL DE440)"
 
 
 class MuhuratTimingWindow(BaseModel):

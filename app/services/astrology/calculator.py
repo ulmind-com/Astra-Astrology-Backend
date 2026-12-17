@@ -54,8 +54,8 @@ from app.services.astrology.rashi_rules import (
 from app.services.astrology.rashi_translations import get_rashi_translations
 from app.services.astrology.timezone_resolver import resolve as resolve_timezone
 
-# Swiss Ephemeris is a hard requirement for correct positions. It is imported
-# defensively so that a host missing the compiled extension raises a clear,
+# The JPL ephemeris (DE440 file) is a hard requirement for correct positions. It is
+# imported defensively so that a host missing the file raises a clear,
 # actionable error at request time instead of crashing the process at startup or,
 # worse, silently serving positions from a reduced engine. See
 # EphemerisUnavailable and _require_swisseph below.
@@ -69,9 +69,9 @@ except Exception as exc:  # pragma: no cover - import guard only
     HAS_SWISSEPH = False
     _SWISSEPH_IMPORT_ERROR = str(exc)
     logger.error(
-        f"Swiss Ephemeris (pyswisseph) could not be imported: {exc}. "
+        f"JPL ephemeris could not be loaded: {exc}. "
         "Astrology calculations will return HTTP 503 until this is fixed. "
-        "The container needs build-essential and python3-dev to compile it."
+        "The image needs data/ephemeris/de440.bsp (see the Dockerfile)."
     )
 
 
@@ -90,9 +90,9 @@ class EphemerisUnavailable(RuntimeError):
 def _require_swisseph() -> None:
     if not HAS_SWISSEPH:
         raise EphemerisUnavailable(
-            "Swiss Ephemeris is not available on this server, so an accurate chart "
-            "cannot be calculated. Details: "
-            f"{_SWISSEPH_IMPORT_ERROR or 'pyswisseph missing'}"
+            "The planetary ephemeris is not available on this server, so an accurate "
+            "chart cannot be calculated. Details: "
+            f"{_SWISSEPH_IMPORT_ERROR or 'ephemeris missing'}"
         )
 
 
@@ -204,7 +204,7 @@ def _build_cusps(
     """Twelve house cusps and the ascendant, with any degradation reported.
 
     Placidus and Koch are undefined inside the polar circles - the required
-    intersection does not exist - and Swiss Ephemeris silently substitutes
+    intersection does not exist - and NASA JPL ephemeris silently substitutes
     Porphyry there. Rather than let that pass unremarked, the substitution is
     detected and returned as a warning the response carries.
     """
@@ -553,7 +553,7 @@ def calculate_rashi(payload: RashiCalculateRequest) -> RashiCalculateResponse:
         calculation=CalculationMeta(
             engine="swiss_ephemeris",
             engine_version=getattr(swe, "version", None),
-            ephemeris="Swiss Ephemeris built-in (Moshier analytical, sub-arcsecond)",
+            ephemeris="NASA JPL DE440",
             ayanamsa_key=payload.ayanamsa,
             house_system_key=payload.house_system,
             node_type="mean",
@@ -871,7 +871,7 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
         calculation=CalculationMeta(
             engine="swiss_ephemeris",
             engine_version=getattr(swe, "version", None),
-            ephemeris="Swiss Ephemeris built-in (Moshier analytical, sub-arcsecond)",
+            ephemeris="NASA JPL DE440",
             ayanamsa_key=payload.ayanamsa,
             house_system_key="whole_sign",
             node_type="mean",

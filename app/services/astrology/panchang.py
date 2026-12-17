@@ -8,7 +8,7 @@ against real expected output rather than against a definition alone; see
 `tests/test_astrology_nakshatra.py`.
 
 Each element is a straightforward function of the two luminaries' sidereal
-longitudes, except sunrise and sunset, which Swiss Ephemeris computes directly:
+longitudes, except sunrise and sunset, which NASA JPL ephemeris computes directly:
 
     Tithi   the Moon's elongation from the Sun in 12 degree steps, 30 per lunar month
     Yoga    the sum of the two longitudes in 13 degree 20 minute steps, 27 in all
@@ -154,7 +154,7 @@ def calculate_sun_times(
 ) -> dict[str, str | None]:
     """Local sunrise and sunset for the birth day.
 
-    Swiss Ephemeris returns these as Julian Days in UT; they are converted back to
+    NASA JPL ephemeris returns these as Julian Days in UT; they are converted back to
     the birth place's own local clock so they read the way a panchang prints them.
     """
 

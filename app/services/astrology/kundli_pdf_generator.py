@@ -1265,7 +1265,7 @@ def generate_comprehensive_kundli_pdf(
     consec_banner = Table([[
         Paragraph(
             "<b>DIVINLINK ROYAL CONSECRATED HOROSCOPE DOSSIER</b><br/>"
-            "Calculated via high-precision Swiss Ephemeris engine in strict compliance with "
+            "Calculated via high-precision NASA JPL DE440 ephemeris in strict compliance with "
             "Brihat Parashara Hora Shastra, Jaimini Sutram, and Krishnamurti Paddhati principles.",
             ParagraphStyle("CvrFt", parent=body_text, alignment=1, leading=9, textColor=colors.HexColor("#92400E"))
         )
@@ -1452,7 +1452,7 @@ def generate_comprehensive_kundli_pdf(
     # PAGE 4: PLANETARY POSITIONS (GRAHA SPASHTA) & D1 LAGNA CHART
     # =========================================================================
     story.append(_chapter_header("planets", "PLANETARY COORDINATES & GRAHA SPASHTA"))
-    story.append(Paragraph("True geocentric sidereal positions calculated with Swiss Ephemeris precision.", page_subhead))
+    story.append(Paragraph("True geocentric sidereal positions calculated with NASA JPL DE440 precision.", page_subhead))
 
     spashta_headers = [
         Paragraph("Planet", table_header), Paragraph("Sign (Rasi)", table_header),
@@ -2140,7 +2140,7 @@ def generate_comprehensive_kundli_pdf(
     story.append(_chapter_header("transits", "12-MONTH GOCHAR TRANSIT TIMELINE & RUNNING DASHA"))
     story.append(Paragraph(
         "Every sign change (ingress) of Sun, Mercury, Venus, Mars, Jupiter, Saturn, Rahu and Ketu over the next "
-        "12 months, computed from the Swiss Ephemeris. Houses are counted from your natal Lagna and natal Moon; "
+        "12 months, computed from the NASA JPL ephemeris. Houses are counted from your natal Lagna and natal Moon; "
         "Outlook follows the Phaladeepika Gochara rule from the Moon; BAV is the planet's own Ashtakavarga bindus "
         "in the sign it enters (0-3 weak, 4 average, 5-8 strong); Dasha is the Vimshottari period running on that date.",
         page_subhead,
@@ -4106,7 +4106,7 @@ def generate_comprehensive_kundli_pdf(
     cert_text = (
         "<b>CERTIFICATE OF ASTROLOGICAL FIDELITY & MATHEMATICAL ACCURACY</b><br/><br/>"
         "This birth dossier has been algorithmically computed through DivinLink's proprietary in-house "
-        "Swiss Ephemeris astrodynamic engine. All planetary longitudes, divisional charts, dasha hierarchies, "
+        "NASA JPL DE440 ephemeris. All planetary longitudes, divisional charts, dasha hierarchies, "
         "and strength indices adhere strictly to Brihat Parashara Hora Shastra, Jaimini Sutram, and Krishnamurti Paddhati principles.<br/><br/>"
         f"<b>Native:</b> {_xml_escape(c_name)}  |  <b>DOB:</b> {_xml_escape(birth_dt_str)} {_xml_escape(birth_tm_str)}  |  <b>Place:</b> {_xml_escape(payload.place or 'Kolkata, India')}<br/>"
         f"<b>Coordinates:</b> {payload.latitude:.4f}° N, {payload.longitude:.4f}° E  |  <b>Ayanamsa:</b> Lahiri (Chitra Paksha)<br/>"

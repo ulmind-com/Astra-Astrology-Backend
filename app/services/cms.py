@@ -55,7 +55,7 @@ def to_homepage_out(doc: HomePageCMS) -> HomePageCMSOut:
                 cta_text=s.cta_text,
                 cta_link=s.cta_link,
                 badge_text=s.badge_text,
-                badge_rating="Swiss Ephemeris" if s.badge_rating == "500k+ Created" else "Certified" if s.badge_rating == "4.9/5" else "3D Palmistry" if s.badge_rating == "99% Precision" else s.badge_rating,
+                badge_rating="NASA JPL ephemeris" if s.badge_rating == "500k+ Created" else "Certified" if s.badge_rating == "4.9/5" else "3D Palmistry" if s.badge_rating == "99% Precision" else s.badge_rating,
                 image_url=s.image_url,
                 bg_gradient=s.bg_gradient,
                 border_color=s.border_color,

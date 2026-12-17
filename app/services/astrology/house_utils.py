@@ -1,7 +1,7 @@
 """Sidereal house cusps that never fail at high latitudes.
 
-Placidus and Koch cusps do not exist inside the polar circles, where Swiss
-Ephemeris raises an error. The Ascendant and MC are still defined there, so
+Placidus and Koch cusps do not exist inside the polar circles, where the
+ephemeris raises an error. The Ascendant and MC are still defined there, so
 Equal houses from the Ascendant are used instead (the same fallback as
 calculator._build_cusps), and a warning is logged.
 """

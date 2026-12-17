@@ -429,7 +429,7 @@ def welcome_email_html(name: str | None = None) -> str:
     headline = f"Welcome to {app_name}{greeting_name}!"
     lead_text = (
         f"You’re officially part of the {app_name} family. Discover authentic Vedic astrology, "
-        f"Swiss Ephemeris precision charts, and daily spiritual guidance curated for your journey."
+        f"NASA JPL ephemeris precision charts, and daily spiritual guidance curated for your journey."
     )
 
     content = f"""

@@ -193,7 +193,7 @@ async def send_ai_chat_message(
         for m in session.messages[-8:]
     ]
 
-    # Generate AI synthesis via Groq + Swiss Ephemeris
+    # Generate AI synthesis via Groq + NASA JPL ephemeris
     target_lang = (payload.preferred_language or "en").strip().lower() or "en"
     result = await generate_astrology_response(
         messages=history_to_send,
