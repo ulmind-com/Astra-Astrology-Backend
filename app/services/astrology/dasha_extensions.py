@@ -848,23 +848,43 @@ def build_dasha_canon_bundle(
         s_key = f"synergy_{lang}" if lang in ("en", "bn", "hi") else "synergy_en"
 
         pd_num = None
+        sd_num = None
         if cur_ad_n:
             try:
                 ad_s = datetime.fromisoformat(cur_ad_n["start_date"]).date()
                 ad_e = datetime.fromisoformat(cur_ad_n["end_date"]).date()
                 total_ad_d = max(1, (ad_e - ad_s).days)
                 cursor_d = 0
+                prev_cursor_d = 0
                 pd_n = cur_ad_n["number"]
                 ev_d = eval_dt.date()
+                pd_start_d = ad_s
+                pd_end_d = ad_e
                 for idx_p in range(9):
+                    prev_cursor_d = cursor_d
                     cursor_d += pd_n
-                    seg_e = ad_s + timedelta(days=round(total_ad_d * cursor_d / 45))
+                    seg_s = ad_s + timedelta(days=round(total_ad_d * prev_cursor_d / 45))
+                    seg_e = ad_e if idx_p == 8 else (ad_s + timedelta(days=round(total_ad_d * cursor_d / 45)))
                     if ev_d <= seg_e or idx_p == 8:
                         pd_num = pd_n
+                        pd_start_d = seg_s
+                        pd_end_d = seg_e
                         break
                     pd_n = (pd_n % 9) + 1
+                if pd_num is not None:
+                    total_pd_d = max(1, (pd_end_d - pd_start_d).days)
+                    sd_cursor = 0
+                    sd_n = pd_num
+                    for idx_s in range(9):
+                        sd_cursor += sd_n
+                        sd_e = pd_end_d if idx_s == 8 else (pd_start_d + timedelta(days=round(total_pd_d * sd_cursor / 45)))
+                        if ev_d <= sd_e or idx_s == 8:
+                            sd_num = sd_n
+                            break
+                        sd_n = (sd_n % 9) + 1
             except Exception:
                 pd_num = None
+                sd_num = None
 
         syn_en = str((cur_ad_n or {}).get("synergy_en", "")).lower()
         band = (
@@ -883,7 +903,7 @@ def build_dasha_canon_bundle(
             "md": (cur_md_n or {}).get("number"),
             "ad": (cur_ad_n or {}).get("number"),
             "pd": pd_num,
-            "sd": bhagyank,
+            "sd": sd_num if sd_num is not None else bhagyank,
             "md_planet": (cur_md_n or {}).get(p_key) or (cur_md_n or {}).get("planet_en", ""),
             "ad_planet": (cur_ad_n or {}).get(p_key) or (cur_ad_n or {}).get("planet_en", ""),
             "synergy_label": (cur_ad_n or {}).get(s_key) or (cur_ad_n or {}).get("synergy_en", ""),

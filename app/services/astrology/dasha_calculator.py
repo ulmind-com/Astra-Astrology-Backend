@@ -926,10 +926,13 @@ def _calculate_dasha_sandhi_and_chidra(
                     f"Chant Gayatri Mantra daily to balance the planetary exchange between {current_md_lord} and {next_md_lord}."
                 )
 
-        # Check Dasha Sandhi: within 180 days before or after MD transition
+        # Check Dasha Sandhi: within 180 days before or after MD transition (full timestamp precision)
         try:
-            trans_dt = datetime.strptime(curr_md.end_date, "%d-%m-%Y").replace(tzinfo=UTC)
-            days_to_trans = int((trans_dt - current_dt).days)
+            if getattr(curr_md, "end_time", ""):
+                trans_dt = datetime.strptime(f"{curr_md.end_date} {curr_md.end_time}", "%d-%m-%Y %H:%M").replace(tzinfo=UTC)
+            else:
+                trans_dt = datetime.strptime(curr_md.end_date, "%d-%m-%Y").replace(tzinfo=UTC)
+            days_to_trans = int(round((trans_dt - current_dt).total_seconds() / 86400.0))
             if 0 <= days_to_trans <= 180:
                 is_sandhi = True
                 severity = "critical" if days_to_trans <= 60 else "warning"
@@ -1666,6 +1669,8 @@ def calculate_advanced_dasha(payload: KPCalculateRequest) -> KPCalculateResponse
         moon_lon=moon_lon,
         current_dt=current_dt,
     )
+    if res.panchang is not None:
+        res.panchang.balance_dasha = balance_str
     res.dashas = uncompressed_dashas
     res.current_running_dasha = running_info
 

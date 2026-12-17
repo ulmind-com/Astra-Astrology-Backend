@@ -2031,11 +2031,18 @@ def _generate_vimshottari_hierarchy(
     rem_fraction = 1.0 - elapsed_fraction
     nak_lord_total_years = DASHA_YEARS[nak_lord]
 
-    # Exact balance string at birth
-    b_y = int(rem_fraction * nak_lord_total_years)
-    rem_m_float = (rem_fraction * nak_lord_total_years - b_y) * 12.0
+    # Exact normalized balance string at birth (carry 30 D -> +1 M, 12 M -> +1 Y)
+    rem_years = rem_fraction * nak_lord_total_years
+    b_y = int(rem_years)
+    rem_m_float = (rem_years - b_y) * 12.0
     b_m = int(rem_m_float)
     b_d = int(round((rem_m_float - b_m) * 30.0))
+    if b_d >= 30:
+        b_d -= 30
+        b_m += 1
+    if b_m >= 12:
+        b_m -= 12
+        b_y += 1
     balance_str = f"{b_y} Y {b_m} M {b_d} D"
 
     elapsed_days = (elapsed_fraction * nak_lord_total_years) * 365.25
