@@ -684,6 +684,7 @@ class KPCalculateRequest(BaseModel):
     )
     ayanamsa: Literal[
         "krishnamurti",
+        "kp_new",
         "lahiri",
         "bv_raman",
         "yukteshwar",
@@ -698,6 +699,12 @@ class KPCalculateRequest(BaseModel):
     )
     horary_number: int | None = Field(
         default=None, ge=1, le=249, description="Optional KP Horary Seed Number between 1 and 249"
+    )
+    query_timezone: float | None = Field(
+        default=None,
+        ge=-12.0,
+        le=14.0,
+        description="Optional Casting Time observer timezone offset in hours for Horary / Ruling Planets",
     )
     target_date: str | None = Field(
         default=None,
@@ -1067,6 +1074,7 @@ class KPCalculateResponse(BaseModel):
     badhaka_maraka: KPBadhakaMarakaInfo | None = None
     horary_details: KPHoraryInfo | None = None
     remedies: list[KPRemedyItem] = Field(default_factory=list)
+    kp_extensions: dict[str, Any] = Field(default_factory=dict)
 
     # Advanced Dasha Capabilities
     current_running_dasha: CurrentRunningDashaInfo | None = None
@@ -2301,7 +2309,7 @@ class FestivalCalendarResponse(BaseModel):
     total_count: int
     next_upcoming: FestivalItem | None = None
     festivals: list[FestivalItem] = Field(default_factory=list)
-    engine: str = "Swiss Ephemeris 2.10 (pyswisseph)"
+    engine: str = "NASA JPL DE440"
     calculated_at: str
 
 
@@ -2410,7 +2418,7 @@ class MuhuratResponse(BaseModel):
     horas: list[MuhuratHoraSlot]
     milestone_muhurats: list[MuhuratMilestoneItem]
     panchang_summary: dict[str, Any]
-    engine: str = "Swiss Ephemeris 2.10 (pyswisseph)"
+    engine: str = "NASA JPL DE440"
     calculated_at: str
 
 

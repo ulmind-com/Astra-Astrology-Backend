@@ -1614,7 +1614,7 @@ def calculate_advanced_dasha(payload: KPCalculateRequest) -> KPCalculateResponse
     Personalized Kundli-aware Phala, Yogini Dasha, Live Transit synergy, and Life Timeline.
     """
     # 1. Obtain baseline KP astrological output
-    res: KPCalculateResponse = calculate_kp(payload)
+    res: KPCalculateResponse = calculate_kp(payload, include_kp_extensions=False)
     lang = getattr(payload, "language", "en") or "en"
 
     # Determine birth moment in UTC (respecting 12h AM/PM and resolved timezone) and current UTC moment

@@ -6,7 +6,6 @@ Based on client resource documents in 'Resource Documents/Rashi Rules':
 - Classical Placidus semi-arc Cuspal Sub-Lord and Ruling Planets theory.
 """
 
-import math
 from fractions import Fraction
 from datetime import datetime, timedelta, UTC
 from typing import Any
@@ -36,7 +35,6 @@ from app.services.astrology.timezone_resolver import resolve as resolve_timezone
 from app.services.astrology.rashi_rules import (
     NAKSHATRAS_DATA,
     RASHIS_DATA,
-    calculate_kp_sub_lord,
 )
 
 # Resilient Swiss Ephemeris import
@@ -1655,12 +1653,20 @@ def _calculate_kp_aspects(
                 asp_name, asp_sym, target_angle, orb, nature, sig_en, sig_bn, sig_hi = item
                 actual_orb = abs(diff - target_angle)
                 if actual_orb <= orb:
+                    aspect_loc_map = {
+                        "Conjunction": ("Conjunction", "যুতি", "युति"),
+                        "Sextile": ("Sextile", "সেক্সটাইল (লাভ দৃষ্টি)", "षष्ठक (लाभ दृष्टि)"),
+                        "Square": ("Square", "কেন্দ্র দৃষ্টি", "केंद्र दृष्टि"),
+                        "Trine": ("Trine", "ত্রিকোণ দৃষ্টি", "त्रिकोण दृष्टि"),
+                        "Opposition": ("Opposition", "সমসপ্তক দৃষ্টি", "प्रतियुति"),
+                    }
+                    p1_loc = _kp_pl(p1.name, language)
+                    p2_loc = _kp_pl(p2.name, language)
+                    a_pair = aspect_loc_map.get(asp_name, (asp_name, asp_name, asp_name))
                     if language == "bn":
-                        sig = f"{p1.name} ও {p2.name} {asp_name} ({asp_sym}) দৃষ্টিতে আবদ্ধ। {sig_bn}"
+                        sig = f"{p1_loc} ও {p2_loc} {a_pair[1]} ({asp_sym}) দৃষ্টিতে আবদ্ধ। {sig_bn}"
                     elif language == "hi":
-                        sig = (
-                            f"{p1.name} और {p2.name} {asp_name} ({asp_sym}) दृष्टि में स्थित हैं। {sig_hi}"
-                        )
+                        sig = f"{p1_loc} और {p2_loc} {a_pair[2]} ({asp_sym}) दृष्टि में स्थित हैं। {sig_hi}"
                     else:
                         sig = f"{p1.name} and {p2.name} in {asp_name} ({asp_sym}). {sig_en}"
 
@@ -1684,10 +1690,14 @@ def _calculate_kp_remedies(
     planets: list[KPPlanetDetail],
     cusps: list[KPCuspDetail],
     language: str = "en",
+    running_md: str = "",
+    running_ad: str = "",
 ) -> list[KPRemedyItem]:
-    """Provides specific 43-day Lal Kitab and classical Vedic remedies for afflicted planets
-    occupying 6th, 8th, or 12th houses (per Rahul Kaushik Chapter 9).
+    """Provides 43-day Lal Kitab and classical Vedic remedies prioritizing running MD/AD
+    plus afflicted planets occupying 6th, 8th, or 12th houses (per Rahul Kaushik Ch. 9).
     """
+    from app.services.astrology.dasha_extensions import PLANET_REMEDY_DATA
+
     remedies_db = {
         "Saturn": {
             "problem_en": "Obstacles, chronic delays, bone/joint stiffness, or career stagnation",
@@ -1800,25 +1810,43 @@ def _calculate_kp_remedies(
     }
 
     remedy_items = []
-    afflicted_planets = [
-        p
-        for p in planets
-        if p.bhav_house in (6, 8, 12) or p.name in ("Saturn", "Rahu", "Ketu", "Mars")
-    ]
+    mantra_script_key = "mantra_bn" if language == "bn" else ("mantra_dev" if language == "hi" else "mantra_en")
 
-    for p in afflicted_planets[:4]:
+    def _priority_key(p: KPPlanetDetail) -> tuple[int, int]:
+        if p.name == running_md:
+            return (0, p.bhav_house)
+        if p.name == running_ad:
+            return (1, p.bhav_house)
+        if p.bhav_house in (6, 8, 12):
+            return (2, p.bhav_house)
+        return (3, p.bhav_house)
+
+    afflicted_planets = sorted(
+        [
+            p
+            for p in planets
+            if p.name in (running_md, running_ad)
+            or p.bhav_house in (6, 8, 12)
+            or p.name in ("Saturn", "Rahu", "Ketu", "Mars")
+        ],
+        key=_priority_key,
+    )
+
+    for p in afflicted_planets:
         info = remedies_db.get(p.name)
         if info:
             prob = info.get(f"problem_{language}", info["problem_en"])
             upaya = info.get(f"upaya_{language}", info["upaya_en"])
             charity = info.get(f"charity_{language}", info["charity_en"])
+            mantra_meta = PLANET_REMEDY_DATA.get(p.name)
+            mantra_val = mantra_meta[mantra_script_key] if mantra_meta else info["mantra"]
             remedy_items.append(
                 KPRemedyItem(
                     planet=p.name,
                     house_involved=p.bhav_house,
                     problem=prob,
                     lal_kitab_upaya=upaya,
-                    vedic_mantra=info["mantra"],
+                    vedic_mantra=mantra_val,
                     charity_recommendation=charity,
                 )
             )
@@ -1845,23 +1873,29 @@ def _sunrise_weekday_index(jd_ut: float, lat: float, lon: float, tz_offset: floa
     month_val = e - 1 if e < 14 else e - 13
     year_val = c - 4716 if month_val > 2 else c - 4715
     weekday_idx = datetime(year_val, month_val, day_val).weekday()  # 0=Mon .. 6=Sun
+    local_hour = ((local_jd + 0.5) % 1.0) * 24.0
 
+    used_sunrise = False
     if HAS_SWISSEPH and swe is not None:
         try:
             jd_local_midnight = swe.julday(year_val, month_val, day_val, 0.0) - tz_offset / 24.0
             res_flag, rise_tret = swe.rise_trans(
                 jd_local_midnight, swe.SUN, swe.CALC_RISE, (lon, lat, 0.0)
             )
-            if res_flag == 0 and rise_tret and jd_ut < rise_tret[0]:
-                weekday_idx = (weekday_idx - 1) % 7
+            if res_flag == 0 and rise_tret:
+                used_sunrise = True
+                if jd_ut < rise_tret[0]:
+                    weekday_idx = (weekday_idx - 1) % 7
         except Exception:
             pass
+    if not used_sunrise and local_hour < 6.0:
+        weekday_idx = (weekday_idx - 1) % 7
     return weekday_idx
 
 
 def _transit_retrograde_info(jd: float) -> tuple[set[str], dict[str, str]]:
-    """Computes retrograde planets and each planet's Star Lord at a specific JD."""
-    retro_set: set[str] = {"Rahu", "Ketu"}
+    """Computes retrograde planets (excluding Nodes per KP P56) and each planet's Star Lord."""
+    retro_set: set[str] = set()
     star_map: dict[str, str] = {}
     if not (HAS_SWISSEPH and swe is not None):
         return retro_set, star_map
@@ -1884,6 +1918,31 @@ def _transit_retrograde_info(jd: float) -> tuple[set[str], dict[str, str]]:
     return retro_set, star_map
 
 
+def _apply_kp_sidereal_mode(ayanamsa_code: str) -> str:
+    """Apply requested ayanamsa mode cleanly and return its display name."""
+    ay_str = str(ayanamsa_code or "krishnamurti").lower()
+    if ay_str in ("lahiri",):
+        swe.set_sid_mode(swe.SIDM_LAHIRI)
+        return "Lahiri (Chitra Paksha)"
+    if ay_str in ("bv_raman", "raman"):
+        swe.set_sid_mode(swe.SIDM_RAMAN)
+        return "B.V. Raman"
+    if ay_str in ("kp_new", "kp_vp291"):
+        swe.set_sid_mode(getattr(swe, "SIDM_KRISHNAMURTI_VP291", swe.SIDM_KRISHNAMURTI))
+        return "KP New Ayanamsa (VP291)"
+    if ay_str in ("yukteshwar",):
+        swe.set_sid_mode(getattr(swe, "SIDM_YUKTESHWAR", swe.SIDM_KRISHNAMURTI))
+        return "Sri Yukteshwar"
+    if ay_str in ("suryasiddhanta",):
+        swe.set_sid_mode(getattr(swe, "SIDM_SURYASIDDHANTA", swe.SIDM_KRISHNAMURTI))
+        return "Surya Siddhanta"
+    if ay_str in ("true_pushya",):
+        swe.set_sid_mode(getattr(swe, "SIDM_TRUE_PUSHYA", swe.SIDM_KRISHNAMURTI))
+        return "True Pushya"
+    swe.set_sid_mode(swe.SIDM_KRISHNAMURTI)
+    return "Krishnamurti (KP Original)"
+
+
 def _calculate_ruling_planets_at_jd(
     jd: float,
     lat: float,
@@ -1892,12 +1951,14 @@ def _calculate_ruling_planets_at_jd(
     is_dob: bool = True,
     planets_table: list[KPPlanetDetail] | None = None,
     vedic_weekday_idx: int | None = None,
+    ayanamsa_code: str = "krishnamurti",
 ) -> KPRulingPlanets:
-    """Calculates KP Ruling Planets (Lagna Sign/Star/Sub + Moon Sign/Star/Sub + Day Lord).
-    Applies Rule 6 (Page 56): Discards Ruling Planets whose Star Lord is Retrograde at the moment.
+    """Calculates KP Ruling Planets (Lagna Star/Sign/Sub + Moon Star/Sign/Sub + Day Lord).
+    Applies KP Book Page 56 Rules: honors selected ayanamsa, follows 5-tier RP hierarchy,
+    includes Day Lord, and never treats Rahu/Ketu themselves as retrograde discards.
     """
     if HAS_SWISSEPH and swe is not None:
-        swe.set_sid_mode(swe.SIDM_KRISHNAMURTI)
+        _apply_kp_sidereal_mode(ayanamsa_code)
         cusps, ascmc = sidereal_houses(jd, lat, lon, b"P")
         asc_lon = ascmc[0] % 360.0
 
@@ -1963,7 +2024,7 @@ def _calculate_ruling_planets_at_jd(
     fruitful: list[str] = []
 
     if is_dob and planets_table:
-        retro_planets = {p.name for p in planets_table if p.is_retrograde}
+        retro_planets = {p.name for p in planets_table if p.is_retrograde and p.name not in ("Rahu", "Ketu")}
         planet_star_map = {p.name: p.star_lord for p in planets_table}
     else:
         retro_planets, planet_star_map = _transit_retrograde_info(jd)
@@ -1972,13 +2033,16 @@ def _calculate_ruling_planets_at_jd(
         is_lagna_star_retro = asc_star_lord in retro_planets
         is_moon_star_retro = moon_star_lord in retro_planets
 
+        day_lord_base = day_lord_str.split(" ")[0]
+        # Page 56 RP Hierarchy: Lagna Star > Lagna Lord > Moon Star > Moon Rashi > Sub Lords > Day Lord
         rp_candidates = [
-            asc_rashi_lord,
             asc_star_lord,
-            asc_sub_lord,
-            moon_rashi_lord,
+            asc_rashi_lord,
             moon_star_lord,
+            moon_rashi_lord,
+            asc_sub_lord,
             moon_sub_lord,
+            day_lord_base,
         ]
         for rp in rp_candidates:
             star_of_rp = planet_star_map.get(rp, "")
@@ -2159,7 +2223,11 @@ def _generate_vimshottari_hierarchy(
     return balance_str, dashas_result
 
 
-def calculate_kp(payload: KPCalculateRequest) -> KPCalculateResponse:
+def calculate_kp(
+    payload: KPCalculateRequest,
+    *,
+    include_kp_extensions: bool = True,
+) -> KPCalculateResponse:
     """Calculates 100% accurate KP Astrology parameters, Placidus Cusps,
     Ruling Planets for DOB and Casting Time, Panchang, and Vimshottari Dasha.
     """
@@ -2230,6 +2298,7 @@ def calculate_kp(payload: KPCalculateRequest) -> KPCalculateResponse:
             utc_hours=utc_hours,
             lat=lat,
             lon=lon,
+            include_kp_extensions=include_kp_extensions,
         )
     finally:
         if HAS_SWISSEPH and swe is not None:
@@ -2252,32 +2321,12 @@ def _calculate_kp_inner(
     utc_hours: float,
     lat: float,
     lon: float,
+    include_kp_extensions: bool = True,
 ) -> KPCalculateResponse:
+    ayanamsa_code = getattr(payload, "ayanamsa", "krishnamurti") or "krishnamurti"
     if HAS_SWISSEPH and swe is not None:
         jd_dob = swe.julday(moment.year, moment.month, moment.day, utc_hours)
-        ayanamsa_code = getattr(payload, "ayanamsa", "krishnamurti") or "krishnamurti"
-        ay_str = str(ayanamsa_code).lower()
-        if ay_str in ("lahiri",):
-            swe.set_sid_mode(swe.SIDM_LAHIRI)
-            ayanamsa_name = "Lahiri (Chitra Paksha)"
-        elif ay_str in ("bv_raman", "raman"):
-            swe.set_sid_mode(swe.SIDM_RAMAN)
-            ayanamsa_name = "B.V. Raman"
-        elif ay_str in ("kp_new", "kp_vp291"):
-            swe.set_sid_mode(getattr(swe, "SIDM_KRISHNAMURTI_VP291", swe.SIDM_KRISHNAMURTI))
-            ayanamsa_name = "KP New Ayanamsa"
-        elif ay_str in ("yukteshwar",):
-            swe.set_sid_mode(getattr(swe, "SIDM_YUKTESHWAR", swe.SIDM_KRISHNAMURTI))
-            ayanamsa_name = "Sri Yukteshwar"
-        elif ay_str in ("suryasiddhanta",):
-            swe.set_sid_mode(getattr(swe, "SIDM_SURYASIDDHANTA", swe.SIDM_KRISHNAMURTI))
-            ayanamsa_name = "Surya Siddhanta"
-        elif ay_str in ("true_pushya",):
-            swe.set_sid_mode(getattr(swe, "SIDM_TRUE_PUSHYA", swe.SIDM_KRISHNAMURTI))
-            ayanamsa_name = "True Pushya"
-        else:
-            swe.set_sid_mode(swe.SIDM_KRISHNAMURTI)
-            ayanamsa_name = "Krishnamurti (KP Original)"
+        ayanamsa_name = _apply_kp_sidereal_mode(ayanamsa_code)
         ayanamsa_deg = swe.get_ayanamsa_ut(jd_dob)
 
         # 12 Placidus Cusps (Standard or Horary 1 to 249)
@@ -2546,7 +2595,9 @@ def _calculate_kp_inner(
     # 5b. Untenanted Planets Calculation (Rahul Kaushik Ch. 1, Page 11)
     untenanted_planets = _calculate_untenanted_planets(planets_table)
 
-    # 6. Ruling Planets (DOB and Casting Time) with Sunrise Day Lord, local TZ & own-moment retrogrades
+    # 6. Ruling Planets (DOB and Casting Time) honoring selected ayanamsa, local/query TZ & KP Nodes rule
+    query_tz = getattr(payload, "query_timezone", None)
+    cast_tz = float(query_tz) if query_tz is not None else tz_offset
     rp_dob = _calculate_ruling_planets_at_jd(
         jd_dob,
         lat,
@@ -2555,14 +2606,16 @@ def _calculate_kp_inner(
         is_dob=True,
         planets_table=planets_table,
         vedic_weekday_idx=vedic_day_idx,
+        ayanamsa_code=ayanamsa_code,
     )
     rp_casting = _calculate_ruling_planets_at_jd(
         jd_casting,
         lat,
         lon,
-        tz_offset=tz_offset,
+        tz_offset=cast_tz,
         is_dob=False,
         planets_table=None,
+        ayanamsa_code=ayanamsa_code,
     )
 
     # 7. Vimshottari Dasha Hierarchy (local chart time compared with current local chart time)
@@ -2634,11 +2687,35 @@ def _calculate_kp_inner(
         language=payload.language,
     )
     aspects = _calculate_kp_aspects(planets_table, language=payload.language)
+    cur_md_item = next((m for m in dashas_list if m.is_current), dashas_list[0] if dashas_list else None)
+    cur_ad_item = (
+        next((a for a in cur_md_item.sub_periods if a.is_current), cur_md_item.sub_periods[0])
+        if cur_md_item and cur_md_item.sub_periods
+        else None
+    )
     remedies = _calculate_kp_remedies(
         planets=planets_table,
         cusps=cusps_table,
         language=payload.language,
+        running_md=cur_md_item.lord if cur_md_item else "",
+        running_ad=cur_ad_item.lord if cur_ad_item else "",
     )
+    kp_ext: dict[str, Any] = {}
+    if include_kp_extensions:
+        from app.services.astrology.kp_extensions import build_kp_canon_bundle
+
+        kp_ext = build_kp_canon_bundle(
+            cusps=cusps_table,
+            planets=planets_table,
+            planet_sigs=planet_sigs,
+            rp_casting=rp_casting,
+            dashas_list=dashas_list,
+            badhaka_house=badhaka_maraka.badhaka_house,
+            node_agents_fn=_node_represented_planets,
+            ayanamsa_code=ayanamsa_code,
+            is_horary=horary_details is not None,
+            lang=payload.language,
+        )
 
     # Panchang Object
     panchang = KPPanchang(
@@ -2713,6 +2790,7 @@ def _calculate_kp_inner(
         badhaka_maraka=badhaka_maraka,
         horary_details=horary_details,
         remedies=remedies,
+        kp_extensions=kp_ext,
         selected_language=payload.language,
         translations=translations_bundle,
     )

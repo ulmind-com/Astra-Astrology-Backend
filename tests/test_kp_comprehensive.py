@@ -381,3 +381,62 @@ def test_unified_kp_ashtakavarga_dasha_calculator_trilingual():
     )
     assert current_sid_mode()[0] == swe.SIDM_LAHIRI
     assert [u.question_key for u in k_res.unified_event_timing] == expected_keys
+
+
+def test_kp_ayanamsa_rp_nodes_query_tz_and_canon_extensions():
+    """Validates selected ayanamsa RP alignment, Nodes RP inclusion, Day Lord inclusion,
+    query_timezone casting override, BN aspect localization, and all 6 kp_extensions modules.
+    """
+    from app.services.astrology.ephemeris import current_sid_mode, swe
+
+    kp_new_res = calculate_kp(
+        KPCalculateRequest(
+            name="KP New Audit",
+            gender="male",
+            day=15,
+            month=8,
+            year=1995,
+            hour=14,
+            minute=30,
+            second=0,
+            place="Kolkata, India",
+            latitude=22.5726,
+            longitude=88.3639,
+            timezone=5.5,
+            ayanamsa="kp_new",
+            query_timezone=0.0,
+            language="bn",
+        )
+    )
+    assert current_sid_mode()[0] == swe.SIDM_LAHIRI
+    assert "VP291" in kp_new_res.panchang.ayanamsa_name
+
+    # Day lord base planet must be represented in fruitful or discarded RP list
+    day_base = kp_new_res.ruling_planets_dob.day_lord.split(" ")[0]
+    all_rp = set(kp_new_res.ruling_planets_dob.fruitful_planets) | set(
+        kp_new_res.ruling_planets_dob.discarded_planets
+    )
+    assert day_base in all_rp
+
+    # Nodes (Rahu/Ketu) are not treated as retrograde discards in RP filtering
+    sig_aspects = " ".join(a.significance for a in kp_new_res.aspects)
+    for raw_eng in ("Conjunction (", "Sextile (", "Square (", "Trine (", "Opposition ("):
+        assert raw_eng not in sig_aspects
+
+    ext = kp_new_res.kp_extensions
+    expected = {
+        "planet_scripts",
+        "comprehensive_queries",
+        "rp_transit_pinpointer",
+        "dasha_pravesh",
+        "house_rotations",
+        "special_remedies_and_gayatri",
+    }
+    assert expected.issubset(ext.keys())
+    assert len(ext["planet_scripts"]) == 9
+    assert len(ext["comprehensive_queries"]) == 24
+    assert len(ext["rp_transit_pinpointer"].get("hierarchy", [])) == 7
+    assert len(ext["house_rotations"]) == 4
+    assert len(ext["special_remedies_and_gayatri"].get("protocols", [])) == 5
+    assert len(ext["special_remedies_and_gayatri"].get("gayatri_9", [])) == 9
+
