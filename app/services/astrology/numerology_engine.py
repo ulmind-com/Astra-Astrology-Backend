@@ -544,7 +544,7 @@ MULANK_MASTER: dict[int, dict[str, Any]] = {
         "deity": "Lord Surya (সূর্য দেব)",
         "metal": "Gold, Copper (স্বর্ণ, তামা)",
         "colors": ["Brown", "Yellow", "Red", "Golden"],
-        "unlucky_colors": ["Black (কালো)"],
+        "unlucky_colors": ["Black"],
         "direction": "East (পূর্ব)",
         "lucky_numbers": [1, 2, 3, 4, 5, 7, 9],
         "unlucky_numbers": [6, 8],
@@ -1004,24 +1004,52 @@ def calculate_bhagyank(birth_date_str: str) -> int:
     return reduce_to_single_digit(sum(digits))
 
 
+def build_mulank_profile(mulank: int, language: str = "bn") -> MulankProfile:
+    """Mulank master profile (NEW NUMRO.docx) in the requested language."""
+    lang = get_lang(language)
+    m_raw = MULANK_MASTER[mulank]
+    m_nt = nt.MULANK[mulank]
+    return MulankProfile(
+        number=mulank,
+        planet=nt.pick(nt.PLANET[mulank], lang) if lang != "bn" else m_raw["planet"],
+        planet_hi=m_raw["planet_hi"],
+        deity=nt.pick(m_nt["deity"], lang) if lang != "bn" else m_raw["deity"],
+        metal=nt.pick(m_nt["metal"], lang) if lang != "bn" else m_raw["metal"],
+        colors=[nt.pick(nt.COLOR[c], lang) if c in nt.COLOR else c for c in m_raw["colors"]],
+        unlucky_colors=[nt.pick(nt.COLOR[c], lang) if c in nt.COLOR else c for c in m_raw["unlucky_colors"]],
+        direction=nt.pick(m_nt["direction"], lang) if lang != "bn" else m_raw["direction"],
+        lucky_numbers=m_raw["lucky_numbers"],
+        unlucky_numbers=m_raw["unlucky_numbers"],
+        beej_mantra=m_raw["beej_mantra"],
+        jap_count=m_raw["jap_count"],
+        gemstone=nt.pick(m_nt["gemstone"], lang) if lang != "bn" else m_raw["gemstone"],
+        lucky_days=[nt.pick(nt.WEEKDAY[d], lang) if d in nt.WEEKDAY else d for d in m_raw["lucky_days"]],
+        lucky_months=[nt.pick(nt.MONTH[mo], lang) if mo in nt.MONTH else mo for mo in m_raw["lucky_months"]],
+        grains_daan=nt.pick(m_nt["daan"], lang) if lang != "bn" else m_raw["grains_daan"],
+        health_traits=nt.pick(m_nt["health"], lang) if lang != "bn" else m_raw["health_traits"],
+        profession=nt.pick(m_nt["profession"], lang) if lang != "bn" else m_raw["profession"],
+    )
+
+
 def calculate_kua_number(birth_year: int, gender: str) -> int:
-    """Calculates Kua number based on birth year and gender."""
-    year_sum = reduce_to_single_digit(birth_year)
-    gender_clean = gender.strip().lower()
-    if birth_year >= 2000:
-        if gender_clean == "male":
-            val = (9 - year_sum) % 9
-            return 9 if val == 0 else val
-        else:
-            val = (year_sum + 6) % 9
-            return 9 if val == 0 else val
+    """Kua number from the birth year and gender (standard Eight Mansions formula).
+
+    Add the last two digits of the year down to one digit (s). Men: 10 - s
+    before 2000, 9 - s from 2000. Women: 5 + s before 2000, 6 + s from 2000.
+    Reduce to 1-9. Kua 5 has no direction of its own, so men take 2 and
+    women take 8. Example: a man born in 1990 has s = 9 and Kua 1.
+    """
+    s = (birth_year % 100) % 9
+    male = gender.strip().lower() == "male"
+    if male:
+        val = (10 - s) if birth_year < 2000 else (9 - s)
     else:
-        if gender_clean == "male":
-            val = (10 - year_sum) % 9
-            return 9 if val == 0 else val
-        else:
-            val = (year_sum + 5) % 9
-            return 9 if val == 0 else val
+        val = (5 + s) if birth_year < 2000 else (6 + s)
+    val %= 9
+    kua = 9 if val == 0 else val
+    if kua == 5:
+        return 2 if male else 8
+    return kua
 
 
 def calculate_year_prediction(birth_date_str: str, target_year: int | None = None, language: str = "bn") -> tuple[int, str]:
@@ -1306,6 +1334,68 @@ def evaluate_master_sutras(
 
     return active, calling_warning
 
+
+# English and Hindi for the sutra guidance, which is written in Bengali above.
+_SUTRA_GUIDANCE_I18N: dict[str, tuple[str, str]] = {
+    'বাহন চালানো ও ঝুঁকিপূর্ণ শারীরিক কাজে সাবধান থাকুন; বিশেষ করে মঙ্গল/শনির দশাকালে অতিরিক্ত সতর্কতা বাঞ্ছনীয়।': (
+        'Take care while driving and in risky physical work; be extra careful during Mars or Saturn dasha periods.',
+        'वाहन चलाते समय और जोखिम भरे शारीरिक कामों में सावधान रहें; विशेषकर मंगल/शनि की दशा में अतिरिक्त सतर्कता रखें।',
+    ),
+    'আপনার অভ্যন্তরীণ স্বজ্ঞাত অনুভূতি বা স্বপ্নের নির্দেশনায় আস্থা রাখুন; গুপ্তবিদ্যা, গবেষণা ও সংকট ব্যবস্থাপনায় অনন্য সাফল্য মেলে।': (
+        'Trust your inner intuition and the guidance of your dreams; you find rare success in occult studies, research and crisis management.',
+        'अपने भीतर के अंतर्ज्ञान और सपनों के संकेतों पर भरोसा रखें; गुप्त विद्या, शोध और संकट प्रबंधन में अनोखी सफलता मिलती है।',
+    ),
+    'বানান পরিবর্তনের পূর্বে জন্মকুষ্টিতে বুধের অবস্থান ও শুভাশুভ যাচাই করা আবশ্যক।': (
+        "Before changing the spelling, check Mercury's position and strength in the birth chart.",
+        'स्पेलिंग बदलने से पहले जन्मकुंडली में बुध की स्थिति और शुभ-अशुभ फल अवश्य जाँचें।',
+    ),
+    'পারিবারিক ও কর্মক্ষেত্রে একটিমাত্র নির্দিষ্ট শুভ উচ্চারিত নামে ডাকার অভ্যাস গড়ে তুলুন।': (
+        'At home and at work, make a habit of being called by one fixed, auspicious name.',
+        'घर और कार्यस्थल पर केवल एक तय, शुभ उच्चारण वाले नाम से पुकारे जाने की आदत डालें।',
+    ),
+    'মানসিক উদ্বেগে দ্রুত খাবার খাওয়া এড়িয়ে চলুন; উষ্ণ সাত্ত্বিক আহার ও প্রাণায়াম আপনার জন্য মহৌষধ।': (
+        'Avoid eating fast when anxious; warm sattvic food and pranayama are your best medicine.',
+        'मानसिक चिंता में जल्दी-जल्दी खाने से बचें; गर्म सात्त्विक भोजन और प्राणायाम आपके लिए महौषधि हैं।',
+    ),
+    'কাজের মাঝে প্রতি ৪৫ মিনিট অন্তর স্ট্রেচিং করুন ও সার্ভাইক্যাল স্পাইন স্ট্রেস কমাতে দাঁড়ানোর অভ্যাস করুন।': (
+        'Stretch every 45 minutes while working, and make a habit of standing up to ease strain on the cervical spine.',
+        'काम के बीच हर 45 मिनट में स्ट्रेचिंग करें और सर्वाइकल स्पाइन का तनाव कम करने के लिए खड़े होने की आदत डालें।',
+    ),
+    'বানানে কৃত্রিমভাবে দ্বৈত স্বরবর্ণ যোগ না করে সামগ্রিক চ্যাল্ডিয়ান ব্যালেন্সের দিকে নজর দিন।': (
+        'Do not add double vowels to the spelling artificially; look at the overall Chaldean balance instead.',
+        'स्पेलिंग में बनावटी रूप से दोहरे स्वर न जोड़ें; पूरे कैल्डियन संतुलन पर ध्यान दें।',
+    ),
+    'নিয়মিত কাঁধের ব্যায়াম এবং পিঠের ডিকম্প্রেশন থেরাপি অনুসরণ করুন।': (
+        'Do regular shoulder exercises and follow back decompression therapy.',
+        'नियमित रूप से कंधों का व्यायाम करें और पीठ की डीकम्प्रेशन थेरेपी अपनाएँ।',
+    ),
+    'পিতার সেবা ও প্রতিদিন তামার পাত্রে সূর্যকে জল অর্পণ করে আদিত্য হৃদয় স্তোত্র পাঠ অত্যন্ত শুভ।': (
+        'Serving your father, offering water to the Sun daily from a copper vessel and reciting the Aditya Hridaya Stotra are very auspicious.',
+        'पिता की सेवा, प्रतिदिन ताँबे के पात्र से सूर्य को जल अर्पित करना और आदित्य हृदय स्तोत्र का पाठ अत्यंत शुभ है।',
+    ),
+    'মাতার আশীর্বাদ গ্রহণ করুন এবং রূপার গ্লাসে জল পানের চন্দ্র প্রতিকার পালন করুন।': (
+        "Take your mother's blessings and follow the Moon remedy of drinking water from a silver glass.",
+        'माता का आशीर्वाद लें और चाँदी के गिलास में पानी पीने का चंद्र उपाय करें।',
+    ),
+    '২৮ বছর বয়সের পূর্ব পর্যন্ত ধৈর্য ধরে দক্ষতা অর্জনে মনোনিবেশ করুন; ২৮-এর পর জীবন স্থিতিশীল হবে।': (
+        'Until the age of 28, focus patiently on building skills; life becomes stable after 28.',
+        '28 वर्ष की आयु तक धैर्य रखकर कौशल बढ़ाने पर ध्यान दें; 28 के बाद जीवन स्थिर होगा।',
+    ),
+    'যতক্ষণ পর্যন্ত কেউ যথাযথ শ্রদ্ধা নিয়ে পরামর্শ না চায়, ততক্ষণ আগ বাড়িয়ে উপদেশ দেওয়া থেকে বিরত থাকুন।': (
+        'Do not offer advice on your own until someone asks for it with proper respect.',
+        'जब तक कोई सम्मान के साथ सलाह न माँगे, तब तक स्वयं आगे बढ़कर सलाह देने से बचें।',
+    ),
+    'হঠাৎ আসা সুযোগের সদ্ব্যবহার করুন এবং অর্জিত অর্থকে স্থায়ী সম্পদে রূপান্তর করুন।': (
+        'Make good use of sudden opportunities, and turn the money you earn into lasting assets.',
+        'अचानक मिलने वाले अवसरों का सदुपयोग करें और कमाए हुए धन को स्थायी संपत्ति में बदलें।',
+    ),
+    'পরিবারের দায়িত্ব ভাগ করে নিন এবং নিজের শারীরিক বিশ্রামের জন্য বাধ্যতামূলক সময় বরাদ্দ করুন।': (
+        "Share the family's responsibilities, and set aside fixed time for your own physical rest.",
+        'परिवार की ज़िम्मेदारियाँ बाँटें और अपने शारीरिक आराम के लिए निश्चित समय अवश्य निकालें।',
+    ),
+}
+
+
 def calculate_name_numerology(
     name: str,
     mulank: int,
@@ -1422,6 +1512,11 @@ def calculate_name_numerology(
         mulank=mulank,
         bhagyank=bhagyank,
     )
+    if lang != "bn":
+        for sutra in active_sutras:
+            tr = _SUTRA_GUIDANCE_I18N.get(sutra.actionable_guidance)
+            if tr:
+                sutra.actionable_guidance = tr[0] if lang == "en" else tr[1]
     if calling_warning and lang != "bn":
         calling_warning = t3(
             lang,
@@ -2234,28 +2329,7 @@ def calculate_full_numerology(
     p_year, p_forecast = calculate_year_prediction(birth_date_str, prediction_year, language=lang)
 
     # Core profiles (localized cleanly for EN / BN / HI reusing nt tables)
-    m_raw = MULANK_MASTER[mulank]
-    m_nt = nt.MULANK[mulank]
-    mulank_prof = MulankProfile(
-        number=mulank,
-        planet=nt.pick(nt.PLANET[mulank], lang) if lang != "bn" else m_raw["planet"],
-        planet_hi=m_raw["planet_hi"],
-        deity=nt.pick(m_nt["deity"], lang) if lang != "bn" else m_raw["deity"],
-        metal=nt.pick(m_nt["metal"], lang) if lang != "bn" else m_raw["metal"],
-        colors=[nt.pick(nt.COLOR[c], lang) if (lang != "bn" and c in nt.COLOR) else c for c in m_raw["colors"]],
-        unlucky_colors=[nt.pick(nt.COLOR[c], lang) if (lang != "bn" and c in nt.COLOR) else c for c in m_raw["unlucky_colors"]],
-        direction=nt.pick(m_nt["direction"], lang) if lang != "bn" else m_raw["direction"],
-        lucky_numbers=m_raw["lucky_numbers"],
-        unlucky_numbers=m_raw["unlucky_numbers"],
-        beej_mantra=m_raw["beej_mantra"],
-        jap_count=m_raw["jap_count"],
-        gemstone=nt.pick(m_nt["gemstone"], lang) if lang != "bn" else m_raw["gemstone"],
-        lucky_days=[nt.pick(nt.WEEKDAY[d], lang) if (lang != "bn" and d in nt.WEEKDAY) else d for d in m_raw["lucky_days"]],
-        lucky_months=[nt.pick(nt.MONTH[mo], lang) if (lang != "bn" and mo in nt.MONTH) else mo for mo in m_raw["lucky_months"]],
-        grains_daan=nt.pick(m_nt["daan"], lang) if lang != "bn" else m_raw["grains_daan"],
-        health_traits=nt.pick(m_nt["health"], lang) if lang != "bn" else m_raw["health_traits"],
-        profession=nt.pick(m_nt["profession"], lang) if lang != "bn" else m_raw["profession"],
-    )
+    mulank_prof = build_mulank_profile(mulank, lang)
 
     b_raw = BHAGYANK_MASTER[bhagyank]
     b_nt = nt.BHAGYANK[bhagyank]

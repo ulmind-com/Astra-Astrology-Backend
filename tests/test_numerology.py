@@ -1,19 +1,17 @@
 """Unit tests for Vedic, Chaldean, Name, and Mobile Numerology Engine."""
 
-import pytest
 from app.services.astrology.numerology_engine import (
     calculate_bhagyank,
     calculate_couple_compatibility,
     calculate_full_numerology,
-    compare_mobile_numbers,
-    evaluate_mobile_pin,
     calculate_kua_number,
     calculate_lo_shu_grid,
     calculate_mobile_numerology,
     calculate_mulank,
     calculate_name_numerology,
     calculate_numerology_dasha,
-    calculate_year_prediction,
+    compare_mobile_numbers,
+    evaluate_mobile_pin,
     reduce_to_single_digit,
 )
 
@@ -35,12 +33,27 @@ def test_mulank_and_bhagyank():
 
 
 def test_kua_number():
-    # 1995 male: year sum 1+9+9+5 = 24 -> 6; 10 - 6 = 4
-    assert calculate_kua_number(1995, "male") == 4
-    # 1995 female: 6 + 5 = 11 -> 2
-    assert calculate_kua_number(1995, "female") == 2
-    # 2005 male: year sum 2+5 = 7; 9 - 7 = 2
-    assert calculate_kua_number(2005, "male") == 2
+    # Standard Eight Mansions formula: s = last two digits of the year, reduced.
+    # 1990 male: s = 9; 10 - 9 = 1
+    assert calculate_kua_number(1990, "male") == 1
+    # 1990 female: 5 + 9 = 14 -> 5, and a woman's 5 becomes 8
+    assert calculate_kua_number(1990, "female") == 8
+    # 1995 male: s = 14 -> 5; 10 - 5 = 5, and a man's 5 becomes 2
+    assert calculate_kua_number(1995, "male") == 2
+    # 1995 female: 5 + 5 = 10 -> 1
+    assert calculate_kua_number(1995, "female") == 1
+    # 1900 male: s = 0; 10 - 0 = 10 -> 1
+    assert calculate_kua_number(1900, "male") == 1
+    # 2005 male: 9 - 5 = 4; 2005 female: 6 + 5 = 11 -> 2
+    assert calculate_kua_number(2005, "male") == 4
+    assert calculate_kua_number(2005, "female") == 2
+    # 2009 male: 9 - 9 = 0 -> 9; 2000 female: 6 + 0 = 6
+    assert calculate_kua_number(2009, "male") == 9
+    assert calculate_kua_number(2000, "female") == 6
+    # Kua never comes out as 5
+    for year in range(1900, 2100):
+        for gender in ("male", "female", "other"):
+            assert calculate_kua_number(year, gender) in {1, 2, 3, 4, 6, 7, 8, 9}
 
 
 def test_name_numerology_chaldean():
@@ -66,7 +79,12 @@ def test_name_sound_canon_features():
     res_ausp = calculate_name_numerology("Pravin Jayam", mulank=1, bhagyank=5)
     ausp_clusters = [a.cluster for a in res_ausp.auspicious_sounds]
     assert "VIN" in ausp_clusters  # Pravin has VIN (Victory & Power)
-    assert "JAYA" in ausp_clusters or "JAI" in ausp_clusters or "JOY" in ausp_clusters or "RA" in ausp_clusters
+    assert (
+        "JAYA" in ausp_clusters
+        or "JAI" in ausp_clusters
+        or "JOY" in ausp_clusters
+        or "RA" in ausp_clusters
+    )
     # Initial P triggers Sutra 1 (Cut/Scar Mark) and Sutra 8 (Ergonomic Strain)
     assert any(s.sutra_id == 1 for s in res_ausp.active_sutras)
     assert any(s.sutra_id == 8 for s in res_ausp.active_sutras)
@@ -75,7 +93,7 @@ def test_name_sound_canon_features():
     res_inausp = calculate_name_numerology("Maheswari Nilesh", mulank=5, bhagyank=6)
     inausp_clusters = [ina.cluster for ina in res_inausp.inauspicious_sounds]
     assert "WARI" in inausp_clusters  # Maheswari has WARI (Conflict & Stress)
-    assert "NIL" in inausp_clusters   # Nilesh has NIL (Loss & Void)
+    assert "NIL" in inausp_clusters  # Nilesh has NIL (Loss & Void)
     assert res_inausp.is_favorable_compound is False
 
     # 3. Test Sutra 11: Vowel initial + two consonants (e.g. Ankur)
@@ -101,7 +119,9 @@ def test_name_numerology_negative_syllable():
 
 def test_mobile_numerology_conjunctions_and_grid():
     # Test number with 98, 86, 66, 68...
-    res = calculate_mobile_numerology("9866847273", mulank=1, bhagyank=1, birth_date_str="1990-01-01")
+    res = calculate_mobile_numerology(
+        "9866847273", mulank=1, bhagyank=1, birth_date_str="1990-01-01"
+    )
     assert len(res.conjunction_pairs) == 9
     assert res.total_sum == 60
     assert res.single_digit == 6
@@ -130,7 +150,7 @@ def test_lo_shu_grid_and_dasha():
     )
     assert res.mulank.number == 7
     assert res.bhagyank.number == 5
-    assert res.kua_number == 4
+    assert res.kua_number == 2
     assert len(res.lo_shu_grid) == 9
     assert len(res.planes) == 6
     assert len(res.raj_yogas) == 2
@@ -151,7 +171,30 @@ def test_name_correction_engine():
     assert len(res.suggestions) > 0
     # Every suggestion must have auspicious compound and positive single digit
     for s in res.suggestions:
-        assert s.new_compound in (10, 14, 15, 19, 21, 23, 24, 27, 32, 33, 37, 41, 42, 45, 46, 50, 51, 55, 59, 60, 64, 73)
+        assert s.new_compound in (
+            10,
+            14,
+            15,
+            19,
+            21,
+            23,
+            24,
+            27,
+            32,
+            33,
+            37,
+            41,
+            42,
+            45,
+            46,
+            50,
+            51,
+            55,
+            59,
+            60,
+            64,
+            73,
+        )
         assert s.new_single_digit in (1, 2, 3, 5, 6, 7, 9)
 
 
@@ -173,7 +216,9 @@ def test_business_numerology_engine():
 
     # Favorable brand: "Astra Tech" -> Chaldean: Astra(11) + Tech(17) = 28 -> 2+8 = 10 -> 1 (Sun)
     # Sun (1) is best friend with Mulank 1 (Sun) and Bhagyank 5 (Mercury)
-    res = evaluate_business_numerology("Astra Tech", industry="technology", owner_mulank=1, owner_bhagyank=5)
+    res = evaluate_business_numerology(
+        "Astra Tech", industry="technology", owner_mulank=1, owner_bhagyank=5
+    )
     assert res.chaldean_compound == 28
     assert res.single_digit == 1
     assert res.industry_fit_score >= 80
@@ -181,17 +226,20 @@ def test_business_numerology_engine():
     assert len(res.actionable_recommendations) >= 3
 
     # Conflicting brand: "Astra Technologies" -> 62 -> 8 (Saturn), enemy to Mulank 1
-    res_enemy = evaluate_business_numerology("Astra Technologies", industry="technology", owner_mulank=1, owner_bhagyank=5)
+    res_enemy = evaluate_business_numerology(
+        "Astra Technologies", industry="technology", owner_mulank=1, owner_bhagyank=5
+    )
     assert res_enemy.single_digit == 8
     assert res_enemy.owner_harmony_score < 50  # Strictly penalizes enemy number under 18 Oct Table
-
 
 
 def test_vehicle_bank_audit_engine():
     from app.services.astrology.numerology_engine import audit_vehicle_bank_numerology
 
     # Vehicle Plate
-    v_res = audit_vehicle_bank_numerology("WB 02 AK 1234", audit_type="vehicle", mulank=1, bhagyank=5)
+    v_res = audit_vehicle_bank_numerology(
+        "WB 02 AK 1234", audit_type="vehicle", mulank=1, bhagyank=5
+    )
     assert v_res.audit_type == "vehicle"
     assert v_res.total_sum > 0
     assert 1 <= v_res.single_digit <= 9
@@ -207,32 +255,48 @@ def test_vehicle_bank_audit_engine():
 
 async def test_api_endpoints_numerology(client):
     # 1. Name Correct Endpoint
-    resp = await client.post("/api/v1/numerology/name/correct", json={"name": "Rahul", "mulank": 1, "bhagyank": 5})
+    resp = await client.post(
+        "/api/v1/numerology/name/correct", json={"name": "Rahul", "mulank": 1, "bhagyank": 5}
+    )
     assert resp.status_code == 200
     data = resp.json()
     assert data["success"] is True
     assert "suggestions" in data["data"]
 
     # 2. Mobile Compare Endpoint
-    resp = await client.post("/api/v1/numerology/mobile/compare", json={"numbers": ["9830123456", "9810654321"], "mulank": 1, "bhagyank": 5})
+    resp = await client.post(
+        "/api/v1/numerology/mobile/compare",
+        json={"numbers": ["9830123456", "9810654321"], "mulank": 1, "bhagyank": 5},
+    )
     assert resp.status_code == 200
     assert resp.json()["data"]["best_number"] != ""
 
     # 3. Business Endpoint
-    resp = await client.post("/api/v1/numerology/business", json={"brand_name": "Zenith AI", "industry": "technology", "owner_mulank": 1, "owner_bhagyank": 5})
+    resp = await client.post(
+        "/api/v1/numerology/business",
+        json={
+            "brand_name": "Zenith AI",
+            "industry": "technology",
+            "owner_mulank": 1,
+            "owner_bhagyank": 5,
+        },
+    )
     assert resp.status_code == 200
     assert resp.json()["data"]["industry_fit_score"] > 0
 
     # 4. Vehicle/Bank Endpoint
-    resp = await client.post("/api/v1/numerology/vehicle-bank", json={"input_string": "DL 01 AB 9999", "audit_type": "vehicle", "mulank": 1, "bhagyank": 5})
+    resp = await client.post(
+        "/api/v1/numerology/vehicle-bank",
+        json={"input_string": "DL 01 AB 9999", "audit_type": "vehicle", "mulank": 1, "bhagyank": 5},
+    )
     assert resp.status_code == 200
     assert resp.json()["data"]["safety_rating"] != ""
 
 
 def test_name_vibration_cross_linking():
-    from app.services.astrology.numerology_engine import generate_name_vibration_insight
-    from app.schemas.palm_reading import PalmScanResponse
     from app.schemas.face_reading import FaceScanResponse, QualityChecksOut
+    from app.schemas.palm_reading import PalmScanResponse
+    from app.services.astrology.numerology_engine import generate_name_vibration_insight
 
     # 1. Somya ('S' initial - Jupiter / Aggressive & Respect Archetype)
     somya_insight = generate_name_vibration_insight("Somya")
@@ -285,15 +349,28 @@ def test_name_correction_negative_syllables_and_multilingual():
         assert s.new_compound in (19, 23, 24, 32, 37, 41, 46, 55, 14, 50, 59)
 
     # 2. Broad coverage: short, negative-syllable, multi-word & prefixed names must never return 0 results
-    for nm in ("Samiran Samanta", "Kiran", "Alok", "Pranab", "Madhav", "Sadanand", "Om", "Dr. Samiran Kumar Samanta"):
+    for nm in (
+        "Samiran Samanta",
+        "Kiran",
+        "Alok",
+        "Pranab",
+        "Madhav",
+        "Sadanand",
+        "Om",
+        "Dr. Samiran Kumar Samanta",
+    ):
         out = correct_name_spelling(nm, mulank=3, bhagyank=6, language="en")
-        assert len(out.suggestions) >= 3, f"Expected suggestions for {nm!r}, got {len(out.suggestions)}"
+        assert len(out.suggestions) >= 3, (
+            f"Expected suggestions for {nm!r}, got {len(out.suggestions)}"
+        )
         if " " in nm and not nm.startswith("Dr."):
             assert any(" " in sug.suggested_spelling for sug in out.suggestions)
 
     # 3. Target compounds explicitly selected in dropdown must match cleanly
     for tc in (19, 23, 24, 32, 37):
-        targeted = correct_name_spelling("Samiran", mulank=3, bhagyank=6, target_compound=tc, language="en")
+        targeted = correct_name_spelling(
+            "Samiran", mulank=3, bhagyank=6, target_compound=tc, language="en"
+        )
         assert len(targeted.suggestions) > 0
         assert targeted.suggestions[0].new_compound == tc
 
@@ -302,21 +379,26 @@ def test_name_correction_negative_syllables_and_multilingual():
     hi_re = re.compile(r"[\u0900-\u0963\u0966-\u097F]")
 
     en_out = correct_name_spelling("Samiran", mulank=3, bhagyank=6, language="en")
-    en_text = en_out.original_quality + en_out.general_guidance + "".join(
-        s.sound_harmony + s.why_auspicious + s.compound_quality for s in en_out.suggestions
+    en_text = (
+        en_out.original_quality
+        + en_out.general_guidance
+        + "".join(
+            s.sound_harmony + s.why_auspicious + s.compound_quality for s in en_out.suggestions
+        )
     )
     assert not bn_re.search(en_text)
     assert not hi_re.search(en_text)
 
     hi_out = correct_name_spelling("Samiran", mulank=3, bhagyank=6, language="hi")
-    hi_text = hi_out.original_quality + hi_out.general_guidance + "".join(
-        s.sound_harmony + s.why_auspicious + s.compound_quality for s in hi_out.suggestions
+    hi_text = (
+        hi_out.original_quality
+        + hi_out.general_guidance
+        + "".join(
+            s.sound_harmony + s.why_auspicious + s.compound_quality for s in hi_out.suggestions
+        )
     )
     assert len(hi_re.findall(hi_text)) > 20
     assert not bn_re.search(hi_text)
-
-
-
 
 
 def test_numerology_dasha_matches_vedic_engine_and_client_rules():
@@ -325,7 +407,12 @@ def test_numerology_dasha_matches_vedic_engine_and_client_rules():
 
     from app.services.astrology.vedic_numerology import calculate_vedic_numerology
 
-    for birth, mulank in (("1990-05-30", 3), ("1996-02-29", 2), ("1987-08-12", 3), ("2001-12-31", 4)):
+    for birth, mulank in (
+        ("1990-05-30", 3),
+        ("1996-02-29", 2),
+        ("1987-08-12", 3),
+        ("2001-12-31", 4),
+    ):
         vedic = calculate_vedic_numerology(birth, mulank, 1)["dasha_cycle"]
         day = date.fromisoformat(birth)
         for _ in range(400):
@@ -338,10 +425,14 @@ def test_numerology_dasha_matches_vedic_engine_and_client_rules():
                 a for a in cur["antardashas"] if a["start_date"] <= day.isoformat() < a["end_date"]
             )
             assert (md.number, md.start_date, md.end_date) == (
-                cur["number"], cur["start_date"], cur["end_date"],
+                cur["number"],
+                cur["start_date"],
+                cur["end_date"],
             )
             assert (ad.number, ad.start_date, ad.end_date) == (
-                cur_ad["number"], cur_ad["start_date"], cur_ad["end_date"],
+                cur_ad["number"],
+                cur_ad["start_date"],
+                cur_ad["end_date"],
             )
             assert pd.start_date <= day.isoformat() <= pd.end_date
             # PD sequence starts with the AD number.
@@ -361,7 +452,9 @@ def test_numerology_dasha_antardasha_starts_with_mahadasha_number():
 
 def test_lo_shu_uses_true_chinese_order_distinct_from_vedic():
     """Chinese Lo Shu must use 4-9-2 / 3-5-7 / 8-1-6 & Golden 4-5-6 / Silver 2-5-8."""
-    grid_cells, planes, raj_yogas, _, _ = calculate_lo_shu_grid("1995-05-24", 6, 8, 4, language="en")
+    grid_cells, planes, raj_yogas, _, _ = calculate_lo_shu_grid(
+        "1995-05-24", 6, 8, 4, language="en"
+    )
     order = [c.digit for c in grid_cells]
     assert order == [4, 9, 2, 3, 5, 7, 8, 1, 6]
     plane_names = [p.name for p in planes]
@@ -390,12 +483,18 @@ def test_mobile_repetition_and_avoid_pairs_canon():
     )
     rep_good = {r.digit: r for r in mob_good.digit_repetitions}
     assert rep_good[1].count == 2 and rep_good[1].effect not in mob_good.warnings_avoid
-    assert rep_good[5].count == 2 and "Auspicious" in rep_good[5].effect and rep_good[5].effect not in mob_good.warnings_avoid
+    assert (
+        rep_good[5].count == 2
+        and "Auspicious" in rep_good[5].effect
+        and rep_good[5].effect not in mob_good.warnings_avoid
+    )
 
 
 def test_indic_phonetic_name_and_components():
     """Bengali/Hindi names should phonetically compute non-zero Chaldean values & 4-component breakdown."""
-    res_bn = calculate_name_numerology("রাহুল শর্মা", mulank=1, bhagyank=5, birth_date_str="1995-08-15", language="bn")
+    res_bn = calculate_name_numerology(
+        "রাহুল শর্মা", mulank=1, bhagyank=5, birth_date_str="1995-08-15", language="bn"
+    )
     assert res_bn.chaldean_total > 0
     assert 1 <= res_bn.single_number <= 9
     assert len(res_bn.component_breakdown) >= 2
@@ -407,6 +506,7 @@ def test_indic_phonetic_name_and_components():
 
 def test_full_numerology_en_hi_no_bengali_leak_and_deep_dasha():
     import re
+
     bn_re = re.compile("[\u0980-\u09ff]")
     en_res = calculate_full_numerology(
         "Rahul Kumar Sharma",
@@ -463,7 +563,12 @@ def test_mobile_03_switching_protocol_pin_audit_and_19_professions():
 
     # Test newly added 03.pdf professions (lawyer, politician, events, sports)
     cmp = compare_mobile_numbers(
-        ["9838173155", "9844882244"], mulank=3, bhagyank=5, profession="lawyer", birth_date=None, language="en"
+        ["9838173155", "9844882244"],
+        mulank=3,
+        bhagyank=5,
+        profession="lawyer",
+        birth_date=None,
+        language="en",
     )
     assert cmp.items[0].profession_match is True
     assert cmp.best_number == "9838173155"
@@ -473,8 +578,10 @@ def test_sd_schedule_and_canonical_numerology_facade():
     """vedic-numero.txt hourly SD schedule & single canonical source in numerology.py facade."""
     from app.services.astrology.numerology import (
         calculate_chaldean_name,
-        calculate_mobile_numerology as facade_mob,
         calculate_vedic_grid,
+    )
+    from app.services.astrology.numerology import (
+        calculate_mobile_numerology as facade_mob,
     )
 
     full_res = calculate_full_numerology(
@@ -493,3 +600,52 @@ def test_sd_schedule_and_canonical_numerology_facade():
     assert "mental_plane" in v_grid["planes"]
     m_res = facade_mob("9830155661", mulank=3, bhagyank=1, language="en")
     assert len(m_res["fourth_aspects"]) >= 1
+
+
+def _strings(obj, path=""):
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            yield from _strings(value, f"{path}.{key}")
+    elif isinstance(obj, list):
+        for value in obj:
+            yield from _strings(value, f"{path}[]")
+    elif isinstance(obj, str):
+        yield path, obj
+
+
+def test_each_language_uses_its_own_script():
+    """English output has no Bengali/Hindi text, Hindi has no Bengali, Bengali has no Hindi-only lines."""
+    import re
+
+    bengali = re.compile(r"[ঀ-৿]")
+    hindi = re.compile(r"[ऀ-ॣ०-ॿ]")  # the danda is shared by both scripts
+    skip = re.compile(
+        r"(_bn|_hi|_en|hindi_sutra|english_sutra|bengali_sutra|mantra|\.name$|full_name)"
+    )
+    for lang in ("en", "bn", "hi"):
+        for name, dob in (
+            ("Abhinav Dhruv Hari", "1990-08-14"),
+            ("Pooja Rani Sharma", "1972-01-19"),
+        ):
+            res = calculate_full_numerology(
+                full_name=name,
+                birth_date_str=dob,
+                gender="female",
+                mobile_number="9876543210",
+                prediction_year=2027,
+                calling_names=["Raju", "Munna"],
+                language=lang,
+            )
+            for path, text in _strings(res.model_dump()):
+                if skip.search(path):
+                    continue
+                if lang == "en":
+                    assert not (bengali.search(text) or hindi.search(text)), (lang, path, text[:60])
+                elif lang == "hi":
+                    assert not bengali.search(text), (lang, path, text[:60])
+                else:
+                    assert not (hindi.search(text) and not bengali.search(text)), (
+                        lang,
+                        path,
+                        text[:60],
+                    )
