@@ -2222,9 +2222,12 @@ class PersonalizedNakshatraProfile(BaseModel):
     birth_nakshatra_pada: int = 1
     running_mahadasha: str = ""
     running_antardasha: str = ""
+    running_pratyantardasha: str = ""
     active_dasha_end_date: str = ""
+    dasha_gochar_synergy_score: int = 75
     running_dasha_lord_transit: str = ""
     bnn_daily_triggers: list[dict[str, str]] = Field(default_factory=list)
+    bnn_age_cycle: dict[str, Any] | None = None
 
 
 class DailySignHoroscope(BaseModel):
@@ -2290,6 +2293,12 @@ class DailyPanchangSummary(BaseModel):
     moon_sign_end_time: str = ""
     nakshatra_end_time: str = ""
     tithi_end_time: str = ""
+    nakshatra_navamsha: str = ""
+    nakshatra_akshara: str = ""
+    chandrashtama_rashi: str = ""
+    panchang_karma_verdict: str = ""
+    is_gandamoola_nakshatra: bool = False
+    is_bhadra_karana: bool = False
     disha_shoola: str = ""
     disha_remedy: str = ""
     favorable_chandra_rashis: list[str] = Field(default_factory=list)

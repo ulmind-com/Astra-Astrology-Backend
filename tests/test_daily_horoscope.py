@@ -294,21 +294,36 @@ def test_daily_horoscope_precision_fixes_and_client_canon():
     unique_colors = {s.lucky_color for s in res.signs}
     assert len(unique_colors) >= 8
 
-    # 4. Safe Lucky Time never equals Tuesday Rahu Kaal
+    # 4. Safe Lucky Time never equals Tuesday Rahu Kaal & multi-planet Gochar has Lagna/Combust/BAV
+    assert res.panchang.chandrashtama_rashi != ""
+    assert res.panchang.panchang_karma_verdict != ""
+    assert res.panchang.nakshatra_navamsha != ""
+    assert res.panchang.nakshatra_akshara != ""
+
     for s in res.signs:
         assert s.lucky_time != res.panchang.rahu_kaal
         assert len(s.multi_planet_gochar) == 9
+        assert all(
+            "is_combust" in mp
+            and mp.get("house_from_lagna") is not None
+            and (mp["planet"] in ("Rahu", "Ketu") or mp.get("bav_grade") != "")
+            for mp in s.multi_planet_gochar
+        )
         assert s.lal_kitab_daily_upay != ""
-        assert s.siddh_sutra_note != ""
+        assert "Siddh" in s.siddh_sutra_note or "সিদ্ধ" in s.siddh_sutra_note
         assert s.transit_nakshatra_insight != ""
         assert s.favorable_direction in {"পূর্ব", "পশ্চিম", "উত্তর", "দক্ষিণ"}
 
-    # 5. Personalized Running Dasha + BNN triggers + Real Ashtakavarga
+    # 5. Personalized 3-Level Dasha × Gochar + BNN Triggers & Age Cycle + Real Ashtakavarga
     assert res.personalized_profile is not None
     assert res.personalized_profile.running_mahadasha != ""
     assert res.personalized_profile.running_antardasha != ""
+    assert res.personalized_profile.running_pratyantardasha != ""
+    assert 35 <= res.personalized_profile.dasha_gochar_synergy_score <= 98
     assert res.personalized_profile.running_dasha_lord_transit != ""
     assert len(res.personalized_profile.bnn_daily_triggers) > 0
+    assert res.personalized_profile.bnn_age_cycle is not None
+    assert len(res.personalized_profile.bnn_age_cycle.get("jupiter_12y_cycles", [])) > 0
     assert res.calculation_meta.get("is_natal_chart_based") is True
 
 

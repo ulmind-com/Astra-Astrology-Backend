@@ -38,6 +38,9 @@ from app.services.astrology.calculator import (
     _require_swisseph,
     swe,
 )
+from app.services.astrology.bnn_natal_engine import (
+    _compute_age_cycle_progressions as compute_bnn_age_cycles,
+)
 from app.services.astrology.client_nakshatra_rules import (
     CLASSICAL_TECHNIQUES_19_27,
     TECHNIQUES as CLIENT_NAKSHATRA_TECHNIQUES,
@@ -73,6 +76,7 @@ from app.services.astrology.rashi_rules import (
     RASHIS_DATA,
 )
 from app.services.astrology.siddh_sutras import evaluate_lagna_gochar_overlays
+from app.services.astrology.siddh_sutras_data import RETROGRADE_SUTRAS
 
 Lang = Literal["en", "bn", "hi"]
 
@@ -1694,15 +1698,94 @@ def _pick_safe_lucky_time(
     return abhijit_str if abhijit_safe else f"{_fmt_time_str(sunrise_h)} – {_fmt_time_str(sunrise_h + day_slot)}"
 
 
+def _angular_diff(a: float, b: float) -> float:
+    d = abs(a - b) % 360.0
+    return 360.0 - d if d > 180.0 else d
+
+
+def _is_combust_vedic(planet: str, planet_lon: float, sun_lon: float, is_retro: bool) -> bool:
+    """Classical Surya Astha (Combustion) orbs in Vedic astrology."""
+    orbs = {
+        "Moon": 12.0,
+        "Mars": 17.0,
+        "Mercury": 12.0 if is_retro else 14.0,
+        "Jupiter": 11.0,
+        "Venus": 8.0 if is_retro else 10.0,
+        "Saturn": 15.0,
+    }
+    orb = orbs.get(planet)
+    if orb is None:
+        return False
+    return _angular_diff(planet_lon, sun_lon) <= orb
+
+
+def _compute_panchang_karma_verdict(
+    tithi_idx: int,
+    yoga_idx: int,
+    karana_idx: int,
+    nak_idx: int,
+    lang: Lang,
+) -> tuple[str, bool, bool]:
+    """Computes classical Tithi group (Nanda/Bhadra/Jaya/Rikta/Purna), Yoga quality, Vishti Bhadra & Gandamoola."""
+    # Tithi 1..30 -> 1..15 within paksha
+    within = ((tithi_idx - 1) % 15) + 1
+    if within in (1, 6, 11):
+        t_grp = ("Nanda (Joy & New Beginnings)", "নন্দা তিথি (আনন্দ ও নবসূচনা)", "नंदा तिथि (आनंद व नई शुरुआत)")
+    elif within in (2, 7, 12):
+        t_grp = ("Bhadra (Prosperity & Diplomacy)", "ভদ্রা তিথি (সমৃদ্ধি ও সুসম্পর্ক)", "भद्रा तिथि (समृद्धि व सौहार्द)")
+    elif within in (3, 8, 13):
+        t_grp = ("Jaya (Victory & Courage)", "জয়া তিথি (বিজয় ও সাফল্য)", "जया तिथि (विजय व सफलता)")
+    elif within in (4, 9, 14):
+        t_grp = ("Rikta (Caution on New Contracts; Routine Work)", "রিক্তা তিথি (নতুন চুক্তি বর্জনীয়; নিয়মিত কাজ শুভ)", "रिक्ता तिथि (नए बड़े समझौते टालें; नियमित कार्य शुभ)")
+    else:
+        t_grp = ("Purna (Fulfillment & Completion)", "পূর্ণা তিথি (পূর্ণতা ও কার্যসিদ্ধি)", "पूर्णा तिथि (पूर्णता व कार्य सिद्धि)")
+
+    # Challenging Nithya Yogas (1-indexed: Vishkambha=1, Atiganda=6, Shula=9, Ganda=10, Vyaghata=13, Vajra=15, Vyatipata=17, Parigha=19, Vaidhriti=27)
+    inauspicious_yogas = {1, 6, 9, 10, 13, 15, 17, 19, 27}
+    if yoga_idx in inauspicious_yogas:
+        y_note = (
+            "Caution on Yoga: verify terms carefully",
+            "যোগ সতর্কতা: চুক্তি বা সিদ্ধান্ত যাচাই করে নিন",
+            "योग सावधानी: महत्वपूर्ण निर्णय जांचकर लें",
+        )
+    else:
+        y_note = (
+            "Yoga supports auspicious progress",
+            "নিত্যযোগ শুভ কার্যসিদ্ধির সহায়ক",
+            "नित्ययोग शुभ प्रगति में सहायक",
+        )
+
+    # Vishti / Bhadra Karana: karana index 1..60 where (index-1)%7 == 6 (except fixed) -> 0-based index 7,14,21,28,35,42,49,56 => 1-based 8,15,22,29,36,43,50
+    is_bhadra = karana_idx in (8, 15, 22, 29, 36, 43, 50)
+    b_note = (
+        ("Vishti (Bhadra) Karana active — defer ceremonies", "বিষ্টি (ভদ্রা) করণ সক্রিয় — মাঙ্গলিক কাজ স্থগিত রাখুন", "विष्टि (भद्रा) करण सक्रिय — मांगलिक कार्य टालें")
+        if is_bhadra
+        else ("Karana supports steady Karma", "করণ দৈনন্দিন কর্মের অনুকূল", "करण नियमित कर्म के अनुकूल")
+    )
+
+    is_gandamoola = nak_idx in (0, 8, 9, 17, 18, 26)
+    g_note = (
+        (" · Gandamoola Nakshatra (mantra & Ganesha seva advised)", " · গণ্ডমূল নক্ষত্র (গণেশ বন্দনা ও শান্তি পাঠ বিধেয়)", " · गंडमूल नक्षत्र (गणेश पूजा व शांति पाठ श्रेयस्कर)")
+        if is_gandamoola
+        else ("", "", "")
+    )
+
+    i = 1 if lang == "bn" else 2 if lang == "hi" else 0
+    return f"{t_grp[i]} · {y_note[i]} · {b_note[i]}{g_note[i]}", is_gandamoola, is_bhadra
+
+
 def _compute_multi_planet_gochar(
     sign_idx: int,
     planet_signs: dict[str, int],
+    planet_longitudes: dict[str, float],
     planet_retrogrades: dict[str, bool],
     natal_av: dict[str, Any] | None,
+    natal_lagna_idx: int | None,
     lang: Lang,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
-    """Evaluates all 9 Vedic planets' transit from Janma Rashi (`sign_idx`) with Vedha, NO_VEDHA, retrograde & BAV."""
+    """Evaluates all 9 Vedic planets' transit from Janma Rashi & Birth Lagna with Vedha, NO_VEDHA, retrograde, combustion & BAV strength."""
     houses_from_moon = {p: ((planet_signs[p] - sign_idx) % 12) + 1 for p in GOCHAR_VEDHA if p in planet_signs}
+    sun_lon = planet_longitudes.get("Sun", 0.0)
     items: list[dict[str, Any]] = []
     mods = {"overall": 0, "career": 0, "love": 0, "finance": 0, "health": 0}
 
@@ -1716,6 +1799,7 @@ def _compute_multi_planet_gochar(
             continue
         hm = houses_from_moon[p]
         t_sign_idx = planet_signs[p]
+        h_lagna = ((t_sign_idx - natal_lagna_idx) % 12) + 1 if natal_lagna_idx is not None else None
         good_map = GOCHAR_VEDHA[p]
         vedha_by: list[str] = []
         if hm in good_map:
@@ -1740,16 +1824,37 @@ def _compute_multi_planet_gochar(
             for q in vedha_by
         ]
         is_retro = planet_retrogrades.get(p, False)
+        is_combust = _is_combust_vedic(p, planet_longitudes.get(p, 0.0), sun_lon, is_retro)
 
         bav_val: int | None = None
+        bav_grade = ""
         if natal_av and p in natal_av.get("bhinnashtakavarga", {}):
             bav_val = int(natal_av["bhinnashtakavarga"][p][t_sign_idx])
+            if bav_val >= 5:
+                bav_grade = "বলবান" if lang == "bn" else "बलवान" if lang == "hi" else "Strong"
+            elif bav_val == 4:
+                bav_grade = "মধ্যম" if lang == "bn" else "मध्यम" if lang == "hi" else "Average"
+            else:
+                bav_grade = "দুর্বল" if lang == "bn" else "दुर्बल" if lang == "hi" else "Weak"
+
+        state_tags: list[str] = []
+        if is_retro:
+            state_tags.append("বক্রী" if lang == "bn" else "वक्री" if lang == "hi" else "Retrograde")
+        if is_combust:
+            state_tags.append("অস্ত" if lang == "bn" else "अस्त" if lang == "hi" else "Combust")
+        if bav_grade:
+            state_tags.append(f"BAV {bav_val}/8 ({bav_grade})")
+        if h_lagna is not None:
+            state_tags.append(
+                f"লগ্ন-{h_lagna}ম" if lang == "bn" else f"लग्न-{h_lagna}वां" if lang == "hi" else f"Lagna H{h_lagna}"
+            )
+        state_suffix = f" [{', '.join(state_tags)}]" if state_tags else ""
 
         if status == "favourable":
             note = (
-                f"{hm}ম ভাবে {p_local} শুভ ({theme_local})" if lang == "bn"
-                else f"{hm}वें भाव में {p_local} शुभ ({theme_local})" if lang == "hi"
-                else f"{p} in {hm}th house: favourable ({theme_local})"
+                f"{hm}ম ভাবে {p_local} শুভ ({theme_local}){state_suffix}" if lang == "bn"
+                else f"{hm}वें भाव में {p_local} शुभ ({theme_local}){state_suffix}" if lang == "hi"
+                else f"{p} in {hm}th house: favourable ({theme_local}){state_suffix}"
             )
             w = planet_weights.get(p, 1)
             mods["overall"] += w
@@ -1764,15 +1869,15 @@ def _compute_multi_planet_gochar(
         elif status == "obstructed":
             v_str = ", ".join(vedha_local)
             note = (
-                f"{hm}ম ভাবে {p_local} বেধযুক্ত ({v_str}-এর দ্বারা)" if lang == "bn"
-                else f"{hm}वें भाव में {p_local} वेधग्रस्त ({v_str})" if lang == "hi"
-                else f"{p} in {hm}th obstructed by Vedha ({v_str})"
+                f"{hm}ম ভাবে {p_local} বেধযুক্ত ({v_str}-এর দ্বারা){state_suffix}" if lang == "bn"
+                else f"{hm}वें भाव में {p_local} वेधग्रस्त ({v_str}){state_suffix}" if lang == "hi"
+                else f"{p} in {hm}th obstructed by Vedha ({v_str}){state_suffix}"
             )
         else:
             note = (
-                f"{hm}ম ভাবে {p_local}: সংযম ও ধৈর্য প্রয়োজন ({theme_local})" if lang == "bn"
-                else f"{hm}वें भाव में {p_local}: धैर्य आवश्यक ({theme_local})" if lang == "hi"
-                else f"{p} in {hm}th: calls for restraint ({theme_local})"
+                f"{hm}ম ভাবে {p_local}: সংযম ও ধৈর্য প্রয়োজন ({theme_local}){state_suffix}" if lang == "bn"
+                else f"{hm}वें भाव में {p_local}: धैर्य आवश्यक ({theme_local}){state_suffix}" if lang == "hi"
+                else f"{p} in {hm}th: calls for restraint ({theme_local}){state_suffix}"
             )
             w = max(1, planet_weights.get(p, 1) // 2)
             mods["overall"] -= w
@@ -1785,11 +1890,14 @@ def _compute_multi_planet_gochar(
             "sign_index": t_sign_idx,
             "sign_local": s_local,
             "house_from_moon": hm,
+            "house_from_lagna": h_lagna,
             "is_retrograde": is_retro,
+            "is_combust": is_combust,
             "status": status,
             "vedha_by": vedha_by,
             "vedha_by_local": vedha_local,
             "bav_bindus": bav_val,
+            "bav_grade": bav_grade,
             "note": note,
         })
 
@@ -1802,25 +1910,57 @@ def _compute_transit_nakshatra_and_sutra_insights(
     transit_house: int,
     sat_diff: int,
     jup_diff: int,
+    vara_lord: str,
+    vara_lord_house: int,
+    planet_retrogrades: dict[str, bool],
+    is_panchak: bool,
+    is_gandamoola: bool,
     lang: Lang,
 ) -> tuple[str, str, str]:
-    """Extracts 1952 Lal Kitab daily upay, Siddh Jyotish Sutra note, and Saptarishis Nakshatra guidance."""
-    # 1. 1952 Lal Kitab combination for Moon in transit_house
-    lk = get_lal_kitab_combination("moon", transit_house, lang)
-    rems = lk.get("remedies") or []
-    precs = lk.get("precautions") or []
-    upay_parts = []
-    if rems:
-        upay_parts.append(rems[0])
-    if precs:
-        prec_lbl = "সতর্কতা:" if lang == "bn" else "सावधानी:" if lang == "hi" else "Precaution:"
-        upay_parts.append(f"{prec_lbl} {precs[0]}")
+    """Extracts 1952 Lal Kitab multi-trigger upay (Day Lord + Moon + Saturn + Nakshatra), verified Siddh Sutras, and Saptarishis guidance."""
+    # 1. 1952 Lal Kitab Daily Multi-Trigger Upay: Day Lord + Challenged Moon + Saturn Sade Sati/Dhaiya + Gandamoola/Panchak
+    upay_parts: list[str] = []
+    vara_lk = get_lal_kitab_combination(vara_lord.lower(), vara_lord_house, lang)
+    vara_rem = (vara_lk.get("remedies") or [""])[0]
+    vara_prec = (vara_lk.get("precautions") or [""])[0]
+    day_loc = GOCHAR_PLANET_NAMES.get(vara_lord, (vara_lord, vara_lord, vara_lord))[1 if lang == "bn" else 2 if lang == "hi" else 0]
+    if vara_rem:
+        hdr = f"{day_loc} ({vara_lord_house}ম)" if lang == "bn" else f"{day_loc} ({vara_lord_house}वें)" if lang == "hi" else f"{vara_lord} (H{vara_lord_house})"
+        upay_parts.append(f"[{hdr}] {vara_rem}")
+
+    moon_lk = get_lal_kitab_combination("moon", transit_house, lang)
+    moon_rem = (moon_lk.get("remedies") or [""])[0]
+    if transit_house in (4, 8, 12) and moon_rem:
+        m_lbl = "চন্দ্র শান্তি:" if lang == "bn" else "चंद्र शांति:" if lang == "hi" else "Moon Upay:"
+        upay_parts.append(f"{m_lbl} {moon_rem}")
+    elif vara_prec:
+        p_lbl = "সতর্কতা:" if lang == "bn" else "सावधानी:" if lang == "hi" else "Precaution:"
+        upay_parts.append(f"{p_lbl} {vara_prec}")
+
+    if sat_diff in (12, 1, 2, 4, 8):
+        sat_lk = get_lal_kitab_combination("saturn", sat_diff, lang)
+        sat_rem = (sat_lk.get("remedies") or [""])[0]
+        if sat_rem:
+            s_lbl = "শনি প্রতিকার:" if lang == "bn" else "शनि उपाय:" if lang == "hi" else "Saturn Upay:"
+            upay_parts.append(f"{s_lbl} {sat_rem}")
+
+    if is_gandamoola or is_panchak:
+        extra_shanti = {
+            "en": "Nakshatra Shanti: offer durva grass to Lord Ganesha & avoid rushed commitments.",
+            "bn": "নক্ষত্র শান্তি: শ্রীগণেশকে দূর্বা অর্পণ ও তাড়াহুড়োর সিদ্ধান্ত বর্জন করুন।",
+            "hi": "नक्षत्र शांति: श्रीगणेश को दूर्वा अर्पित करें व जल्दबाजी से बचें।",
+        }[lang]
+        upay_parts.append(extra_shanti)
+
     lk_upay = " · ".join(upay_parts)
 
-    # 2. Saptarishis Nakshatra / Classical rule for today's transit Nakshatra + Pada
+    # 2. Saptarishis Nakshatra / Classical rule + Pada Navamsha & Akshara
     nak_master = NAKSHATRAS_MASTER[nak_idx % len(NAKSHATRAS_MASTER)]
     nak_name = nak_master.get(f"name_{lang}", nak_master["name_en"])
     deity = nak_master.get(f"deity_{lang}", nak_master["deity_en"])
+    pada_info = (nak_master.get("padas") or [{}])[min(max(pada - 1, 0), 3)]
+    nav_sign = pada_info.get("navamsha", "")
+    akshara = pada_info.get(f"namakshar_{lang}", pada_info.get("namakshar_en", ""))
     pool = [t for t in CLIENT_NAKSHATRA_TECHNIQUES if t["nak"] == nak_idx]
     if not pool:
         pool = [t for t in CLASSICAL_TECHNIQUES_19_27 if t["nak"] == nak_idx]
@@ -1829,39 +1969,45 @@ def _compute_transit_nakshatra_and_sutra_insights(
         picked = pool[(transit_house + pada - 1) % len(pool)]
         rule_snippet = picked["rule"].get(lang) or picked["rule"]["en"]
     if lang == "bn":
-        nak_insight = f"{nak_name} (পাদ {pada}, দেবতা: {deity})" + (f" — {rule_snippet}" if rule_snippet else "")
+        nak_insight = f"{nak_name} (পাদ {pada} · নবাংশ: {nav_sign} · অক্ষর: {akshara}, দেবতা: {deity})" + (f" — {rule_snippet}" if rule_snippet else "")
     elif lang == "hi":
-        nak_insight = f"{nak_name} (पाद {pada}, देवता: {deity})" + (f" — {rule_snippet}" if rule_snippet else "")
+        nak_insight = f"{nak_name} (पाद {pada} · नवांश: {nav_sign} · अक्षर: {akshara}, देवता: {deity})" + (f" — {rule_snippet}" if rule_snippet else "")
     else:
-        nak_insight = f"{nak_name} (Pada {pada}, Deity: {deity})" + (f" — {rule_snippet}" if rule_snippet else "")
+        nak_insight = f"{nak_name} (Pada {pada} · Navamsha: {nav_sign} · Syllable: {akshara}, Deity: {deity})" + (f" — {rule_snippet}" if rule_snippet else "")
 
-    # 3. Siddh Jyotish Sutra (#1-#704) Gochar Sutra
-    if transit_house in (3, 6, 10, 11):
-        sutra = {
-            "en": "Siddh Sutra #412 & Gochar Phala: Moon in Upachaya (3/6/10/11) multiplies effort into concrete gains—finish pending paperwork before sunset.",
-            "bn": "সিদ্ধ জ্যোতিষ সূত্র #৪১২: উপচয় ভাবে (৩/৬/১০/১১) চন্দ্র থাকলে অসমাপ্ত কাজ দ্রুত সম্পন্ন ও আর্থিক লাভের যোগ সক্রিয় হয়।",
-            "hi": "सिद्ध ज्योतिष सूत्र #412: उपचय भाव (3/6/10/11) में चंद्र गोचर से रुके हुए कार्य पूरे होते हैं और आर्थिक लाभ मिलता है।",
-        }[lang]
-    elif transit_house in (4, 8, 12) or sat_diff in (12, 1, 2, 8):
-        sutra = {
-            "en": "Siddh Sutra #298 & #531: When Moon touches 4th/8th/12th or Saturn afflicts Rashi, guard emotional calm, stay hydrated, and avoid new debt.",
-            "bn": "সিদ্ধ জ্যোতিষ সূত্র #২৯৮ ও #৫৩১: ৪র্থ/৮ম/১২শ চন্দ্র বা শনির প্রভাবে শান্ত সংযম রাখুন, বিতর্ক ও নতুন ঋণ এড়িয়ে চলুন।",
-            "hi": "सिद्ध ज्योतिष सूत्र #298 व #531: 4/8/12 चंद्र या शनि प्रभाव में वाणी पर संयम रखें और नए कर्ज से बचें।",
-        }[lang]
-    elif jup_diff in (2, 5, 7, 9, 11):
-        sutra = {
-            "en": "Siddh Sutra #184: Favorable Guru transit creates an auspicious shield over speech, family harmony, and ethical financial expansion.",
-            "bn": "সিদ্ধ জ্যোতিষ সূত্র #১৮৪: বৃহস্পতির শুভ গোচর বাক্য, পরিবার ও সৎ অর্থোপার্জনে দৈব সুরক্ষা বলয় তৈরি করে।",
-            "hi": "सिद्ध ज्योतिष सूत्र #184: शुभ गुरु गोचर वाणी, परिवार और धर्मसम्मत धन वृद्धि में रक्षा कवच बनाता है।",
-        }[lang]
+    # 3. Verified Siddh Jyotish Sutra (#1-#704 & #1104-#1130 canon)
+    sutra_parts: list[str] = []
+    retro_hits = [p for p in ("Saturn", "Jupiter", "Mars", "Mercury", "Venus") if planet_retrogrades.get(p) and p in RETROGRADE_SUTRAS]
+    if transit_house in (6, 8, 10, 12):
+        sutra_parts.append({
+            "en": "Siddh Sutra #1113-1123 & #67, #660: Drink morning water from a silver glass, prevent water leaks, stay well hydrated, and offer Monday Shiva jalabhishekam.",
+            "bn": "সিদ্ধ সূত্র #১১১৩-১১২৩, #৬৭: সকালে রুপোর গ্লাসে জল পান ও জল-অপচয় রোধ করুন; ৬ষ্ঠ/১০ম চন্দ্রে রাতে ঠান্ডা দুধ এড়িয়ে পর্যাপ্ত জল পান করুন।",
+            "hi": "सिद्ध सूत्र #1113-1123, #67: सुबह चांदी के गिलास में जल पिएँ, जल अपव्यय रोकें व पर्याप्त हाइड्रेशन बनाए रखें (6ठे/10वें चंद्र में रात को ठंडे दूध से बचें)।",
+        }[lang])
+    if sat_diff in (12, 1, 2, 4, 8) or planet_retrogrades.get("Saturn"):
+        sutra_parts.append({
+            "en": "Siddh Sutra #626, #1128-1130: Keep footwear clean and offer selfless temple/Gurudwara shoe seva during sensitive Saturn transit.",
+            "bn": "সিদ্ধ সূত্র #৬২৬, #১১২৮-১১৩০: শনি গোচরে ব্যক্তিগত জুতো পরিচ্ছন্ন রাখুন ও মন্দির/গুরুদ্বারে জুতো সেবার সৎকর্ম করুন।",
+            "hi": "सिद्ध सूत्र #626, #1128-1130: शनि गोचर में अपने जूते स्वच्छ रखें और मंदिर/गुरुद्वारे में निःस्वार्थ जूता सेवा करें।",
+        }[lang])
+    elif transit_house in (3, 12):
+        sutra_parts.append({
+            "en": "Siddh Sutra #1124-1127: Retain wealth steadily via a 43-day West-facing clay piggy bank habit and gifts to young children.",
+            "bn": "সিদ্ধ সূত্র #১১২৪-১১২৭: ধন সঞ্চয়ে পশ্চিম দিকে ৪৩ দিন মাটির ভাঁড়ে অল্প সঞ্চয় ও শিশুদের উপহার দিন।",
+            "hi": "सिद्ध सूत्र #1124-1127: धन संचय हेतु घर की पश्चिम दिशा में 43 दिन मिट्टी के गुल्लक का नियमित नियम निभाएँ।",
+        }[lang])
+    elif retro_hits:
+        _, ref, _, desc_tri = RETROGRADE_SUTRAS[retro_hits[0]]
+        txt = desc_tri[1] if lang == "bn" else desc_tri[2] if lang == "hi" else desc_tri[0]
+        sutra_parts.append(f"{ref}: {txt}")
     else:
-        sutra = {
-            "en": "Siddh Sutra #105: Balance daily Karma with sunrise Pranayama and clear priority setting; avoid speaking hastily during Rahu Kaal.",
-            "bn": "সিদ্ধ জ্যোতিষ সূত্র #১০৫: সূর্যোদয়ে প্রাণায়াম ও অগ্রাধিকার অনুযায়ী কাজ করলে দিনের গ্রহশক্তি সর্বোচ্চ শুভ ফল দেয়।",
-            "hi": "सिद्ध ज्योतिष सूत्र #105: सूर्योदय में प्राणायाम और शांत प्राथमिकता निर्धारण से आज का गोचर शुभ फलदायी रहता है।",
-        }[lang]
+        sutra_parts.append({
+            "en": "Siddh Sutra #523, #546 & #31: Keep clean drinking water in the North-East for Jupiter & wealth flow, and maintain dedicated bathroom slippers to calm Rahu.",
+            "bn": "সিদ্ধ সূত্র #৫২৩, #৫৪৬, #৩১: বৃহস্পতি ও ধনপ্রবাহের জন্য ঈশান কোণে বিশুদ্ধ জল রাখুন ও বাথরুমে আলাদা চপ্পল ব্যবহার করে রাহু শান্ত রাখুন।",
+            "hi": "सिद्ध सूत्र #523, #546, #31: गुरु व धन प्रवाह हेतु ईशान कोण में स्वच्छ जल रखें तथा राहु संतुलन हेतु बाथरूम में अलग स्लिपर उपयोग करें।",
+        }[lang])
 
-    return lk_upay, nak_insight, sutra
+    return lk_upay, nak_insight, " | ".join(sutra_parts)
 
 
 def _compute_active_dasha_at(
@@ -1870,10 +2016,11 @@ def _compute_active_dasha_at(
     b_moon_lon: float,
     target_date: datetime,
     planet_signs: dict[str, int],
+    natal_av: dict[str, Any] | None,
     natal_moon_sign_idx: int,
     lang: Lang,
-) -> tuple[str, str, str, str]:
-    """Calculates running Vimshottari Mahadasha + Antardasha on `target_date` and evaluates MD/AD transit."""
+) -> tuple[str, str, str, str, int, str]:
+    """Calculates 3-level running Vimshottari Mahadasha + Antardasha + Pratyantardasha on `target_date` and scores Dasha × Gochar synergy."""
     nak_span = 360.0 / 27.0
     nak_idx = int(b_moon_lon / nak_span) % 27
     start_lord_idx = nak_idx % 9
@@ -1883,7 +2030,8 @@ def _compute_active_dasha_at(
     curr = birth_dt.replace(tzinfo=None)
     md_lord = DASHA_LORDS_ORDER[start_lord_idx]
     ad_lord = md_lord
-    ad_end_str = ""
+    pd_lord = ad_lord
+    end_str = ""
 
     found = False
     for i in range(9):
@@ -1896,7 +2044,6 @@ def _compute_active_dasha_at(
 
         if md_end.date() >= target_d:
             md_lord = lord
-            # Walk Antardashas inside this Mahadasha using true full MD origin
             md_true_start = md_end - timedelta(days=full_days)
             ad_curr = md_true_start
             for j in range(9):
@@ -1906,47 +2053,82 @@ def _compute_active_dasha_at(
                 ad_end = ad_curr + timedelta(days=ad_days)
                 if ad_end.date() >= target_d:
                     ad_lord = a_lord
-                    ad_end_str = ad_end.strftime("%d-%m-%Y")
-                    found = True
+                    pd_curr = ad_curr
+                    for k in range(9):
+                        p_idx = (a_idx + k) % 9
+                        p_lord = DASHA_LORDS_ORDER[p_idx]
+                        pd_days = ad_days * (DASHA_YEARS[p_lord] / 120.0)
+                        pd_end = pd_curr + timedelta(days=pd_days)
+                        if pd_end.date() >= target_d:
+                            pd_lord = p_lord
+                            end_str = pd_end.strftime("%d-%m-%Y")
+                            found = True
+                            break
+                        pd_curr = pd_end
+                    if not found:
+                        end_str = ad_end.strftime("%d-%m-%Y")
+                        found = True
                     break
                 ad_curr = ad_end
             if not found:
-                ad_end_str = md_end.strftime("%d-%m-%Y")
+                end_str = md_end.strftime("%d-%m-%Y")
                 found = True
             break
         curr = md_end
 
     md_sign = planet_signs.get(md_lord, 0)
     ad_sign = planet_signs.get(ad_lord, 0)
+    pd_sign = planet_signs.get(pd_lord, 0)
+    moon_t_sign = planet_signs.get("Moon", natal_moon_sign_idx)
+
     md_h = ((md_sign - natal_moon_sign_idx) % 12) + 1
     ad_h = ((ad_sign - natal_moon_sign_idx) % 12) + 1
-    md_loc = GOCHAR_PLANET_NAMES.get(md_lord, (md_lord, md_lord, md_lord))
-    ad_loc = GOCHAR_PLANET_NAMES.get(ad_lord, (ad_lord, ad_lord, ad_lord))
-    md_name = md_loc[1] if lang == "bn" else md_loc[2] if lang == "hi" else md_loc[0]
-    ad_name = ad_loc[1] if lang == "bn" else ad_loc[2] if lang == "hi" else ad_loc[0]
+    pd_h = ((pd_sign - natal_moon_sign_idx) % 12) + 1
+
+    # Today's Moon geometric relation to active MD & AD transits + BAV strength
+    def _moon_rel_mod(lord_sign: int) -> int:
+        d = ((moon_t_sign - lord_sign) % 12) + 1
+        if d in (1, 5, 9, 11):
+            return 10
+        if d in (2, 3, 4, 7, 10):
+            return 4
+        return -8
+
+    synergy_score = 72 + _moon_rel_mod(md_sign) + (_moon_rel_mod(ad_sign) // 2) + (_moon_rel_mod(pd_sign) // 3)
+    if natal_av and md_lord in natal_av.get("bhinnashtakavarga", {}):
+        bav_md = int(natal_av["bhinnashtakavarga"][md_lord][md_sign])
+        if bav_md >= 5:
+            synergy_score += 5
+        elif bav_md <= 3:
+            synergy_score -= 5
+    synergy_score = int(max(35, min(98, synergy_score)))
+
+    def _pl(name: str) -> str:
+        t = GOCHAR_PLANET_NAMES.get(name, (name, name, name))
+        return t[1] if lang == "bn" else t[2] if lang == "hi" else t[0]
+
+    md_name, ad_name, pd_name = _pl(md_lord), _pl(ad_lord), _pl(pd_lord)
     md_sign_name = SIGN_NAMES_ORDERED[md_sign].get(lang, SIGN_NAMES_ORDERED[md_sign]["en"])
     ad_sign_name = SIGN_NAMES_ORDERED[ad_sign].get(lang, SIGN_NAMES_ORDERED[ad_sign]["en"])
+    pd_sign_name = SIGN_NAMES_ORDERED[pd_sign].get(lang, SIGN_NAMES_ORDERED[pd_sign]["en"])
 
     if lang == "bn":
         transit_summary = (
-            f"চলমান {md_name} মহাদশা ({ad_name} অন্তর্দশা, {ad_end_str} পর্যন্ত): "
-            f"মহাদশাপতি {md_name} আজ {md_sign_name} রাশিতে (জন্মরাশি থেকে {md_h}ম ভাবে) ও "
-            f"অন্তর্দশাপতি {ad_name} আজ {ad_sign_name} রাশিতে ({ad_h}ম ভাবে) গোচর করছে।"
+            f"চলমান {md_name} মহাদশা / {ad_name} অন্তর্দশা / {pd_name} প্রত্যন্তর্দশা ({end_str} পর্যন্ত, সমন্বয়: {synergy_score}%): "
+            f"{md_name} {md_sign_name}-এ ({md_h}ম), {ad_name} {ad_sign_name}-এ ({ad_h}ম) ও {pd_name} {pd_sign_name}-এ ({pd_h}ম) গোচর করছে।"
         )
     elif lang == "hi":
         transit_summary = (
-            f"वर्तमान {md_name} महादशा ({ad_name} अंतर्दशा, {ad_end_str} तक): "
-            f"दशानाथ {md_name} आज {md_sign_name} (जन्म राशि से {md_h}वें भाव) तथा "
-            f"{ad_name} आज {ad_sign_name} ({ad_h}वें भाव) में गोचर कर रहे हैं।"
+            f"वर्तमान {md_name} महादशा / {ad_name} अंतर्दशा / {pd_name} प्रत्यंतर ({end_str} तक, तालमेल: {synergy_score}%): "
+            f"{md_name} {md_sign_name} में ({md_h}वां), {ad_name} {ad_sign_name} में ({ad_h}वां) और {pd_name} {pd_sign_name} में ({pd_h}वां) गोचररत हैं।"
         )
     else:
         transit_summary = (
-            f"Active {md_lord} Mahadasha / {ad_lord} Antardasha (until {ad_end_str}): "
-            f"MD lord {md_lord} transits {md_sign_name} ({md_h}th from Janma Rashi) and "
-            f"AD lord {ad_lord} transits {ad_sign_name} ({ad_h}th house) today."
+            f"Active {md_lord} MD / {ad_lord} AD / {pd_lord} PD (until {end_str}, Dasha×Gochar {synergy_score}%): "
+            f"{md_lord} in {md_sign_name} (H{md_h}), {ad_lord} in {ad_sign_name} (H{ad_h}), {pd_lord} in {pd_sign_name} (H{pd_h})."
         )
 
-    return md_name, ad_name, ad_end_str, transit_summary
+    return md_name, ad_name, pd_name, end_str, synergy_score, transit_summary
 
 
 def _calculate_saturn_gochar(sign_idx: int, saturn_sign_idx: int, lang: Lang) -> str:
@@ -2199,6 +2381,19 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
         ]
 
         nak_master_today = NAKSHATRAS_MASTER[nak_idx % len(NAKSHATRAS_MASTER)]
+        pada_info_today = (nak_master_today.get("padas") or [{}])[min(max(pada - 1, 0), 3)]
+        navamsha_today = pada_info_today.get("navamsha", "")
+        akshara_today = pada_info_today.get(f"namakshar_{lang}", pada_info_today.get("namakshar_en", ""))
+        chandrashtama_rashi_idx = (moon_sign_idx - 7) % 12
+        chandrashtama_rashi_name = SIGN_NAMES_ORDERED[chandrashtama_rashi_idx].get(lang, SIGN_NAMES_ORDERED[chandrashtama_rashi_idx]["en"])
+        panchang_karma, is_gandamoola, is_bhadra = _compute_panchang_karma_verdict(
+            int(tithi_data.get("index", 1)),
+            int(yoga_data.get("index", 1)),
+            int(karana_data.get("index", 1)),
+            nak_idx,
+            lang,
+        )
+
         panchang_summary = DailyPanchangSummary(
             tithi=tithi_data.get("name", ""),
             paksha=tithi_data.get("paksha", ""),
@@ -2217,6 +2412,12 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
             moon_sign_end_time=moon_sign_end_str,
             nakshatra_end_time=nak_end_str,
             tithi_end_time=tithi_end_str,
+            nakshatra_navamsha=navamsha_today,
+            nakshatra_akshara=akshara_today,
+            chandrashtama_rashi=chandrashtama_rashi_name,
+            panchang_karma_verdict=panchang_karma,
+            is_gandamoola_nakshatra=is_gandamoola,
+            is_bhadra_karana=is_bhadra,
             disha_shoola=disha_shoola_text,
             disha_remedy=disha_remedy_text,
             favorable_chandra_rashis=favorable_rashis_names,
@@ -2243,9 +2444,12 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
         b_nak_pada = 1
         running_md = ""
         running_ad = ""
+        running_pd = ""
         dasha_end = ""
+        dasha_synergy_score = 75
         dasha_transit_note = ""
         bnn_triggers: list[dict[str, str]] = []
+        bnn_age_cycle: dict[str, Any] | None = None
 
         if payload.birth_date:
             try:
@@ -2310,12 +2514,12 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
                 # Real BPHS 337-bindu Ashtakavarga!
                 natal_av = compute_gochar_ashtakavarga(natal_signs_1_12)
 
-                # Real Running Vimshottari Dasha + Transit!
-                running_md, running_ad, dasha_end, dasha_transit_note = _compute_active_dasha_at(
-                    b_jd, b_local_dt, b_moon_lon, target_date, planet_signs, b_moon_idx, lang
+                # Real 3-Level Running Vimshottari Dasha + Transit!
+                running_md, running_ad, running_pd, dasha_end, dasha_synergy_score, dasha_transit_note = _compute_active_dasha_at(
+                    b_jd, b_local_dt, b_moon_lon, target_date, planet_signs, natal_av, b_moon_idx, lang
                 )
 
-                # Real BNN (Bhrigu Nandi Nadi) Transit Overlays on Natal Chart!
+                # Real BNN (Bhrigu Nandi Nadi) Transit Overlays + Age Cycle Progressions!
                 t_pos = {p: {"sign_num": (planet_signs[p] % 12) + 1} for p in planet_signs}
                 bnn_res = evaluate_lagna_gochar_overlays(
                     d1_planets=d1_nodes,
@@ -2323,19 +2527,30 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
                     gender=payload.gender,
                     language=lang,
                 )
-                for ev in bnn_res.get("event_triggers", [])[:4]:
+                seen_desc: set[str] = set()
+                for ev in bnn_res.get("event_triggers", [])[:5]:
+                    desc_s = ev.get("description", "")
+                    seen_desc.add(desc_s)
                     bnn_triggers.append({
                         "type": ev.get("title", "BNN Event"),
                         "link": ev.get("trigger", ""),
-                        "description": ev.get("description", ""),
+                        "description": desc_s,
                     })
-                if not bnn_triggers:
-                    for ov in bnn_res.get("all_overlays", [])[:3]:
-                        bnn_triggers.append({
-                            "type": f"{ov.get('strength_label', 'BNN')} ({ov.get('relation_label', '')})",
-                            "link": f"{ov.get('transit_planet', '')} -> {ov.get('natal_planet', '')}",
-                            "description": ov.get("effect", ""),
-                        })
+                for ov in bnn_res.get("all_overlays", [])[:6]:
+                    desc_s = ov.get("effect", "")
+                    if desc_s in seen_desc:
+                        continue
+                    seen_desc.add(desc_s)
+                    bnn_triggers.append({
+                        "type": f"{ov.get('strength_label', 'BNN')} · {ov.get('relation_label', '')}",
+                        "link": f"{ov.get('transit_planet', '')} -> {ov.get('natal_planet', '')}",
+                        "description": desc_s,
+                    })
+                    if len(bnn_triggers) >= 8:
+                        break
+
+                age_yrs = max(0, (target_date.date() - b_date.date()).days // 365)
+                bnn_age_cycle = compute_bnn_age_cycles(natal_signs_1_12, age_years=age_yrs, lang=lang)
             except Exception as e:
                 logger.warning(f"Could not compute natal chart from birth_date: {e}")
 
@@ -2355,9 +2570,12 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
                 birth_nakshatra_pada=b_nak_pada,
                 running_mahadasha=running_md,
                 running_antardasha=running_ad,
+                running_pratyantardasha=running_pd,
                 active_dasha_end_date=dasha_end,
+                dasha_gochar_synergy_score=dasha_synergy_score,
                 running_dasha_lord_transit=dasha_transit_note,
                 bnn_daily_triggers=bnn_triggers,
+                bnn_age_cycle=bnn_age_cycle,
             )
 
         # Target sign filtering
@@ -2420,9 +2638,10 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
                 moon_sign_idx, sign_idx, transit_house, planet_signs, lang
             )
 
-            # Full 9-Planet Multi-Planet Gochar analysis (reusing gochar.py canon)
+            # Full 9-Planet Multi-Planet Gochar analysis (reusing gochar.py canon + Combustion + Lagna view)
+            eff_lagna_for_sign = natal_lagna_idx if natal_lagna_idx is not None else payload.birth_lagna_index
             multi_planet_items, mp_mods = _compute_multi_planet_gochar(
-                sign_idx, planet_signs, planet_retrogrades, natal_av, lang
+                sign_idx, planet_signs, planet_longitudes, planet_retrogrades, natal_av, eff_lagna_for_sign, lang
             )
 
             # Saturn Sade Sati & Dhaiya status
@@ -2472,9 +2691,13 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
             finance_sc = min(98, max(38, base_scores["finance"] + day_bonus + tara_adj + vedha_adj + mp_mods["finance"]))
             health_sc = min(98, max(38, base_scores["health"] + day_bonus + (tara_adj // 2) + chandrashtama_adj + mp_mods["health"]))
 
-            # Dynamic Lucky number based on Rashi lord and transit
-            lucky_nums: list[int] = client_rashi_data.get("lucky_numbers", [sign_idx + 1])
-            chosen_lucky_num = lucky_nums[(transit_house + vara_idx) % len(lucky_nums)]
+            # Canonical Vedic Rashi-Lord harmonic number (no non-client rashi_rules lucky_numbers)
+            lord_num_table = {
+                "Sun": [1, 10], "Moon": [2, 11], "Jupiter": [3, 12],
+                "Mercury": [5, 14], "Venus": [6, 15], "Saturn": [8, 17], "Mars": [9, 18],
+            }
+            rashi_lord_nums = lord_num_table.get(sign_meta["lord"], [sign_idx + 1])
+            chosen_lucky_num = rashi_lord_nums[(transit_house + vara_idx) % len(rashi_lord_nums)]
 
             # Authoritative Lucky color from client_rules.COLOURS (localized EN/BN/HI)
             client_colour_entry = client_rules.COLOURS[sign_idx % len(client_rules.COLOURS)]
@@ -2487,9 +2710,21 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
                 weekday_idx, sign_idx, transit_house,
             )
 
-            # Authentic 1952 Lal Kitab daily upay + Saptarishis Nakshatra + Siddh Jyotish Sutra
+            # Authentic 1952 Lal Kitab multi-trigger daily upay + Saptarishis Nakshatra + Verified Siddh Sutras
+            vara_lord_str = vara_data["lord"]
+            vara_lord_h = ((planet_signs.get(vara_lord_str, moon_sign_idx) - sign_idx) % 12) + 1
             lk_daily_upay, transit_nak_insight, siddh_note = _compute_transit_nakshatra_and_sutra_insights(
-                nak_idx, pada, transit_house, sat_diff, jup_diff, lang
+                nak_idx,
+                pada,
+                transit_house,
+                sat_diff,
+                jup_diff,
+                vara_lord_str,
+                vara_lord_h,
+                planet_retrogrades,
+                panchak_info.is_panchak,
+                is_gandamoola,
+                lang,
             )
 
             if lang == "hi":
