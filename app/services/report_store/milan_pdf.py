@@ -830,6 +830,31 @@ def _story_html(
                 )
             if bnn_syn.get("progeny_summary"):
                 parts.append(f"<div class='box'>{esc(bnn_syn['progeny_summary'])}</div>")
+            ntags = bnn_syn.get("relationship_nature_tags") or []
+            if ntags:
+                parts.append(
+                    f"<p class='small'><b>{esc(T('Relationship Archetype', 'সম্পর্কের ধরন', 'संबंध प्रकृति'))}</b>: "
+                    + esc(" · ".join(str(x) for x in ntags))
+                    + "</p>"
+                )
+            rounds = bnn_syn.get("bnn_jupiter_rounds") or {}
+            j_wins = bnn_syn.get("joint_timing_windows") or []
+            if rounds or j_wins:
+                parts.append(
+                    f"<p><b>{esc(T('Joint Double-Transit & BNN Jupiter Rounds', 'যৌথ ডাবল-ট্রানজিট ও বৃহস্পতি চক্র', 'संयुक्त डबल-ट्रांजिट व गुरु चक्र'))}</b></p>"
+                )
+                if rounds:
+                    parts.append(
+                        f"<p class='small'>{g_name}: {esc(str(rounds.get('groom_round', '-')))}<br/>"
+                        f"{b_name}: {esc(str(rounds.get('bride_round', '-')))}</p>"
+                    )
+                if j_wins:
+                    parts.append(
+                        table(
+                            [T("Date Window", "সময়কাল", "अवधि"), T("Strength", "শক্তি", "बल"), T("Transit Trigger", "গোচর সংযোগ", "गोचर योग")],
+                            [[esc(num(w.get("date_range", ""), lang)), esc(str(w.get("strength", ""))), esc(str(w.get("detail", "")))] for w in j_wins],
+                        )
+                    )
             for sub_lbl, rows_key in (
                 (T("BNN Love, Loyalty & Reconciliation", "ভৃগু নন্দী নাড়ী প্রেম ও বিশ্বস্ততা", "भृगु नंदी नाड़ी प्रेम व निष्ठा"), "love"),
                 (T("BNN Marital Harmony & Legal Shield", "দাম্পত্য বিবাদ, মধ্যস্থতা ও সুরক্ষা", "दांपत्य विवाद, समझौता व सुरक्षा"), "disputes"),
@@ -876,6 +901,7 @@ def _story_html(
                             kpd.get("age_difference_note"),
                             kpd.get("meeting_channel_note"),
                             kpd.get("partner_profession_note"),
+                            kpd.get("reunion_stability_note"),
                             ", ".join(kpd.get("risk_flags") or []),
                         )
                         if x
@@ -926,7 +952,7 @@ def _story_html(
                 )
             )
             parts.append(
-                f"<p>{esc(d9j.get('lagna_synastry_note', ''))} {esc(d9j.get('d9_note', ''))}</p>"
+                f"<p>{esc(d9j.get('lagna_synastry_note', ''))} {esc(d9j.get('dk_partner_sync', ''))} {esc(d9j.get('d9_note', ''))}</p>"
             )
 
         siddh_syn = adv.get("siddh_sutras") or {}

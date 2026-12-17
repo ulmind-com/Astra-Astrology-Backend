@@ -12,8 +12,13 @@ Ashtakoot/Dashakoot/Manglik/Papasamya:
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
+
+try:
+    from app.services.astrology.ephemeris import swe as _ephem_swe
+except ImportError:
+    _ephem_swe = None
 
 SIGN_EN = (
     "Aries",
@@ -311,6 +316,136 @@ def _bnn_couple_synastry(
 
     cross_score = max(25, min(98, cross_score))
 
+    # Love vs Arrange / Inter-Caste / Foreign NRI & Delay/Stability structured tags (BNN Marriage FAQ Q1-Q29)
+    b_mar_k = b_ven
+    g_mar_k = g_mar
+    b_sat_s = int(b_raw["Saturn"]["lon"] / 30.0) % 12 + 1
+    g_sat_s = int(g_raw["Saturn"]["lon"] / 30.0) % 12 + 1
+    nature_tags: list[str] = []
+    if any(_dist(k, r) in (1, 5, 7, 9) for k, r in ((b_mar_k, b_rah_s), (g_mar_k, g_rah_s))):
+        nature_tags.append(
+            _pick(
+                lang,
+                "Unconventional / Inter-Caste or Foreign/NRI Affinity (Rahu linked to Venus/Mars)",
+                "অপ্রথাগত / ভিন্ন সংস্কৃতি বা বিদেশি/NRI সঙ্গী যোগ (শুক্র/মঙ্গলের সাথে রাহু)",
+                "अपरंपरागत / अंतर-सांस्कृतिक या विदेश/NRI जीवनसाथी योग (राहु संयोग)",
+            )
+        )
+    if _dist(b_mar_k, b_moo) in (1, 5, 7, 9) or _dist(g_mar_k, g_moo) in (1, 5, 7, 9):
+        nature_tags.append(
+            _pick(
+                lang,
+                "Romantic / Self-Choice Chemistry (Moon-Karaka link)",
+                "রোমান্টিক / নিজের পছন্দের আকর্ষণ (চন্দ্র-বিবাহকারক যোগ)",
+                "रोमांटिक / स्वयं-चयन आकर्षण (चंद्र-विवाह कारक योग)",
+            )
+        )
+    if _dist(b_mar_k, b_sat_s) in (1, 5, 7, 9) or _dist(g_mar_k, g_sat_s) in (1, 5, 7, 9):
+        nature_tags.append(
+            _pick(
+                lang,
+                "Karmic Patience & Enduring Bond (Saturn blessing Karaka)",
+                "ধৈর্য ও দীর্ঘস্থায়ী কর্মিক বন্ধন (শনির দৃঢ়তা ও স্থায়িত্ব)",
+                "धैर्य एवं दीर्घकालिक कर्मिक बंधन (शनि स्थायित्व योग)",
+            )
+        )
+    if not nature_tags:
+        nature_tags.append(
+            _pick(
+                lang,
+                "Balanced Family & Dharmic Alliance",
+                "পারিবারিক ও শাস্ত্রসম্মত সুষম বিবাহ যোগ",
+                "पारिवारिक व धर्मसम्मत संतुलित विवाह योग",
+            )
+        )
+
+    # Joint Marriage Timing Windows: Double-Transit (Jupiter + Saturn) + BNN Jupiter Rounds
+    g_round_idx = max(1, (g_age // 12) + 1)
+    b_round_idx = max(1, (b_age // 12) + 1)
+    bnn_jupiter_rounds = {
+        "groom_round": _pick(
+            lang,
+            f"Round #{g_round_idx} (Age {g_age} yrs; peak ages {(g_round_idx - 1) * 12}–{g_round_idx * 12})",
+            f"বৃহস্পতি চক্র #{g_round_idx} (বয়স {g_age} বছর; বর্তমান চক্র {(g_round_idx - 1) * 12}–{g_round_idx * 12})",
+            f"गुरु चक्र #{g_round_idx} (आयु {g_age} वर्ष; वर्तमान चक्र {(g_round_idx - 1) * 12}–{g_round_idx * 12})",
+        ),
+        "bride_round": _pick(
+            lang,
+            f"Round #{b_round_idx} (Age {b_age} yrs; peak ages {(b_round_idx - 1) * 12}–{b_round_idx * 12})",
+            f"বৃহস্পতি চক্র #{b_round_idx} (বয়স {b_age} বছর; বর্তমান চক্র {(b_round_idx - 1) * 12}–{b_round_idx * 12})",
+            f"गुरु चक्र #{b_round_idx} (आयु {b_age} वर्ष; वर्तमान चक्र {(b_round_idx - 1) * 12}–{b_round_idx * 12})",
+        ),
+    }
+
+    now_dt = datetime.now(UTC)
+    jup_hits = {1, 5, 7, 9}
+    sat_hits = {1, 3, 7, 10}
+    sample_dates: list[tuple[datetime, str, int, int]] = []
+    for step in range(44):  # ~5.5 years every 45 days
+        dt = now_dt + timedelta(days=step * 45)
+        if _ephem_swe is not None:
+            try:
+                _ephem_swe.set_sid_mode(_ephem_swe.SIDM_LAHIRI)
+                jd = _ephem_swe.julday(dt.year, dt.month, dt.day, 12.0)
+                jup_pos, _ = _ephem_swe.calc_ut(jd, _ephem_swe.JUPITER, _ephem_swe.FLG_SIDEREAL)
+                sat_pos, _ = _ephem_swe.calc_ut(jd, _ephem_swe.SATURN, _ephem_swe.FLG_SIDEREAL)
+                j_sign = int((jup_pos[0] % 360.0) / 30.0) % 12 + 1
+                s_sign = int((sat_pos[0] % 360.0) / 30.0) % 12 + 1
+            except Exception:
+                d_j2k = (dt - datetime(2000, 1, 1, 12, 0, tzinfo=UTC)).total_seconds() / 86400.0
+                j_sign = int(((34.351 + 0.0830853 * d_j2k) % 360.0) / 30.0) % 12 + 1
+                s_sign = int(((50.077 + 0.0334442 * d_j2k) % 360.0) / 30.0) % 12 + 1
+            finally:
+                _ephem_swe.set_sid_mode(_ephem_swe.SIDM_LAHIRI)
+        else:
+            d_j2k = (dt - datetime(2000, 1, 1, 12, 0, tzinfo=UTC)).total_seconds() / 86400.0
+            j_sign = int(((34.351 + 0.0830853 * d_j2k) % 360.0) / 30.0) % 12 + 1
+            s_sign = int(((50.077 + 0.0334442 * d_j2k) % 360.0) / 30.0) % 12 + 1
+
+        b_jup_hit = _dist(b_ven, j_sign) in jup_hits or _dist(b_moo, j_sign) in jup_hits
+        g_jup_hit = _dist(g_mar, j_sign) in jup_hits or _dist(g_moo, j_sign) in jup_hits
+        b_sat_hit = _dist(b_ven, s_sign) in sat_hits or _dist(boy_data["asc_sign_idx"] + 1, s_sign) in sat_hits
+        g_sat_hit = _dist(g_mar, s_sign) in sat_hits or _dist(girl_data["asc_sign_idx"] + 1, s_sign) in sat_hits
+
+        if b_jup_hit and g_jup_hit and (b_sat_hit or g_sat_hit):
+            sample_dates.append((dt, "Double-Transit Peak", j_sign, s_sign))
+        elif b_jup_hit and g_jup_hit:
+            sample_dates.append((dt, "Joint Guru Bala", j_sign, s_sign))
+
+    joint_timing_windows: list[dict[str, str]] = []
+    if sample_dates:
+        grp_start, grp_end, grp_kind, grp_j, grp_s = sample_dates[0][0], sample_dates[0][0], sample_dates[0][1], sample_dates[0][2], sample_dates[0][3]
+        for dt, kind, js, ss in sample_dates[1:]:
+            if (dt - grp_end).days <= 90 and kind == grp_kind:
+                grp_end = dt
+            else:
+                joint_timing_windows.append(
+                    {
+                        "date_range": f"{grp_start:%b %Y} – {grp_end:%b %Y}" if grp_start.strftime("%b %Y") != grp_end.strftime("%b %Y") else f"{grp_start:%b %Y}",
+                        "strength": _pick(lang, grp_kind, "ডাবল-ট্রানজিট শীর্ষ যোগ" if "Double" in grp_kind else "যৌথ গুরু বল উইন্ডো", "डबल-ट्रांजिट शिखर योग" if "Double" in grp_kind else "संयुक्त गुरु बल अवधि"),
+                        "detail": _pick(
+                            lang,
+                            f"Transit Jupiter ({_sign_name(grp_j, 'en')}) & Saturn ({_sign_name(grp_s, 'en')}) activate Venus/Mars & Rashi axes across both charts.",
+                            f"গোচর বৃহস্পতি ({_sign_name(grp_j, 'bn')}) ও শনি ({_sign_name(grp_s, 'bn')}) উভয়ের শুক্র/মঙ্গল ও রাশি অক্ষকে সক্রিয় করছে।",
+                            f"गोचर गुरु ({_sign_name(grp_j, 'hi')}) व शनि ({_sign_name(grp_s, 'hi')}) दोनों कुंडलियों में शुक्र/मंगल व राशि अक्ष को सक्रिय कर रहे हैं।",
+                        ),
+                    }
+                )
+                grp_start, grp_end, grp_kind, grp_j, grp_s = dt, dt, kind, js, ss
+        joint_timing_windows.append(
+            {
+                "date_range": f"{grp_start:%b %Y} – {grp_end:%b %Y}" if grp_start.strftime("%b %Y") != grp_end.strftime("%b %Y") else f"{grp_start:%b %Y}",
+                "strength": _pick(lang, grp_kind, "ডাবল-ট্রানজিট শীর্ষ যোগ" if "Double" in grp_kind else "যৌথ গুরু বল উইন্ডো", "डबल-ट्रांजिट शिखर योग" if "Double" in grp_kind else "संयुक्त गुरु बल अवधि"),
+                "detail": _pick(
+                    lang,
+                    f"Transit Jupiter ({_sign_name(grp_j, 'en')}) & Saturn ({_sign_name(grp_s, 'en')}) activate Venus/Mars & Rashi axes across both charts.",
+                    f"গোচর বৃহস্পতি ({_sign_name(grp_j, 'bn')}) ও শনি ({_sign_name(grp_s, 'bn')}) উভয়ের শুক্র/মঙ্গল ও রাশি অক্ষকে সক্রিয় করছে।",
+                    f"गोचर गुरु ({_sign_name(grp_j, 'hi')}) व शनि ({_sign_name(grp_s, 'hi')}) दोनों कुंडलियों में शुक्र/मंगल व राशि अक्ष को सक्रिय कर रहे हैं।",
+                ),
+            }
+        )
+        joint_timing_windows = joint_timing_windows[:5]
+
     # Joint Progeny Check (bnn_childbirth_notes.pdf: Sun/Venus from Jupiter in 1,2,3,5,7,9,11)
     g_sun = int(g_raw["Sun"]["lon"] / 30.0) % 12 + 1
     g_ven = int(g_raw["Venus"]["lon"] / 30.0) % 12 + 1
@@ -345,6 +480,9 @@ def _bnn_couple_synastry(
     return {
         "synastry_score": cross_score,
         "links": links,
+        "relationship_nature_tags": nature_tags,
+        "bnn_jupiter_rounds": bnn_jupiter_rounds,
+        "joint_timing_windows": joint_timing_windows,
         "groom_marriage_insights": b_mar_insights,
         "bride_marriage_insights": g_mar_insights,
         "groom_love_insights": b_love_insights,
@@ -507,6 +645,29 @@ def _kp_person_marriage(data: dict[str, Any], placidus_cusps: list[float], lang:
         ),
     }[band]
 
+    star_is_retro = bool(raw.get(star_of_csl or "", {}).get("is_retro"))
+    if 2 in csl_sigs and 11 in csl_sigs and not star_is_retro:
+        reunion_note = _pick(
+            lang,
+            "Strong stability & patch-up potential (7th CSL activates 2 & 11; star lord direct).",
+            "দাম্পত্য স্থায়িত্ব ও পুনর্মিলন শক্তি প্রবল (৭ম CSL ২ ও ১১ ভাব সক্রিয়, নক্ষত্রপতি মার্গী)।",
+            "दांपत्य स्थायित्व व सुलह योग प्रबल (7वां CSL 2 व 11 भाव सक्रिय, नक्षत्र स्वामी मार्गी)।",
+        )
+    elif star_is_retro and (6 in csl_sigs or 12 in csl_sigs):
+        reunion_note = _pick(
+            lang,
+            "7th CSL is in star of a retrograde planet — conscious patience prevents unresolved separation triggers.",
+            "৭ম CSL বক্রী গ্রহের নক্ষত্রে — ভুল বোঝাবুঝি দ্রুত মিটিয়ে নেওয়াই স্থায়িত্বের চাবিকাঠি।",
+            "7वां CSL वक्री ग्रह के नक्षत्र में है — संवाद व धैर्य से अलगाव टालें।",
+        )
+    else:
+        reunion_note = _pick(
+            lang,
+            "Steady marital continuity supported through 2-7-11 dasha periods.",
+            "২-৭-১১ দশা সময়ে সম্পর্ক স্থায়ী ও মজবুত থাকে।",
+            "2-7-11 दशा अवधियों में वैवाहिक निरंतरता बनी रहती है।",
+        )
+
     return {
         "cusp7_sign": _sign_name(cusp_signs[6], lang),
         "cusp7_star_lord": _pl(c7_star, lang),
@@ -521,6 +682,7 @@ def _kp_person_marriage(data: dict[str, Any], placidus_cusps: list[float], lang:
         "meeting_channel_note": meeting_note,
         "partner_profession_note": prof_note,
         "risk_flags": risk_flags,
+        "reunion_stability_note": reunion_note,
         "verdict": verdict,
     }
 
@@ -583,14 +745,19 @@ def _d9_jaimini_synastry(boy_data: dict[str, Any], girl_data: dict[str, Any], la
 
     ul_cross_good = _dist(b_ul, g_asc) in (1, 5, 7, 9) or _dist(g_ul, b_asc) in (1, 5, 7, 9) or _dist(b_ul, g_ul) in (1, 5, 7, 9)
     dk_cross_good = _dist(b_dk_sign, g_dk_sign) in (1, 5, 7, 9, 3, 11)
+    g_moo_s = boy_data["rashi_idx"] + 1
+    b_moo_s = girl_data["rashi_idx"] + 1
+    groom_dk_bride_link = _dist(b_dk_sign, g_asc) in (1, 5, 7, 9) or _dist(b_dk_sign, b_moo_s) in (1, 5, 7, 9)
+    bride_dk_groom_link = _dist(g_dk_sign, b_asc) in (1, 5, 7, 9) or _dist(g_dk_sign, g_moo_s) in (1, 5, 7, 9)
 
     score = (
-        45
-        + (18 if lagna_good else 0)
+        40
+        + (16 if lagna_good else 0)
         + (14 if d9_good else 4)
         + (10 if d9_7_lord_good else 0)
         + (8 if ul_cross_good else 0)
-        + (5 if dk_cross_good else 0)
+        + (6 if dk_cross_good else 0)
+        + (6 if (groom_dk_bride_link or bride_dk_groom_link) else 0)
     )
 
     return {
@@ -608,6 +775,12 @@ def _d9_jaimini_synastry(boy_data: dict[str, Any], girl_data: dict[str, Any], la
         "bride_upapada": _sign_name(g_ul, lang),
         "groom_d9_7th_lord": f"{_pl(b_d9_7_lord, lang)} (D9 H{b_d9_7_lord_h}, {_sign_name(b_d9_7_lord_sign, lang)})",
         "bride_d9_7th_lord": f"{_pl(g_d9_7_lord, lang)} (D9 H{g_d9_7_lord_h}, {_sign_name(g_d9_7_lord_sign, lang)})",
+        "dk_partner_sync": _pick(
+            lang,
+            f"Darakaraka ↔ Partner Lagna/Moon sync: {'Active Karmic Trine/1-7' if (groom_dk_bride_link and bride_dk_groom_link) else ('Partial Bond' if (groom_dk_bride_link or bride_dk_groom_link) else 'Independent Paths')}.",
+            f"দারকারক ↔ জীবনসঙ্গীর লগ্ন/চন্দ্র: {'দৃঢ় কর্মিক ১-৫-৯/৭ সংযোগ' if (groom_dk_bride_link and bride_dk_groom_link) else ('আংশিক অনুকূল সংযোগ' if (groom_dk_bride_link or bride_dk_groom_link) else 'স্বতন্ত্র জীবনধারা')}।",
+            f"दारकारक ↔ साथी लग्न/चंद्र: {'प्रबल कर्मिक 1-5-9/7 योग' if (groom_dk_bride_link and bride_dk_groom_link) else ('आंशिक अनुकूल योग' if (groom_dk_bride_link or bride_dk_groom_link) else 'स्वतंत्र पथ')}।",
+        ),
         "ul_cross_good": ul_cross_good,
         "d9_venus_mars_distance": d9_dist,
         "d9_note": _pick(

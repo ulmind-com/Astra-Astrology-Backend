@@ -234,6 +234,43 @@ def test_kundli_matching_client_reference_benchmark():
     assert res.advanced_synastry["d9_jaimini"]["groom_d9_7th_lord"]
     assert "astro_vastu_remedies" in res.advanced_synastry["siddh_sutras"]
     assert "stri_or_putra_rin" in res.advanced_synastry["lal_kitab"]
+    assert "joint_timing_windows" in bnn_s and "bnn_jupiter_rounds" in bnn_s
+    assert bnn_s.get("relationship_nature_tags")
+    assert res.advanced_synastry["kp"]["groom"].get("reunion_stability_note")
+    assert res.advanced_synastry["d9_jaimini"].get("dk_partner_sync")
+
+
+def test_rajju_bhanga_neutralizes_rajju_and_graduated_verdict() -> None:
+    from app.services.astrology.doshas import assess_manglik
+    from app.services.astrology.kundli_matching_service import NAKSHATRAS, _evaluate_dosha_cancellations
+
+    clean_manglik = assess_manglik(
+        {"Mars": 2, "Sun": 2, "Saturn": 2, "Rahu": 2, "Ketu": 2, "Venus": 2}, 0, 0
+    )
+    # Magha (9, Leo/Sun, Antya Nadi, Pada Rajju) vs Moola (18, Sagittarius/Jupiter, Adi Nadi, Pada Rajju):
+    # Same Pada Rajju, mutual natural friend lords (Sun <-> Jupiter = 5), different Nadis!
+    assert NAKSHATRAS[9]["rajjoo"] == NAKSHATRAS[18]["rajjoo"]
+    boy_m = {
+        "rashi_info": {"num": 5, "lord": "Sun", "varna": "Kshatriya", "vashya": "Vanachara", "name_en": "Leo"},
+        "nak_info": NAKSHATRAS[9],
+        "nak_idx": 9,
+        "pada": 1,
+        "is_manglik": False,
+        "manglik": clean_manglik,
+    }
+    girl_m = {
+        "rashi_info": {"num": 9, "lord": "Jupiter", "varna": "Kshatriya", "vashya": "Manava", "name_en": "Sagittarius"},
+        "nak_info": NAKSHATRAS[18],
+        "nak_idx": 18,
+        "pada": 1,
+        "is_manglik": False,
+        "manglik": clean_manglik,
+    }
+    cancellations, _, flags = _evaluate_dosha_cancellations(boy_m, girl_m, lang="en")
+    rj = next(c for c in cancellations if c.dosha_name == "Rajju Dosha")
+    assert rj.is_present is True
+    assert rj.is_cancelled is True
+    assert flags["rajju_cancelled"] is True
 
 
 def test_vedha_three_way_and_degree_aware_vashya() -> None:

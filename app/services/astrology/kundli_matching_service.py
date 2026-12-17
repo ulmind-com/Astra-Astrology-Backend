@@ -1221,6 +1221,54 @@ def _calculate_dashakoot(boy_data: dict[str, Any], girl_data: dict[str, Any], la
         )
     )
 
+    if lang in ("bn", "hi"):
+        _dk_desc_i18n = {
+            "Dina": (
+                "স্বাস্থ্য, দীর্ঘায়ু ও দৈনন্দিন ভাগ্যোন্নতির সামঞ্জস্য নির্দেশ করে।",
+                "स्वास्थ्य, दीर्घायु और दैनिक सौभाग्य का सामंजस्य दर्शाता है।",
+            ),
+            "Gan": (
+                "মানসিক স্বভাব, সামাজিক দৃষ্টিভঙ্গি এবং অহংবোধের ভারসাম্য পরিমাপ করে।",
+                "मानसिक स्वभाव, सामाजिक दृष्टिकोण व अहं संतुलन मापता है।",
+            ),
+            "Yoni": (
+                "দাম্পত্য ঘনিষ্ঠতা ও জৈবিক সামঞ্জস্য নির্দেশ করে।",
+                "दांपत्य घनिष्ठता और जैविक अनुकूलता दर्शाता है।",
+            ),
+            "Rashi": (
+                "রাশিগত মানসিক ঐক্য ও বংশবিস্তার অনুকূলতা বিচার করে।",
+                "राशिगत भावनात्मक एकता और वंशवृद्धि की अनुकूलता जांचता है।",
+            ),
+            "Rasyadhipati": (
+                "রাশি-স্বামীর মৈত্রী ও যৌথ জীবনের বন্ধন বিচার করে।",
+                "राशि स्वामी की मित्रता व वैवाहिक स्थायित्व दर्शाता है।",
+            ),
+            "Rajjoo": (
+                "দাম্পত্যের দীর্ঘস্থায়িত্ব ও শারীরিক সুরক্ষা বিচারের প্রধান পরুথাম।",
+                "दांपत्य दीर्घायु और पारिवारिक सुरक्षा का प्रमुख पोरुथम है।",
+            ),
+            "Vedha": (
+                "দাম্পত্য জীবনে অপ্রত্যাশিত বাধা বা বিরুদ্ধতা আছে কি না তা নির্দেশ করে।",
+                "दांपत्य जीवन में अप्रत्याशित अड़चन या बाधा की जांच करता है।",
+            ),
+            "Vashya": (
+                "স্বামী-স্ত্রীর পারস্পরিক আকর্ষণ, শ্রদ্ধা ও প্রভাবের ভারসাম্য পরিমাপ করে।",
+                "पति-पत्नी के पारस्परिक आकर्षण और सम्मान का संतुलन मापता है।",
+            ),
+            "Mahendra": (
+                "সন্তানসুখ, বংশবৃদ্ধি ও দীর্ঘস্থায়ী পারিবারিক স্নেহ নির্দেশ করে।",
+                "संतान सुख, वंशवृद्धि और आजीवन लगाव को आशीर्वाद देता है।",
+            ),
+            "Stree Deergha": (
+                "সর্বাঙ্গীণ সমৃদ্ধি, ধনসঞ্চয় ও গৃহে শান্তি নিশ্চিত করে।",
+                "सर्वांगीण समृद्धि, धन-संचय और गृह शांति सुनिश्चित करता है।",
+            ),
+        }
+        _idx_lang = 0 if lang == "bn" else 1
+        for _dk_item in items:
+            if _dk_item.attribute in _dk_desc_i18n:
+                _dk_item.description = _dk_desc_i18n[_dk_item.attribute][_idx_lang]
+
     total_dashakoot = sum(item.received for item in items)
     porutham_count = sum(1 for item in items if item.received > 0)
     is_favorable = total_dashakoot >= 18.0
@@ -1254,14 +1302,14 @@ def _calculate_dashakoot(boy_data: dict[str, Any], girl_data: dict[str, Any], la
     )
 
 
-def _generate_avakahada_comparison(boy_data: dict[str, Any], girl_data: dict[str, Any]) -> list[AvakahadaAttributeItem]:
+def _generate_avakahada_comparison(boy_data: dict[str, Any], girl_data: dict[str, Any], lang: str = "en") -> list[AvakahadaAttributeItem]:
     """Generates the side-by-side 17-parameter Avakahada Chakra comparison matching page 2 of client report."""
     b_r = boy_data["rashi_info"]
     g_r = girl_data["rashi_info"]
     b_n = boy_data["nak_info"]
     g_n = girl_data["nak_info"]
 
-    return [
+    rows = [
         AvakahadaAttributeItem(attribute="Varna", male=b_r["varna"], female=g_r["varna"], description="Work disposition and spiritual inclination"),
         AvakahadaAttributeItem(attribute="Vashya", male=b_r["vashya"], female=g_r["vashya"], description="Mutual attraction and harmony"),
         AvakahadaAttributeItem(attribute="Yoni", male=b_n["yoni"].split()[0], female=g_n["yoni"].split()[0], description="Biological compatibility & intimacy"),
@@ -1279,6 +1327,30 @@ def _generate_avakahada_comparison(boy_data: dict[str, Any], girl_data: dict[str
         AvakahadaAttributeItem(attribute="Name Alphabet", male=boy_data["name_syllable"], female=girl_data["name_syllable"], description="Auspicious syllable for naming according to Nakshatra-pada"),
         AvakahadaAttributeItem(attribute="Paya", male=boy_data["paya"], female=girl_data["paya"], description="Metallic planetary pedestal (Gold, Silver, Copper, Iron)"),
     ]
+    if lang in ("bn", "hi"):
+        _av_i18n = {
+            "Varna": ("কর্মস্বভাব ও আধ্যাত্মিক প্রবণতা", "कार्य स्वभाव और आध्यात्मिक झुकाव"),
+            "Vashya": ("পারস্পরিক আকর্ষণ ও সামঞ্জস্য", "पारस्परिक आकर्षण व सामंजस्य"),
+            "Yoni": ("দাম্পত্য ও জৈবিক সামঞ্জস্য", "जैविक अनुकूलता व अंतरंगता"),
+            "Gan": ("আচার-আচরণ ও মানসিক প্রকৃতি", "स्वभाव और व्यावहारिक प्रकृति"),
+            "Nadi": ("শারীরিক স্বাস্থ্য ও জিনগত প্রাণশক্তি", "शारीरिक स्वास्थ्य व आनुवंशिक ऊर्जा"),
+            "Sign Lord": ("জন্মরাশির অধিপতি গ্রহ", "जन्म राशि के स्वामी ग्रह"),
+            "Nakshatra": ("জন্ম নক্ষত্র", "जन्म नक्षत्र"),
+            "Nakshatra Lord": ("জন্ম নক্ষত্রের বিংশোত্তরী পতি", "जन्म नक्षत्र के स्वामी ग्रह"),
+            "Charan": ("জন্ম নক্ষত্রের চরণ / পদ", "जन्म नक्षत्र का चरण / पद"),
+            "Yog": ("জন্মকালীন নিত্য যোগ", "जन्मकालीन नित्य योग"),
+            "Karan": ("তিথির অর্ধাংশ (করণ)", "तिथि का अर्ध भाग (करण)"),
+            "Tithi": ("জন্মকালীন চান্দ্র তিথি", "जन्मकालीन चंद्र तिथि"),
+            "Yunja": ("যুঞ্জা বিভাগ (পূর্ব/মধ্য/অন্ত্য)", "युंजा वर्ग (पूर्व, मध्य, अंत्य)"),
+            "Tatva": ("পঞ্চতত্ত্ব (অগ্নি/পৃথ্বী/বায়ু/জল)", "तत्व प्रकृति (अग्नि, पृथ्वी, वायु, जल)"),
+            "Name Alphabet": ("নক্ষত্র-পদ অনুযায়ী শুভ নামাক্ষর", "नक्षत्र-पद अनुसार शुभ नामाक्षर"),
+            "Paya": ("চান্দ্র পায়া (স্বর্ণ/রৌপ্য/তাম্র/লৌহ)", "पाया विवरण (स्वर्ण, रजत, ताम्र, लौह)"),
+        }
+        _li = 0 if lang == "bn" else 1
+        for _item in rows:
+            if _item.attribute in _av_i18n:
+                _item.description = _av_i18n[_item.attribute][_li]
+    return rows
 
 
 def _evaluate_dosha_cancellations(
@@ -1423,34 +1495,43 @@ def _evaluate_dosha_cancellations(
         )
     )
 
-    # 3. RAJJU DOSHA DETAILS
+    # 3. RAJJU DOSHA DETAILS & RAJJU BHANGA (Graha Maitri == 5 / Bhakoot & Nadi auspicious)
     b_rajjoo = b_nak["rajjoo"]
     g_rajjoo = g_nak["rajjoo"]
     has_rajju_dosha = (b_rajjoo == g_rajjoo)
     rajju_info = RAJJU_ANATOMY.get(b_rajjoo, {"part": "General", "impact": "Longevity of bond", "bn": "রজ্জু দোষ"})
 
+    maitri_r_bg = 5 if b_lord == g_lord else PLANET_FRIENDSHIP.get(b_lord, {}).get(g_lord, 0)
+    maitri_r_gb = 5 if b_lord == g_lord else PLANET_FRIENDSHIP.get(g_lord, {}).get(b_lord, 0)
+    rajju_cancelled = bool(
+        has_rajju_dosha
+        and (b_lord == g_lord or (maitri_r_bg == 5 and maitri_r_gb == 5))
+        and (not has_bhakoot_dosha or bhakoot_cancelled)
+        and (not has_nadi_dosha or nadi_cancelled)
+    )
+
     rajju_impact = (
-        ("রজ্জু দোষ অনুপস্থিত (উভয়ের রজ্জু ভিন্ন)।" if not has_rajju_dosha else rajju_info.get("bn", rajju_info["impact"]))
+        ("রজ্জু দোষ অনুপস্থিত (উভয়ের রজ্জু ভিন্ন)।" if not has_rajju_dosha else ("শাস্ত্রীয় রজ্জু দোষভঙ্গ (গ্রহ মৈত্রী ও ভকূট শুভ হওয়ায় অশুভত্ব প্রশমিত)।" if rajju_cancelled else rajju_info.get("bn", rajju_info["impact"])))
         if lang == "bn"
-        else ("रज्जू दोष अनुपस्थित है (दोनों की रज्जू भिन्न है)।" if not has_rajju_dosha else rajju_info.get("hi", rajju_info["impact"]))
+        else ("रज्जू दोष अनुपस्थित है (दोनों की रज्जू भिन्न है)।" if not has_rajju_dosha else ("शास्त्रीय रज्जू दोषभंग (ग्रह मैत्री व भकूट अनुकूल होने से दोष शांत)।" if rajju_cancelled else rajju_info.get("hi", rajju_info["impact"])))
         if lang == "hi"
-        else ("No negative impact (Different Rajjus)" if not has_rajju_dosha else rajju_info["impact"])
+        else ("No negative impact (Different Rajjus)" if not has_rajju_dosha else ("Rajju Dosha neutralized by strong Graha Maitri & Bhakoot/Nadi harmony." if rajju_cancelled else rajju_info["impact"]))
     )
 
     rajju_remedy = (
-        ("ভগবান শিব ও দেবী পার্বতীর পূজা এবং উমা-মহেশ্বর ব্রত পালন।" if has_rajju_dosha else "কোনো প্রতিকারের প্রয়োজন নেই।")
+        ("ভগবান শিব ও দেবী পার্বতীর পূজা এবং উমা-মহেশ্বর ব্রত পালন।" if (has_rajju_dosha and not rajju_cancelled) else "কোনো প্রতিকারের প্রয়োজন নেই।")
         if lang == "bn"
-        else ("भगवान शिव एवं माता पार्वती की पूजा तथा उमा-महेश्वर व्रत का पालन करें।" if has_rajju_dosha else "किसी उपाय की आवश्यकता नहीं है।")
+        else ("भगवान शिव एवं माता पार्वती की पूजा तथा उमा-महेश्वर व्रत का पालन करें।" if (has_rajju_dosha and not rajju_cancelled) else "किसी उपाय की आवश्यकता नहीं है।")
         if lang == "hi"
-        else ("Worship of Lord Shiva and Goddess Parvati (Om Uma-Maheshwaraya Namah)." if has_rajju_dosha else "None needed.")
+        else ("Worship of Lord Shiva and Goddess Parvati (Om Uma-Maheshwaraya Namah)." if (has_rajju_dosha and not rajju_cancelled) else "None needed.")
     )
 
     rajju_canc_reason = (
-        ("উভয়ের রজ্জু ভিন্ন হওয়ায় কোনো রজ্জু দোষ নেই; দীর্ঘায়ু নিশ্চিত।" if not has_rajju_dosha else f"উভয়েই {b_rajjoo} রজ্জুভুক্ত, যা দাম্পত্যের অঙ্গ সামঞ্জস্যকে প্রভাবিত করে।")
+        ("উভয়ের রজ্জু ভিন্ন হওয়ায় কোনো রজ্জু দোষ নেই; দীর্ঘায়ু নিশ্চিত।" if not has_rajju_dosha else ("রাশিপতির পরম মৈত্রী, শুভ ভকূট ও নাড়ী অনুকূল থাকায় রজ্জু দোষ ভঙ্গ হয়েছে।" if rajju_cancelled else f"উভয়েই {b_rajjoo} রজ্জুভুক্ত, যা দাম্পত্যের অঙ্গ সামঞ্জস্যকে প্রভাবিত করে।"))
         if lang == "bn"
-        else ("दोनों की रज्जू भिन्न होने से रज्जू दोष अनुपस्थित है; दांपत्य दीर्घायु सुरक्षित है।" if not has_rajju_dosha else f"दोनों {b_rajjoo} रज्जू से संबंधित हैं जो दांपत्य जीवन के अंग संतुलन को प्रभावित करती है।")
+        else ("दोनों की रज्जू भिन्न होने से रज्जू दोष अनुपस्थित है; दांपत्य दीर्घायु सुरक्षित है।" if not has_rajju_dosha else ("राशि स्वामी की पूर्ण मैत्री, शुभ भकूट व नाड़ी के कारण रज्जू दोष भंग हो गया है।" if rajju_cancelled else f"दोनों {b_rajjoo} रज्जू से संबंधित हैं जो दांपत्य जीवन के अंग संतुलन को प्रभावित करती है।"))
         if lang == "hi"
-        else ("Both partners belong to different Rajjus, ensuring long marital longevity." if not has_rajju_dosha else f"Both belong to {b_rajjoo} Rajju affecting {rajju_info['part']}.")
+        else ("Both partners belong to different Rajjus, ensuring long marital longevity." if not has_rajju_dosha else (f"Rajju Dosha ({b_rajjoo}) is classically cancelled by mutual sign-lord friendship (Maitri) and auspicious Bhakoot/Nadi alignment." if rajju_cancelled else f"Both belong to {b_rajjoo} Rajju affecting {rajju_info['part']}."))
     )
 
     rajju_detail = RajjuDoshaDetail(
@@ -1467,10 +1548,10 @@ def _evaluate_dosha_cancellations(
         DoshaCancellationInfo(
             dosha_name="Rajju Dosha",
             is_present=has_rajju_dosha,
-            is_cancelled=False,
+            is_cancelled=rajju_cancelled,
             cancellation_reason=rajju_canc_reason,
             shastra_citation="Muhurta Chintamani & Kalaprakasika",
-            severity="Strong" if has_rajju_dosha else "None",
+            severity="Strong" if (has_rajju_dosha and not rajju_cancelled) else "None",
             remedy=rajju_remedy,
         )
     )
@@ -1580,6 +1661,7 @@ def _evaluate_dosha_cancellations(
         "bhakoot_cancelled": bhakoot_cancelled,
         "nadi_cancelled": nadi_cancelled,
         "gana_cancelled": gana_cancelled,
+        "rajju_cancelled": rajju_cancelled,
     }
 
 
@@ -1840,7 +1922,7 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
 
     # Calculate Extensions & Dosha Cancellations first so verdict, forecast & compatibility stay 100% consistent
     dashakoot = _calculate_dashakoot(boy_data=boy_data, girl_data=girl_data, lang=payload.language)
-    avakahada = _generate_avakahada_comparison(boy_data=boy_data, girl_data=girl_data)
+    avakahada = _generate_avakahada_comparison(boy_data=boy_data, girl_data=girl_data, lang=payload.language)
     cancellations, rajju_detail, canc_flags = _evaluate_dosha_cancellations(
         boy_data=boy_data, girl_data=girl_data, lang=payload.language
     )
@@ -1849,6 +1931,7 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
     b_rajjoo = b_nak["rajjoo"]
     g_rajjoo = g_nak["rajjoo"]
     rajjoo_dosha = b_rajjoo == g_rajjoo
+    rajju_active = rajjoo_dosha and (not canc_flags.get("rajju_cancelled", False))
     rajjoo_text = "Yes" if rajjoo_dosha else "No"
 
     vedha_dosha = (b_nak_idx, g_nak_idx) in VEDHA_PAIRS
@@ -1863,40 +1946,44 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
     boy_m_text = "Manglik" if b_manglik else "Not a Manglik"
     girl_m_text = "Manglik" if g_manglik else "Not a Manglik"
 
+    b_papa_pre = boy_data["papasamya_score"]
+    g_papa_pre = girl_data["papasamya_score"]
+    papa_balanced_pre = round(abs(b_papa_pre.total_points - g_papa_pre.total_points), 2) <= 4.0
+
     nadi_active = (nadi_received < 8.0) and (not canc_flags["nadi_cancelled"])
     bhakoot_active = (bhakut_received < 7.0) and (not canc_flags["bhakoot_cancelled"])
     gana_active = (gana_received < 1.0) and (not canc_flags["gana_cancelled"])
 
-    is_compatible = (total_score >= 18.0) and manglik_match_bool and (not rajjoo_dosha) and (not nadi_active)
+    is_compatible = (total_score >= 18.0) and manglik_match_bool and (not rajju_active) and (not nadi_active)
 
-    if rajjoo_dosha or nadi_active or not manglik_match_bool or total_score < 18.0:
+    if rajju_active or nadi_active or not manglik_match_bool or total_score < 18.0:
         compatibility_grade = (
-            "সতর্কতা (দোষ বর্তমান)" if payload.language == "bn"
-            else "सतर्कता (दोष उपस्थित)" if payload.language == "hi"
-            else "Caution (Dosha Present)"
+            "সতর্কতা (নির্দিষ্ট প্রতিকার আবশ্যক)" if payload.language == "bn"
+            else "सतर्कता (विशेष उपाय आवश्यक)" if payload.language == "hi"
+            else "Caution (Specific Remedies Required)"
         )
-    elif total_score >= 28.0:
+    elif total_score >= 28.0 and (not vedha_dosha) and papa_balanced_pre and (not bhakoot_active):
         compatibility_grade = (
-            "উত্তম ও শ্রেষ্ঠ যোটক" if payload.language == "bn"
-            else "उत्तम एवं श्रेष्ठ मिलान" if payload.language == "hi"
+            "উত্তম ও শ্রেষ্ঠ যোটক (Excellent)" if payload.language == "bn"
+            else "उत्तम एवं श्रेष्ठ मिलान (Excellent)" if payload.language == "hi"
             else "Excellent"
         )
-    elif total_score >= 24.0:
+    elif total_score >= 24.0 and (not vedha_dosha) and papa_balanced_pre:
         compatibility_grade = (
-            "অত্যন্ত শুভ" if payload.language == "bn"
-            else "अत्यंत शुभ" if payload.language == "hi"
-            else "Very Good"
+            "অত্যন্ত শুভ (Good)" if payload.language == "bn"
+            else "अत्यंत शुभ (Good)" if payload.language == "hi"
+            else "Good"
         )
     else:
         compatibility_grade = (
-            "মধ্যম / শুভ (প্রতিকার সহায়ক)" if payload.language == "bn"
-            else "मध्यम / शुभ (उपाय सहायक)" if payload.language == "hi"
-            else "Average (Remedial Support)"
+            "নির্দিষ্ট প্রতিকার সহ এগোনো শুভ (Proceed with Remedies)" if payload.language == "bn"
+            else "विशिष्ट उपायों के साथ शुभ (Proceed with Remedies)" if payload.language == "hi"
+            else "Proceed with Specific Remedies"
         )
 
     active_blockers_en: list[str] = []
-    if rajjoo_dosha:
-        active_blockers_en.append("Rajju Dosha")
+    if rajju_active:
+        active_blockers_en.append("Uncancelled Rajju Dosha")
     if nadi_active:
         active_blockers_en.append("Uncancelled Nadi Dosha")
     if not manglik_match_bool:
@@ -2071,6 +2158,7 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
         nadi_active=nadi_active,
         bhakoot_active=bhakoot_active,
         gana_active=gana_active,
+        rajju_active=rajju_active,
         dasha_sandhi_present=sandhi_present,
         papa_balanced=papa_balanced,
     )
@@ -2123,6 +2211,7 @@ def _calculate_marriage_life_forecast(
     nadi_active: bool = False,
     bhakoot_active: bool = False,
     gana_active: bool = False,
+    rajju_active: bool = False,
     dasha_sandhi_present: bool = False,
     papa_balanced: bool = True,
 ) -> MarriageLifeForecast:
@@ -2288,7 +2377,7 @@ def _calculate_marriage_life_forecast(
     # Conflicts & Arguments
     gana_rec = koota_map.get("Gan", 6.0)
     eff_gana = 5.0 if (gana_rec < 1.0 and not gana_active) else gana_rec
-    base_conf = (eff_gana / 6.0) * 55.0 + (25.0 if doshas.manglik_match else 5.0) + (15.0 if not doshas.rajjoo_dosha else 5.0)
+    base_conf = (eff_gana / 6.0) * 55.0 + (25.0 if doshas.manglik_match else 5.0) + (15.0 if not rajju_active else 5.0)
     conf_sc = int(round(base_conf))
     conf_sc = max(30, min(95, conf_sc))
 
@@ -2345,8 +2434,8 @@ def _calculate_marriage_life_forecast(
             "en": "Financial harmony requires disciplined joint budgeting and transparent investments to safeguard against unforeseen expenses.",
         }
 
-    # Future & Longevity Together
-    base_fut = (total_score / 36.0) * 55.0 + (25.0 if not doshas.rajjoo_dosha else 5.0) + (15.0 if not doshas.vedha_dosha else 5.0)
+    # Future & Longevity Together (honors Rajju Bhanga)
+    base_fut = (total_score / 36.0) * 55.0 + (25.0 if not rajju_active else 5.0) + (15.0 if not doshas.vedha_dosha else 5.0)
     fut_sc = int(round(base_fut))
     fut_sc = max(35, min(98, fut_sc))
 
@@ -2367,7 +2456,7 @@ def _calculate_marriage_life_forecast(
 
     # Classical Remedies (Strictly synchronized with active/uncancelled doshas)
     remedies: list[str] = []
-    if doshas.rajjoo_dosha:
+    if rajju_active:
         remedies.append(
             "শ্রী গৌরী-শঙ্কর পূজা এবং মাঙ্গলিক সুরক্ষা প্রার্থনায় ওম উমা-মহেশ্বরায় নমঃ মন্ত্র জপ।"
             if lang == "bn"
