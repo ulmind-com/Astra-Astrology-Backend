@@ -699,6 +699,10 @@ class KPCalculateRequest(BaseModel):
     horary_number: int | None = Field(
         default=None, ge=1, le=249, description="Optional KP Horary Seed Number between 1 and 249"
     )
+    target_date: str | None = Field(
+        default=None,
+        description="Optional YYYY-MM-DD target date to evaluate running Dasha & transits at any past or future date",
+    )
 
 
 class KPPanchang(BaseModel):
@@ -1071,6 +1075,7 @@ class KPCalculateResponse(BaseModel):
     yogini_dasha: YoginiDashaSystem | None = None
     dasha_transit_synergy: DashaTransitSynergy | None = None
     dasha_life_timeline: list[DashaTimelineSegment] = Field(default_factory=list)
+    dasha_extensions: dict[str, Any] = Field(default_factory=dict)
 
     selected_language: str = "en"
     translations: dict[str, Any] = Field(default_factory=dict)

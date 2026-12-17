@@ -160,4 +160,146 @@ def test_dasha_calculation_multilingual():
         assert len(res.dasha_life_timeline) == 9
         assert res.dasha_life_timeline[0].theme != ""
 
+        # Verify zero raw English leakage in BN/HI verdicts
+        combined_text = " ".join(
+            [
+                res.yogini_dasha.verdict,
+                res.dasha_transit_synergy.synergy_verdict,
+                " ".join(p.functional_nature for p in res.personalized_dasha_phala),
+            ]
+        )
+        for leaked in ("Yogakaraka", "Favorable Upachaya", "Challenging Dusthana", "Neutral Transit", "Benefic"):
+            assert leaked not in combined_text
+
+
+def test_dasha_bv_raman_target_date_and_extensions():
+    """Validates BV Raman support, sidereal reset, target_date, 5th-tier Pran drilldown, and 9 dasha_extensions."""
+    base_lahiri = calculate_advanced_dasha(
+        KPCalculateRequest(
+            name="Target Test",
+            gender="male",
+            day=15,
+            month=8,
+            year=1995,
+            hour=14,
+            minute=30,
+            second=0,
+            place="Kolkata, India",
+            latitude=22.5726,
+            longitude=88.3639,
+            timezone=5.5,
+            ayanamsa="lahiri",
+            language="en",
+            target_date="2026-01-15",
+        )
+    )
+    raman_res = calculate_advanced_dasha(
+        KPCalculateRequest(
+            name="Target Test",
+            gender="male",
+            day=15,
+            month=8,
+            year=1995,
+            hour=14,
+            minute=30,
+            second=0,
+            place="Kolkata, India",
+            latitude=22.5726,
+            longitude=88.3639,
+            timezone=5.5,
+            ayanamsa="bv_raman",
+            language="en",
+            target_date="2035-06-15",
+        )
+    )
+    # Subsequent Lahiri call must match baseline exactly (no leaked sidereal mode from BV Raman)
+    after_lahiri = calculate_advanced_dasha(
+        KPCalculateRequest(
+            name="Target Test",
+            gender="male",
+            day=15,
+            month=8,
+            year=1995,
+            hour=14,
+            minute=30,
+            second=0,
+            place="Kolkata, India",
+            latitude=22.5726,
+            longitude=88.3639,
+            timezone=5.5,
+            ayanamsa="lahiri",
+            language="en",
+            target_date="2026-01-15",
+        )
+    )
+    assert after_lahiri.current_running_dasha.mahadasha == base_lahiri.current_running_dasha.mahadasha
+    assert after_lahiri.current_running_dasha.antardasha == base_lahiri.current_running_dasha.antardasha
+    assert after_lahiri.dasha_transit_synergy.md_transit_sign == base_lahiri.dasha_transit_synergy.md_transit_sign
+
+    # Verify target_date updates evaluated_date and dasha_extensions keys
+    ext = raman_res.dasha_extensions
+    assert ext.get("evaluated_date") == "15-06-2035"
+    expected_keys = {
+        "evaluated_date",
+        "kp_dba_activation",
+        "chara_dasha",
+        "kalachakra_dasha",
+        "ashtottari_dasha",
+        "mudda_dasha",
+        "lal_kitab_cycle_35",
+        "numerology_dasha",
+        "bnn_and_medical",
+        "dynamic_remedies",
+    }
+    assert expected_keys.issubset(ext.keys())
+    assert len(ext["kp_dba_activation"].get("roles", [])) == 3
+    assert len(ext["kp_dba_activation"].get("events", [])) >= 6
+    assert len(ext["chara_dasha"].get("periods", [])) >= 12
+    assert len(ext["kalachakra_dasha"].get("periods", [])) > 0
+    assert len(ext["ashtottari_dasha"].get("periods", [])) == 8
+    assert ext["kalachakra_dasha"].get("current_md")
+    assert ext["ashtottari_dasha"].get("current_md")
+    assert len(ext["mudda_dasha"].get("periods", [])) >= 9
+    assert len(ext["lal_kitab_cycle_35"].get("sequence", [])) == 9
+    assert ext["numerology_dasha"].get("mulank") is not None
+    assert ext["numerology_dasha"].get("md") is not None
+    assert ext["numerology_dasha"].get("ad") is not None
+    assert len(ext["numerology_dasha"].get("timeline", [])) >= 9
+    assert ext["dynamic_remedies"].get("md_beej_mantra") != ""
+
+    # Verify 5th-tier Pran drilldown under each Sookshma
+    sookshmas = raman_res.current_running_dasha.sookshma_periods
+    assert len(sookshmas) > 0
+    assert len(sookshmas[0].sub_periods) > 0
+
+
+def test_dasha_newborn_birth_pd_sookshma_alignment():
+    """Evaluated on birth date, newborn inside birth PD has valid non-shifted Sookshma & Pran spans."""
+    res = calculate_advanced_dasha(
+        KPCalculateRequest(
+            name="Newborn Native",
+            gender="female",
+            day=10,
+            month=5,
+            year=2025,
+            hour=9,
+            minute=20,
+            second=0,
+            place="Kolkata, India",
+            latitude=22.5726,
+            longitude=88.3639,
+            timezone=5.5,
+            ayanamsa="lahiri",
+            language="en",
+            target_date="2025-05-10",
+        )
+    )
+    rd = res.current_running_dasha
+    assert rd is not None
+    assert len(rd.sookshma_periods) >= 1
+    assert len(rd.sookshma_periods) <= 9
+    assert len(rd.pran_periods) >= 1
+    assert len(rd.pran_periods) <= 9
+
+
 
