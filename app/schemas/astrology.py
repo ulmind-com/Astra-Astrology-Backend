@@ -2406,7 +2406,15 @@ class FestivalItem(BaseModel):
     tithi: dict[str, str]
     tithi_window: str = ""
     category: Literal[
-        "major", "vrat", "jayanti", "ekadashi", "pradosh", "sankranti", "eclipse"
+        "major",
+        "vrat",
+        "jayanti",
+        "ekadashi",
+        "pradosh",
+        "sankranti",
+        "purnima",
+        "amavasya",
+        "eclipse",
     ]
     badge: dict[str, str]
     accent_color: str

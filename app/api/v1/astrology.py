@@ -1368,7 +1368,7 @@ async def get_festivals_endpoint(
     trad_norm = tradition if tradition in ("amanta", "purnimanta") else "amanta"
     ay_norm = (ayanamsa or "lahiri").lower()
     cache_key = (
-        f"ast:festivals:v3:{target_year}:{r_date.isoformat()}:"
+        f"ast:festivals:v4:{target_year}:{r_date.isoformat()}:"
         f"{round(latitude, 2)}:{round(longitude, 2)}:{timezone_name}:{ay_norm}:{trad_norm}:{int(include_all)}"
     )
 
@@ -1390,7 +1390,17 @@ async def get_festivals_endpoint(
     calendar_dict = await cached_fetch(cache_key, _compute_calendar, ttl_seconds=3600, l1_ttl_seconds=120)
     calendar_data = FestivalCalendarResponse.model_validate(calendar_dict)
 
-    valid_cats = ("major", "vrat", "jayanti", "ekadashi", "pradosh", "sankranti", "eclipse")
+    valid_cats = (
+        "major",
+        "vrat",
+        "jayanti",
+        "ekadashi",
+        "pradosh",
+        "sankranti",
+        "purnima",
+        "amavasya",
+        "eclipse",
+    )
     if category and category in valid_cats:
         if category == "ekadashi":
             filtered = [
@@ -1400,7 +1410,19 @@ async def get_festivals_endpoint(
         elif category == "sankranti":
             filtered = [
                 f for f in calendar_data.festivals
-                if f.category == "sankranti" or f.id in ("makar-sankranti", "pohela-boishakh")
+                if f.category == "sankranti" or f.id in ("makar-sankranti", "pohela-boishakh", "charak-puja")
+            ]
+        elif category == "purnima":
+            filtered = [
+                f for f in calendar_data.festivals
+                if f.category == "purnima"
+                or f.id in ("hanuman-jayanti", "holi", "guru-purnima", "raksha-bandhan", "kojagari-lakshmi-puja")
+            ]
+        elif category == "amavasya":
+            filtered = [
+                f for f in calendar_data.festivals
+                if f.category == "amavasya"
+                or f.id in ("mahalaya", "diwali", "kali-puja", "vat-savitri")
             ]
         else:
             filtered = [f for f in calendar_data.festivals if f.category == category]

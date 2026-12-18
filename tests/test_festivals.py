@@ -32,6 +32,13 @@ def test_festival_calculation_2026_drik_accuracy():
     assert by_id["mahalaya"].date == "2026-10-10"
     assert by_id["durga-puja"].date == "2026-10-19"
     assert "Sandhi Puja" in by_id["durga-puja"].muhurat["en"]
+    assert "Ashtami" in by_id["durga-puja"].parana["en"]
+    assert by_id["nil-shashthi"].date == "2026-04-13"
+    assert by_id["charak-puja"].date == "2026-04-14"
+    assert by_id["vat-savitri"].date == "2026-05-16"
+    assert by_id["vipattarini-vrat"].date in ("2026-07-18", "2026-07-21")
+    assert by_id["kali-puja"].date == "2026-11-08"
+    assert "Nishita Kaal" in by_id["kali-puja"].muhurat["en"]
     assert by_id["diwali"].date == "2026-11-08"
     assert by_id["chhath-puja"].date == "2026-11-15"
     assert by_id["gita-jayanti"].date == "2026-12-20"
@@ -66,6 +73,30 @@ def test_festival_calculation_2025_2027_and_ekadashi_eclipse():
     sankashtis = [f for f in f2027.values() if f.id.startswith("sankashti-")]
     assert len(sankashtis) >= 11
     assert all("Moonrise" in s.muhurat.get("en", "") for s in sankashtis)
+
+    vinayakas = [f for f in f2027.values() if f.id.startswith("vinayaka-")]
+    assert len(vinayakas) >= 11
+    assert all("Madhyahna" in v.muhurat.get("en", "") for v in vinayakas)
+
+    masik_shiv = [f for f in f2027.values() if f.id.startswith("shivaratri-")]
+    assert len(masik_shiv) >= 11
+    assert all("Nishita Kaal" in m.muhurat.get("en", "") for m in masik_shiv)
+
+    purnimas = [
+        f for f in f2027.values()
+        if f.category == "purnima"
+        or f.id in ("hanuman-jayanti", "holi", "guru-purnima", "raksha-bandhan", "kojagari-lakshmi-puja")
+    ]
+    assert len(purnimas) >= 12
+    assert all("lemon" in p.remedy.get("en", "").lower() for p in f2027.values() if p.category == "purnima")
+
+    amavasyas = [
+        f for f in f2027.values()
+        if f.category == "amavasya"
+        or f.id in ("mahalaya", "diwali", "vat-savitri")
+    ]
+    assert len(amavasyas) >= 12
+    assert all("Ashwattha" in a.remedy.get("en", "") for a in f2027.values() if a.category == "amavasya")
 
     eclipses_2026 = [f for f in calculate_festivals_for_year(2026) if f.category == "eclipse"]
     assert len(eclipses_2026) == 4
@@ -112,6 +143,14 @@ async def test_festivals_api_endpoints():
         resp_ek = await client.get("/api/v1/astrology/festivals?year=2026&category=ekadashi")
         assert resp_ek.status_code == 200
         assert resp_ek.json()["data"]["total_count"] >= 24
+
+        resp_pu = await client.get("/api/v1/astrology/festivals?year=2026&category=purnima")
+        assert resp_pu.status_code == 200
+        assert resp_pu.json()["data"]["total_count"] >= 12
+
+        resp_am = await client.get("/api/v1/astrology/festivals?year=2026&category=amavasya")
+        assert resp_am.status_code == 200
+        assert resp_am.json()["data"]["total_count"] >= 12
 
         resp_up = await client.get(
             "/api/v1/astrology/festivals/upcoming?ref_date=2026-11-19&limit=5"
