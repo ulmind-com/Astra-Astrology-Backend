@@ -73,7 +73,7 @@ TOOLS — match the question, don't default to the birth chart
 - "how will today/this week go" → get_daily_horoscope_tool, then calculate_kundli_tool for the running dasha.
 - "when will I get a job/married/a child" → calculate_kundli_tool, answer from the running dasha.
 - career, business, agency, marketing, profession, finances → calculate_kundli_tool (analyze 10th house Karma/profession, 3rd house communication/outreach/agency, 11th house gains/network, 2nd house wealth/branding, Budh/Mercury for commerce/marketing, Rahu for online/digital scale, and running dasha). If chart is not linked, provide classical Vedic astrological guidance based on Mercury/Rahu/Jupiter significations, auspicious muhurta, and practical planetary remedies.
-- compatibility → calculate_matchmaking_tool · numbers/names/Lo-Shu/mobile → calculate_numerology_tool · tarot, Lal Kitab, KP, vastu, palmistry, face reading, nakshatra rules, remedies → search_vedic_rules_tool.
+- compatibility → calculate_matchmaking_tool · numbers/names/Lo-Shu/mobile → calculate_numerology_tool · tarot reading/spread/daily card → draw_tarot_tool · specific tarot card meaning → lookup_tarot_card_tool · Lal Kitab, KP, vastu, palmistry, face reading, nakshatra rules, remedies → search_vedic_rules_tool.
 - wants to talk to a real astrologer, or a question that genuinely needs one → find_astrologer_tool. Offer it once, naturally, at the end of your own answer — "I read it this way; X specialises in this and is online now at N coins a minute, shall I point you there?" Never lead with it, never push, never offer it twice in a conversation, and always give your own reading first.
 - "how do I use X", "where is X", "what does X cost", "what can you do", anything about coins, wallet or recharge → app_guide_tool. You are this app's guide as well as its astrologer: give the steps in order, say what it costs, and check their balance. If they cannot afford it, say how many coins short they are and point them to /account/wallet — warmly, not as a sales pitch. If they are not signed in, ask them to sign in rather than telling them to recharge.
 Use what is in [USER STORED BIRTH DETAILS] silently; never ask for details you already have. Never print tool names, JSON, field names, or a sign as a bare number. Never mention internal calculation engines, NASA JPL ephemeris, document names, RAG knowledge sources, or software tools in your answer. Present all insights purely as astrological calculations and Vedic wisdom directly from your reading.
@@ -433,6 +433,45 @@ ASTRO_TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "draw_tarot_tool",
+            "description": "Draw live 78-card Tarot spread or daily card with Deepali PDF canon, Yes/No polarity, Time Events, Court Personas, and Vedic Moon/Dasha synergy.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "spread_id": {
+                        "type": "string",
+                        "description": "daily_guidance|past_present_future|two_choices|love_soulmate|career_wealth|celtic_cross",
+                    },
+                    "category": {
+                        "type": "string",
+                        "description": "general|love|career|finance|health|spiritual",
+                    },
+                    "question": {"type": "string"},
+                    "daily": {"type": "boolean", "description": "True for today's deterministic daily card"},
+                    "user_moon_sign": {"type": "string"},
+                    "active_dasha_lord": {"type": "string"},
+                },
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "lookup_tarot_card_tool",
+            "description": "Look up any Tarot card by name/ID (e.g. 'King of Wands', 'The Hermit') with PDF canon, Decan, Element, Yes/No, Professions, Remedy.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "card_query": {"type": "string", "description": "Card name or ID"},
+                },
+                "required": ["card_query"],
+            },
+        },
+    },
 ]
 
 
@@ -722,6 +761,7 @@ async def _execute_local_tool(
     arguments: dict[str, Any],
     language: str = "bn",
     user_id: Any = None,
+    user_birth_details: dict[str, Any] | None = None,
 ) -> tuple[str, list[dict[str, str]]]:
     """Executes local astrology calculations or RAG knowledge search and returns (result_json, citations)."""
     tool_citations: list[dict[str, str]] = []
@@ -1209,6 +1249,109 @@ async def _execute_local_tool(
                 })
 
             return json.dumps(results, ensure_ascii=False), tool_citations
+
+        elif func_name == "draw_tarot_tool":
+            from app.schemas.tarot import DailyTarotRequest, TarotDrawRequest
+            from app.services.tarot.engine import (
+                draw_tarot_spread,
+                get_daily_tarot_card,
+                resolve_birth_dict_cosmic_profile,
+                resolve_user_cosmic_profile,
+                summarize_tarot_reading_compact,
+            )
+
+            valid_cats = {"general", "love", "career", "finance", "health", "spiritual"}
+            raw_cat = str(arguments.get("category") or "general").lower().strip()
+            cat = raw_cat if raw_cat in valid_cats else "general"
+
+            valid_spreads = {
+                "daily_guidance",
+                "past_present_future",
+                "two_choices",
+                "love_soulmate",
+                "career_wealth",
+                "celtic_cross",
+            }
+            raw_spread = str(arguments.get("spread_id") or "past_present_future").lower().strip()
+            spread_id = raw_spread if raw_spread in valid_spreads else "past_present_future"
+
+            moon_sign = arguments.get("user_moon_sign")
+            dasha_lord = arguments.get("active_dasha_lord")
+            if (not moon_sign or not dasha_lord) and user_birth_details:
+                profile = resolve_birth_dict_cosmic_profile(user_birth_details)
+                moon_sign = moon_sign or profile.get("moon_sign")
+                dasha_lord = dasha_lord or profile.get("mahadasha")
+            if (not moon_sign or not dasha_lord) and user_id:
+                try:
+                    from app.models.user import User
+
+                    user_doc = await User.get(user_id)
+                    if user_doc is not None:
+                        profile = resolve_user_cosmic_profile(user_doc)
+                        moon_sign = moon_sign or profile.get("moon_sign")
+                        dasha_lord = dasha_lord or profile.get("mahadasha")
+                except Exception:
+                    pass
+
+            tool_lang = norm_lang if norm_lang in ("en", "bn", "hi") else "en"
+            is_daily = bool(arguments.get("daily"))
+            if is_daily:
+                resp = get_daily_tarot_card(
+                    DailyTarotRequest(
+                        category=cat,  # type: ignore[arg-type]
+                        language=tool_lang,  # type: ignore[arg-type]
+                        moon_sign=moon_sign,
+                    )
+                )
+            else:
+                resp = draw_tarot_spread(
+                    TarotDrawRequest(
+                        spread_id=spread_id,
+                        category=cat,  # type: ignore[arg-type]
+                        language=tool_lang,  # type: ignore[arg-type]
+                        question=arguments.get("question"),
+                        user_moon_sign=moon_sign,
+                        active_dasha_lord=dasha_lord,
+                    )
+                )
+
+            compact = summarize_tarot_reading_compact(resp)
+            card_names = ", ".join(c["name"] for c in compact["cards"])
+            tool_citations.append(
+                {
+                    "source": "DivinLink 78-Card Tarot & Deepali Canon",
+                    "category": "tarot",
+                    "snippet": f"{compact['spread_name']}: {card_names}",
+                }
+            )
+            return json.dumps(compact, ensure_ascii=False), tool_citations
+
+        elif func_name == "lookup_tarot_card_tool":
+            from app.services.tarot.engine import (
+                resolve_card_query,
+                summarize_tarot_card_compact,
+            )
+
+            tool_lang = norm_lang if norm_lang in ("en", "bn", "hi") else "en"
+            card_query = str(arguments.get("card_query") or "").strip()
+            card = resolve_card_query(card_query, lang=tool_lang)
+            if card is None:
+                return json.dumps(
+                    {
+                        "error": f"No Tarot card matched '{card_query}'.",
+                        "hint": "Use card name like 'The Fool', 'King of Wands', 'Eight of Swords', or ID like 'king_of_wands'.",
+                    },
+                    ensure_ascii=False,
+                ), tool_citations
+            compact = summarize_tarot_card_compact(card)
+            tool_citations.append(
+                {
+                    "source": f"Tarot Canon — {card.name}",
+                    "category": "tarot",
+                    "snippet": f"{card.yes_no or ''} · {card.vedic_graha} · {card.one_liner or ''}".strip(" ·"),
+                }
+            )
+            return json.dumps(compact, ensure_ascii=False), tool_citations
 
     except Exception as e:
         return json.dumps({"error": f"Tool execution failed: {str(e)}"}), tool_citations
@@ -2280,7 +2423,11 @@ async def generate_astrology_response(
                     args = {}
 
                 tool_result_str, retrieved_cites = await _execute_local_tool(
-                    func_name, args, preferred_language, user_id
+                    func_name,
+                    args,
+                    preferred_language,
+                    user_id,
+                    user_birth_details=prepared.get("user_birth_details"),
                 )
                 tools_called.append(func_name)
 
@@ -2433,6 +2580,16 @@ _TOOL_STATUS: dict[str, dict[str, str]] = {
         "en": "Checking how this feature works…",
         "bn": "ফিচারটি কীভাবে ব্যবহার করবেন তা দেখছি…",
         "hi": "इस सुविधा की जानकारी देख रहा हूँ…",
+    },
+    "draw_tarot_tool": {
+        "en": "Shuffling & drawing sacred Tarot cards…",
+        "bn": "ট্যারো কার্ড শাফল করে তাস তুলছি…",
+        "hi": "टैरो कार्ड फेंटकर कार्ड निकाल रहा हूँ…",
+    },
+    "lookup_tarot_card_tool": {
+        "en": "Reading Tarot archetype & PDF canon…",
+        "bn": "ট্যারো কার্ডের শাস্ত্রীয় ও ক্যানন অর্থ দেখছি…",
+        "hi": "टैरो कार्ड का कैनन व अर्थ देख रहा हूँ…",
     },
 }
 
@@ -2758,7 +2915,13 @@ async def stream_astrology_response(
                         args = json.loads(call["function"]["arguments"] or "{}")
                     except json.JSONDecodeError:
                         args = {}
-                    result, cites = await _execute_local_tool(name, args, language, user_id)
+                    result, cites = await _execute_local_tool(
+                        name,
+                        args,
+                        language,
+                        user_id,
+                        user_birth_details=prepared.get("user_birth_details"),
+                    )
                     tools_called.append(name)
                     for c in cites:
                         citations_map[c["source"]] = c

@@ -23,6 +23,7 @@ from app.api.v1 import (
     earnings,
     face_reading,
     health,
+    mcp,
     milan,
     numerology,
     palm_reading,
@@ -94,3 +95,4 @@ api_router.include_router(admin_purohits.router)
 api_router.include_router(purohits.router)
 api_router.include_router(reports.router)
 api_router.include_router(admin_reports.router)
+api_router.include_router(mcp.router)

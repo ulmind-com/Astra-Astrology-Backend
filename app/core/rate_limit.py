@@ -33,6 +33,9 @@ ROUTE_RULES: dict[str, WindowRule] = {
     "/api/v1/purohits/applications/upload-document": WindowRule(max_requests=5, window_seconds=60),
     # Opens a Razorpay order each time; POST-only path so order polling is not limited.
     "/api/v1/reports/checkout": WindowRule(max_requests=10, window_seconds=60),
+    # External AI clients (Claude, Cursor, ChatGPT, Antigravity) calling DivinLink MCP.
+    "/api/v1/mcp": WindowRule(max_requests=60, window_seconds=60),
+    "/.well-known/mcp.json": WindowRule(max_requests=60, window_seconds=60),
 }
 
 DEFAULT_AUTH_RULE = WindowRule(max_requests=30, window_seconds=60)
