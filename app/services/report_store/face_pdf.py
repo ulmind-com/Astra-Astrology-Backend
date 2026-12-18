@@ -352,3 +352,101 @@ def generate_face_reading_pdf(
         f"DivinLink मुख पठन | {subject_name} | 478-बिंदु सामुद्रिक इंजन द्वारा निर्मित",
     )
     return pdf.finish(footer)
+
+
+def generate_couple_face_pdf(
+    match_data: dict[str, Any],
+    *,
+    partner_a_name: str = "Partner A",
+    partner_b_name: str = "Partner B",
+    lang: str = "en",
+) -> bytes:
+    """Build A4 Couple Mukha Milan (Bilateral Physiognomic Synastry) PDF Dossier."""
+    from app.services.report_store.pdf_helpers import (
+        draw_cover_summary_box,
+        kv_box,
+        safe_esc,
+    )
+
+    norm_lang = lang if lang in ("en", "bn", "hi") else "en"
+    pdf = ReportPdf(norm_lang)
+
+    overall = round(float(match_data.get("overall_compatibility_score") or 0), 1)
+    comm = round(float(match_data.get("communication_harmony_score") or 0), 1)
+    dest = round(float(match_data.get("destiny_alignment_score") or 0), 1)
+    harm = bool(match_data.get("is_harmonious", True))
+
+    page, batch = pdf.new_page()
+    y = pdf.banner(
+        page,
+        batch,
+        "DIVINLINK COUPLE MUKHA MILAN SYNASTRY DOSSIER",
+        _t(
+            norm_lang,
+            f"Mukha Milan Report — {partner_a_name} & {partner_b_name}",
+            f"যুগল মুখ মিলন (Mukha Milan) — {partner_a_name} ও {partner_b_name}",
+            f"युगल मुख मिलन रिपोर्ट — {partner_a_name} एवं {partner_b_name}",
+        ),
+        _t(
+            norm_lang,
+            "Samudrika Bilateral Geometry, Pancha Mahabhuta Synergy & Marital Harmony",
+            "সামুদ্রিক শাস্ত্রীয় মুখাবয়ব জ্যামিতি, পঞ্চ মহাভূত সংহতি ও দাম্পত্য সামঞ্জস্য",
+            "सामुद्रिक मुखाकृति ज्यामिति, पंच महाभूत समन्वय एवं दांपत्य सामंजस्य",
+        ),
+    )
+
+    meta_rows = [
+        (_t(norm_lang, "Couple", "যুগল", "युगल"), f"{partner_a_name} & {partner_b_name}"),
+        (_t(norm_lang, "Overall Harmony", "সার্বিক মিলন স্কোর", "कुल सामंजस्य"), f"{overall}% ({'Harmonious' if harm else 'Requires Conscious Alignment'})"),
+        (_t(norm_lang, "Communication Harmony", "যোগাযোগ সামঞ্জস্য", "संवाद सामंजस्य"), f"{comm}%"),
+        (_t(norm_lang, "Destiny Alignment", "ভাগ্য ও জীবনপথ মেলবন্ধন", "भाग्य संरेखण"), f"{dest}%"),
+        (_t(norm_lang, "Elemental Pairing", "তত্ত্বগত যুগল", "तत्व युगल"), f"{match_data.get('partner_a_element', '—')} + {match_data.get('partner_b_element', '—')}"),
+        (_t(norm_lang, "Date", "তারিখ", "तिथि"), today(norm_lang)),
+    ]
+    draw_cover_summary_box(pdf, page, batch, y, meta_rows, height=146)
+    batch.flush()
+
+    parts: list[str] = []
+    strengths = match_data.get(f"strengths_{norm_lang}") or match_data.get("strengths_en") or []
+    challenges = match_data.get(f"challenges_{norm_lang}") or match_data.get("challenges_en") or []
+    advice = str(match_data.get(f"harmonizing_advice_{norm_lang}") or match_data.get("harmonizing_advice_en") or "")
+
+    parts.append(
+        f"<h2>{safe_esc(_t(norm_lang, '1. Bilateral Compatibility Scorecard', '১. দ্বিপাক্ষিক মুখ মিলন স্কোরকার্ড', '1. द्विपक्षीय मुख मिलन स्कोरकार्ड'), norm_lang)}</h2>"
+        + table(
+            ["Metric", "Score %", "Element / Note"],
+            [
+                [_t(norm_lang, "Overall Compatibility", "সার্বিক সামঞ্জস্য", "समग्र अनुकूलता"), f"<b>{overall}%</b>", "Harmonious" if harm else "Needs Tuning"],
+                [_t(norm_lang, "Communication & Expression", "কথা ও ভাব বিনিময়", "संवाद एवं अभिव्यक्ति"), f"<b>{comm}%</b>", "Eyebrow, Eye & Lip Balance"],
+                [_t(norm_lang, "Destiny & Longevity Bond", "ভাগ্য ও স্থায়িত্ব", "भाग्य व स्थिरता"), f"<b>{dest}%</b>", f"{match_data.get('partner_a_element', '')} + {match_data.get('partner_b_element', '')}"],
+            ],
+        )
+    )
+
+    if strengths:
+        parts.append(
+            f"<h3>{safe_esc(_t(norm_lang, '2. Relationship Strengths', '২. সম্পর্কের ইতিবাচক দিক', '2. संबंध के सकारात्मक पक्ष'), norm_lang)}</h3>"
+            + bullets([safe_esc(s, norm_lang) for s in strengths])
+        )
+    if challenges:
+        parts.append(
+            f"<h3>{safe_esc(_t(norm_lang, '3. Areas Needing Mindful Harmony', '৩. সতর্কতা ও সমন্বয়ের ক্ষেত্র', '3. सावधानी एवं समन्वय क्षेत्र'), norm_lang)}</h3>"
+            + bullets([safe_esc(c, norm_lang) for c in challenges])
+        )
+    if advice:
+        parts.append(
+            kv_box(
+                _t(norm_lang, "4. Harmonizing Vedic Counsel", "৪. সামঞ্জস্য বৃদ্ধির পরামর্শ", "4. सामंजस्य बढ़ाने के उपाय"),
+                [(_t(norm_lang, "Advice", "পরামর্শ", "परामर्श"), advice)],
+                norm_lang,
+            )
+        )
+
+    pdf.story("".join(parts))
+    footer = _t(
+        norm_lang,
+        f"DivinLink Mukha Milan | {partner_a_name} & {partner_b_name}",
+        f"DivinLink যুগল মুখ মিলন | {partner_a_name} ও {partner_b_name}",
+        f"DivinLink युगल मुख मिलन | {partner_a_name} एवं {partner_b_name}",
+    )
+    return pdf.finish(footer)

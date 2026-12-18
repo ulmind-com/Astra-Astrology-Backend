@@ -1,9 +1,11 @@
 """FastAPI router for Tarot Card Reading and Chrono-Astrological Resonance Engine."""
 
-from typing import Literal
+import asyncio
+from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 from loguru import logger
+from pydantic import BaseModel, Field
 
 from app.api.dependencies import CurrentUser, OptionalUser
 from app.api.v1.astrology import finalize_feature_charge, prepare_feature_charge
@@ -253,6 +255,41 @@ async def get_profile_resonance_endpoint(
         message="Cosmic resonance resolved.",
         data=TarotProfileResonanceResponse(**prof),
     )
+
+
+class TarotPdfRequest(BaseModel):
+    draw_data: dict[str, Any] | None = None
+    draw_request: TarotDrawRequest | None = None
+    subject_name: str = Field(default="Seeker", max_length=80)
+    language: Literal["en", "bn", "hi"] = "en"
+
+
+@router.post(
+    "/pdf",
+    response_class=Response,
+    summary="Generate complete A4 Tarot Spread & Remedial PDF Dossier",
+)
+async def generate_tarot_pdf_endpoint(
+    payload: TarotPdfRequest,
+    user: OptionalUser = None,
+) -> Response:
+    from app.services.report_store.pdf_helpers import pdf_response
+    from app.services.report_store.tarot_pdf import generate_tarot_pdf
+
+    data = payload.draw_data
+    if data is None and payload.draw_request is not None:
+        req = payload.draw_request.model_copy(update={"language": payload.language})
+        data = draw_tarot_spread(req).model_dump(mode="json")
+    if not data:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Draw cards first or provide tarot draw_request.",
+        )
+    subj = payload.subject_name or (getattr(user, "full_name", None) if user else None) or "Seeker"
+    pdf_bytes = await asyncio.to_thread(
+        generate_tarot_pdf, data, subject_name=subj, lang=payload.language
+    )
+    return pdf_response(pdf_bytes, "Tarot", subj)
 
 
 @router.get(

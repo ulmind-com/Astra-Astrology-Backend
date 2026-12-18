@@ -656,6 +656,35 @@ async def generate_face_pdf_endpoint(
     return _face_pdf_response(pdf_bytes, subject)
 
 
+class CoupleFacePdfRequest(BaseModel):
+    match_data: dict[str, Any]
+    partner_a_name: str = Field(default="Partner A", max_length=60)
+    partner_b_name: str = Field(default="Partner B", max_length=60)
+    language: Literal["en", "bn", "hi"] = "en"
+
+
+@router.post(
+    "/couple-match/pdf",
+    response_class=Response,
+    summary="Generate A4 Couple Mukha Milan Physiognomy Synastry PDF Dossier",
+)
+async def generate_couple_face_pdf_endpoint(
+    payload: CoupleFacePdfRequest,
+    user: CurrentUser,
+) -> Response:
+    from app.services.report_store.face_pdf import generate_couple_face_pdf
+    from app.services.report_store.pdf_helpers import pdf_response
+
+    pdf_bytes = await asyncio.to_thread(
+        generate_couple_face_pdf,
+        payload.match_data,
+        partner_a_name=payload.partner_a_name,
+        partner_b_name=payload.partner_b_name,
+        lang=payload.language,
+    )
+    return pdf_response(pdf_bytes, "MukhaMilan", f"{payload.partner_a_name}_{payload.partner_b_name}")
+
+
 @router.get(
     "/{reading_id}/pdf",
     response_class=Response,
