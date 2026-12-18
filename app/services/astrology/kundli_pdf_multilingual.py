@@ -1542,12 +1542,16 @@ def build_multilingual_kundli_pdf(
             kak_l = gp.get("kakshya_lord_bn" if is_bn else "kakshya_lord_hi") or gp.get("kakshya_lord", "")
             kak_b = gp.get("kakshya_has_bindu")
             kak_txt = f"{kak_l} ({'✓' if kak_b else '×'})" if kak_b is not None and kak_l else kak_l
+            murti_txt = gp.get("murti_bn" if is_bn else "murti_hi") or gp.get("murti", "")
+            tara_txt = gp.get("tara_name") or ""
             comb_tag = (" · অস্ত" if is_bn else " · अस्त") if gp.get("is_combust") else ""
             ret_tag = " (R)" if gp.get("is_retrograde") else ""
             eff = gp.get("effect_bn" if is_bn else "effect_hi") or gp.get("effect_en", "")
+            sub_info = " · ".join(x for x in (dig + comb_tag, murti_txt) if x)
+            sub_kak = " · ".join(x for x in (kak_txt, tara_txt) if x)
             g_rows.append(
-                f"<tr><td><b>{_esc(p_nm)}{ret_tag}</b><br/><small>{_esc(dig)}{comb_tag}</small></td>"
-                f"<td>{_esc(s_nm)} {gp.get('degree_in_sign', '')}°<br/><small>{_esc(kak_txt)}</small></td>"
+                f"<tr><td><b>{_esc(p_nm)}{ret_tag}</b><br/><small>{_esc(sub_info)}</small></td>"
+                f"<td>{_esc(s_nm)} {gp.get('degree_in_sign', '')}°<br/><small>{_esc(sub_kak)}</small></td>"
                 f"<td>H{gp.get('house_from_lagna', '')}/H{gp.get('house_from_moon', '')}</td>"
                 f"<td><b>{gp.get('bav_bindus', '-')}</b></td><td>{_esc(gp.get('result', ''))} ({_esc(ved)})</td>"
                 f"<td class='left'>{_esc(eff)}</td></tr>"
@@ -1555,16 +1559,35 @@ def build_multilingual_kundli_pdf(
         tara_info = gochar.get("tara_bala") or {}
         tara_box = ""
         if tara_info:
-            ch_flag = f" | <b style='color:#9b1c1c;'>{_esc(tara_info.get('chandrashtama_note', ''))}</b>" if tara_info.get("chandrashtama") else ""
+            ch_flag = (
+                f" | <b style='color:#9b1c1c;'>{_esc(tara_info.get('chandrashtama_note', ''))}</b>"
+                if tara_info.get("chandrashtama")
+                else (
+                    f" | <b>{'আসন্ন চন্দ্রাষ্টম:' if is_bn else 'आगामी चंद्राष्टम:'}</b> {_esc(tara_info.get('next_chandrashtama_start', ''))} → {_esc(tara_info.get('next_chandrashtama_end', ''))}"
+                    if tara_info.get("next_chandrashtama_start")
+                    else ""
+                )
+            )
             tara_box = (
                 f"<div class='box'><b>{'আজকের তারাবল ও চন্দ্র নক্ষত্র:' if is_bn else 'दैनिक ताराबल एवं चंद्र नक्षत्र:'}</b> "
                 f"{_esc(tara_info.get('birth_nakshatra_name', ''))} → {_esc(tara_info.get('current_moon_nakshatra_name', ''))} "
                 f"(<b>{_esc(tara_info.get('tara_name', ''))}</b> · {_esc(tara_info.get('status_label', ''))}) — "
                 f"{_esc(tara_info.get('guidance', ''))}{ch_flag}</div>"
             )
+        syn_loc = gochar.get("dasha_gochar_synergy") or {}
+        syn_box = ""
+        if syn_loc:
+            syn_box = (
+                f"<div class='box'><b>{'দশা × গোচর সমন্বয়' if is_bn else 'दशा × गोचर समन्वय'} "
+                f"({_esc(syn_loc.get('mahadasha_lord_local', ''))}–{_esc(syn_loc.get('antardasha_lord_local', ''))}):</b> "
+                f"<b>{_esc(syn_loc.get('quadrant_label', ''))}</b> "
+                f"({syn_loc.get('synergy_score', 0)}% · {'দশা' if is_bn else 'दशा'} {syn_loc.get('dasha_score', 0)}% / {'গোচর' if is_bn else 'गोचर'} {syn_loc.get('gochar_score', 0)}%) — "
+                f"{_esc(syn_loc.get('verdict_summary', ''))}</div>"
+            )
         _queue_html(f"""
         <h2 class="ph">{'নবগ্রহ গোচর ফল, বেধ, কক্ষ্যা ও অষ্টকবর্গ' if is_bn else 'नवग्रह गोचर फल, वेध, कक्ष्या व अष्टकवर्ग'}</h2>
         {tara_box}
+        {syn_box}
         <table>
           <tr><th>{'গ্রহ ও বল' if is_bn else 'ग्रह व स्थिति'}</th><th>{'গোচর রাশি ও কক্ষ্যা' if is_bn else 'राशि व कक्ष्या'}</th>
               <th>{'লগ্ন/চন্দ্র' if is_bn else 'लग्न/चंद्र'}</th><th>{'বিন্দু' if is_bn else 'बिंदु'}</th>
@@ -1681,6 +1704,38 @@ def build_multilingual_kundli_pdf(
               <tr><th>{'গ্রহ' if is_bn else 'ग्रह'}</th><th>{'গতি পরিবর্তন' if is_bn else 'गति परिवर्तन'}</th>
                   <th>{'তারিখ' if is_bn else 'तिथि'}</th><th>{'রাশি, ডিগ্রি ও ভাব' if is_bn else 'राशि, अंश व भाव'}</th></tr>
               {''.join(st_rows)}
+            </table>
+            """)
+        nak_ings = gochar.get("nakshatra_ingresses", [])
+        if nak_ings:
+            ni_rows = [
+                f"<tr><td><b>{_esc(ni.get('planet_bn' if is_bn else 'planet_hi') or ni.get('planet', ''))}</b></td>"
+                f"<td>{_esc(ni.get('local_date', ''))} {_esc(ni.get('local_time', ''))}</td>"
+                f"<td>{_esc(ni.get('nakshatra_bn' if is_bn else 'nakshatra_hi') or ni.get('nakshatra', ''))} (P{ni.get('pada', 1)}) · {_esc(ni.get('sign_local', ''))}</td>"
+                f"<td>{_esc(ni.get('tara_name', '-') or '-')}</td></tr>"
+                for ni in nak_ings[:14]
+            ]
+            _queue_html(f"""
+            <h2 class="ph">{'আগামী ৬০ দিনের নক্ষত্র গোচর সূচি' if is_bn else 'आगामी ६० दिनों के नक्षत्र गोचर'}</h2>
+            <table>
+              <tr><th>{'গ্রহ' if is_bn else 'ग्रह'}</th><th>{'তারিখ ও সময়' if is_bn else 'तिथि व समय'}</th>
+                  <th>{'নক্ষত্র, পদ ও রাশি' if is_bn else 'नक्षत्र, पद व राशि'}</th><th>{'তারা' if is_bn else 'तारा'}</th></tr>
+              {''.join(ni_rows)}
+            </table>
+            """)
+        bnn_ins = gochar.get("bnn_insights", [])
+        if bnn_ins:
+            bi_rows = [
+                f"<tr><td><b>{_esc(bi.get('title', ''))}</b><br/><small>{_esc(bi.get('highlight', ''))}</small></td>"
+                f"<td class='left'>{_esc(bi.get('detail', ''))}</td></tr>"
+                for bi in bnn_ins
+            ]
+            _queue_html(f"""
+            <h2 class="ph">{'বিশেষ BNN গোচর নির্দেশ (সম্পত্তি, বিদেশ ও দাম্পত্য)' if is_bn else 'विशेष BNN गोचर मार्गदर्शन (संपत्ति, विदेश व दांपत्य)'}</h2>
+            <table>
+              <tr><th class="gold">{'বিষয় ও সারসংক্ষেপ' if is_bn else 'विषय व सारांश'}</th>
+                  <th class="gold">{'বিস্তারিত সূত্র' if is_bn else 'विस्तृत सूत्र'}</th></tr>
+              {''.join(bi_rows)}
             </table>
             """)
         med_watches = gochar.get("medical_watches", [])

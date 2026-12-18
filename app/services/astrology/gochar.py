@@ -1503,6 +1503,7 @@ def _evaluate_gochar_medical_and_remedies(
     saturn_status_obj: dict[str, Any] | None,
     chandrashtama: bool,
     natal_moon_sign: int | None,
+    natal_signs: dict[str, int] | None = None,
     lang: str,
 ) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
     """Generate trilingual Medical Astro watches & Siddh Sutra / Lal Kitab Gochar remedies."""
@@ -1553,6 +1554,48 @@ def _evaluate_gochar_medical_and_remedies(
                 "Blood pressure, inflammation/boils & impulsive driving caution; women should guard hormonal regularity.",
                 "রক্তচাপ, ফোঁড়া-প্রদাহ ও তাড়াহুড়ো করে গাড়ি চালানোয় সতর্ক থাকুন; নারীরা হরমোনাল স্বাস্থ্যের যত্ন নিন।",
                 "रक्तचाप, सूजन/फोड़े और वाहन चलाने में सावधानी रखें; महिलाएं हार्मोनल स्वास्थ्य का ध्यान रखें।",
+            ),
+        })
+
+    if jup and (jup.get("house_from_lagna") in (1, 6, 8) or jup.get("house_from_moon") in (1, 6, 8)):
+        j_anat = _SIGN_ANATOMY_ALERT[jup["sign_num"]][li]
+        watches.append({
+            "title": _tri_pick(lang, "Jupiter Metabolic & Liver Balance", "বৃহস্পতি লিভার ও মেটাবলিজম সতর্কতা", "गुरु लिवर व मेटाबॉलिज्म सावधानी"),
+            "trigger": f"{_planet_loc('Jupiter', lang)} → {_sign_loc(jup['sign_num'], lang)}",
+            "guidance": _tri_pick(
+                lang,
+                f"Jupiter in H1/6/8 highlights liver, sugar, cholesterol & weight care ({j_anat}). Prefer light sattvic meals.",
+                f"১/৬/৮ম ভাবে বৃহস্পতি: লিভার, সুগার, কোলেস্টেরল ও ওজন নিয়ন্ত্রণ করুন ({j_anat})। হালকা সাত্ত্বিক খাবার শ্রেয়।",
+                f"1/6/8वें भाव में गुरु: लिवर, शुगर, कोलेस्ट्रॉल व वजन का ध्यान रखें ({j_anat})। हल्का सात्विक भोजन लें।",
+            ),
+        })
+
+    moon = by_p.get("Moon")
+    if moon and (moon.get("house_from_lagna") in (6, 8, 12) or moon.get("house_from_moon") == 8):
+        m_anat = _SIGN_ANATOMY_ALERT[moon["sign_num"]][li]
+        watches.append({
+            "title": _tri_pick(lang, "Moon Fluid, Cold & Mind Care", "চন্দ্র মানসিক চাপ, ঠান্ডা ও জল-ভারসাম্য", "चंद्र मानसिक शांति, कफ व जल संतुलन"),
+            "trigger": f"{_planet_loc('Moon', lang)} → {_sign_loc(moon['sign_num'], lang)}",
+            "guidance": _tri_pick(
+                lang,
+                f"Moon in H6/8/12 sensitizes hydration, cough/sinus & sleep rhythm ({m_anat}); hydrate with warm water.",
+                f"৬/৮/১২শ চন্দ্র: ঘুম, ঠান্ডা-সর্দি ও জল ভারসাম্যের যত্ন নিন ({m_anat}); কুসুম গরম জল পান করুন।",
+                f"6/8/12वें चंद्र: नींद, कफ-सर्दी व जल संतुलन का ध्यान रखें ({m_anat}); गुनगुना पानी पिएं।",
+            ),
+        })
+
+    ketu = by_p.get("Ketu")
+    ketu_on_merc = bool(ketu and natal_signs and natal_signs.get("Mercury") == ketu.get("sign_num"))
+    if ketu and (ketu_on_merc or ketu.get("house_from_lagna") in (1, 6, 8) or ketu.get("house_from_moon") in (1, 6, 8)):
+        k_anat = _SIGN_ANATOMY_ALERT[ketu["sign_num"]][li]
+        watches.append({
+            "title": _tri_pick(lang, "Ketu Nerve & Allergy Vigilance", "কেতু স্নায়ু ও অ্যালার্জি সতর্কতা", "केतु तंत्रिका व एलर्जी सावधानी"),
+            "trigger": f"{_planet_loc('Ketu', lang)} → {_sign_loc(ketu['sign_num'], lang)}",
+            "guidance": _tri_pick(
+                lang,
+                f"Ketu sensitizes subtle nerves, skin allergy or hard-to-spot infection ({k_anat}). Keep hygiene & calm routine.",
+                f"কেতু স্নায়ু, ত্বকের অ্যালার্জি বা সূক্ষ্ম সংক্রমণ বাড়াতে পারে ({k_anat})। পরিচ্ছন্নতা ও নিয়মিত বিশ্রাম রাখুন।",
+                f"केतु नसों, त्वचा एलर्जी या सूक्ष्म संक्रमण बढ़ा सकता है ({k_anat})। स्वच्छता व शांत दिनचर्या रखें।",
             ),
         })
 
@@ -1657,16 +1700,496 @@ def _evaluate_gochar_medical_and_remedies(
     return watches, remedies
 
 
+def _planet_tara_name(
+    lon: float, birth_nak_idx: int | None, lang: str
+) -> tuple[str, bool | None]:
+    """Computes Janma..Paramamitra Tara name & auspiciousness for any planet's longitude."""
+    if birth_nak_idx is None or not (0 <= birth_nak_idx <= 26):
+        return "", None
+    from app.services.astrology.nakshatra_rules import TARA_NAMES
+
+    nak_idx = int((lon % 360.0) / (360.0 / 27.0)) % 27
+    step = ((nak_idx - birth_nak_idx) % 27) % 9 + 1
+    info = TARA_NAMES[step - 1]
+    suf = "bn" if lang == "bn" else "hi" if lang == "hi" else "en"
+    return str(info[f"name_{suf}"]), bool(info["is_auspicious"])
+
+
+def _current_slow_murti_map(
+    at_utc: datetime, natal_moon_sign: int | None, ayanamsa: str = "lahiri"
+) -> dict[str, tuple[str, str, str]]:
+    """Finds the most recent sign entry Moon position & Murti Nirnaya for Jupiter, Saturn, Rahu, Ketu."""
+    if natal_moon_sign is None or not HAS_SWISSEPH:
+        return {}
+    out: dict[str, tuple[str, str, str]] = {}
+    with _ayanamsa_guard(ayanamsa):
+        jd_now = _jd(at_utc)
+        for p in ("Jupiter", "Saturn", "Rahu", "Ketu"):
+            cur_sign = _sign_on(jd_now, p)
+            jd_probe = jd_now
+            found_ingress = False
+            for _ in range(175):
+                jd_prev = jd_probe - 7.0
+                if _sign_on(jd_prev, p) != cur_sign:
+                    t_ing = _refine(jd_prev, jd_probe, p, _sign_on(jd_prev, p))
+                    moon_at_ing = _sign_on(t_ing, "Moon")
+                    m_en, m_bn, m_hi, _ = _murti_nirnaya(natal_moon_sign, moon_at_ing)
+                    out[p] = (m_en, m_bn, m_hi)
+                    found_ingress = True
+                    break
+                jd_probe = jd_prev
+            if not found_ingress:
+                moon_at_ing = _sign_on(jd_now, "Moon")
+                m_en, m_bn, m_hi, _ = _murti_nirnaya(natal_moon_sign, moon_at_ing)
+                out[p] = (m_en, m_bn, m_hi)
+    return out
+
+
+def nakshatra_ingresses(
+    start: datetime,
+    end: datetime,
+    *,
+    birth_nak_idx: int | None = None,
+    ayanamsa: str = "lahiri",
+    display_tz: str = "Asia/Kolkata",
+    lang: str = "en",
+) -> list[dict[str, Any]]:
+    """Upcoming Nakshatra changes for Sun..Ketu in [start, end] with Tara Bala tag."""
+    if not HAS_SWISSEPH:
+        return []
+    fast_planets = {"Sun", "Mars", "Mercury", "Venus"}
+    rows: list[dict[str, Any]] = []
+    with _ayanamsa_guard(ayanamsa):
+        jd_start, jd_end = _jd(start), _jd(end)
+        for p in INGRESS_PLANETS:
+            step = 0.5 if p in fast_planets else 2.0
+            jd = jd_start
+            prev_nak = int((_longitude(jd, p)[0] % 360.0) / (360.0 / 27.0)) % 27
+            while jd < jd_end:
+                nxt = min(jd + step, jd_end)
+                cur_nak = int((_longitude(nxt, p)[0] % 360.0) / (360.0 / 27.0)) % 27
+                if cur_nak != prev_nak:
+                    a, b = jd, nxt
+                    while b - a > 1.0 / 1440.0:
+                        mid = (a + b) / 2.0
+                        if (int((_longitude(mid, p)[0] % 360.0) / (360.0 / 27.0)) % 27) == prev_nak:
+                            a = mid
+                        else:
+                            b = mid
+                    lon_exact, _ = _longitude(b, p)
+                    s_num = int(lon_exact // 30) + 1
+                    nak_en, nak_bn, nak_hi, pada, lord = _nakshatra_from_lon(lon_exact)
+                    nak_idx = int((lon_exact % 360.0) / (360.0 / 27.0)) % 27
+                    p_en, p_bn, p_hi = PLANET_NAMES[p]
+                    tara_lbl, tara_ok = _planet_tara_name(lon_exact, birth_nak_idx, lang)
+                    iso = _jd_to_dt(b).isoformat()
+                    loc_full = local_date(iso, display_tz)
+                    rows.append({
+                        "planet": p_en,
+                        "planet_bn": p_bn,
+                        "planet_hi": p_hi,
+                        "at": iso,
+                        "local_date": loc_full[:10],
+                        "local_time": loc_full[11:16],
+                        "sign_num": s_num,
+                        "sign_local": _sign_loc(s_num, lang),
+                        "nakshatra_idx": nak_idx,
+                        "nakshatra": nak_en,
+                        "nakshatra_bn": nak_bn,
+                        "nakshatra_hi": nak_hi,
+                        "nakshatra_lord_local": _planet_loc(lord, lang),
+                        "pada": pada,
+                        "tara_name": tara_lbl,
+                        "tara_auspicious": tara_ok,
+                    })
+                    prev_nak = cur_nak
+                jd = nxt
+    rows.sort(key=lambda r: r["at"])
+    return rows[:32]
+
+
+def next_chandrashtama_window(
+    start: datetime,
+    natal_moon_sign: int | None,
+    ayanamsa: str = "lahiri",
+    display_tz: str = "Asia/Kolkata",
+) -> tuple[str, str]:
+    """Finds the active or upcoming ~2.25-day Chandrashtama (Moon in 8th from Janma Rashi) window."""
+    if natal_moon_sign is None or not HAS_SWISSEPH:
+        return "", ""
+    target_sign = ((natal_moon_sign - 1 + 7) % 12) + 1
+    changes = sign_changes(
+        "Moon",
+        start - timedelta(days=3),
+        start + timedelta(days=33),
+        ayanamsa=ayanamsa,
+        step_days=0.25,
+    )
+    entry_dt: datetime | None = None
+    for ch in changes:
+        if ch["to_sign"] == target_sign:
+            entry_dt = ch["at"]
+        elif entry_dt is not None and ch["from_sign"] == target_sign:
+            exit_dt = ch["at"]
+            if exit_dt >= start:
+                return (
+                    local_date(entry_dt.isoformat(), display_tz),
+                    local_date(exit_dt.isoformat(), display_tz),
+                )
+            entry_dt = None
+    return "", ""
+
+
+def _build_kakshya_schedule(
+    planets: list[dict[str, Any]], prastara: dict[str, Any], lang: str
+) -> list[dict[str, Any]]:
+    """Builds 8-slot Prastara Kakshya schedules for transit planets covered in Ashtakavarga."""
+    by_p = {p["name"]: p for p in planets}
+    out: list[dict[str, Any]] = []
+    for p_name in ("Saturn", "Jupiter", "Mars", "Sun", "Venus", "Mercury", "Moon"):
+        p = by_p.get(p_name)
+        if not p:
+            continue
+        sign_num = int(p["sign_num"])
+        deg = float(p.get("degree_in_sign", 0.0) or 0.0)
+        cur_idx = max(0, min(7, int(deg / 3.75)))
+        rows = (prastara.get(p_name) or {}).get("rows") or []
+        slots: list[dict[str, Any]] = []
+        cur_has_bindu: bool | None = None
+        for idx, lord in enumerate(KAKSHYA_LORDS):
+            en_l, bn_l, hi_l = _KAKSHYA_LABELS[lord]
+            l_loc = bn_l if lang == "bn" else hi_l if lang == "hi" else en_l
+            has_b: bool | None = None
+            if idx < len(rows):
+                bits = rows[idx].get("bits") or []
+                if 0 <= sign_num - 1 < len(bits):
+                    has_b = bool(bits[sign_num - 1])
+            if idx == cur_idx:
+                cur_has_bindu = has_b
+            slots.append({
+                "kakshya_idx": idx,
+                "lord": en_l,
+                "lord_local": l_loc,
+                "degree_range": f"{idx * 3.75:g}°–{(idx + 1) * 3.75:g}°",
+                "has_bindu": has_b,
+                "is_current": idx == cur_idx,
+            })
+        out.append({
+            "planet": p_name,
+            "planet_local": _planet_loc(p_name, lang),
+            "sign_local": _sign_loc(sign_num, lang),
+            "degree_in_sign": round(deg, 2),
+            "current_kakshya_lord": p.get("kakshya_lord") or "",
+            "current_has_bindu": cur_has_bindu,
+            "slots": slots,
+        })
+    return out
+
+
+def _build_dasha_gochar_synergy(
+    at_utc: datetime,
+    natal: Any,
+    dashas_grid: list[dict[str, Any]],
+    chart_planets: list[dict[str, Any]],
+    gochar_score: int,
+    lang: str,
+) -> dict[str, Any] | None:
+    """Combines active Mahadasha/Antardasha with live Gochar position & Ashtakavarga strength."""
+    running = dasha_at(dashas_grid, at_utc)
+    if running:
+        md_lord, ad_lord = running
+    else:
+        cd = getattr(natal, "current_dasha", None)
+        if not cd:
+            return None
+        md_lord = getattr(cd, "mahadasha_lord", "") or ""
+        ad_lord = getattr(cd, "antardasha_lord", "") or ""
+    if not md_lord:
+        return None
+
+    by_p = {p["name"]: p for p in chart_planets}
+    md_p = by_p.get(md_lord)
+    ad_p = by_p.get(ad_lord)
+    natal_d1 = {getattr(p, "name", ""): p for p in (getattr(natal, "d1_planets", None) or [])}
+
+    def _lord_score(p_name: str, tr_p: dict[str, Any] | None) -> int:
+        sc = 54
+        nat = natal_d1.get(p_name)
+        if nat:
+            h_nat = int(getattr(nat, "house_num", 0) or 0)
+            if h_nat in (1, 4, 5, 7, 9, 10, 11):
+                sc += 12
+            elif h_nat in (6, 8, 12):
+                sc -= 10
+        if tr_p:
+            res = tr_p.get("result")
+            if res == "favourable":
+                sc += 18
+            elif res == "obstructed":
+                sc += 4
+            else:
+                sc -= 10
+            bav = tr_p.get("bav_bindus")
+            if bav is not None:
+                sc += (int(bav) - 4) * 3
+        return max(15, min(96, sc))
+
+    md_sc = _lord_score(md_lord, md_p)
+    ad_sc = _lord_score(ad_lord, ad_p) if ad_lord else md_sc
+    dasha_score = int(round(md_sc * 0.55 + ad_sc * 0.45))
+    synergy_score = int(round((dasha_score + gochar_score) / 2.0))
+
+    if dasha_score >= 58 and gochar_score >= 58:
+        quadrant = "double_yes"
+        q_lbl = _tri_pick(
+            lang,
+            "Double Green Light (Supportive Dasha + Strong Gochar)",
+            "ডাবল গ্রিন লাইট (শুভ দশা + অনুকূল গোচর)",
+            "डबल ग्रीन लाइट (शुभ दशा + अनुकूल गोचर)",
+        )
+        v_sum = _tri_pick(
+            lang,
+            "Both Dasha lords and Gochar transits reinforce growth—ideal window to launch key career, financial or family milestones.",
+            "দশা ও গোচর উভয়ই অনুকূলে রয়েছে—নতুন পেশাগত উদ্যোগ, বিনিয়োগ বা পারিবারিক শুভ কাজের উপযুক্ত সময়।",
+            "दशा और गोचर दोनों अनुकूल हैं—करियर, वित्त या पारिवारिक शुभ कार्यों की शुरुआत के लिए श्रेष्ठ समय।",
+        )
+    elif gochar_score >= 58 and dasha_score < 58:
+        quadrant = "good_gochar_testing_dasha"
+        q_lbl = _tri_pick(
+            lang,
+            "Helpful Gochar, Selective Dasha (Measured Action)",
+            "গোচর অনুকূল, দশা পরিশ্রমী (পরিকল্পিত পদক্ষেপ)",
+            "गोचर अनुकूल, दशा परिश्रमी (सुविचारित कदम)",
+        )
+        v_sum = _tri_pick(
+            lang,
+            "Current transits open short-term opportunities, though Dasha demands steady effort and careful documentation.",
+            "বর্তমান গোচর স্বল্পমেয়াদী সুযোগ আনছে, তবে দশার কারণে ধৈর্য ও কাগজপত্রে সতর্কতা বজায় রাখুন।",
+            "वर्तमान गोचर अल्पकालिक अवसर ला रहा है, परंतु दशा के कारण धैर्य और सतर्कता बनाए रखें।",
+        )
+    elif dasha_score >= 58 and gochar_score < 58:
+        quadrant = "good_dasha_cautious_gochar"
+        q_lbl = _tri_pick(
+            lang,
+            "Strong Dasha Foundation, Mixed Gochar (Wait on Timing)",
+            "মজবুত দশা, সতর্ক গোচর (সঠিক মুহূর্তে পদক্ষেপ)",
+            "मजबूत दशा, सावधान गोचर (सही मुहूर्त चुनें)",
+        )
+        v_sum = _tri_pick(
+            lang,
+            "Your Dasha promises underlying support; let temporary transit Vedha pass before locking irreversible commitments.",
+            "আপনার মূল দশা শক্তিশালী; তবে সাময়িক গোচর বাধা কাটতে দিন, তারপর বড় সিদ্ধান্ত চূড়ান্ত করুন।",
+            "आपकी मूल दशा मजबूत है; अस्थायी गोचर वेध समाप्त होने पर बड़े निर्णय लेना श्रेष्ठ होगा।",
+        )
+    else:
+        quadrant = "patience_and_remedy"
+        q_lbl = _tri_pick(
+            lang,
+            "Consolidation Phase (Patience & Upay)",
+            "সংযম ও সাধনার সময় (ধৈর্য ও উপায়)",
+            "संयम एवं उपाय काल (धैर्य व संतुलन)",
+        )
+        v_sum = _tri_pick(
+            lang,
+            "Both Dasha and transit call for disciplined risk control, steady health care, and targeted remedies.",
+            "দশা ও গোচর উভয়ই এখন ঝুঁকি নিয়ন্ত্রণ, স্বাস্থ্যরক্ষা এবং নিয়মিত উপায় পালনের পরামর্শ দিচ্ছে।",
+            "दशा और गोचर दोनों इस समय जोखिम नियंत्रण, स्वास्थ्य देखभाल और नियमित उपाय करने का संकेत देते हैं।",
+        )
+
+    def _note(lord_name: str, tr: dict[str, Any] | None, role_en: str, role_bn: str, role_hi: str) -> str:
+        if not lord_name:
+            return ""
+        p_l = _planet_loc(lord_name, lang)
+        if not tr:
+            return p_l
+        hm = tr.get("house_from_moon") or "-"
+        sig = _sign_loc(int(tr["sign_num"]), lang)
+        bav = tr.get("bav_bindus")
+        b_txt = f", {bav}/8 BAV" if bav is not None else ""
+        return _tri_pick(
+            lang,
+            f"{role_en} {p_l} transits {sig} (H{hm} from Moon{b_txt}).",
+            f"{role_bn} {p_l} বর্তমানে {sig} রাশিতে (চন্দ্র থেকে {hm}ম ভাব{b_txt})।",
+            f"{role_hi} {p_l} वर्तमान में {sig} राशि में (चंद्र से {hm}वाँ भाव{b_txt})।",
+        )
+
+    return {
+        "mahadasha_lord": md_lord,
+        "mahadasha_lord_local": _planet_loc(md_lord, lang),
+        "antardasha_lord": ad_lord,
+        "antardasha_lord_local": _planet_loc(ad_lord, lang) if ad_lord else "",
+        "md_gochar_house": md_p.get("house_from_moon") if md_p else None,
+        "md_gochar_result": md_p.get("result", "") if md_p else "",
+        "md_bav_bindus": md_p.get("bav_bindus") if md_p else None,
+        "ad_gochar_house": ad_p.get("house_from_moon") if ad_p else None,
+        "ad_gochar_result": ad_p.get("result", "") if ad_p else "",
+        "ad_bav_bindus": ad_p.get("bav_bindus") if ad_p else None,
+        "dasha_score": dasha_score,
+        "gochar_score": gochar_score,
+        "synergy_score": synergy_score,
+        "quadrant": quadrant,
+        "quadrant_label": q_lbl,
+        "verdict_summary": v_sum,
+        "md_transit_note": _note(md_lord, md_p, "Mahadasha", "মহাদশা", "महादशा"),
+        "ad_transit_note": _note(ad_lord, ad_p, "Antardasha", "অন্তর্দশা", "अंतर्दशा"),
+    }
+
+
+def _build_bnn_insights(
+    d1_planets: list[Any],
+    transit_planets: list[dict[str, Any]],
+    natal_asc_sign: int,
+    natal_moon_sign: int,
+    gender: str,
+    lang: str,
+) -> list[dict[str, str]]:
+    """Extracts specialized client BNN transit canons (Property/Foreign direction, Marriage shield, Progeny)."""
+    from app.services.astrology.siddh_sutras import bnn_relation
+
+    nat_map = {getattr(p, "name", ""): int(getattr(p, "sign_num", 0) or 0) for p in d1_planets}
+    tr_map = {p["name"]: p for p in transit_planets}
+    insights: list[dict[str, str]] = []
+
+    def _dir_by_sign(s_num: int) -> tuple[str, str, str]:
+        elem = (s_num - 1) % 4
+        if elem == 0:
+            return ("East", "পূর্ব দিক", "पूर्व दिशा")
+        if elem == 1:
+            return ("South", "দক্ষিণ দিক", "दक्षिण दिशा")
+        if elem == 2:
+            return ("West", "পশ্চিম দিক", "पश्चिम दिशा")
+        return ("North", "উত্তর দিক", "उत्तर दिशा")
+
+    # 1. Property Direction & Buy/Sell Guidance (BNN Property Guide)
+    nat_mars = nat_map.get("Mars")
+    if nat_mars:
+        dir_en, dir_bn, dir_hi = _dir_by_sign(nat_mars)
+        tr_sat = (tr_map.get("Saturn") or {}).get("sign_num")
+        tr_jup = (tr_map.get("Jupiter") or {}).get("sign_num")
+        tr_rahu = (tr_map.get("Rahu") or {}).get("sign_num")
+        sat_on_mars = tr_sat is not None and bnn_relation(tr_sat, nat_mars) in (1, 5, 7, 9)
+        jup_on_mars = tr_jup is not None and bnn_relation(tr_jup, nat_mars) in (1, 5, 7, 9)
+        rahu_on_mars = tr_rahu is not None and tr_rahu == nat_mars
+        if sat_on_mars and jup_on_mars:
+            p_hl = _tri_pick(lang, f"{dir_en} Facing · Prime Buy & Construction", f"{dir_bn} · ক্রয় ও নির্মাণের শ্রেষ্ঠ সময়", f"{dir_hi} · खरीद व निर्माण का श्रेष्ठ समय")
+        elif rahu_on_mars:
+            p_hl = _tri_pick(lang, f"{dir_en} Facing · Sale / Swap / Renovation", f"{dir_bn} · বিক্রি বা সংস্কারের যোগ", f"{dir_hi} · विक्रय या नवीनीकरण योग")
+        else:
+            p_hl = _tri_pick(lang, f"Ideal Facing: {dir_en}", f"শুভ দিক: {dir_bn}", f"शुभ दिशा: {dir_hi}")
+        insights.append({
+            "domain": "property",
+            "title": _tri_pick(lang, "BNN Property Direction & Timing", "বিএনএন সম্পত্তি দিক ও ক্রয়-বিক্রয় সূত্র", "BNN संपत्ति दिशा व क्रय-विक्रय सूत्र"),
+            "highlight": p_hl,
+            "detail": _tri_pick(
+                lang,
+                f"Natal Mars in {_sign_loc(nat_mars, 'en')} favors {dir_en}-oriented plots/homes. Jupiter+Saturn on Mars initiates buying/construction; Rahu on Mars opens resale windows.",
+                f"জন্ম কুণ্ডলীতে মঙ্গল {_sign_loc(nat_mars, 'bn')} রাশিতে থাকায় {dir_bn}-মুখী জমি বা ফ্ল্যাট আপনার জন্য শুভ। বৃহস্পতি+শনি মঙ্গলে গৃহনির্মাণ ও ক্রয় এবং রাহু মঙ্গলে বিক্রির সুযোগ আনে।",
+                f"जन्म मंगल {_sign_loc(nat_mars, 'hi')} में होने से {dir_hi} की संपत्ति अनुकूल है। गुरु+शनि का मंगल से योग निर्माण/खरीद और राहु का मंगल पर गोचर विक्रय का अवसर देता है।",
+            ),
+        })
+
+    # 2. Foreign Country Direction & Visa Protection (BNN Foreign Travel Guide)
+    nat_rahu = nat_map.get("Rahu")
+    if nat_rahu:
+        f_en, f_bn, f_hi = _dir_by_sign(nat_rahu)
+        tr_jup = (tr_map.get("Jupiter") or {}).get("sign_num")
+        tr_rahu = (tr_map.get("Rahu") or {}).get("sign_num")
+        nat_merc = nat_map.get("Mercury")
+        nat_sun = nat_map.get("Sun")
+        visa_ok = any(
+            t is not None and nat_merc and nat_sun and bnn_relation(t, nat_merc) in (1, 5, 7, 9) and bnn_relation(t, nat_sun) in (1, 5, 7, 9)
+            for t in (tr_jup, tr_rahu)
+        )
+        f_hl = _tri_pick(
+            lang,
+            f"Target Region: {f_en}" + (" · Visa/Doc Green Signal" if visa_ok else ""),
+            f"শুভ বিদেশ দিক: {f_bn}" + (" · ভিসা ও কাগজপত্রে সবুজ সংকেত" if visa_ok else ""),
+            f"शुभ विदेश दिशा: {f_hi}" + (" · वीजा व दस्तावेज़ अनुकूल" if visa_ok else ""),
+        )
+        insights.append({
+            "domain": "foreign",
+            "title": _tri_pick(lang, "BNN Foreign Travel & Visa Direction", "বিএনএন বিদেশ যাত্রা দিক ও ভিসা সূত্র", "BNN विदेश यात्रा दिशा व वीजा सूत्र"),
+            "highlight": f_hl,
+            "detail": _tri_pick(
+                lang,
+                f"Natal Rahu in {_sign_loc(nat_rahu, 'en')} maps overseas destinations toward {f_en} from birthplace. Transit Jupiter/Rahu touching Mercury+Sun accelerates passport & visa approval.",
+                f"জন্ম রাহু {_sign_loc(nat_rahu, 'bn')} রাশিতে থাকায় জন্মস্থান থেকে {f_bn}-এর দেশগুলোতে বিদেশ যাত্রা ও কাজের সুযোগ প্রবল। বুধ+সূর্যে গুরু বা রাহুর যোগ ভিসা অনুমোদন ত্বরান্বিত করে।",
+                f"जन्म राहु {_sign_loc(nat_rahu, 'hi')} में होने से जन्मस्थान से {f_hi} के देशों में विदेश अवसर प्रबल होते हैं। बुध+सूर्य पर गुरु/राहु गोचर वीजा स्वीकृति तेज करता है।",
+            ),
+        })
+
+    # 3. Marriage Shield, In-Law Harmony & Reconciliation (BNN Marriage FAQ)
+    tr_jup = (tr_map.get("Jupiter") or {}).get("sign_num")
+    spouse_key = "Venus" if (gender or "male").lower() == "male" else "Mars"
+    nat_sp = nat_map.get(spouse_key)
+    h2_sat_or_rahu = any((tr_map.get(pl) or {}).get("house_from_lagna") == 2 for pl in ("Saturn", "Rahu", "Ketu"))
+    jup_protects = bool(tr_jup and nat_sp and bnn_relation(tr_jup, nat_sp) in (1, 5, 7, 9))
+    m_hl = (
+        _tri_pick(lang, "Jupiter Relationship Shield Active", "বৃহস্পতির সম্পর্ক-সুরক্ষা যোগ সক্রিয়", "गुरु संबंध-रक्षा योग सक्रिय")
+        if jup_protects
+        else _tri_pick(lang, "Mindful Speech & Family Diplomacy", "বাক্য সংযম ও শ্বশুরবাড়ি সামঞ্জস্য", "वाणी संयम व पारिवारिक सामंजस्य")
+    )
+    insights.append({
+        "domain": "marriage",
+        "title": _tri_pick(lang, "BNN Marriage Harmony & Shield", "বিএনএন দাম্পত্য সুরক্ষা ও সামঞ্জস্য", "BNN दांपत्य सुरक्षा व सामंजस्य"),
+        "highlight": m_hl,
+        "detail": _tri_pick(
+            lang,
+            ("Transit Jupiter shields natal " + spouse_key + " against harsh friction. " if jup_protects else "")
+            + ("Malefic transit in H2 advises calm communication with family/in-laws; wait for transit shift before legal steps." if h2_sat_or_rahu else "H2 family house is calm—good time for constructive household decisions."),
+            ("গোচর বৃহস্পতি আপনার " + _planet_loc(spouse_key, "bn") + "-কে ত্রিকোণ সুরক্ষা দিচ্ছে। " if jup_protects else "")
+            + ("২য় ভাবে শনি/রাহু-কেতুর অবস্থানে শ্বশুরবাড়ি ও পরিবারে মিষ্টি কথা বলা ও ধৈর্য রাখা উচিত।" if h2_sat_or_rahu else "২য় পরিবার ভাবে অশুভ চাপ নেই—দাম্পত্য আলোচনার জন্য সময় অনুকূল।"),
+            ("गोचर गुरु आपके " + _planet_loc(spouse_key, "hi") + " को त्रिकोण सुरक्षा दे रहा है। " if jup_protects else "")
+            + ("द्वितीय भाव में शनि/राहु-केतु के कारण परिवार व ससुराल पक्ष में मधुर वाणी व धैर्य रखें।" if h2_sat_or_rahu else "द्वितीय भाव शांत है—पारिवारिक संवाद के लिए समय अनुकूल है।"),
+        ),
+    })
+
+    # 4. Progeny Promise & Jupiter Polarity (BNN Childbirth Notes)
+    nat_jup = nat_map.get("Jupiter")
+    if nat_jup and tr_jup:
+        is_odd = (tr_jup % 2 == 1)
+        rel_sun_ven = any(
+            nat_map.get(pl) and bnn_relation(tr_jup, nat_map[pl]) in (1, 2, 3, 5, 7, 9, 11)
+            for pl in ("Sun", "Venus", "Moon")
+        )
+        c_hl = _tri_pick(
+            lang,
+            ("Active Childbirth / Family Expansion Window" if rel_sun_ven else "Supportive Family & Education Phase")
+            + f" ({'Odd/Active' if is_odd else 'Even/Nurturing'} Sign)",
+            ("সন্তান ও পরিবার বৃদ্ধির প্রবল যোগ" if rel_sun_ven else "পারিবারিক ও শিক্ষা উন্নতি")
+            + f" ({'বিষম রাশি' if is_odd else 'সম রাশি'})",
+            ("संतान व परिवार विस्तार का प्रबल योग" if rel_sun_ven else "पारिवारिक व शिक्षा प्रगति")
+            + f" ({'विषम राशि' if is_odd else 'सम राशि'})",
+        )
+        insights.append({
+            "domain": "childbirth",
+            "title": _tri_pick(lang, "BNN Progeny & Jupiter Polarity", "বিএনএন সন্তান যোগ ও বৃহস্পতি-সক্রিয়তা", "BNN संतान योग व गुरु सक्रियता"),
+            "highlight": c_hl,
+            "detail": _tri_pick(
+                lang,
+                f"Transit Jupiter in {_sign_loc(tr_jup, 'en')} links with natal luminaries/Venus (1,2,3,5,7,9,11 BNN child-growth houses). Monitor partner's chart timing jointly.",
+                f"গোচর বৃহস্পতি {_sign_loc(tr_jup, 'bn')} রাশিতে থাকায় জন্ম সূর্য/চন্দ্র/শুক্রের সাথে ১,২,৩,৫,৭,৯,১১ সম্বন্ধ সন্তান, শিক্ষা ও বংশবৃদ্ধিতে সহায় হয়।",
+                f"गोचर गुरु {_sign_loc(tr_jup, 'hi')} में होकर जन्म सूर्य/चंद्र/शुक्र से 1,2,3,5,7,9,11 संबंध संतान व परिवार वृद्धि में सहायक बनता है।",
+            ),
+        })
+
+    return insights
+
+
 def calculate_gochar_report(payload: Any) -> Any:
     """Computes complete live Gochar (Planetary Transit) report aligned with natal Kundli."""
     from app.schemas.astrology import (
         GocharBavRow,
         GocharBnnEventWindow,
+        GocharBnnInsightItem,
         GocharCalculateResponse,
+        GocharDashaSynergyInfo,
         GocharEventTriggerItem,
         GocharIngressItem,
+        GocharKakshyaScheduleItem,
         GocharLagnaOverlayItem,
         GocharMedicalWatchItem,
+        GocharNakshatraIngressItem,
         GocharPlanetItem,
         GocharRemedyItem,
         GocharRetrogradeStationItem,
@@ -1884,7 +2407,25 @@ def calculate_gochar_report(payload: Any) -> Any:
         "ashtama_dhaiya": _convert_spans(raw_sat["ashtama_dhaiya"]),
     }
 
-    planet_items = [GocharPlanetItem(**p) for p in chart["planets"]]
+    birth_nak_idx: int | None = (
+        int((natal_moon_lon % 360.0) / (360.0 / 27.0)) % 27
+        if natal_moon_lon is not None
+        else None
+    )
+    murti_map = _current_slow_murti_map(at_utc, natal_moon_sign, payload.ayanamsa)
+    enriched_planets: list[dict[str, Any]] = []
+    for p in chart["planets"]:
+        m_en, m_bn, m_hi = murti_map.get(p["name"], ("", "", ""))
+        t_lbl, t_ok = _planet_tara_name(float(p["longitude"]), birth_nak_idx, lang)
+        enriched_planets.append({
+            **p,
+            "murti": m_en,
+            "murti_bn": m_bn,
+            "murti_hi": m_hi,
+            "tara_name": t_lbl,
+            "tara_auspicious": t_ok,
+        })
+    planet_items = [GocharPlanetItem(**p) for p in enriched_planets]
     fav_count = sum(1 for p in planet_items if p.result == "favourable")
     obs_count = sum(1 for p in planet_items if p.result == "obstructed")
     unfav_count = sum(1 for p in planet_items if p.result == "unfavourable")
@@ -1940,6 +2481,9 @@ def calculate_gochar_report(payload: Any) -> Any:
             if is_chandrashtama
             else ""
         )
+        next_cs_start, next_cs_end = next_chandrashtama_window(
+            at_utc, natal_moon_sign, payload.ayanamsa, display_tz
+        )
         tara_obj = GocharTaraBalaInfo(
             birth_nakshatra_idx=birth_nak_idx,
             birth_nakshatra_name=b_meta[f"name_{suf}"],
@@ -1952,10 +2496,15 @@ def calculate_gochar_report(payload: Any) -> Any:
             guidance=tb[f"guidance_{suf}"],
             chandrashtama=is_chandrashtama,
             chandrashtama_note=ch_note,
+            next_chandrashtama_start=next_cs_start,
+            next_chandrashtama_end=next_cs_end,
         )
 
     # Bhrigu Nandi Nadi transit overlays on natal Lagna-chart planets & event triggers
-    transit_pos_map = {e["name"]: {"sign_num": e["sign_num"]} for e in chart["planets"]}
+    transit_pos_map = {
+        e["name"]: {"sign_num": e["sign_num"], "is_retrograde": bool(e.get("is_retrograde", False))}
+        for e in chart["planets"]
+    }
     overlay_data = evaluate_lagna_gochar_overlays(
         d1_planets=natal.d1_planets,
         transit_positions=transit_pos_map,
@@ -1970,10 +2519,26 @@ def calculate_gochar_report(payload: Any) -> Any:
         saturn_status_obj=chart["saturn_status"],
         chandrashtama=is_chandrashtama,
         natal_moon_sign=natal_moon_sign,
+        natal_signs=natal_signs,
         lang=lang,
     )
     medical_watches = [GocharMedicalWatchItem(**m) for m in med_raw]
     remedies = [GocharRemedyItem(**r) for r in rem_raw]
+
+    # Nakshatra ingresses (next ~60 days), 8-slot Kakshya schedule, Dasha x Gochar Synergy & BNN Insights
+    raw_nak_ing = nakshatra_ingresses(
+        at_utc,
+        at_utc + timedelta(days=60),
+        birth_nak_idx=birth_nak_idx,
+        ayanamsa=payload.ayanamsa,
+        display_tz=display_tz,
+        lang=lang,
+    )
+    nak_ingress_items = [GocharNakshatraIngressItem(**n) for n in raw_nak_ing]
+    kakshya_items = [
+        GocharKakshyaScheduleItem(**k)
+        for k in _build_kakshya_schedule(chart["planets"], prastara_data.get("prastara") or {}, lang)
+    ]
 
     # 5-year BNN + Parashari Double-Transit Year-by-Year Life-Event Timeline
     natal_dashas_raw = [
@@ -1999,6 +2564,17 @@ def calculate_gochar_report(payload: Any) -> Any:
     bnn_event_windows = [GocharBnnEventWindow(**w) for w in bnn_5y["event_windows"]]
     bnn_yearly_timeline = [GocharYearlyTimelineItem(**y) for y in bnn_5y["yearly_timeline"]]
 
+    synergy_raw = _build_dasha_gochar_synergy(
+        at_utc, natal, natal_dashas_raw, chart["planets"], overall_score, lang
+    )
+    synergy_obj = GocharDashaSynergyInfo(**synergy_raw) if synergy_raw else None
+    bnn_insight_items = [
+        GocharBnnInsightItem(**bi)
+        for bi in _build_bnn_insights(
+            natal.d1_planets, chart["planets"], natal_asc_sign, natal_moon_sign, payload.gender, lang
+        )
+    ]
+
     return GocharCalculateResponse(
         at=chart["at"],
         local_at=local_date(chart["at"], display_tz),
@@ -2023,8 +2599,12 @@ def calculate_gochar_report(payload: Any) -> Any:
         saturn_status=GocharSaturnStatus(**chart["saturn_status"]),
         saturn_periods=sat_periods_out,
         ingresses=ingress_items,
+        nakshatra_ingresses=nak_ingress_items,
         retrograde_stations=station_items,
+        kakshya_schedule=kakshya_items,
         tara_bala=tara_obj,
+        dasha_gochar_synergy=synergy_obj,
+        bnn_insights=bnn_insight_items,
         lagna_overlays=lagna_overlays,
         event_triggers=event_triggers,
         medical_watches=medical_watches,
@@ -2109,6 +2689,7 @@ def calculate_live_gochar(
     and optional Rashi-relative Phaladeepika transit results, Sade Sati, Murti, Stations & Remedies.
     """
     from app.schemas.astrology import (
+        GocharNakshatraIngressItem,
         GocharRemedyItem,
         GocharRetrogradeStationItem,
         GocharSaturnPeriodPhase,
@@ -2181,6 +2762,9 @@ def calculate_live_gochar(
         )
     ]
 
+    murti_live = _current_slow_murti_map(at_utc, ref_rashi, ayanamsa)
+    live_birth_nak = birth_nakshatra if (birth_nakshatra is not None and 0 <= birth_nakshatra <= 26) else None
+
     planet_items: list[LiveGocharPlanetItem] = []
     for p_name in TRANSIT_ORDER:
         info = pos[p_name]
@@ -2191,6 +2775,8 @@ def calculate_live_gochar(
         en_name, bn_name, hi_name = PLANET_NAMES[p_name]
         l_en, l_bn, l_hi = PLANET_NAMES[lord]
         c_entry = by_name.get(p_name)
+        m_en, m_bn, m_hi = murti_live.get(p_name, ("", "", ""))
+        t_lbl, t_ok = _planet_tara_name(float(info["longitude"]), live_birth_nak, lang)
 
         planet_items.append(
             LiveGocharPlanetItem(
@@ -2211,6 +2797,11 @@ def calculate_live_gochar(
                 kakshya_lord=k_en,
                 kakshya_lord_bn=k_bn,
                 kakshya_lord_hi=k_hi,
+                murti=m_en,
+                murti_bn=m_bn,
+                murti_hi=m_hi,
+                tara_name=t_lbl,
+                tara_auspicious=t_ok,
                 sign=SIGNS_EN[s_idx],
                 sign_bn=SIGNS_BN[s_idx],
                 sign_hi=SIGNS_HI[s_idx],
@@ -2351,6 +2942,10 @@ def calculate_live_gochar(
         else ""
     )
 
+    next_cs_start, next_cs_end = next_chandrashtama_window(
+        at_utc, ref_rashi, ayanamsa, tz_name
+    )
+
     tara_obj: GocharTaraBalaInfo | None = None
     if birth_nakshatra is not None and 0 <= birth_nakshatra <= 26 and _swe is not None:
         sidm_const = {
@@ -2377,7 +2972,19 @@ def calculate_live_gochar(
             guidance=tb[f"guidance_{suf}"],
             chandrashtama=is_chandrashtama,
             chandrashtama_note=ch_note,
+            next_chandrashtama_start=next_cs_start,
+            next_chandrashtama_end=next_cs_end,
         )
+
+    raw_live_nak = nakshatra_ingresses(
+        at_utc,
+        at_utc + timedelta(days=60),
+        birth_nak_idx=live_birth_nak,
+        ayanamsa=ayanamsa,
+        display_tz=tz_name,
+        lang=lang,
+    )
+    live_nak_items = [GocharNakshatraIngressItem(**n) for n in raw_live_nak]
 
     remedies_out: list[GocharRemedyItem] = []
     if ref_rashi is not None and chart_data:
@@ -2405,9 +3012,12 @@ def calculate_live_gochar(
         saturn_status=sat_status_obj,
         saturn_periods=sat_periods_out,
         ingresses=ingress_items,
+        nakshatra_ingresses=live_nak_items,
         retrograde_stations=station_items,
         tara_bala=tara_obj,
         remedies=remedies_out,
         chandrashtama=is_chandrashtama,
         chandrashtama_note=ch_note,
+        next_chandrashtama_start=next_cs_start,
+        next_chandrashtama_end=next_cs_end,
     )

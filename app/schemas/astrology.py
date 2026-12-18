@@ -2577,6 +2577,11 @@ class GocharPlanetItem(BaseModel):
     kakshya_lord_bn: str = ""
     kakshya_lord_hi: str = ""
     kakshya_has_bindu: bool | None = None
+    murti: str = ""
+    murti_bn: str = ""
+    murti_hi: str = ""
+    tara_name: str = ""
+    tara_auspicious: bool | None = None
     sign: str
     sign_bn: str
     sign_hi: str
@@ -2678,6 +2683,79 @@ class GocharTaraBalaInfo(BaseModel):
     guidance: str
     chandrashtama: bool = False
     chandrashtama_note: str = ""
+    next_chandrashtama_start: str = ""
+    next_chandrashtama_end: str = ""
+
+
+class GocharNakshatraIngressItem(BaseModel):
+    planet: str
+    planet_bn: str
+    planet_hi: str
+    at: str
+    local_date: str
+    local_time: str
+    sign_num: int
+    sign_local: str
+    nakshatra_idx: int
+    nakshatra: str
+    nakshatra_bn: str
+    nakshatra_hi: str
+    nakshatra_lord_local: str = ""
+    pada: int = 1
+    tara_name: str = ""
+    tara_auspicious: bool | None = None
+
+
+class GocharKakshyaSlotItem(BaseModel):
+    kakshya_idx: int
+    lord: str
+    lord_local: str
+    degree_range: str
+    has_bindu: bool | None = None
+    is_current: bool = False
+
+
+class GocharKakshyaScheduleItem(BaseModel):
+    planet: str
+    planet_local: str
+    sign_local: str
+    degree_in_sign: float
+    current_kakshya_lord: str
+    current_has_bindu: bool | None = None
+    slots: list[GocharKakshyaSlotItem] = Field(default_factory=list)
+
+
+class GocharDashaSynergyInfo(BaseModel):
+    mahadasha_lord: str
+    mahadasha_lord_local: str
+    antardasha_lord: str
+    antardasha_lord_local: str
+    md_gochar_house: int | None = None
+    md_gochar_result: str = ""
+    md_bav_bindus: int | None = None
+    ad_gochar_house: int | None = None
+    ad_gochar_result: str = ""
+    ad_bav_bindus: int | None = None
+    dasha_score: int = 50
+    gochar_score: int = 50
+    synergy_score: int = 50
+    quadrant: Literal[
+        "double_yes",
+        "good_gochar_testing_dasha",
+        "good_dasha_cautious_gochar",
+        "patience_and_remedy",
+    ] = "good_dasha_cautious_gochar"
+    quadrant_label: str = ""
+    verdict_summary: str = ""
+    md_transit_note: str = ""
+    ad_transit_note: str = ""
+
+
+class GocharBnnInsightItem(BaseModel):
+    domain: str
+    title: str
+    highlight: str
+    detail: str
 
 
 class GocharBavRow(BaseModel):
@@ -2728,8 +2806,12 @@ class GocharCalculateResponse(BaseModel):
     saturn_status: GocharSaturnStatus
     saturn_periods: dict[str, list[GocharSaturnPeriodSpan]] = Field(default_factory=dict)
     ingresses: list[GocharIngressItem] = Field(default_factory=list)
+    nakshatra_ingresses: list[GocharNakshatraIngressItem] = Field(default_factory=list)
     retrograde_stations: list[GocharRetrogradeStationItem] = Field(default_factory=list)
+    kakshya_schedule: list[GocharKakshyaScheduleItem] = Field(default_factory=list)
     tara_bala: GocharTaraBalaInfo | None = None
+    dasha_gochar_synergy: GocharDashaSynergyInfo | None = None
+    bnn_insights: list[GocharBnnInsightItem] = Field(default_factory=list)
     lagna_overlays: list[GocharLagnaOverlayItem] = Field(default_factory=list)
     event_triggers: list[GocharEventTriggerItem] = Field(default_factory=list)
     medical_watches: list[GocharMedicalWatchItem] = Field(default_factory=list)
@@ -2763,6 +2845,11 @@ class LiveGocharPlanetItem(BaseModel):
     kakshya_lord: str = ""
     kakshya_lord_bn: str = ""
     kakshya_lord_hi: str = ""
+    murti: str = ""
+    murti_bn: str = ""
+    murti_hi: str = ""
+    tara_name: str = ""
+    tara_auspicious: bool | None = None
     sign: str
     sign_bn: str
     sign_hi: str
@@ -2817,11 +2904,14 @@ class LiveGocharResponse(BaseModel):
     saturn_status: GocharSaturnStatus | None = None
     saturn_periods: dict[str, list[GocharSaturnPeriodSpan]] = Field(default_factory=dict)
     ingresses: list[LiveGocharIngressItem] = Field(default_factory=list)
+    nakshatra_ingresses: list[GocharNakshatraIngressItem] = Field(default_factory=list)
     retrograde_stations: list[GocharRetrogradeStationItem] = Field(default_factory=list)
     tara_bala: GocharTaraBalaInfo | None = None
     remedies: list[GocharRemedyItem] = Field(default_factory=list)
     chandrashtama: bool = False
     chandrashtama_note: str = ""
+    next_chandrashtama_start: str = ""
+    next_chandrashtama_end: str = ""
 
 
 

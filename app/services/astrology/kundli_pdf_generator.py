@@ -2556,7 +2556,22 @@ def generate_comprehensive_kundli_pdf(
             )
             if tara_en.get("chandrashtama"):
                 tara_line += f" | <font color='#9B1C1C'><b>{_xml_escape(str(tara_en.get('chandrashtama_note', '')))}</b></font>"
+            elif tara_en.get("next_chandrashtama_start"):
+                tara_line += (
+                    f" | Next Chandrashtama: {_xml_escape(str(tara_en.get('next_chandrashtama_start', '')))} "
+                    f"to {_xml_escape(str(tara_en.get('next_chandrashtama_end', '')))}"
+                )
             story.append(Paragraph(tara_line, body_text))
+            story.append(Spacer(1, 6))
+        syn_en = gochar_d.get("dasha_gochar_synergy") or {}
+        if syn_en:
+            story.append(Paragraph(
+                f"<b>Dasha × Gochar Synergy ({_xml_escape(str(syn_en.get('mahadasha_lord', '')))}-{_xml_escape(str(syn_en.get('antardasha_lord', '')))}):</b> "
+                f"{_xml_escape(str(syn_en.get('quadrant_label', '')))} "
+                f"[Combined {syn_en.get('synergy_score', 0)}% · Dasha {syn_en.get('dasha_score', 0)}% · Gochar {syn_en.get('gochar_score', 0)}%] — "
+                f"{_xml_escape(str(syn_en.get('verdict_summary', '')))}",
+                body_text,
+            ))
             story.append(Spacer(1, 6))
 
         # Gochar Lagna & Chandra Transit Charts side by side
@@ -2596,9 +2611,11 @@ def generate_comprehensive_kundli_pdf(
             kak_l = gp.get("kakshya_lord", "")
             kak_b = gp.get("kakshya_has_bindu")
             kak_s = f" · Kakshya: {kak_l}{' (Bindu)' if kak_b else ' (0)' if kak_b is False else ''}" if kak_l else ""
+            murti_s = f" · {gp.get('murti', '')}" if gp.get("murti") else ""
+            tara_s = f" · {gp.get('tara_name', '')}" if gp.get("tara_name") else ""
             g_rows.append([
-                Paragraph(f"<b>{_xml_escape(str(gp.get('name', '')))}</b>{' (R)' if gp.get('is_retrograde') else ''}<br/><i>{_xml_escape(dig + comb)}</i>", table_cell_bold),
-                Paragraph(f"{_xml_escape(str(gp.get('sign', '')))} {gp.get('degree_in_sign', '')}°<br/><i>{_xml_escape(kak_s.lstrip(' ·'))}</i>", table_cell),
+                Paragraph(f"<b>{_xml_escape(str(gp.get('name', '')))}</b>{' (R)' if gp.get('is_retrograde') else ''}<br/><i>{_xml_escape(dig + comb + murti_s)}</i>", table_cell_bold),
+                Paragraph(f"{_xml_escape(str(gp.get('sign', '')))} {gp.get('degree_in_sign', '')}°<br/><i>{_xml_escape((kak_s + tara_s).lstrip(' ·'))}</i>", table_cell),
                 Paragraph(f"H{gp.get('house_from_lagna', '')} / H{gp.get('house_from_moon', '')}", table_cell),
                 Paragraph(str(gp.get("bav_bindus", "-")), table_cell_bold),
                 Paragraph(_xml_escape(res_lbl), table_cell),
@@ -2739,6 +2756,53 @@ def generate_comprehensive_kundli_pdf(
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
             ]))
             story.append(t_st)
+        bnn_ins_en = gochar_d.get("bnn_insights", [])
+        if bnn_ins_en:
+            story.append(Spacer(1, 8))
+            story.append(Paragraph(
+                "BNN STRATEGIC INSIGHTS (PROPERTY DIRECTION, FOREIGN VISA, MARRIAGE SHIELD &amp; PROGENY)",
+                ParagraphStyle("BnnInsH", parent=body_text, fontName="Helvetica-Bold", fontSize=9.5, textColor=NAVY_PRIMARY, spaceAfter=4),
+            ))
+            bi_rows = [[Paragraph("Topic &amp; Highlight", table_header), Paragraph("Classical BNN Guidance", table_header)]]
+            for bi in bnn_ins_en:
+                bi_rows.append([
+                    Paragraph(f"<b>{_xml_escape(str(bi.get('title', '')))}</b><br/><i>{_xml_escape(str(bi.get('highlight', '')))}</i>", table_cell_bold),
+                    Paragraph(_xml_escape(str(bi.get("detail", ""))), table_cell_left),
+                ])
+            t_bi = Table(bi_rows, colWidths=[175, 345], repeatRows=1)
+            t_bi.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
+                ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]))
+            story.append(t_bi)
+        nak_ing_en = gochar_d.get("nakshatra_ingresses", [])
+        if nak_ing_en:
+            story.append(Spacer(1, 8))
+            story.append(Paragraph(
+                "UPCOMING NAKSHATRA TRANSITS (60 DAYS)",
+                ParagraphStyle("NakIngH", parent=body_text, fontName="Helvetica-Bold", fontSize=9.5, textColor=NAVY_PRIMARY, spaceAfter=4),
+            ))
+            ni_rows = [[Paragraph("Planet", table_header), Paragraph("Date &amp; Time", table_header), Paragraph("Nakshatra (Pada)", table_header), Paragraph("Tara", table_header)]]
+            for ni in nak_ing_en[:16]:
+                ni_rows.append([
+                    Paragraph(f"<b>{_xml_escape(str(ni.get('planet', '')))}</b>", table_cell_bold),
+                    Paragraph(f"{_xml_escape(str(ni.get('local_date', '')))} {_xml_escape(str(ni.get('local_time', '')))}", table_cell),
+                    Paragraph(f"{_xml_escape(str(ni.get('nakshatra', '')))} P{ni.get('pada', 1)} ({_xml_escape(str(ni.get('sign_local', '')))})", table_cell),
+                    Paragraph(_xml_escape(str(ni.get("tara_name", "-") or "-")), table_cell),
+                ])
+            t_ni = Table(ni_rows, colWidths=[85, 115, 200, 120], repeatRows=1)
+            t_ni.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
+                ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+                ("TOPPADDING", (0, 0), (-1, -1), 3),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ]))
+            story.append(t_ni)
         med_en = gochar_d.get("medical_watches", [])
         rem_en = gochar_d.get("remedies", [])
         if med_en or rem_en:

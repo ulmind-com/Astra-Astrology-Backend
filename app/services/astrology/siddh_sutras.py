@@ -1569,6 +1569,10 @@ def evaluate_lagna_gochar_overlays(
                 natal_retro.add(name)
 
     t_sign = {name: transit_sign(name) for name in PLANET_LOCAL}
+    t_retro = {
+        name: bool((transit_positions.get(name) or {}).get("is_retrograde", False))
+        for name in PLANET_LOCAL
+    }
 
     # ------------------------------------------------------------- overlays
     per_planet: dict[str, list[dict[str, Any]]] = {t: [] for t in TRANSIT_PLANETS}
@@ -1884,34 +1888,56 @@ def evaluate_lagna_gochar_overlays(
 
     # Retrograde (Vakri) Past Karma Reactivation (`rules.docx` + BNN Love Guide):
     love_karma_target = "Mars" if sex == "female" else "Venus"
-    if love_karma_target in natal_retro and (
-        link("Jupiter", love_karma_target, MARRIAGE_RELATIONS)
-        or link("Venus", love_karma_target, MARRIAGE_RELATIONS)
-    ):
+    transit_love_retro = (
+        t_retro.get("Venus") and bool(link("Venus", love_karma_target, MARRIAGE_RELATIONS))
+    ) or (
+        t_retro.get("Mars") and bool(link("Mars", love_karma_target, MARRIAGE_RELATIONS))
+    )
+    if (
+        love_karma_target in natal_retro
+        and (link("Jupiter", love_karma_target, MARRIAGE_RELATIONS) or link("Venus", love_karma_target, MARRIAGE_RELATIONS))
+    ) or transit_love_retro:
         add_event(
             "vakri_love",
             ("Unfinished Karma / Ex-Partner", "পূর্ব-কর্ম ও প্রাক্তন সংযোগ", "पूर्व-कर्म एवं पुराने संबंध"),
             f"Natal {love_karma_target} (Vakri Karma)",
             (
-                f"Natal retrograde {love_karma_target} is activated by transit: unfinished relationship karma, reconciliation talks, or an old bond resurfacing.",
-                f"জন্মকালীন বক্রী {_pick('bn', *PLANET_LOCAL[love_karma_target])} গোচরে সক্রিয়: অসমাপ্ত সম্পর্কের কর্ম, পুরোনো প্রেমের প্রত্যাবর্তন বা মীমাংসার যোগ।",
-                f"जन्मकालीन वक्री {_pick('hi', *PLANET_LOCAL[love_karma_target])} गोचर से सक्रिय: अधूरे प्रेम-कर्म, पुराने साथी की वापसी या सुलह का योग।",
+                f"Retrograde planet links with {love_karma_target}: unfinished relationship karma, reconciliation talks, or an old bond resurfacing.",
+                f"বক্রী গ্রহের সাথে জন্ম {_pick('bn', *PLANET_LOCAL[love_karma_target])}-এর সংযোগ: অসমাপ্ত সম্পর্কের কর্ম, পুরোনো প্রেমের প্রত্যাবর্তন বা মীমাংসার যোগ।",
+                f"वक्री ग्रह का जन्म {_pick('hi', *PLANET_LOCAL[love_karma_target])} से संबंध: अधूरे प्रेम-कर्म, पुराने साथी की वापसी या सुलह का योग।",
             ),
         )
     for vk_p in ("Saturn", "Mercury", "Jupiter"):
-        if vk_p in natal_retro and (
-            link("Jupiter", vk_p, MARRIAGE_RELATIONS) or link("Saturn", vk_p, MARRIAGE_RELATIONS)
-        ):
+        if (
+            vk_p in natal_retro
+            and (link("Jupiter", vk_p, MARRIAGE_RELATIONS) or link("Saturn", vk_p, MARRIAGE_RELATIONS))
+        ) or (t_retro.get(vk_p) and bool(link(vk_p, vk_p, MARRIAGE_RELATIONS))):
             add_event(
                 f"vakri_{vk_p.lower()}",
                 ("Pending Karma Fulfillment", "বকেয়া পূর্ব-কর্ম ফল", "लंबित पूर्व-कर्म फल"),
                 f"Natal {vk_p} (Vakri Karma)",
                 (
-                    f"Natal retrograde {vk_p} receives slow-planet transit: old contracts, pending dues, past colleagues, or interrupted study return for completion.",
-                    f"জন্মকালীন বক্রী {_pick('bn', *PLANET_LOCAL[vk_p])} সক্রিয়: বকেয়া চুক্তি, পুরোনো সহকর্মী-ক্লায়েন্ট বা অসমাপ্ত শিক্ষার পুনঃযোগ সক্রিয় হচ্ছে।",
-                    f"जन्मकालीन वक्री {_pick('hi', *PLANET_LOCAL[vk_p])} सक्रिय: पुराने अनुबंध, बकाया कार्य, पूर्व सहकर्मी या अधूरी शिक्षा पूर्ण होने का योग।",
+                    f"Retrograde {vk_p} link active in transit: old contracts, pending dues, past colleagues, or interrupted study return for completion.",
+                    f"বক্রী {_pick('bn', *PLANET_LOCAL[vk_p])} গোচরে সক্রিয়: বকেয়া চুক্তি, পুরোনো সহকর্মী-ক্লায়েন্ট বা অসমাপ্ত শিক্ষার পুনঃযোগ সক্রিয় হচ্ছে।",
+                    f"वक्री {_pick('hi', *PLANET_LOCAL[vk_p])} गोचर में सक्रिय: पुराने अनुबंध, बकाया कार्य, पूर्व सहकर्मी या अधूरी शिक्षा पूर्ण होने का योग।",
                 ),
             )
+
+    # Visa & Documentation Boost (`BNN Foreign Travel Guide Q16-30`): Jupiter/Rahu touching Mercury+Sun
+    if "Mercury" in natal and "Sun" in natal and (
+        (link("Jupiter", "Mercury", MARRIAGE_RELATIONS) and link("Jupiter", "Sun", MARRIAGE_RELATIONS))
+        or (link("Rahu", "Mercury", frozenset({1, 5, 9})) and link("Rahu", "Sun", frozenset({1, 5, 9})))
+    ):
+        add_event(
+            "visa_boost",
+            ("Foreign Documentation & Visa", "বিদেশি নথি ও ভিসা অনুমোদন", "विदेश दस्तावेज़ व वीज़ा प्रगति"),
+            "Jupiter -> Natal Mercury",
+            (
+                "Transit Jupiter/Rahu blesses both natal Mercury & Sun: favorable momentum for visa approval, international permits, or academic grants.",
+                "গোচরের বৃহস্পতি/রাহু জন্ম বুধ ও সূর্যকে স্পর্শ করছে: ভিসা অনুমোদন, বিদেশি অনুমতি বা বৃত্তির অনুকূল সময়।",
+                "गोचर गुरु/राहु जन्म बुध व सूर्य से संबद्ध है: वीज़ा स्वीकृति, विदेशी परमिट या छात्रवृत्ति के लिए अनुकूल समय।",
+            ),
+        )
 
     return {
         "jupiter_overlays": per_planet["Jupiter"],

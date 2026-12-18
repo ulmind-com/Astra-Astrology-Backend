@@ -271,3 +271,28 @@ def test_advanced_gochar_features_kakshya_murti_stations_tara_and_shodhana() -> 
     assert len(live.retrograde_stations) > 0
     assert len(live.saturn_periods.get("sade_sati", []) + live.saturn_periods.get("kantaka_dhaiya", []) + live.saturn_periods.get("ashtama_dhaiya", [])) >= 0
     assert all(i.murti_bn for i in live.ingresses)
+
+    # Phase 2 client-canon parity: Dasha x Gochar Synergy, Nakshatra Ingresses, Kakshya Schedule,
+    # BNN Insights, Slow Murti, 9-planet Tara Bala & Next Chandrashtama window
+    assert res.dasha_gochar_synergy is not None
+    assert 0 <= res.dasha_gochar_synergy.synergy_score <= 100
+    assert res.dasha_gochar_synergy.quadrant in (
+        "double_yes",
+        "good_gochar_testing_dasha",
+        "good_dasha_cautious_gochar",
+        "patience_and_remedy",
+    )
+    assert res.dasha_gochar_synergy.md_transit_note
+    assert len(res.nakshatra_ingresses) > 0
+    assert all(n.nakshatra_bn and n.tara_name for n in res.nakshatra_ingresses)
+    assert len(res.kakshya_schedule) == 7
+    assert all(len(ks.slots) == 8 for ks in res.kakshya_schedule)
+    assert len(res.bnn_insights) >= 3
+    assert {b.domain for b in res.bnn_insights}.issuperset({"property", "foreign", "marriage"})
+    assert all(p.murti_bn for p in res.planets if p.name in ("Jupiter", "Saturn", "Rahu", "Ketu"))
+    assert all(p.tara_name for p in res.planets)
+    assert res.tara_bala.next_chandrashtama_start and res.tara_bala.next_chandrashtama_end
+    assert live.next_chandrashtama_start and live.next_chandrashtama_end
+    assert len(live.nakshatra_ingresses) > 0
+    assert all(p.murti_bn for p in live.planets if p.name in ("Jupiter", "Saturn", "Rahu", "Ketu"))
+    assert all(p.tara_name for p in live.planets)
