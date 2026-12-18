@@ -386,6 +386,77 @@ async def get_ai_chat_session(
     )
 
 
+class AIChatPdfRequest(BaseModel):
+    session_id: str | None = None
+    session_data: dict | None = None
+    subject_name: str = Field(default="Seeker", max_length=80)
+    language: str = Field(default="en")
+
+
+@router.get("/ai-astrologer/session/{session_id}/pdf", response_class=Response)
+@router.get("/ai-chat/session/{session_id}/pdf", response_class=Response)
+async def download_ai_chat_session_pdf(
+    session_id: str,
+    language: str = Query(default="en"),
+    user: Annotated[User | None, Depends(get_optional_user)] = None,
+    x_guest_token: Annotated[str | None, Header(alias="X-Guest-Token")] = None,
+    guest_token: str | None = Query(None),
+) -> Response:
+    import asyncio
+
+    from app.services.report_store.ai_chat_pdf import generate_ai_chat_pdf
+    from app.services.report_store.pdf_helpers import norm_lang, pdf_response
+
+    session = await AIChatSession.find_one(AIChatSession.session_id == session_id)
+    if not session:
+        raise NotFoundError("Session not found", error_code="session_not_found")
+    _assert_session_access(session, user, x_guest_token or guest_token)
+    payload_data = {
+        "session_id": session.session_id,
+        "title": session.title,
+        "birth_details": session.birth_details,
+        "messages": [m.model_dump() for m in session.messages],
+    }
+    subj = (getattr(user, "full_name", None) if user else None) or "Seeker"
+    pdf_bytes = await asyncio.to_thread(
+        generate_ai_chat_pdf, payload_data, subject_name=subj, lang=norm_lang(language)
+    )
+    return pdf_response(pdf_bytes, "AIConsultation", subj)
+
+
+@router.post("/ai-astrologer/pdf", response_class=Response)
+@router.post("/ai-chat/pdf", response_class=Response)
+async def generate_ai_chat_pdf_endpoint(
+    payload: AIChatPdfRequest,
+    user: Annotated[User | None, Depends(get_optional_user)] = None,
+    x_guest_token: Annotated[str | None, Header(alias="X-Guest-Token")] = None,
+) -> Response:
+    import asyncio
+
+    from app.services.report_store.ai_chat_pdf import generate_ai_chat_pdf
+    from app.services.report_store.pdf_helpers import norm_lang, pdf_response
+
+    data = payload.session_data or {}
+    if payload.session_id and not data.get("messages"):
+        session = await AIChatSession.find_one(AIChatSession.session_id == payload.session_id)
+        if not session:
+            raise NotFoundError("Session not found", error_code="session_not_found")
+        _assert_session_access(session, user, x_guest_token)
+        data = {
+            "session_id": session.session_id,
+            "title": session.title,
+            "birth_details": session.birth_details,
+            "messages": [m.model_dump() for m in session.messages],
+        }
+    if not data.get("messages"):
+        raise BadRequestError("No conversation messages to export.", error_code="empty_chat")
+    subj = payload.subject_name or (getattr(user, "full_name", None) if user else None) or "Seeker"
+    pdf_bytes = await asyncio.to_thread(
+        generate_ai_chat_pdf, data, subject_name=subj, lang=norm_lang(payload.language)
+    )
+    return pdf_response(pdf_bytes, "AIConsultation", subj)
+
+
 class _AISessionRow(BaseModel):
     """One line of the sessions list, without the transcript."""
 

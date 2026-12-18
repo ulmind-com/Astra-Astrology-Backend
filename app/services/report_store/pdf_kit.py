@@ -204,11 +204,13 @@ class ReportPdf:
         writer = pymupdf.DocumentWriter(buf)
         body = pymupdf.Rect(MARGIN, MARGIN, A4.width - MARGIN, A4.height - 44)
         more = 1
-        while more:
+        pages_written = 0
+        while more and pages_written < 120:
             dev = writer.begin_page(A4)
             more, _ = story.place(body)
             story.draw(device=dev, matrix=None)
             writer.end_page()
+            pages_written += 1
         writer.close()
         with pymupdf.open("pdf", buf.getvalue()) as part:
             self.doc.insert_pdf(part)

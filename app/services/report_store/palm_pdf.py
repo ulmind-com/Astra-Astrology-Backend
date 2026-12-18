@@ -476,3 +476,97 @@ def generate_palmistry_pdf(
         f"DivinLink हस्तरेखा | {subject_name} | 3D एवं सामुद्रिक शास्त्र इंजन द्वारा निर्मित",
     )
     return pdf.finish(footer)
+
+
+def generate_dual_palm_pdf(
+    dual_data: dict[str, Any],
+    *,
+    subject_name: str = "Seeker",
+    lang: str = "en",
+) -> bytes:
+    """Build A4 Bilateral Dual-Hand Synastry (Prarabdha vs Purushartha) PDF dossier."""
+    from app.services.report_store.pdf_helpers import (
+        draw_cover_summary_box,
+        kv_box,
+        safe_esc,
+    )
+
+    norm_lang = lang if lang in ("en", "bn", "hi") else "en"
+    pdf = ReportPdf(norm_lang)
+
+    page, batch = pdf.new_page()
+    y = pdf.banner(
+        page,
+        batch,
+        "DIVINLINK BILATERAL DUAL-HAND SYNASTRY DOSSIER",
+        _t(
+            norm_lang,
+            "Prarabdha vs Purushartha (Left vs Right Hand) Report",
+            "দ্বি-হস্ত কর্ম বিচার: প্রারব্ধ বনাম পুরুষার্থ রিপোর্ট",
+            "द्वि-हस्त कर्म विश्लेषण: प्रारब्ध बनाम पुरुषार्थ रिपोर्ट",
+        ),
+        _t(
+            norm_lang,
+            "Karmic Evolution Score, Inborn Potential vs Active Effort & Samudrika Synthesis",
+            "জন্মগত ভাগ্য বনাম বর্তমান কর্ম প্রচেষ্টা এবং রূপান্তর বিশ্লেষণ",
+            "जन्मजात क्षमता बनाम वर्तमान कर्म एवं रूपांतरण विश्लेषण",
+        ),
+    )
+
+    karma_score = dual_data.get("karma_evolution_score", 0)
+    prar_score = dual_data.get("prarabdha_score", 0)
+    pur_score = dual_data.get("purushartha_score", 0)
+    dom_hand = str(dual_data.get("dominant_hand") or "Right")
+    harm = bool(dual_data.get("is_harmonious", True))
+
+    meta_rows = [
+        (_t(norm_lang, "Seeker", "জাতক/জাতিকা", "जातक"), subject_name),
+        (_t(norm_lang, "Dominant Active Hand", "প্রধান কর্ম-হাত", "सक्रिय हाथ"), dom_hand),
+        (_t(norm_lang, "Karma Evolution Index", "কর্ম বিবর্তন সূচক", "कर्म विकास सूचकांक"), f"{karma_score}% ({'Harmonious Elevation' if harm else 'Active Restructuring'})"),
+        (_t(norm_lang, "Prarabdha (Inborn) Score", "প্রারব্ধ (জন্মগত) স্কোর", "प्रारब्ध (जन्मजात) स्कोर"), f"{prar_score}%"),
+        (_t(norm_lang, "Purushartha (Active) Score", "পুরুষার্থ (বর্তমান কর্ম) স্কোর", "पुरुषार्थ (कर्म) स्कोर"), f"{pur_score}%"),
+        (_t(norm_lang, "Date", "তারিখ", "तिथि"), today(norm_lang)),
+    ]
+    draw_cover_summary_box(pdf, page, batch, y, meta_rows, height=146)
+    batch.flush()
+
+    parts: list[str] = []
+    prar_txt = str(dual_data.get(f"prarabdha_summary_{norm_lang}") or dual_data.get("prarabdha_summary_en") or "")
+    pur_txt = str(dual_data.get(f"purushartha_summary_{norm_lang}") or dual_data.get("purushartha_summary_en") or "")
+    strengths = dual_data.get(f"transformation_strengths_{norm_lang}") or dual_data.get("transformation_strengths_en") or []
+    advice = str(dual_data.get(f"karma_advice_{norm_lang}") or dual_data.get("karma_advice_en") or "")
+
+    parts.append(
+        f"<h2>{safe_esc(_t(norm_lang, '1. Prarabdha (Passive) vs Purushartha (Active) Analysis', '১. প্রারব্ধ ও পুরুষার্থের তুলনামূলক বিশ্লেষণ', '1. प्रारब्ध एवं पुरुषार्थ तुलनात्मक विश्लेषण'), norm_lang)}</h2>"
+        + table(
+            [_t(norm_lang, "Dimension", "দিক", "पक्ष"), _t(norm_lang, "Score", "স্কোর", "स्कोर"), _t(norm_lang, "Samudrika Interpretation", "ব্যাখ্যা", "व्याख्या")],
+            [
+                [_t(norm_lang, "Inborn Prarabdha", "প্রারব্ধ (পূর্বকর্ম)", "प्रारब्ध"), f"<b>{prar_score}%</b>", safe_esc(prar_txt, norm_lang)],
+                [_t(norm_lang, "Active Purushartha", "পুরুষার্থ (বর্তমান)", "पुरुषार्थ"), f"<b>{pur_score}%</b>", safe_esc(pur_txt, norm_lang)],
+                [_t(norm_lang, "Net Karma Evolution", "সার্বিক উন্নতি", "कुल कर्म विकास"), f"<b>{karma_score}%</b>", safe_esc(advice, norm_lang)],
+            ],
+        )
+    )
+
+    if strengths:
+        parts.append(
+            f"<h3>{safe_esc(_t(norm_lang, '2. Key Karmic Transformation Strengths', '২. কর্ম রূপান্তরের প্রধান শক্তি', '2. कर्म रूपांतरण के प्रमुख बिंदु'), norm_lang)}</h3>"
+            + bullets([safe_esc(s, norm_lang) for s in strengths])
+        )
+
+    parts.append(
+        kv_box(
+            _t(norm_lang, "3. Classical Samudrika Karma Counsel", "৩. শাস্ত্রীয় কর্ম পরামর্শ", "3. शास्त्रीय कर्म परामर्श"),
+            [(_t(norm_lang, "Guidance", "পরামর্শ", "परामर्श"), advice)],
+            norm_lang,
+        )
+    )
+
+    pdf.story("".join(parts))
+    footer = _t(
+        norm_lang,
+        f"DivinLink Bilateral Palmistry | {subject_name} | Prarabdha vs Purushartha",
+        f"DivinLink দ্বি-হস্ত বিচার | {subject_name} | প্রারব্ধ ও পুরুষার্থ",
+        f"DivinLink द्वि-हस्त कर्म | {subject_name} | प्रारब्ध एवं पुरुषार्थ",
+    )
+    return pdf.finish(footer)

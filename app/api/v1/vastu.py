@@ -1,8 +1,10 @@
 """FastAPI router for 16-Zone, 32-Pada Vastu Shastra endpoints."""
 
-from typing import Literal
+from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, Query, status
+import asyncio
+from fastapi import APIRouter, HTTPException, Query, Response, status
+from pydantic import BaseModel, Field
 
 from app.api.dependencies import OptionalUser
 from app.api.v1.astrology import finalize_feature_charge, prepare_feature_charge
@@ -259,3 +261,89 @@ def get_vastu_plot_guide_endpoint(language: Lang = LANG_QUERY) -> ApiResponse[li
         data=vastu_mandala.get_plot_vedha_guide(language),
         message="Plot slope & Veedhi Shoola guide retrieved.",
     )
+
+
+class VastuPdfRequest(BaseModel):
+    audit_request: VastuAuditRequest | None = None
+    audit: dict[str, Any] | None = None
+    ayadi_request: AyadiCalculationRequest | None = None
+    ayadi: dict[str, Any] | None = None
+    astrovastu: dict[str, Any] | None = None
+    gramarambha: dict[str, Any] | None = None
+    medical: list[dict[str, Any]] | None = None
+    devtas: list[dict[str, Any]] | None = None
+    remedies: list[dict[str, Any]] | None = None
+    subject_name: str = Field(default="Property Owner", max_length=100)
+    language: Lang = "en"
+
+
+@router.post(
+    "/pdf",
+    response_class=Response,
+    summary="Generate complete A4 MahaVastu, Ayadi & Remedies PDF Dossier",
+)
+async def generate_vastu_pdf_endpoint(
+    payload: VastuPdfRequest,
+    user: OptionalUser = None,
+) -> Response:
+    from app.services.report_store.pdf_helpers import pdf_response
+    from app.services.report_store.vastu_pdf import generate_vastu_pdf
+
+    bundle: dict[str, Any] = {}
+    if payload.audit_request is not None:
+        req = payload.audit_request.model_copy(update={"language": payload.language})
+        bundle["audit"] = perform_vastu_audit(
+            main_entrance_degree=req.main_entrance_degree,
+            placements=req.placements,
+            property_type=req.property_type,
+            language=req.language,
+            cuts=req.cuts,
+            centre_open=req.centre_open,
+            extensions=req.extensions,
+            focus_goal=req.focus_goal,
+            zone_colors=req.zone_colors,
+            plot_shape=req.plot_shape,
+            plot_slope=req.plot_slope,
+        ).model_dump(mode="json")
+        bundle["main_entrance_degree"] = req.main_entrance_degree
+        bundle["property_type"] = req.property_type
+    elif payload.audit:
+        bundle["audit"] = payload.audit
+
+    if payload.ayadi_request is not None:
+        areq = payload.ayadi_request.model_copy(update={"language": payload.language})
+        bundle["ayadi"] = calculate_ayadi_shadvarga(
+            length=areq.length,
+            width=areq.width,
+            unit=areq.unit,
+            language=areq.language,
+            owner_nakshatra=areq.owner_nakshatra,
+        ).model_dump(mode="json")
+    elif payload.ayadi:
+        bundle["ayadi"] = payload.ayadi
+
+    if payload.astrovastu:
+        bundle["astrovastu"] = payload.astrovastu
+    if payload.gramarambha:
+        bundle["gramarambha"] = payload.gramarambha
+    if payload.medical:
+        bundle["medical"] = payload.medical
+    else:
+        bundle["medical"] = [m.model_dump(mode="json") for m in vastu_audit.medical_catalog(payload.language)]
+    if payload.devtas:
+        bundle["devtas"] = payload.devtas
+    else:
+        bundle["devtas"] = [d.model_dump(mode="json") for d in vastu_mandala.get_devtas_mandala(payload.language)]
+    if payload.remedies:
+        bundle["remedies"] = payload.remedies
+
+    if not any(bundle.get(k) for k in ("audit", "ayadi", "astrovastu", "gramarambha")):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Provide Vastu audit, Ayadi, AstroVastu, or Gramarambha data to generate PDF.",
+        )
+
+    pdf_bytes = await asyncio.to_thread(
+        generate_vastu_pdf, bundle, subject_name=payload.subject_name, lang=payload.language
+    )
+    return pdf_response(pdf_bytes, "Vastu", payload.subject_name)

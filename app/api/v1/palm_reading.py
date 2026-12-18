@@ -626,6 +626,31 @@ async def generate_palm_pdf_endpoint(
     return _palm_pdf_response(pdf_bytes, subject)
 
 
+class DualPalmPdfRequest(BaseModel):
+    dual_data: dict[str, Any]
+    subject_name: str | None = Field(default=None, max_length=80)
+    language: Literal["en", "bn", "hi"] = "en"
+
+
+@router.post(
+    "/dual-match/pdf",
+    response_class=Response,
+    summary="Generate A4 Dual-Hand Prarabdha vs Purushartha Synastry PDF Dossier",
+)
+async def generate_dual_palm_pdf_endpoint(
+    payload: DualPalmPdfRequest,
+    user: CurrentUser,
+) -> Response:
+    from app.services.report_store.palm_pdf import generate_dual_palm_pdf
+    from app.services.report_store.pdf_helpers import pdf_response
+
+    subject = (payload.subject_name or getattr(user, "full_name", None) or "Seeker").strip() or "Seeker"
+    pdf_bytes = await asyncio.to_thread(
+        generate_dual_palm_pdf, payload.dual_data, subject_name=subject, lang=payload.language
+    )
+    return pdf_response(pdf_bytes, "DualHandSynastry", subject)
+
+
 @router.post(
     "/height-prediction",
     response_model=ApiResponse[dict[str, Any]],

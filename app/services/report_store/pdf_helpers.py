@@ -1,0 +1,260 @@
+"""Shared helpers for DivinLink A4 feature PDF dossiers (PyMuPDF, EN/BN/HI).
+
+All report builders reuse `ReportPdf` so fonts (NotoSansBengali, NotoSansDevanagari,
+Helvetica), North Indian vector diamond charts, cover banners, and memory-safe
+document finishing stay uniform across every feature in the platform.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+import pymupdf
+from fastapi.responses import Response
+
+from app.services.report_store.pdf_kit import A4, CREAM, MARGIN, STROKE, ReportPdf, esc
+
+_EMOJI_RE = re.compile(
+    "["
+    "\U0001f000-\U0001ffff"
+    "\u2600-\u27bf"
+    "\ufe0f"
+    "\u200d"
+    "]+",
+    flags=re.UNICODE,
+)
+
+_BENGALI_RE = re.compile("[\u0980-\u09ff]")
+_DEVA_RE = re.compile("[\u0900-\u0963\u0966-\u097f]")
+
+_SIGN_INDEX_BY_NAME: dict[str, int] = {
+    "aries": 1,
+    "mesha": 1,
+    "mesh": 1,
+    "taurus": 2,
+    "vrishabha": 2,
+    "vrishabh": 2,
+    "gemini": 3,
+    "mithuna": 3,
+    "mithun": 3,
+    "cancer": 4,
+    "karka": 4,
+    "kark": 4,
+    "karkata": 4,
+    "leo": 5,
+    "simha": 5,
+    "singha": 5,
+    "virgo": 6,
+    "kanya": 6,
+    "libra": 7,
+    "tula": 7,
+    "scorpio": 8,
+    "vrishchika": 8,
+    "vrischika": 8,
+    "sagittarius": 9,
+    "dhanu": 9,
+    "dhanus": 9,
+    "capricorn": 10,
+    "makara": 10,
+    "makar": 10,
+    "aquarius": 11,
+    "kumbha": 11,
+    "kumbh": 11,
+    "pisces": 12,
+    "meena": 12,
+    "meen": 12,
+}
+
+
+def norm_lang(lang: str | None) -> str:
+    val = (lang or "en").lower().strip()
+    if "bn" in val:
+        return "bn"
+    if "hi" in val:
+        return "hi"
+    return "en"
+
+
+def t3(lang: str, en: str, bn: str, hi: str) -> str:
+    if lang == "bn":
+        return bn
+    if lang == "hi":
+        return hi
+    return en
+
+
+def clean_pdf_text(val: Any) -> str:
+    """Normalize symbols & strip unsupported pictographs for crisp PDF typography."""
+    if val is None:
+        return ""
+    s = str(val)
+    s = _EMOJI_RE.sub("", s)
+    s = (
+        s.replace("\u00b7", "|")
+        .replace("\u2192", "->")
+        .replace("\u2190", "<-")
+        .replace("\u2194", "<->")
+        .replace("\u2022", "-")
+        .replace("\u2713", "[+]")
+        .replace("\u2714", "[+]")
+        .replace("\u2717", "[x]")
+        .replace("\u26a0", "[!]")
+        .replace("\u20b9", "Rs.")
+    )
+    return " ".join(s.split())
+
+
+def safe_esc(val: Any, lang: str | None = None) -> str:
+    txt = clean_pdf_text(val)
+    if lang == "en":
+        # Avoid Base14 Helvetica missing-glyph boxes if mixed user text contains Indic chars
+        if _BENGALI_RE.search(txt) or _DEVA_RE.search(txt):
+            stripped = _BENGALI_RE.sub("", _DEVA_RE.sub("", txt)).strip(" |-,:")
+            txt = stripped or txt
+    elif lang == "bn" and _DEVA_RE.search(txt) and not _BENGALI_RE.search(txt):
+        txt = _DEVA_RE.sub("", txt).strip(" |-,:") or txt
+    elif lang == "hi" and _BENGALI_RE.search(txt) and not _DEVA_RE.search(txt):
+        txt = _BENGALI_RE.sub("", txt).strip(" |-,:") or txt
+    return esc(txt)
+
+
+def pick_lang(obj: Any, key: str, lang: str, fallback: str = "") -> str:
+    """Resolve localized keys (`key_bn`, `key_hi`, `key_en`, or `{en, bn, hi}` dicts)."""
+    if not isinstance(obj, dict):
+        return clean_pdf_text(fallback)
+    raw = (
+        obj.get(f"{key}_{lang}")
+        or obj.get(key)
+        or obj.get(f"{key}_en")
+        or obj.get(f"{key}_bn")
+        or fallback
+    )
+    if isinstance(raw, dict):
+        raw = raw.get(lang) or raw.get("en") or raw.get("bn") or raw.get("hi") or fallback
+    return clean_pdf_text(raw)
+
+
+def pick_i18n_dict(obj: Any, lang: str, fallback: str = "") -> str:
+    if isinstance(obj, dict):
+        return clean_pdf_text(
+            obj.get(lang) or obj.get("en") or obj.get("bn") or obj.get("hi") or fallback
+        )
+    return clean_pdf_text(obj if obj is not None else fallback)
+
+
+def sign_index_from_name(name: Any, default: int = 1) -> int:
+    if isinstance(name, int) and 1 <= name <= 12:
+        return name
+    raw = str(name or "").split("(")[0].strip().lower()
+    if raw in _SIGN_INDEX_BY_NAME:
+        return _SIGN_INDEX_BY_NAME[raw]
+    for k, idx in _SIGN_INDEX_BY_NAME.items():
+        if k in raw:
+            return idx
+    return default
+
+
+def extract_chart_planets(
+    planets_list: Any,
+    *,
+    asc_sign_1_based: int = 1,
+) -> list[tuple[str, int, bool]]:
+    """Adapt any DivinLink planet list into `(name, house_1_12, is_retro)` tuples."""
+    out: list[tuple[str, int, bool]] = []
+    if not isinstance(planets_list, list):
+        return out
+    for item in planets_list:
+        if not isinstance(item, dict):
+            continue
+        pname = str(
+            item.get("name")
+            or item.get("planet_en")
+            or item.get("planet")
+            or item.get("name_en")
+            or ""
+        ).strip()
+        if not pname or pname.lower() in ("ascendant", "lagna", "asc"):
+            continue
+        house = item.get("house") or item.get("house_num") or item.get("house_from_rashi")
+        if house is None:
+            snum = item.get("sign_num") or item.get("rashi_index")
+            if isinstance(snum, int):
+                s1 = snum if 1 <= snum <= 12 else (snum % 12) + 1
+                house = ((s1 - asc_sign_1_based) % 12) + 1
+            elif item.get("sign"):
+                s1 = sign_index_from_name(item.get("sign"), 1)
+                house = ((s1 - asc_sign_1_based) % 12) + 1
+        try:
+            h_int = int(house)
+        except Exception:
+            h_int = 1
+        if 1 <= h_int <= 12:
+            retro = bool(item.get("is_retrograde") or item.get("retrograde") or item.get("is_retro"))
+            out.append((pname, h_int, retro))
+    return out
+
+
+def draw_cover_summary_box(
+    pdf: ReportPdf,
+    page: pymupdf.Page,
+    batch: Any,
+    y: float,
+    rows: list[tuple[str, str]],
+    *,
+    height: float = 165.0,
+) -> float:
+    """Draw a warm cream metadata box on the cover page and return next Y coordinate."""
+    lang = pdf.lang
+    box = pymupdf.Rect(MARGIN, y + 6, A4.width - MARGIN, y + 6 + height)
+    shape = page.new_shape()
+    shape.draw_rect(box)
+    shape.finish(color=STROKE, fill=CREAM, width=1.0)
+    shape.commit()
+
+    tr_html = "".join(
+        f"<tr><td style='border:none;width:36%;font-weight:700;color:#7c2d12;padding:2.5pt 4pt;'>"
+        f"{safe_esc(k, lang)}</td>"
+        f"<td style='border:none;color:#0f172a;padding:2.5pt 4pt;'>{safe_esc(v, lang)}</td></tr>"
+        for k, v in rows
+        if v
+    )
+    pdf.html_box(
+        batch,
+        pymupdf.Rect(MARGIN + 10, box.y0 + 8, box.x1 - 10, box.y1 - 8),
+        f"<table style='margin:0;'>{tr_html}</table>",
+    )
+    return box.y1 + 14
+
+
+def kv_box(title: str, rows: list[tuple[str, str]], lang: str = "en") -> str:
+    """Render a highlighted amber `.box` with key/value metrics."""
+    items = "".join(
+        f"<p><b>{safe_esc(k, lang)}:</b> {safe_esc(v, lang)}</p>"
+        for k, v in rows
+        if v
+    )
+    if not items:
+        return ""
+    return f"<div class='box'><h3>{safe_esc(title, lang)}</h3>{items}</div>"
+
+
+def tone_class(status: str) -> str:
+    s = (status or "").lower()
+    if any(k in s for k in ("good", "auspicious", "favour", "favor", "yes", "strong", "super", "harmon", "a+")):
+        return "good"
+    if any(k in s for k in ("bad", "avoid", "unfavour", "unfavor", "no", "weak", "warning", "inauspicious", "critical")):
+        return "bad"
+    return "mid"
+
+
+def pdf_response(pdf_bytes: bytes, prefix: str, subject: str = "Seeker") -> Response:
+    safe_name = re.sub(r"[^A-Za-z0-9_-]+", "", subject.replace(" ", "_"))[:40] or "Seeker"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="DivinLink_{prefix}_{safe_name}.pdf"',
+            "Cache-Control": "private, no-store",
+        },
+    )

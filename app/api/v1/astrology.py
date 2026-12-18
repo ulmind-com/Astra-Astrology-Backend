@@ -2,12 +2,13 @@
 
 import asyncio
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import APIRouter, Body, HTTPException, Query, Request, Response, status
 from loguru import logger
+from pydantic import BaseModel, Field
 
 from app.api.dependencies import OptionalUser
 from app.core.client_ip import client_ip as read_client_ip
@@ -1701,4 +1702,359 @@ async def get_live_gochar_endpoint(
     )
     msg = f"Live Gochar calculated for {data.local_at} ({data.ayanamsa})"
     return ApiResponse(message=msg, data=data)
+
+
+# ==============================================================================
+# Feature-Specific Data-Rich A4 PDF Endpoints (EN / BN / HI)
+# ==============================================================================
+
+
+class _KPPdfRequest(BaseModel):
+    request: KPCalculateRequest | None = None
+    data: dict[str, Any] | None = None
+    subject_name: str | None = Field(default=None, max_length=80)
+    language: Literal["en", "bn", "hi"] = "en"
+
+
+class _NakshatraPdfRequest(BaseModel):
+    request: NakshatraCalculateRequest | None = None
+    data: dict[str, Any] | None = None
+    subject_name: str | None = Field(default=None, max_length=80)
+    language: Literal["en", "bn", "hi"] = "en"
+
+
+class _RashiPdfRequest(BaseModel):
+    request: RashiCalculateRequest | None = None
+    data: dict[str, Any] | None = None
+    subject_name: str | None = Field(default=None, max_length=80)
+    language: Literal["en", "bn", "hi"] = "en"
+
+
+class _DailyHoroscopePdfRequest(BaseModel):
+    request: DailyHoroscopeRequest | None = None
+    data: dict[str, Any] | None = None
+    sign_index: int | None = Field(default=None, ge=0, le=11)
+    subject_name: str | None = Field(default=None, max_length=80)
+    language: Literal["en", "bn", "hi"] = "en"
+
+
+class _PanchangPdfRequest(BaseModel):
+    date: str | None = None
+    latitude: float = Field(default=22.5726, ge=-90.0, le=90.0)
+    longitude: float = Field(default=88.3639, ge=-180.0, le=180.0)
+    timezone: float = Field(default=5.5, ge=-12.0, le=14.0)
+    ayanamsa: str = "lahiri"
+    city: str = Field(default="Kolkata, India", max_length=120)
+    birth_nakshatra_index: int | None = Field(default=None, ge=0, le=26)
+    birth_rashi_index: int | None = Field(default=None, ge=0, le=11)
+    data: dict[str, Any] | None = None
+    language: Literal["en", "bn", "hi"] = "en"
+
+
+class _FestivalsPdfRequest(BaseModel):
+    year: int | None = Field(default=None, ge=1900, le=2100)
+    ref_date: str | None = None
+    category: str | None = None
+    city: str = Field(default="Kolkata, India", max_length=120)
+    latitude: float = Field(default=22.5726, ge=-90.0, le=90.0)
+    longitude: float = Field(default=88.3639, ge=-180.0, le=180.0)
+    timezone_name: str = "Asia/Kolkata"
+    ayanamsa: str = "lahiri"
+    tradition: str = "amanta"
+    include_all: bool = True
+    data: dict[str, Any] | None = None
+    language: Literal["en", "bn", "hi"] = "en"
+
+
+class _MuhuratPdfRequest(BaseModel):
+    date: str | None = None
+    latitude: float = Field(default=22.5726, ge=-90.0, le=90.0)
+    longitude: float = Field(default=88.3639, ge=-180.0, le=180.0)
+    timezone: float = Field(default=5.5, ge=-12.0, le=14.0)
+    city: str = Field(default="Kolkata, India", max_length=120)
+    data: dict[str, Any] | None = None
+    language: Literal["en", "bn", "hi"] = "en"
+
+
+class _GocharPdfRequest(BaseModel):
+    request: GocharCalculateRequest | None = None
+    live_params: dict[str, Any] | None = None
+    data: dict[str, Any] | None = None
+    subject_name: str | None = Field(default=None, max_length=80)
+    language: Literal["en", "bn", "hi"] = "en"
+
+
+@router.post("/kp/pdf", response_class=Response, summary="Generate KP Astrology A4 PDF Dossier")
+async def generate_kp_pdf_endpoint(
+    payload: _KPPdfRequest,
+    user: OptionalUser = None,
+) -> Response:
+    from app.services.report_store.kp_dasha_pdf import generate_kp_pdf
+    from app.services.report_store.pdf_helpers import pdf_response
+
+    if payload.request is not None:
+        req = payload.request.model_copy(update={"language": payload.language})
+        computed = await _guard_async(calculate_kp, req, "kp_pdf")
+        data = computed.model_dump(mode="json")
+    elif payload.data:
+        data = payload.data
+    else:
+        raise BadRequestError("Provide KP request or data.", error_code="empty_payload")
+
+    subj = payload.subject_name or str(data.get("name") or "Seeker")
+    pdf_bytes = await asyncio.to_thread(generate_kp_pdf, data, subject_name=subj, lang=payload.language)
+    return pdf_response(pdf_bytes, "KP", subj)
+
+
+@router.post("/dasha/pdf", response_class=Response, summary="Generate Multi-System Dasha A4 PDF Dossier")
+async def generate_dasha_pdf_endpoint(
+    payload: _KPPdfRequest,
+    user: OptionalUser = None,
+) -> Response:
+    from app.services.report_store.kp_dasha_pdf import generate_dasha_pdf
+    from app.services.report_store.pdf_helpers import pdf_response
+
+    if payload.request is not None:
+        req = payload.request.model_copy(update={"language": payload.language})
+        computed = await _guard_async(calculate_advanced_dasha, req, "dasha_pdf")
+        data = computed.model_dump(mode="json")
+    elif payload.data:
+        data = payload.data
+    else:
+        raise BadRequestError("Provide Dasha request or data.", error_code="empty_payload")
+
+    subj = payload.subject_name or str(data.get("name") or "Seeker")
+    pdf_bytes = await asyncio.to_thread(generate_dasha_pdf, data, subject_name=subj, lang=payload.language)
+    return pdf_response(pdf_bytes, "Dasha", subj)
+
+
+@router.post("/nakshatra/pdf", response_class=Response, summary="Generate Nakshatra & Saptarishis A4 PDF Dossier")
+async def generate_nakshatra_pdf_endpoint(
+    payload: _NakshatraPdfRequest,
+    user: OptionalUser = None,
+) -> Response:
+    from app.services.report_store.nakshatra_rashi_pdf import generate_nakshatra_pdf
+    from app.services.report_store.pdf_helpers import pdf_response
+
+    if payload.request is not None:
+        req = payload.request.model_copy(update={"language": payload.language})
+        computed = await _guard_async(calculate_nakshatra, req, "nakshatra_pdf")
+        data = computed.model_dump(mode="json")
+    elif payload.data:
+        data = payload.data
+    else:
+        raise BadRequestError("Provide Nakshatra request or data.", error_code="empty_payload")
+
+    subj = payload.subject_name or str(data.get("name") or "Seeker")
+    pdf_bytes = await asyncio.to_thread(generate_nakshatra_pdf, data, subject_name=subj, lang=payload.language)
+    return pdf_response(pdf_bytes, "Nakshatra", subj)
+
+
+@router.post("/rashi/pdf", response_class=Response, summary="Generate Moon Rashi & 01.pdf Attributes A4 PDF Dossier")
+async def generate_rashi_pdf_endpoint(
+    payload: _RashiPdfRequest,
+    user: OptionalUser = None,
+) -> Response:
+    from app.services.report_store.nakshatra_rashi_pdf import generate_rashi_pdf
+    from app.services.report_store.pdf_helpers import pdf_response
+
+    if payload.request is not None:
+        req = payload.request.model_copy(update={"language": payload.language})
+        computed = await _guard_async(calculate_rashi, req, "rashi_pdf")
+        data = computed.model_dump(mode="json")
+    elif payload.data:
+        data = payload.data
+    else:
+        raise BadRequestError("Provide Rashi request or data.", error_code="empty_payload")
+
+    subj = payload.subject_name or str(data.get("name") or "Seeker")
+    pdf_bytes = await asyncio.to_thread(generate_rashi_pdf, data, subject_name=subj, lang=payload.language)
+    return pdf_response(pdf_bytes, "Rashi", subj)
+
+
+@router.post("/horoscope/daily/pdf", response_class=Response, summary="Generate Daily Horoscope A4 PDF Dossier")
+async def generate_daily_horoscope_pdf_endpoint(
+    payload: _DailyHoroscopePdfRequest,
+    user: OptionalUser = None,
+) -> Response:
+    from app.services.report_store.daily_gochar_pdf import generate_daily_horoscope_pdf
+    from app.services.report_store.pdf_helpers import pdf_response
+
+    if payload.request is not None:
+        req = payload.request.model_copy(update={"language": payload.language})
+        computed = await _guard_async(calculate_daily_horoscope, req, "daily_horoscope_pdf")
+        data = computed.model_dump(mode="json")
+    elif payload.data:
+        data = payload.data
+    else:
+        computed = await _guard_async(
+            calculate_daily_horoscope, DailyHoroscopeRequest(language=payload.language), "daily_horoscope_pdf"
+        )
+        data = computed.model_dump(mode="json")
+
+    subj = payload.subject_name or (getattr(user, "full_name", None) if user else None) or "Seeker"
+    pdf_bytes = await asyncio.to_thread(
+        generate_daily_horoscope_pdf,
+        data,
+        sign_index=payload.sign_index,
+        subject_name=subj,
+        lang=payload.language,
+    )
+    return pdf_response(pdf_bytes, "DailyHoroscope", subj)
+
+
+@router.post("/panchang/pdf", response_class=Response, summary="Generate Daily Drik Panchang A4 PDF Dossier")
+async def generate_panchang_pdf_endpoint(
+    payload: _PanchangPdfRequest,
+    user: OptionalUser = None,
+) -> Response:
+    from app.services.report_store.panchang_festivals_muhurat_pdf import generate_panchang_pdf
+    from app.services.report_store.pdf_helpers import pdf_response
+
+    ayan = (
+        payload.ayanamsa
+        if payload.ayanamsa in ("lahiri", "krishnamurti", "bv_raman", "yukteshwar", "true_pushya")
+        else "lahiri"
+    )
+    req = DailyHoroscopeRequest(
+        date=payload.date,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
+        timezone=payload.timezone,
+        language=payload.language,
+        ayanamsa=ayan,  # type: ignore[arg-type]
+        birth_nakshatra_index=payload.birth_nakshatra_index,
+        birth_rashi_index=payload.birth_rashi_index,
+    )
+    horo = await _guard_async(calculate_daily_horoscope, req, "panchang_pdf")
+    panchang_dict = payload.data or horo.panchang.model_dump(mode="json")
+    date_lbl = horo.date or payload.date or ""
+    pdf_bytes = await asyncio.to_thread(
+        generate_panchang_pdf,
+        panchang_dict,
+        date_str=date_lbl,
+        city=payload.city,
+        ayanamsa=ayan,
+        lang=payload.language,
+    )
+    return pdf_response(pdf_bytes, "Panchang", date_lbl or "Today")
+
+
+@router.post("/festivals/pdf", response_class=Response, summary="Generate Vedic Festivals & Vrat A4 PDF Dossier")
+async def generate_festivals_pdf_endpoint(
+    payload: _FestivalsPdfRequest,
+    user: OptionalUser = None,
+) -> Response:
+    from datetime import date as dt_date, datetime as dt_datetime
+
+    from app.services.report_store.panchang_festivals_muhurat_pdf import generate_festivals_pdf
+    from app.services.report_store.pdf_helpers import pdf_response
+
+    if payload.data is not None:
+        cal_dict = payload.data
+    else:
+        try:
+            tz = ZoneInfo(payload.timezone_name)
+        except Exception:
+            tz = ZoneInfo("Asia/Kolkata")
+        r_date = dt_datetime.now(tz).date()
+        if payload.ref_date:
+            try:
+                r_date = dt_date.fromisoformat(payload.ref_date)
+            except ValueError:
+                pass
+        cal = await asyncio.to_thread(
+            get_festival_calendar,
+            year=payload.year,
+            ref_date=r_date,
+            city=payload.city,
+            latitude=payload.latitude,
+            longitude=payload.longitude,
+            timezone_name=payload.timezone_name,
+            ayanamsa=(payload.ayanamsa or "lahiri").lower(),
+            tradition=payload.tradition if payload.tradition in ("amanta", "purnimanta") else "amanta",
+            include_minor=payload.include_all,
+        )
+        cal_dict = cal.model_dump(mode="json")
+        if payload.category:
+            cats = {c.strip().lower() for c in payload.category.split(",") if c.strip()}
+            cal_dict["festivals"] = [
+                f for f in cal_dict.get("festivals", []) if str(f.get("category", "")).lower() in cats
+            ]
+            cal_dict["total_count"] = len(cal_dict["festivals"])
+
+    pdf_bytes = await asyncio.to_thread(
+        generate_festivals_pdf, cal_dict, category=payload.category, lang=payload.language
+    )
+    return pdf_response(pdf_bytes, "Festivals", str(cal_dict.get("year") or "Calendar"))
+
+
+@router.post("/muhurat/pdf", response_class=Response, summary="Generate Muhurat, Choghadiya & Hora A4 PDF Dossier")
+async def generate_muhurat_pdf_endpoint(
+    payload: _MuhuratPdfRequest,
+    user: OptionalUser = None,
+) -> Response:
+    from app.services.report_store.panchang_festivals_muhurat_pdf import generate_muhurat_pdf
+    from app.services.report_store.pdf_helpers import pdf_response
+
+    if payload.data is not None:
+        m_dict = payload.data
+    else:
+        m_req = MuhuratRequest(
+            date=payload.date,
+            latitude=payload.latitude,
+            longitude=payload.longitude,
+            timezone=payload.timezone,
+            language=payload.language,
+        )
+        res = await _guard_async(calculate_muhurat_report, m_req, "muhurat_pdf")
+        m_dict = res.model_dump(mode="json")
+
+    pdf_bytes = await asyncio.to_thread(
+        generate_muhurat_pdf, m_dict, city=payload.city, lang=payload.language
+    )
+    return pdf_response(pdf_bytes, "Muhurat", str(m_dict.get("date") or "Today"))
+
+
+@router.post("/gochar/pdf", response_class=Response, summary="Generate Gochar (Natal + Live Transit) A4 PDF Dossier")
+async def generate_gochar_pdf_endpoint(
+    payload: _GocharPdfRequest,
+    user: OptionalUser = None,
+) -> Response:
+    from app.services.report_store.daily_gochar_pdf import generate_gochar_pdf
+    from app.services.report_store.pdf_helpers import pdf_response
+
+    if payload.request is not None:
+        req = payload.request.model_copy(update={"language": payload.language})
+        res = await _guard_async(calculate_gochar_report, req, "gochar_pdf")
+        data = res.model_dump(mode="json")
+        subj = payload.subject_name or req.name or "Seeker"
+    elif payload.live_params is not None:
+        lp = payload.live_params
+        res = await _guard_async(
+            lambda _unused: calculate_live_gochar(
+                transit_date=lp.get("transit_date"),
+                transit_time=lp.get("transit_time"),
+                timezone_name=lp.get("timezone_name") or "Asia/Kolkata",
+                ayanamsa=lp.get("ayanamsa") or "lahiri",
+                rashi=lp.get("rashi"),
+                ingress_days=int(lp.get("ingress_days") or 180),
+                language=payload.language,
+                birth_nakshatra=lp.get("birth_nakshatra"),
+            ),
+            None,
+            "gochar_live_pdf",
+        )
+        data = res.model_dump(mode="json")
+        subj = payload.subject_name or "Seeker"
+    elif payload.data is not None:
+        data = payload.data
+        subj = payload.subject_name or "Seeker"
+    else:
+        raise BadRequestError("Provide Gochar request, live_params, or data.", error_code="empty_payload")
+
+    pdf_bytes = await asyncio.to_thread(
+        generate_gochar_pdf, data, subject_name=subj, lang=payload.language
+    )
+    return pdf_response(pdf_bytes, "Gochar", subj)
 
