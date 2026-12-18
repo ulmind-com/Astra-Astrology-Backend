@@ -125,6 +125,165 @@ def test_astrovastu_rules():
     rules = get_astrovastu_rules()
     assert len(rules) == 9
     rahu = [r for r in rules if r.planet_id == "rahu"][0]
-    assert "SW" in rahu.governing_direction
+    ketu = [r for r in rules if r.planet_id == "ketu"][0]
+    # Client's planet-direction table (a0df3a72402320df, p.5): Rahu SSW, Ketu NNE.
+    assert rahu.governing_direction.startswith("SSW")
+    assert ketu.governing_direction.startswith("NNE")
     assert len(rahu.critical_dos_bn) > 0
 
+
+
+# ---------------------------------------------------------------- Ayadi (Essentials of Vastu)
+def test_ayadi_matches_the_books_worked_example():
+    """Book p.31-34: K.P. 143 (11 x 13 yards) gives Gaja aaya, Magha, Amsa 3, Rina > Dhana, 4 of 6 good."""
+    from app.services.astrology.vastu_engine import calculate_ayadi_shadvarga
+
+    r = calculate_ayadi_shadvarga(11, 13, "yard", "en")
+    assert r.kshetraphala == 143
+    assert r.aaya_number == 7 and r.aaya_name == "Gaja Aaya" and r.is_auspicious
+    assert r.building_nakshatra_name == "Magha" and r.is_nakshatra_auspicious
+    assert r.amsa_number == 3 and r.is_amsa_auspicious
+    assert r.rina_score > r.dhana_score
+    assert r.shadvarga_good_count == 4
+
+
+def test_ayadi_aaya_is_not_stuck_on_kaka():
+    """The old formula (K.P. x 8 mod 8) always gave Kaka (8); every aaya must now occur."""
+    from app.services.astrology.vastu_ayadi import vargas
+
+    seen = {vargas(kp)["aaya"] for kp in range(1, 200)}
+    assert seen == set(range(1, 9))
+
+
+def test_ayadi_formulas():
+    from app.services.astrology.vastu_ayadi import vargas
+
+    v = vargas(100)
+    assert v["aaya"] == (100 * 9) % 8 or 8
+    assert v["vara"] == ((100 * 9) % 7 or 7)
+    assert v["amsa"] == ((100 * 6) % 9 or 9)
+    assert v["dhana"] == ((100 * 8) % 12 or 12)
+    assert v["rina"] == ((100 * 3) % 8 or 8)
+    assert v["nakshatra"] == ((100 * 8) % 27 or 27)
+    assert v["tithi"] == ((100 * 8) % 30 or 30)
+    assert v["yoga"] == ((100 * 4) % 27 or 27)
+    assert v["ayu"] == (100 * 8) % 120
+
+
+def test_ayadi_suggests_better_dimensions_for_an_even_aaya():
+    from app.services.astrology.vastu_engine import calculate_ayadi_shadvarga
+
+    r = calculate_ayadi_shadvarga(50, 40, "feet", "en")
+    assert not r.is_auspicious
+    assert r.better_dimensions and all(o.good_vargas > r.shadvarga_good_count for o in r.better_dimensions)
+
+
+# ---------------------------------------------------------------- audit
+def test_property_type_changes_the_rooms_and_notes():
+    from app.services.astrology.vastu_audit import perform_audit
+
+    office = perform_audit(270, {"owner_cabin": "SW", "accounts_cash": "N", "conference": "E"}, "commercial", "en")
+    assert {e.category_id for e in office.evaluations} == {"owner_cabin", "accounts_cash", "conference"}
+    assert all(e.score >= 90 for e in office.evaluations)
+    assert any("West-facing door" in n for n in office.property_notes)
+    bad = perform_audit(270, {"generator": "NE", "machinery": "NE"}, "industrial", "en")
+    assert bad.overall_score < 40
+
+
+def test_remedies_follow_the_faults_and_are_empty_when_all_is_well():
+    from app.services.astrology.vastu_audit import perform_audit
+
+    good = perform_audit(65.0, {"kitchen": "SE", "master_bed": "SW", "toilet": "SSW", "puja_room": "NE"}, "residential", "en")
+    assert good.key_remedies == []
+    bad = perform_audit(65.0, {"toilet": "NE"}, "residential", "en")
+    assert any(r.remedy_id == 9 for r in bad.key_remedies)  # metal strip for the toilet
+    assert all("NE" in r.zones or r.source == "catalog" for r in bad.key_remedies)
+
+
+def test_staircase_scores_each_good_zone():
+    from app.services.astrology.vastu_audit import perform_audit
+
+    for z in ("S", "SW", "W"):
+        ev = perform_audit(65.0, {"staircase": z}, "residential", "en").evaluations[0]
+        assert "heavy staircase" in ev.impact_bn
+
+
+def test_plan_report_and_cuts():
+    from app.services.astrology.vastu_audit import perform_audit
+
+    r = perform_audit(45.0, {"kitchen": "SE", "master_bed": "SW", "puja_room": "NE", "toilet": "W"},
+                      "residential", "en", cuts=[], centre_open=True)
+    assert r.plan_score == 100
+    r2 = perform_audit(45.0, {"kitchen": "NE"}, "residential", "en", cuts=["NE"], centre_open=False)
+    assert r2.plan_score is not None and r2.plan_score < 50
+    assert any("North-East" in c for c in r2.cut_effects)
+
+
+def test_all_remedies_include_every_client_tip():
+    from app.services.astrology.vastu_audit import all_remedies
+    from app.services.astrology.vastu_tips_data import TIPS
+
+    items = all_remedies(lang="en")
+    assert len(items) == 10 + len(TIPS)
+    assert len(TIPS) >= 150
+    assert all(r.zones for r in all_remedies(zone="NE", lang="en"))
+
+
+# ---------------------------------------------------------------- languages
+_BN = __import__("re").compile(r"[\u0980-\u09FF]")
+_DEV = __import__("re").compile(r"[\u0900-\u0963\u0966-\u097F]")
+
+
+def _strings(obj):
+    if isinstance(obj, dict):
+        for v in obj.values():
+            yield from _strings(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from _strings(v)
+    elif isinstance(obj, str):
+        yield obj
+
+
+@pytest.mark.parametrize("lang", ["en", "hi"])
+def test_no_bengali_in_english_or_hindi_output(lang):
+    from app.services.astrology import vastu_audit as va
+    from app.services.astrology.vastu_engine import calculate_ayadi_shadvarga
+
+    payloads = [va.all_zones(lang), va.all_padas(lang), va.all_remedies(lang=lang), va.medical_catalog(lang),
+                va.astrovastu_rules(None, lang)]
+    rooms = {
+        "residential": {"kitchen": "NE", "master_bed": "SE", "toilet": "NE", "puja_room": "SW", "underground_water": "SE",
+                        "overhead_tank": "NE", "locker": "SSW", "staircase": "NE", "living_room": "S", "bathroom": "E"},
+        "commercial": {"owner_cabin": "NE", "accounts_cash": "SSW", "conference": "SE", "reception": "SW",
+                       "sales_marketing": "SW", "generator": "NE"},
+        "industrial": {"machinery": "NE", "raw_material": "NE", "finished_goods": "SW", "generator": "E"},
+    }
+    for ptype, pl in rooms.items():
+        for deg in range(0, 360, 15):
+            payloads.append(va.perform_audit(deg, pl, ptype, lang, ["NE", "SSW", "W"], False))
+    for dims in [(40, 30, "feet"), (11, 13, "yard"), (12, 9, "meter"), (20, 15, "hasta"), (50, 40, "feet")]:
+        payloads.append(calculate_ayadi_shadvarga(*dims, language=lang, owner_nakshatra=10))
+    for p in payloads:
+        data = [x.model_dump() for x in p] if isinstance(p, list) else p.model_dump()
+        for s in _strings(data):
+            assert not _BN.search(s), s
+            if lang == "en":
+                assert not _DEV.search(s), s
+
+
+def test_bengali_output_has_no_hindi():
+    from app.services.astrology import vastu_audit as va
+
+    r = va.perform_audit(200, {"kitchen": "NE", "generator": "NE"}, "commercial", "bn", ["NE"], False)
+    for s in _strings(r.model_dump()):
+        assert not _DEV.search(s), s
+
+
+def test_astrovastu_element_balance():
+    from app.services.astrology.vastu_astro import element_balance
+
+    els = {e.element: e for e in element_balance({"Sun": 1, "Moon": 5, "Mars": 9, "Saturn": 2}, "en")}
+    assert els["fire"].percent == 100.0 and els["fire"].status == "strong"
+    assert els["earth"].percent == 33.33 and els["earth"].status == "weak" and els["earth"].remedies
+    assert els["air"].percent == 0.0

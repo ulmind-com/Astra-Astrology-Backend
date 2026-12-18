@@ -1,11 +1,15 @@
 """FastAPI router for 16-Zone, 32-Pada Vastu Shastra endpoints."""
 
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException, Query, status
 
 from app.api.dependencies import OptionalUser
 from app.api.v1.astrology import finalize_feature_charge, prepare_feature_charge
+from app.schemas.astrology import KundliCalculateRequest
 from app.schemas.common import ApiResponse
 from app.schemas.vastu import (
+    AstroVastuChartResponse,
     AstroVastuRule,
     AyadiCalculationRequest,
     AyadiCalculationResponse,
@@ -16,19 +20,13 @@ from app.schemas.vastu import (
     VastuRemedyItem,
     VastuZoneInfo,
 )
-from app.services.astrology.vastu_engine import (
-    PADA_DEFINITIONS,
-    VASTU_REMEDIES_CATALOG,
-    ZONE_METADATA,
-    calculate_ayadi_shadvarga,
-    get_astrovastu_rules,
-    get_medical_vastu_catalog,
-    perform_vastu_audit,
-    resolve_entrance_pada,
-)
+from app.services.astrology import vastu_astro, vastu_audit
+from app.services.astrology.vastu_engine import calculate_ayadi_shadvarga, perform_vastu_audit
 
 router = APIRouter(prefix="/vastu", tags=["Vastu Shastra"])
 
+Lang = Literal["en", "bn", "hi"]
+LANG_QUERY = Query(default="bn", description="Response language: en, bn or hi")
 
 
 @router.post(
@@ -47,6 +45,9 @@ async def audit_vastu_endpoint(
             main_entrance_degree=payload.main_entrance_degree,
             placements=payload.placements,
             property_type=payload.property_type,
+            language=payload.language,
+            cuts=payload.cuts,
+            centre_open=payload.centre_open,
         )
         charged, balance = await finalize_feature_charge("vastu", "Vastu Audit", user, cost)
         msg = "Vastu audit executed successfully."
@@ -68,10 +69,11 @@ async def audit_vastu_endpoint(
     summary="Resolve any compass degree (0-359.99°) to exact 32-Pada deity & life effects",
 )
 def resolve_compass_degree_endpoint(
-    degree: float = Query(..., ge=0.0, lt=360.0, description="Compass degree 0-359.99")
+    degree: float = Query(..., ge=0.0, lt=360.0, description="Compass degree 0-359.99"),
+    language: Lang = LANG_QUERY,
 ) -> ApiResponse[PadaInfo]:
     """Finds exact Pada (1-32) and deity for any compass degree with N5 centered at 0° North."""
-    pada = resolve_entrance_pada(degree)
+    pada = vastu_audit.resolve_pada(degree, language)
     return ApiResponse(success=True, data=pada, message="Pada resolved successfully.")
 
 
@@ -80,24 +82,9 @@ def resolve_compass_degree_endpoint(
     response_model=ApiResponse[list[PadaInfo]],
     summary="Get all 32 Padas overview with deities and degree ranges",
 )
-def get_all_padas_endpoint() -> ApiResponse[list[PadaInfo]]:
+def get_all_padas_endpoint(language: Lang = LANG_QUERY) -> ApiResponse[list[PadaInfo]]:
     """Returns all 32 padas across North, East, South, and West quadrants."""
-    padas: list[PadaInfo] = []
-    for p in PADA_DEFINITIONS:
-        c = p["center"]
-        start = (c - 5.625) % 360.0
-        end = (c + 5.625) % 360.0
-        padas.append(PadaInfo(
-            pada_id=p["pada_id"],
-            quadrant=p["quadrant"],
-            deity=p["deity"],
-            start_degree=round(start, 2),
-            center_degree=round(c, 2),
-            end_degree=round(end, 2),
-            is_auspicious=p["auspicious"],
-            life_effects=p["effects"],
-            challenge=p["challenge"],
-        ))
+    padas = vastu_audit.all_padas(language)
     return ApiResponse(success=True, data=padas, message="All 32 padas retrieved.")
 
 
@@ -106,26 +93,9 @@ def get_all_padas_endpoint() -> ApiResponse[list[PadaInfo]]:
     response_model=ApiResponse[list[VastuZoneInfo]],
     summary="Get all 16 Directional Zones with Elements, Doshas, Organs, Placements & Colors",
 )
-def get_all_zones_endpoint() -> ApiResponse[list[VastuZoneInfo]]:
+def get_all_zones_endpoint(language: Lang = LANG_QUERY) -> ApiResponse[list[VastuZoneInfo]]:
     """Returns all 16 directional zones derived from client's 115-page a0df3a72402320df.pdf and Deepak Rajput manual."""
-    zones: list[VastuZoneInfo] = []
-    for code, z in ZONE_METADATA.items():
-        zones.append(VastuZoneInfo(
-            zone_code=code,
-            zone_name=z["name"],
-            zone_name_bn=z["name_bn"],
-            center_degree=z["center"],
-            element=z["element"],
-            element_bn=z["element_bn"],
-            body_organs=z["organs"],
-            dosha=z["dosha"],
-            life_aspect=z["life_aspect"],
-            ideal_placements=z["ideal"],
-            prohibited_placements=z["prohibited"],
-            self_colors=z["self_colors"],
-            enhancing_colors=z["enhancing"],
-            destructive_colors=z["destructive"],
-        ))
+    zones = vastu_audit.all_zones(language)
     return ApiResponse(success=True, data=zones, message="All 16 zones retrieved.")
 
 
@@ -135,23 +105,12 @@ def get_all_zones_endpoint() -> ApiResponse[list[VastuZoneInfo]]:
     summary="Get 120 Miraculous Remedies catalog (non-demolition solutions)",
 )
 def get_vastu_remedies_endpoint(
-    category: str | None = Query(default=None, description="Optional category filter")
+    category: str | None = Query(default=None, description="Optional category filter"),
+    zone: str | None = Query(default=None, description="Optional 16-zone code filter, e.g. NE"),
+    language: Lang = LANG_QUERY,
 ) -> ApiResponse[list[VastuRemedyItem]]:
-    """Returns remedies from client's 120 Vastu Tips document (6ab2d85272f5ea7e.pdf)."""
-    items = VASTU_REMEDIES_CATALOG
-    if category:
-        items = [r for r in items if r["category"].lower() == category.lower()]
-    remedies = [
-        VastuRemedyItem(
-            remedy_id=r["id"],
-            category=r["category"],
-            title_bn=r["title_bn"],
-            action_bn=r["action_bn"],
-            target_zone=r["target_zone"],
-            item_required=r["item_required"],
-        )
-        for r in items
-    ]
+    """Curated remedies plus every tip of the client's 120 Vastu Tips document (6ab2d85272f5ea7e.pdf)."""
+    remedies = vastu_audit.all_remedies(category, zone, language)
     return ApiResponse(success=True, data=remedies, message="Remedies retrieved successfully.")
 
 
@@ -160,9 +119,17 @@ def get_vastu_remedies_endpoint(
     response_model=ApiResponse[AyadiCalculationResponse],
     summary="Calculate Classical Ayadi Shadvarga parameters (Aaya, Dhana, Rina, Longevity, Nakshatra)",
 )
-def calculate_ayadi_endpoint(payload: AyadiCalculationRequest) -> ApiResponse[AyadiCalculationResponse]:
+def calculate_ayadi_endpoint(
+    payload: AyadiCalculationRequest,
+) -> ApiResponse[AyadiCalculationResponse]:
     """Computes Vedic Aaya, income-to-debt ratio, and structure longevity based on plot dimensions."""
-    data = calculate_ayadi_shadvarga(length=payload.length, width=payload.width, unit=payload.unit)
+    data = calculate_ayadi_shadvarga(
+        length=payload.length,
+        width=payload.width,
+        unit=payload.unit,
+        language=payload.language,
+        owner_nakshatra=payload.owner_nakshatra,
+    )
     return ApiResponse(success=True, data=data, message="Ayadi calculation completed successfully.")
 
 
@@ -171,10 +138,12 @@ def calculate_ayadi_endpoint(payload: AyadiCalculationRequest) -> ApiResponse[Ay
     response_model=ApiResponse[list[MedicalVastuItem]],
     summary="Get Medical Vastu and pathology diagnostics catalog",
 )
-def get_medical_vastu_endpoint() -> ApiResponse[list[MedicalVastuItem]]:
+def get_medical_vastu_endpoint(language: Lang = LANG_QUERY) -> ApiResponse[list[MedicalVastuItem]]:
     """Returns organ, disease, and elemental imbalance associations from client's 115-page medical Vastu manual."""
-    data = get_medical_vastu_catalog()
-    return ApiResponse(success=True, data=data, message="Medical Vastu catalog retrieved successfully.")
+    data = vastu_audit.medical_catalog(language)
+    return ApiResponse(
+        success=True, data=data, message="Medical Vastu catalog retrieved successfully."
+    )
 
 
 @router.get(
@@ -183,9 +152,29 @@ def get_medical_vastu_endpoint() -> ApiResponse[list[MedicalVastuItem]]:
     summary="Get Astro-Vastu planetary activation rules and directional guidelines",
 )
 def get_astrovastu_endpoint(
-    planet_id: str | None = Query(default=None, description="Optional planet filter (e.g. 'sun', 'jupiter', 'rahu')")
+    planet_id: str | None = Query(
+        default=None, description="Optional planet filter (e.g. 'sun', 'jupiter', 'rahu')"
+    ),
+    language: Lang = LANG_QUERY,
 ) -> ApiResponse[list[AstroVastuRule]]:
     """Returns Astro-Vastu rules linking personal birth chart dasha to property directions."""
-    data = get_astrovastu_rules(planet_id=planet_id)
-    return ApiResponse(success=True, data=data, message="Astro-Vastu guidelines retrieved successfully.")
+    data = vastu_audit.astrovastu_rules(planet_id, language)
+    return ApiResponse(
+        success=True, data=data, message="Astro-Vastu guidelines retrieved successfully."
+    )
 
+
+@router.post(
+    "/astrovastu/chart",
+    response_model=ApiResponse[AstroVastuChartResponse],
+    summary="AstroVastu from the owner's birth chart: element balance, zones to boost, running dasha rules",
+)
+def astrovastu_chart_endpoint(
+    payload: KundliCalculateRequest, language: Lang = LANG_QUERY
+) -> ApiResponse[AstroVastuChartResponse]:
+    """Element percentages from the birth chart (Advanced Vastu, Deepak Rajput) and the dasha lords' Vastu rules."""
+    try:
+        data = vastu_astro.analyse(payload, language)
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"AstroVastu failed: {exc}") from exc
+    return ApiResponse(success=True, data=data, message="AstroVastu chart analysis completed.")

@@ -1,5 +1,7 @@
 """Pydantic schemas for 16-Zone, 32-Pada Vastu Shastra Analysis."""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -51,14 +53,45 @@ class VastuRemedyItem(BaseModel):
     action_bn: str
     target_zone: str
     item_required: str
+    zones: list[str] = Field(default_factory=list)  # 16-zone codes the remedy names
+    kind: str = "place"  # "place" (add or use) or "correct" (remove, avoid, shift)
+    source: str = (
+        "catalog"  # "catalog" or the tip id from the client's 120 Vastu Tips (e.g. "V063")
+    )
+    group: str = ""  # section of the source document
+
+
+class PlanScoreItem(BaseModel):
+    """One line of the 100-point plan report (Advanced Vastu by Deepak Rajput, pages 13-20)."""
+
+    key: str
+    label: str
+    placed: str
+    points: float
+    max_points: float = 10.0
+    note: str = ""
 
 
 class VastuAuditRequest(BaseModel):
-    property_type: str = Field(default="residential", pattern=r"^(residential|commercial|industrial)$")
-    main_entrance_degree: float = Field(..., ge=0.0, lt=360.0, description="Main entrance degree 0-359.99")
+    property_type: str = Field(
+        default="residential", pattern=r"^(residential|commercial|industrial)$"
+    )
+    main_entrance_degree: float = Field(
+        ..., ge=0.0, lt=360.0, description="Main entrance degree 0-359.99"
+    )
     placements: dict[str, str] = Field(
         ...,
-        description="Dictionary mapping category_id (e.g. 'kitchen', 'master_bed', 'toilet') to zone_code (e.g. 'SE', 'SW', 'NE')"
+        description="Dictionary mapping category_id (e.g. 'kitchen', 'master_bed', 'toilet') to zone_code (e.g. 'SE', 'SW', 'NE')",
+    )
+    language: Literal["en", "bn", "hi"] = Field(default="bn")
+    cuts: list[str] = Field(
+        default_factory=list,
+        max_length=16,
+        description="Zones where the plot or building is cut (missing), e.g. ['NE']",
+    )
+    centre_open: bool | None = Field(
+        default=None,
+        description="Is the Brahmasthan (centre) light, empty and free of weight? None = not checked",
     )
 
 
@@ -72,12 +105,44 @@ class VastuAuditResponse(BaseModel):
     elemental_balance: dict[str, int]  # percentage of balance per element
     key_remedies: list[VastuRemedyItem]
     warnings_critical: list[str]
+    property_type: str = "residential"
+    property_notes: list[str] = Field(default_factory=list)
+    plan_score: int | None = None  # 100-point plan report, scaled to the items that could be scored
+    plan_score_grade: str = ""
+    plan_score_items: list[PlanScoreItem] = Field(default_factory=list)
+    cut_effects: list[str] = Field(default_factory=list)
+    language: str = "bn"
 
 
 class AyadiCalculationRequest(BaseModel):
-    length: float = Field(..., gt=0.0, description="Length of plot or building")
-    width: float = Field(..., gt=0.0, description="Width of plot or building")
-    unit: str = Field(default="feet", description="Measurement unit ('feet', 'meter', or 'hasta')")
+    length: float = Field(..., gt=0.0, le=10000.0, description="Length of plot or building")
+    width: float = Field(..., gt=0.0, le=10000.0, description="Width of plot or building")
+    unit: str = Field(
+        default="feet", description="Measurement unit ('feet', 'meter', 'hasta' or 'yard')"
+    )
+    language: Literal["en", "bn", "hi"] = Field(default="bn")
+    owner_nakshatra: int | None = Field(
+        default=None,
+        ge=1,
+        le=27,
+        description="Owner's name/birth nakshatra (1 = Ashwini) for the Tara check",
+    )
+
+
+class AyadiVargaCheck(BaseModel):
+    key: str  # aaya, dhana, rina, vara, nakshatra, amsa, tithi, yoga, ayu, dikpati
+    label: str
+    value: str
+    status: Literal["good", "bad", "neutral"]
+
+
+class AyadiDimensionOption(BaseModel):
+    length: float
+    width: float
+    kshetraphala: int
+    aaya_number: int
+    good_vargas: float  # out of the 6 main vargas
+    text: str
 
 
 class AyadiCalculationResponse(BaseModel):
@@ -88,6 +153,8 @@ class AyadiCalculationResponse(BaseModel):
     area_hasta: float = 0.0
     perimeter_ft: float = 0.0
     perimeter_hasta: float = 0.0
+    area_sq_yards: float = 0.0
+    kshetraphala: int = 0  # whole square yards; every varga is computed from this
 
     # 1. Aaya (আয়)
     aaya_number: int  # 1 to 8
@@ -118,6 +185,8 @@ class AyadiCalculationResponse(BaseModel):
     building_nakshatra_number: int
     building_nakshatra_name: str
     building_nakshatra_name_bn: str = ""
+    is_nakshatra_auspicious: bool = False
+    tara_number: int | None = None
 
     # 6. Tithi (তিথি)
     tithi_number: int = 1
@@ -125,6 +194,7 @@ class AyadiCalculationResponse(BaseModel):
     tithi_name_bn: str = "শুক্ল প্রতিপদ"
 
     # 7. Vara (বার)
+    vara_number: int = 1
     vara_name: str = "Sunday"
     vara_name_bn: str = "রবিবার (সূর্য)"
 
@@ -132,12 +202,25 @@ class AyadiCalculationResponse(BaseModel):
     structure_longevity_years: int
     longevity_verdict_bn: str = ""
 
+    # Amsa, Yoga and Dikpati (Vishwakarma Prakashika / Kalamruta)
+    amsa_number: int = 0
+    amsa_meaning: str = ""
+    is_amsa_auspicious: bool = False
+    yoga_number: int = 0
+    yoga_name: str = ""
+    dikpati_number: int = 0
+    dikpati_name: str = ""
+    dikpati_meaning: str = ""
+    varga_checks: list[AyadiVargaCheck] = Field(default_factory=list)
+    shadvarga_good_count: float = 0.0  # out of 6 (Aaya, Dhana, Rina, Vara, Nakshatra, Amsa)
     # Overall summary and guidance
     shadvarga_score: int = 85
     shadvarga_grade: str = "A"
     shadvarga_verdict_bn: str = ""
     best_facing_directions_bn: list[str]
+    better_dimensions: list[AyadiDimensionOption] = Field(default_factory=list)
     rectification_suggestions_bn: list[str] = Field(default_factory=list)
+    language: str = "bn"
 
 
 class MedicalVastuItem(BaseModel):
@@ -162,3 +245,33 @@ class AstroVastuRule(BaseModel):
     critical_donts_bn: list[str]
     talismanic_remedy_bn: str
 
+
+class AstroVastuSign(BaseModel):
+    sign_num: int  # 1 = Aries
+    sign: str
+    planets: list[str] = Field(default_factory=list)
+    percent: float  # 33.33 when occupied, else 0
+
+
+class AstroVastuElement(BaseModel):
+    element: str  # fire, earth, air, water
+    label: str
+    signs: list[AstroVastuSign]
+    percent: float
+    status: Literal["strong", "weak"]
+    zones: list[str]
+    remedies: list[str] = Field(default_factory=list)
+
+
+class AstroVastuChartResponse(BaseModel):
+    """Element balance of the owner's birth chart and the house zones to boost
+    (Advanced Vastu by Deepak Rajput, pages 20-25)."""
+
+    elements: list[AstroVastuElement]
+    weak_elements: list[str]
+    summary: str
+    mahadasha_lord: str = ""
+    antardasha_lord: str = ""
+    dasha_rules: list[AstroVastuRule] = Field(default_factory=list)
+    method_note: str = ""
+    language: str = "bn"

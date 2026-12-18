@@ -9,16 +9,15 @@ Derived directly from Client's Resource Documents:
 """
 
 from typing import Any
+
 from app.schemas.vastu import (
     AstroVastuRule,
     AyadiCalculationResponse,
     MedicalVastuItem,
     PadaInfo,
-    PlacementEvaluationItem,
     VastuAuditResponse,
-    VastuRemedyItem,
-    VastuZoneInfo,
 )
+from app.services.astrology import vastu_ayadi
 
 # ---------------------------------------------------------------------------
 # 32 Padas Definition (11.25° each, N5 centered at 0.0° True North)
@@ -559,7 +558,9 @@ ROOM_EVALUATION_RULES: dict[str, dict[str, Any]] = {
             "E": 40, "N": 20, "NE": 0
         },
         "impacts": {
-            "S / SW / W": "দক্ষিণ বা পশ্চিমে ভারী সিঁড়ি বাস্তু শক্তিকে সুদৃঢ় করে।",
+            "S": "দক্ষিণ বা পশ্চিমে ভারী সিঁড়ি বাস্তু শক্তিকে সুদৃঢ় করে।",
+            "SW": "দক্ষিণ বা পশ্চিমে ভারী সিঁড়ি বাস্তু শক্তিকে সুদৃঢ় করে।",
+            "W": "দক্ষিণ বা পশ্চিমে ভারী সিঁড়ি বাস্তু শক্তিকে সুদৃঢ় করে।",
             "NE": "ঈশানে সিঁড়ি — পারিবারিক অগ্রগতি ও বুদ্ধিবৃত্তিক বিকাশ চিরতরে পিষ্ট হয়ে যায়।",
         },
         "remedies": {
@@ -571,6 +572,186 @@ ROOM_EVALUATION_RULES: dict[str, dict[str, Any]] = {
 }
 
 
+# Office, shop and factory spaces. Scores follow the direction notes in the
+# client's *Advanced Vastu* by Deepak Rajput (8d3ab98adef23b71, pages 7-11):
+# East = conference room; SE = reception, R&D, factory kitchen, hyperactive
+# work (a meeting place in SE brings painful incidents); South = cutting plant,
+# store room; SW = heavy articles, tools of the trade, bank lockers; West =
+# sales, marketing and distribution; NW = dispatch, display, unsold goods,
+# field staff (not lockers); North = accounts, finance, receipts windows;
+# no inverters or generators in North, North-East or East.
+COMMERCIAL_ROOM_RULES: dict[str, dict[str, Any]] = {
+    "owner_cabin": {
+        "name": "মালিক / এমডি কেবিন (Owner / MD Cabin)",
+        "scores": {
+            "SW": 100, "S": 85, "W": 80, "WSW": 75, "SSE": 50, "N": 55, "E": 55, "NW": 45,
+            "NNW": 45, "WNW": 50, "ENE": 40, "SE": 30, "ESE": 30, "SSW": 30, "NNE": 30, "NE": 25,
+        },
+        "impacts": {
+            "SW": "নৈঋত কোণ স্থায়িত্ব, কর্তৃত্ব ও আত্মবিশ্বাসের জোন — মালিকের সিদ্ধান্ত দৃঢ় হয় ও প্রতিষ্ঠানের উপর নিয়ন্ত্রণ থাকে।",
+            "NE": "ঈশানে মালিকের কেবিন — কর্তৃত্ব দুর্বল হয়, কর্মীদের উপর নিয়ন্ত্রণ কমে যায়।",
+            "SE": "অগ্নিকোণে মালিকের কেবিন — অস্থিরতা, তাড়াহুড়ো সিদ্ধান্ত ও অপ্রয়োজনীয় খরচ।",
+        },
+        "remedies": {
+            "default": "মালিকের বসার জায়গা দক্ষিণ-পশ্চিমে সরান; সম্ভব না হলে চেয়ারের পিছনে শক্ত দেওয়াল রাখুন এবং টেবিলে ভারী পিতলের বস্তু রাখুন।",
+        },
+        "metal_strip": None,
+    },
+    "accounts_cash": {
+        "name": "হিসাব / ক্যাশ কাউন্টার (Accounts / Cash Counter)",
+        "scores": {
+            "N": 100, "NNE": 75, "NNW": 70, "W": 70, "SW": 70, "E": 60, "NE": 60, "WSW": 60,
+            "NW": 45, "S": 40, "SSE": 40, "SE": 35, "ESE": 35, "ENE": 50, "WNW": 30, "SSW": 0,
+        },
+        "impacts": {
+            "N": "উত্তর কুবের জোন — হিসাব, ফিনান্স ও টাকা জমা-তোলার কাউন্টারের আদর্শ স্থান; নতুন অর্থের সুযোগ আসে।",
+            "SSW": "বিসর্জন জোনে ক্যাশ — সঞ্চিত অর্থ দ্রুত বেরিয়ে যায়।",
+            "SE": "অগ্নিকোণে ক্যাশ — টাকা দ্রুত খরচ হয়ে যায়।",
+        },
+        "remedies": {
+            "default": "ক্যাশ কাউন্টার বা হিসাব বিভাগ উত্তরে সরান এবং ক্যাশিয়ার যেন উত্তরমুখী হয়ে বসেন।",
+        },
+        "metal_strip": "ব্রাস স্ট্রিপ",
+    },
+    "conference": {
+        "name": "কনফারেন্স / মিটিং রুম (Conference / Meeting Room)",
+        "scores": {
+            "E": 100, "ESE": 85, "ENE": 85, "N": 75, "W": 75, "NW": 70, "NE": 60, "NNE": 60,
+            "NNW": 60, "WNW": 55, "S": 50, "SW": 50, "WSW": 50, "SSE": 35, "SSW": 20, "SE": 15,
+        },
+        "impacts": {
+            "E": "পূর্ব জোন সফল সাক্ষাৎ ও গুরুত্বপূর্ণ মানুষের সাথে যোগাযোগের জোন — অফিসে কনফারেন্স রুমের আদর্শ স্থান।",
+            "W": "পশ্চিমে মিটিং রুম — আলোচনা ফলপ্রসূ হয়।",
+            "SE": "অগ্নিকোণে মিটিং — বৈঠকে বেদনাদায়ক ঘটনা ঘটে এবং অংশগ্রহণকারীদের মধ্যে স্থায়ী বিরূপতা তৈরি হয়।",
+        },
+        "remedies": {
+            "default": "মিটিং পূর্ব দিকে করুন এবং আলোচনার সময় সবাই যেন পূর্বমুখী হয়ে বসেন।",
+        },
+        "metal_strip": None,
+    },
+    "reception": {
+        "name": "রিসেপশন (Reception)",
+        "scores": {
+            "SE": 100, "E": 85, "SSE": 80, "N": 80, "NW": 75, "ESE": 70, "ENE": 70, "NE": 65,
+            "NNW": 65, "W": 60, "NNE": 55, "WNW": 55, "S": 50, "WSW": 40, "SW": 30, "SSW": 20,
+        },
+        "impacts": {
+            "SE": "অগ্নিকোণ সক্রিয় শক্তির জোন — রিসেপশন ও সেক্রেটারির জন্য আদর্শ।",
+            "SW": "নৈঋতে রিসেপশন — আগত মানুষের সাথে সংযোগ ভারী ও ধীর হয়ে যায়।",
+        },
+        "remedies": {
+            "default": "রিসেপশন দক্ষিণ-পূর্ব বা পূর্বে রাখুন এবং সেখানে উজ্জ্বল আলো রাখুন।",
+        },
+        "metal_strip": None,
+    },
+    "sales_marketing": {
+        "name": "সেলস, মার্কেটিং ও ডিসপ্যাচ (Sales, Marketing & Dispatch)",
+        "scores": {
+            "NW": 100, "W": 95, "WNW": 85, "NNW": 75, "N": 70, "E": 60, "WSW": 60, "ENE": 55,
+            "SE": 50, "ESE": 50, "S": 45, "SSE": 45, "NE": 40, "NNE": 40, "SW": 35, "SSW": 20,
+        },
+        "impacts": {
+            "NW": "বায়ু কোণ — ডিসপ্যাচ, ডিসপ্লে ও মাঠে ঘোরা মার্কেটিং কর্মীদের আদর্শ জোন; জিনিস দ্রুত বিক্রি হয়।",
+            "W": "পশ্চিম লাভের জোন — সেলস, মার্কেটিং ও ডিস্ট্রিবিউশনের জন্য শুভ।",
+            "SW": "নৈঋতে সেলস — মাল আটকে থাকে, বিক্রি ধীর হয়।",
+        },
+        "remedies": {
+            "default": "সেলস ও ডিসপ্যাচ বিভাগ উত্তর-পশ্চিম বা পশ্চিমে সরান।",
+        },
+        "metal_strip": None,
+    },
+    "machinery": {
+        "name": "কারখানার মেশিন / কাটিং প্ল্যান্ট (Factory Machinery)",
+        "scores": {
+            "S": 100, "SE": 90, "SSE": 85, "SW": 75, "W": 70, "WSW": 65, "ESE": 60, "SSW": 50,
+            "E": 45, "NW": 40, "WNW": 40, "NNW": 25, "ENE": 20, "N": 15, "NNE": 10, "NE": 0,
+        },
+        "impacts": {
+            "S": "দক্ষিণে কাটিং প্ল্যান্ট ও ভারী মেশিন — বইয়ে দক্ষিণকেই কারখানার কাটিং প্ল্যান্টের শুভ স্থান বলা হয়েছে।",
+            "SE": "অগ্নিকোণ সক্রিয় শক্তির জোন — উচ্চ গতির কাজ ও মেশিনের জন্য উপযুক্ত।",
+            "NE": "ঈশানে ভারী মেশিন — উৎপাদন ও কর্মীদের স্বাস্থ্যে গুরুতর বাধা।",
+        },
+        "remedies": {
+            "default": "ভারী মেশিন দক্ষিণ বা দক্ষিণ-পূর্বে সরান; উৎপাদন বাড়াতে দক্ষিণ-পূর্বে একটি লাল বাল্ব জ্বালান।",
+        },
+        "metal_strip": "কপার স্ট্রিপ",
+    },
+    "raw_material": {
+        "name": "কাঁচামাল / স্টোর রুম (Raw Material / Store Room)",
+        "scores": {
+            "S": 100, "SW": 90, "W": 80, "WSW": 75, "SSW": 60, "NW": 60, "SSE": 60, "SE": 50,
+            "WNW": 50, "NNW": 40, "E": 30, "ESE": 35, "ENE": 20, "N": 20, "NNE": 10, "NE": 0,
+        },
+        "impacts": {
+            "S": "দক্ষিণে স্টোর রুম — বইয়ে দক্ষিণকে স্টোর রুমের শুভ স্থান বলা হয়েছে।",
+            "SW": "নৈঋতে ভারী মালপত্র স্থায়িত্ব দেয়।",
+            "NE": "ঈশানে ভারী মালপত্র — উন্নতি ও নতুন সুযোগ আটকে যায়।",
+        },
+        "remedies": {
+            "default": "কাঁচামাল ও ভারী স্টক দক্ষিণ বা দক্ষিণ-পশ্চিমে রাখুন; উত্তর-পূর্ব হালকা ও ফাঁকা রাখুন।",
+        },
+        "metal_strip": None,
+    },
+    "finished_goods": {
+        "name": "তৈরি মাল / অবিক্রীত স্টক (Finished Goods)",
+        "scores": {
+            "NW": 100, "WNW": 85, "W": 80, "NNW": 70, "N": 55, "S": 50, "SSE": 45, "E": 45,
+            "SE": 40, "SW": 40, "WSW": 40, "ESE": 35, "SSW": 30, "ENE": 25, "NNE": 20, "NE": 15,
+        },
+        "impacts": {
+            "NW": "বায়ু কোণে তৈরি মাল — বইয়ে বলা হয়েছে অবিক্রীত জিনিস উত্তর-পশ্চিমে রাখলে দ্রুত বেরিয়ে যায়।",
+            "SW": "নৈঋতে তৈরি মাল — জিনিস আটকে থাকে, সহজে বিক্রি হয় না।",
+        },
+        "remedies": {
+            "default": "বিক্রির জন্য তৈরি মাল উত্তর-পশ্চিমে সরান।",
+        },
+        "metal_strip": None,
+    },
+    "generator": {
+        "name": "জেনারেটর / ইনভার্টার (Generator / Inverter)",
+        "scores": {
+            "SE": 100, "SSE": 85, "S": 75, "ESE": 70, "W": 50, "NW": 50, "WSW": 45, "WNW": 45,
+            "SW": 40, "SSW": 40, "NNW": 30, "E": 15, "ENE": 10, "N": 10, "NNE": 0, "NE": 0,
+        },
+        "impacts": {
+            "SE": "অগ্নিকোণ — বৈদ্যুতিক যন্ত্রের উপযুক্ত স্থান।",
+            "NNE": "উত্তর, উত্তর-পূর্ব বা পূর্বে ইনভার্টার/জেনারেটর — বই অনুযায়ী রোগ প্রতিরোধ ক্ষমতা কমে যায় ও দীর্ঘস্থায়ী রোগ হয়।",
+            "NE": "উত্তর, উত্তর-পূর্ব বা পূর্বে ইনভার্টার/জেনারেটর — বই অনুযায়ী রোগ প্রতিরোধ ক্ষমতা কমে যায় ও দীর্ঘস্থায়ী রোগ হয়।",
+            "N": "উত্তর, উত্তর-পূর্ব বা পূর্বে ইনভার্টার/জেনারেটর — বই অনুযায়ী রোগ প্রতিরোধ ক্ষমতা কমে যায় ও দীর্ঘস্থায়ী রোগ হয়।",
+            "E": "উত্তর, উত্তর-পূর্ব বা পূর্বে ইনভার্টার/জেনারেটর — বই অনুযায়ী রোগ প্রতিরোধ ক্ষমতা কমে যায় ও দীর্ঘস্থায়ী রোগ হয়।",
+        },
+        "remedies": {
+            "default": "জেনারেটর বা ইনভার্টার দক্ষিণ-পূর্বে সরান।",
+        },
+        "metal_strip": "কপার স্ট্রিপ",
+    },
+}
+ROOM_EVALUATION_RULES.update(COMMERCIAL_ROOM_RULES)
+
+# Which spaces carry extra weight for each property type. A space not listed
+# still counts, with weight 1.
+PROPERTY_WEIGHTS: dict[str, dict[str, float]] = {
+    "residential": {"master_bed": 1.5, "kitchen": 1.5, "puja_room": 1.25},
+    "commercial": {"owner_cabin": 1.5, "accounts_cash": 1.5, "locker": 1.25, "sales_marketing": 1.25},
+    "industrial": {"owner_cabin": 1.5, "machinery": 1.5, "accounts_cash": 1.25, "generator": 1.25, "finished_goods": 1.25},
+}
+PROPERTY_SPACES: dict[str, list[str]] = {
+    "residential": ["kitchen", "master_bed", "toilet", "puja_room", "underground_water", "overhead_tank", "locker", "staircase"],
+    "commercial": ["owner_cabin", "accounts_cash", "conference", "reception", "sales_marketing", "locker", "toilet",
+                   "puja_room", "kitchen", "underground_water", "overhead_tank", "staircase", "generator"],
+    "industrial": ["owner_cabin", "accounts_cash", "machinery", "raw_material", "finished_goods", "generator", "reception",
+                   "toilet", "kitchen", "puja_room", "underground_water", "overhead_tank", "staircase", "locker"],
+}
+
+# Remedies from the catalog that answer a fault in a given space.
+REMEDIES_FOR_SPACE: dict[str, list[int]] = {
+    "kitchen": [1], "master_bed": [8], "toilet": [9], "puja_room": [7], "underground_water": [9],
+    "overhead_tank": [7], "locker": [2, 6], "staircase": [7], "owner_cabin": [8], "accounts_cash": [2, 1],
+    "conference": [5], "reception": [5], "sales_marketing": [6, 4], "machinery": [1], "raw_material": [6],
+    "finished_goods": [6, 4], "generator": [1],
+}
+
+
 # ---------------------------------------------------------------------------
 # Master Vastu Audit Evaluation Function
 # ---------------------------------------------------------------------------
@@ -578,382 +759,29 @@ ROOM_EVALUATION_RULES: dict[str, dict[str, Any]] = {
 def perform_vastu_audit(
     main_entrance_degree: float,
     placements: dict[str, str],
-    property_type: str = "residential"
+    property_type: str = "residential",
+    language: str = "bn",
+    cuts: list[str] | None = None,
+    centre_open: bool | None = None,
 ) -> VastuAuditResponse:
-    """Executes a 360° scientific Vastu Audit evaluating Entrance Pada and Room Placements."""
-    # 1. Resolve Main Entrance Pada
-    entrance_pada = resolve_entrance_pada(main_entrance_degree)
-    entrance_verdict = (
-        f"অত্যন্ত শুভ ও বরকতময় প্রবেশদ্বার ({entrance_pada.pada_id} - {entrance_pada.deity})। "
-        if entrance_pada.is_auspicious
-        else f"প্রতিকূল প্রবেশদ্বার ({entrance_pada.pada_id} - {entrance_pada.deity})। দোষ নিবারক প্রতিকার আবশ্যক।"
-    )
+    """360° Vastu audit: entrance pada, room placements, 100-point plan report and remedies (see `vastu_audit`)."""
+    from app.services.astrology import vastu_audit
 
-    evaluations: list[PlacementEvaluationItem] = []
-    total_score = 0
-    max_score = 0
-    critical_warnings: list[str] = []
-
-    # If entrance is malefic, add critical warning
-    if not entrance_pada.is_auspicious:
-        critical_warnings.append(f"মূল প্রবেশদ্বার {entrance_pada.pada_id} ({entrance_pada.deity}) শুভ নয়। চ্যালেঞ্জ: {entrance_pada.challenge}।")
-
-    # Evaluate each room placement
-    for cat_id, zone_code in placements.items():
-        z_clean = zone_code.strip().upper()
-        rule = ROOM_EVALUATION_RULES.get(cat_id)
-        if not rule:
-            continue
-
-        scores_map = rule.get("scores", {})
-        impacts_map = rule.get("impacts", {})
-        remedies_map = rule.get("remedies", {})
-
-        score = scores_map.get(z_clean, 50)
-        total_score += score
-        max_score += 100
-
-        # Rating label
-        if score >= 90:
-            rating = "Excellent"
-        elif score >= 75:
-            rating = "Good"
-        elif score >= 50:
-            rating = "Acceptable"
-        elif score > 20:
-            rating = "Fault"
-        else:
-            rating = "Critical Negative"
-
-        # Impact and Remedy text
-        impact = impacts_map.get(z_clean, f"{z_clean} জোনে {rule['name']} সাধারণ মানের ফলপ্রসূ।")
-        remedy = remedies_map.get(z_clean, remedies_map.get("default", "কোনো বিশেষ প্রতিকারের প্রয়োজন নেই।"))
-
-        if score <= 20:
-            critical_warnings.append(f"{rule['name']} {z_clean} জোনে মারাত্মক বাস্তু দোষ সৃষ্টি করছে: {impact}")
-
-        evaluations.append(PlacementEvaluationItem(
-            category_id=cat_id,
-            category_name=rule["name"],
-            placed_zone=z_clean,
-            rating=rating,
-            score=score,
-            impact_bn=impact,
-            remedy_bn=remedy,
-            metal_strip_blocking=rule.get("metal_strip") if score < 60 else None,
-            object_remedy="রেমেডি ক্যাটালগ অনুযায়ী প্রতিষেধক প্রয়োগ করুন।" if score < 60 else None,
-        ))
-
-    # Overall percentage
-    final_score = int((total_score / max(max_score, 1)) * 100) if max_score > 0 else 75
-    # Factor entrance
-    if not entrance_pada.is_auspicious:
-        final_score = max(final_score - 15, 20)
-    else:
-        final_score = min(final_score + 5, 100)
-
-    if final_score >= 85:
-        grade = "A+ (অত্যন্ত চমৎকার ও সমৃদ্ধিপ্রদ বাস্তু)"
-        summary = "ভবনটির বাস্তু বিন্যাস অত্যন্ত বিজ্ঞানসম্মত এবং ইতিবাচক শক্তি প্রবাহে পরিপূর্ণ। সামান্য কিছু সাধারণ সুরভী ও রুটিন পরিচ্ছন্নতা বজায় রাখলেই সর্বোচ্চ বরকত বজায় থাকবে।"
-    elif final_score >= 65:
-        grade = "B (মধ্যম মানের বাস্তু - কিছু সংশোধন প্রয়োজন)"
-        summary = "ভবনটিতে কয়েকটি গুরুত্বপূর্ণ শুভ সংযোগ থাকলেও কিছু জোনে উপাদানগত সংঘাত রয়েছে। উল্লেখিত অহিংস মেটাল স্ট্রিপ ও প্রতিকার সামগ্রী ব্যবহার করলে স্কোর ৮৫+ এ উন্নীত হবে।"
-    else:
-        grade = "C (মারাত্মক বাস্তু দোষ যুক্ত - তাৎক্ষণিক অহিংস প্রতিকার আবশ্যক)"
-        summary = "ভবনটিতে প্রধান শক্তি জোনে (যেমন ঈশান, অগ্নি বা নৈঋতে) উপাদানগত চরম সংঘাত বা দোষ রয়েছে। কোনো ভাঙচুর ছাড়াই অবিলম্বে নির্দেশিত পিরামিড, মেটাল স্ট্রিপ ও প্রতিকার ব্যবস্থা সম্পন্ন করুন।"
-
-    # Elemental Balance calculation
-    element_counts = {"Water": 0, "Air/Wood": 0, "Fire": 0, "Earth": 0, "Space/Metal": 0}
-    for ev in evaluations:
-        zone_info = ZONE_METADATA.get(ev.placed_zone)
-        if zone_info:
-            elem = zone_info["element"]
-            if "Water" in elem:
-                element_counts["Water"] += ev.score
-            elif "Air" in elem or "Wood" in elem:
-                element_counts["Air/Wood"] += ev.score
-            elif "Fire" in elem:
-                element_counts["Fire"] += ev.score
-            elif "Earth" in elem:
-                element_counts["Earth"] += ev.score
-            else:
-                element_counts["Space/Metal"] += ev.score
-
-    tot_elem = max(sum(element_counts.values()), 1)
-    elemental_balance = {k: int((v / tot_elem) * 100) for k, v in element_counts.items()}
-
-    # Selected key remedies from catalog
-    key_remedies = [
-        VastuRemedyItem(
-            remedy_id=r["id"],
-            category=r["category"],
-            title_bn=r["title_bn"],
-            action_bn=r["action_bn"],
-            target_zone=r["target_zone"],
-            item_required=r["item_required"],
-        )
-        for r in VASTU_REMEDIES_CATALOG[:5]
-    ]
-
-    return VastuAuditResponse(
-        overall_score=final_score,
-        grade=grade,
-        summary_bn=summary,
-        main_entrance_pada=entrance_pada,
-        entrance_verdict=entrance_verdict,
-        evaluations=evaluations,
-        elemental_balance=elemental_balance,
-        key_remedies=key_remedies,
-        warnings_critical=critical_warnings,
-    )
+    return vastu_audit.perform_audit(main_entrance_degree, placements, property_type, language, cuts, centre_open)
 
 
 # ---------------------------------------------------------------------------
 # Classical Ayadi Shadvarga Vedic Engine (Aaya Prakarana)
 # ---------------------------------------------------------------------------
-NAKSHATRA_NAMES = [
-    "Ashwini", "Bharani", "Krittika", "Rohini", "Mrigashirsha", "Ardra",
-    "Punarvasu", "Pushya", "Ashlesha", "Magha", "Purva Phalguni", "Uttara Phalguni",
-    "Hasta", "Chitra", "Swati", "Vishakha", "Anuradha", "Jyeshtha",
-    "Mula", "Purva Ashadha", "Uttara Ashadha", "Shravana", "Dhanishta",
-    "Shatabhisha", "Purva Bhadrapada", "Uttara Bhadrapada", "Revati",
-]
-
-NAKSHATRA_NAMES_BN = [
-    "অশ্বিনী", "ভরণী", "কৃত্তিকা", "রোহিণী", "মৃগশিরা", "আর্দ্রা",
-    "পুনর্বসু", "পুষ্যা", "অশ্লেষা", "মঘা", "পূর্বফল্গুনী", "উত্তরফল্গুনী",
-    "হস্তা", "চিত্রা", "স্বাতী", "বিশাখা", "অনুরাধা", "জ্যেষ্ঠা",
-    "মূলা", "পূর্বাষাঢ়া", "উত্তরাষাঢ়া", "শ্রবণা", "ধনিষ্ঠা",
-    "শতভিষা", "পূর্ব ভাদ্রপদ", "উত্তর ভাদ্রপদ", "রেবতী",
-]
-
-AAYA_DATA = {
-    1: {"name": "Dhwaja Aaya", "name_bn": "ধ্বজ আয় (১)", "auspicious": True, "significance": "ধ্বজ আয় — অপার অর্থপ্রাপ্তি, প্রতিষ্ঠা, রাজকীয় সম্মান ও দীর্ঘস্থায়ী ঐশ্বর্য নির্দেশ করে।", "directions": ["পূর্ব (East)", "উত্তর (North)"]},
-    2: {"name": "Dhuma Aaya", "name_bn": "ধূম্র আয় (২)", "auspicious": False, "significance": "ধূম্র আয় — অতিরিক্ত মানসিক উদ্বেগ, অগ্নিভয় ও আর্থিক অনিশ্চয়তা সৃষ্টি করে।", "directions": ["প্রতিকার প্রয়োজন"]},
-    3: {"name": "Simha Aaya", "name_bn": "সিংহ আয় (৩)", "auspicious": True, "significance": "সিংহ আয় — বিজয়, অতুলনীয় কর্তৃত্ব, সামাজিক খ্যাতি ও সর্বকাজে সাফল্য দেয়।", "directions": ["দক্ষিণ (South)", "পূর্ব (East)"]},
-    4: {"name": "Shwana Aaya", "name_bn": "শ্বান আয় (৪)", "auspicious": False, "significance": "শ্বান আয় — অপযশ, কলহ ও পরিবারের মধ্যে আত্মিক দূরত্বের কারণ হয়।", "directions": ["প্রতিকার প্রয়োজন"]},
-    5: {"name": "Vrisha Aaya", "name_bn": "বৃষভ আয় (৫)", "auspicious": True, "significance": "বৃষভ আয় — স্থাবর সম্পত্তি, বংশবৃদ্ধি, মানসিক স্থিরতা ও দীর্ঘমেয়াদী সমৃদ্ধি আনে।", "directions": ["পশ্চিম (West)", "উত্তর (North)"]},
-    6: {"name": "Khara Aaya", "name_bn": "খর আয় (৬)", "auspicious": False, "significance": "খর আয় — অতিরিক্ত শ্রম সত্ত্বেও অপ্রতুল প্রতিদান ও পরাধীনতার সৃষ্টি করে।", "directions": ["প্রতিকার প্রয়োজন"]},
-    7: {"name": "Gaja Aaya", "name_bn": "গজ আয় (৭)", "auspicious": True, "significance": "গজ আয় — রাজকীয় ঐশ্বর্য, সৌভাগ্য, মিত্রলাভ ও ব্যবসা-বাণিজ্যে অটল স্থায়িত্ব দেয়।", "directions": ["উত্তর (North)", "পূর্ব (East)"]},
-    8: {"name": "Kaka Aaya", "name_bn": "কাক আয় (৮)", "auspicious": False, "significance": "কাক আয় — অর্থনাশ, শোক ও পরিবারের অগ্রগতিতে অনাকাঙ্ক্ষিত বাধা তৈরি করে।", "directions": ["প্রতিকার প্রয়োজন"]},
-}
-
-YONI_DATA = {
-    1: {"name": "Dhwaja", "name_bn": "ধ্বজ যোনি (১)", "direction": "পূর্ব (East)", "significance": "অতুলনীয় খ্যাতি, সামাজিক প্রতিপত্তি ও দীর্ঘস্থায়ী সমৃদ্ধি দেয়।"},
-    2: {"name": "Dhuma", "name_bn": "ধূম্র যোনি (২)", "direction": "দক্ষিণ-পূর্ব (SE / অগ্নি)", "significance": "উত্তেজনা, অগ্নিভয় ও আর্থিক অনিশ্চয়তা সৃষ্টি করতে পারে।"},
-    3: {"name": "Simha", "name_bn": "সিংহ যোনি (৩)", "direction": "দক্ষিণ (South)", "significance": "বিজয়, শত্রু দমন, পরাক্রম ও সর্বকাজে রাজকীয় কর্তৃত্ব দেয়।"},
-    4: {"name": "Shwana", "name_bn": "শ্বান যোনি (৪)", "direction": "দক্ষিণ-পশ্চিম (SW / নৈঋত)", "significance": "অশান্তি, কলহ ও পারিবারিক দূরত্বের সৃষ্টি করে।"},
-    5: {"name": "Vrisha", "name_bn": "বৃষভ যোনি (৫)", "direction": "পশ্চিম (West)", "significance": "স্থাবর সম্পত্তি, বংশবৃদ্ধি, মানসিক স্থিরতা ও অর্থ স্থায়িত্ব আনে।"},
-    6: {"name": "Khara", "name_bn": "খর যোনি (৬)", "direction": "উত্তর-পশ্চিম (NW / বায়ু)", "significance": "অতিরিক্ত শারীরিক শ্রম সত্ত্বেও অপ্রতুল ফল নির্দেশ করে।"},
-    7: {"name": "Gaja", "name_bn": "গজ যোনি (৭)", "direction": "উত্তর (North)", "significance": "রাজকীয় ঐশ্বর্য, কুবেরের আশিস ও ব্যবসা-বাণিজ্যে অটল বৃদ্ধি।"},
-    8: {"name": "Kaka", "name_bn": "কাক যোনি (৮)", "direction": "উত্তর-পূর্ব (NE / ঈশান)", "significance": "অর্থনাশ, মানসিক অবসাদ ও বাধার সৃষ্টি করে।"},
-}
-
-VARNA_DATA = {
-    1: {"name": "Brahmin", "name_bn": "ব্রাহ্মণ বর্ণ (জ্ঞানের প্রতিমূর্তি)", "significance": "আধ্যাত্মিক জ্ঞান, মানসিক শান্তি, পবিত্রতা, অধ্যয়ন ও গবেষণার অনুকূল।"},
-    2: {"name": "Kshatriya", "name_bn": "ক্ষত্রিয় বর্ণ (সুরক্ষা ও শক্তি)", "significance": "নেতৃত্ব, বীরত্ব, রাজনৈতিক ও প্রশাসনিক কর্তৃত্ব এবং পারিবারিক পরাক্রম।"},
-    3: {"name": "Vaishya", "name_bn": "বৈশ্য বর্ণ (বাণিজ্য ও প্রাচুর্য)", "significance": "ব্যবসা-বাণিজ্য, লাভ, অর্থনৈতিক গতিশীলতা, নগদ প্রবাহ ও ধনসম্পদ।"},
-    4: {"name": "Shudra", "name_bn": "শূদ্র বর্ণ (পরিশ্রম ও সেবা)", "significance": "সেবামূলক সাফল্য, শিল্পকর্ম, উৎপাদনশীলতা ও কায়িক শ্রমের বিকাশ।"},
-}
-
-TITHI_NAMES = [
-    ("Shukla Pratipada", "শুক্ল প্রতিপদ"),
-    ("Shukla Dvitiya", "শুক্ল দ্বিতীয়া"),
-    ("Shukla Tritiya", "শুক্ল তৃতীয়া"),
-    ("Shukla Chaturthi", "শুক্ল চতুর্থী"),
-    ("Shukla Panchami", "শুক্ল পঞ্চমী"),
-    ("Shukla Shashthi", "শুক্ল ষষ্ঠী"),
-    ("Shukla Saptami", "শুক্ল সপ্তমী"),
-    ("Shukla Ashtami", "শুক্ল অষ্টমী"),
-    ("Shukla Navami", "শুক্ল নবমী"),
-    ("Shukla Dashami", "শুক্ল দশমী"),
-    ("Shukla Ekadashi", "শুক্ল একাদশী"),
-    ("Shukla Dvadashi", "শুক্ল দ্বাদশী"),
-    ("Shukla Trayodashi", "শুক্ল ত্রয়োদশী"),
-    ("Shukla Chaturdashi", "শুক্ল চতুর্দশী"),
-    ("Purnima", "পূর্ণিমা (পরম শুভ)"),
-    ("Krishna Pratipada", "কৃষ্ণ প্রতিপদ"),
-    ("Krishna Dvitiya", "কৃষ্ণ দ্বিতীয়া"),
-    ("Krishna Tritiya", "কৃষ্ণ তৃতীয়া"),
-    ("Krishna Chaturthi", "কৃষ্ণ চতুর্থী"),
-    ("Krishna Panchami", "কৃষ্ণ পঞ্চমী"),
-    ("Krishna Shashthi", "কৃষ্ণ ষষ্ঠী"),
-    ("Krishna Saptami", "কৃষ্ণ সপ্তমী"),
-    ("Krishna Ashtami", "কৃষ্ণ অষ্টমী"),
-    ("Krishna Navami", "কৃষ্ণ নবমী"),
-    ("Krishna Dashami", "কৃষ্ণ দশমী"),
-    ("Krishna Ekadashi", "কৃষ্ণ একাদশী"),
-    ("Krishna Dvadashi", "কৃষ্ণ দ্বাদশী"),
-    ("Krishna Trayodashi", "কৃষ্ণ ত্রয়োদশী"),
-    ("Krishna Chaturdashi", "কৃষ্ণ চতুর্দশী"),
-    ("Amavasya", "অমাবস্যা"),
-]
-
-VARA_DATA = {
-    1: ("Sunday", "রবিবার (সূর্য - প্রভাব, মর্যাদা ও স্বাস্থ্য)"),
-    2: ("Monday", "সোমবার (চন্দ্র - মানসিক শান্তি ও গৃহস্নেহ)"),
-    3: ("Tuesday", "মঙ্গলবার (মঙ্গল - তেজ, পরাক্রম ও উদ্যোগ)"),
-    4: ("Wednesday", "বুধবার (বুধ - প্রজ্ঞা, হিসাব ও ব্যবসায় সমৃদ্ধি)"),
-    5: ("Thursday", "বৃহস্পতিবার (বৃহস্পতি - পরম সৌভাগ্য, বিদ্যা ও ঐশ্বর্য)"),
-    6: ("Friday", "শুক্রবার (শুক্র - বিলাসিতা, নান্দনিকতা ও বৈষয়িক আনন্দ)"),
-    7: ("Saturday", "শনিবার (শনি - স্থায়িত্ব, শৃঙ্খলা ও ধৈর্য)"),
-}
-
-
-def calculate_ayadi_shadvarga(length: float, width: float, unit: str = "feet") -> AyadiCalculationResponse:
-    """Calculates classical Ayadi Shadvarga parameters (Aaya, Vyaya, Yoni, Varna, Tara, Tithi, Vara, Aayu)."""
-    unit_clean = (unit or "feet").lower().strip()
-    if unit_clean in ("hasta", "hand", "cubit"):
-        length_ft = length * 1.5
-        width_ft = width * 1.5
-    elif unit_clean == "meter":
-        length_ft = length * 3.28084
-        width_ft = width * 3.28084
-    else:
-        length_ft = length
-        width_ft = width
-
-    area_sqft = round(length_ft * width_ft, 2)
-    area_hasta = round(area_sqft / 2.25, 2)
-    perimeter_ft = round(2.0 * (length_ft + width_ft), 2)
-    perimeter_hasta = round(perimeter_ft / 1.5, 2)
-    int_area = max(int(round(area_sqft)), 1)
-
-    # 1. Aaya (Area * 8) % 8
-    aaya_rem = (int_area * 8) % 8
-    aaya_num = 8 if aaya_rem == 0 else aaya_rem
-    aaya_info = AAYA_DATA[aaya_num]
-
-    # 2. Dhana (Income) & Vyaya / Rina (Expenditure)
-    dhana = ((int_area * 8) % 12) or 12
-    rina = ((int_area * 3) % 8) or 8
-    is_dhana_dominant = dhana >= rina
-
-    # 3. Yoni (Directional vital force, corresponding to Aaya)
-    yoni_num = aaya_num
-    yoni_info = YONI_DATA[yoni_num]
-
-    # 4. Varna (Social-spiritual alignment)
-    varna_num = (int_area % 4) + 1
-    varna_info = VARNA_DATA[varna_num]
-
-    # 5. Building Nakshatra / Tara
-    nakshatra_idx = (int_area * 8) % 27
-    nakshatra_name = NAKSHATRA_NAMES[nakshatra_idx]
-    nakshatra_name_bn = NAKSHATRA_NAMES_BN[nakshatra_idx]
-
-    # 6. Tithi
-    tithi_val = ((int_area * 8) % 30) or 30
-    tithi_name_en, tithi_name_bn = TITHI_NAMES[tithi_val - 1]
-
-    # 7. Vara
-    vara_val = ((int_area * 9) % 7) or 7
-    vara_name_en, vara_name_bn = VARA_DATA[vara_val]
-
-    # 8. Structure Longevity (Aayu in years)
-    aayu_years = ((int_area * 27) % 100) or 100
-    if aayu_years >= 60:
-        longevity_verdict = f"{aayu_years} বছর — দীর্ঘ পরমায়ু (পরম শুভ ও দীর্ঘস্থায়ী)"
-    elif aayu_years >= 40:
-        longevity_verdict = f"{aayu_years} বছর — মধ্যম পরমায়ু"
-    else:
-        longevity_verdict = f"{aayu_years} বছর — স্বল্প পরমায়ু (পরিমাপ সংশোধন শ্রেয়)"
-
-    # Composite Shadvarga Score & Grade (0 - 100)
-    score = 0
-    if aaya_info["auspicious"]:
-        score += 30
-    if dhana > rina:
-        score += 25
-    elif dhana == rina:
-        score += 15
-
-    if vara_val in (2, 4, 5, 6):  # Mon, Wed, Thu, Fri are highly auspicious
-        score += 15
-    elif vara_val == 1:
-        score += 10
-    else:
-        score += 5
-
-    if tithi_val in (2, 3, 5, 7, 10, 11, 13, 15):
-        score += 10
-    else:
-        score += 5
-
-    if aayu_years >= 60:
-        score += 20
-    elif aayu_years >= 40:
-        score += 12
-    else:
-        score += 5
-
-    score = min(score, 100)
-    if score >= 85:
-        grade = "A+ (পরম কল্যাণকর)"
-        verdict = f"এই পরিমাপটি শাস্ত্রীয় ষড়বর্গে পরম শুভ। {aaya_info['name_bn']} এবং ধন-ব্যয়ের অনুকূল অনুপাত পরিবারে স্থায়ী শ্রী ও সমৃদ্ধি প্রদান করবে।"
-    elif score >= 70:
-        grade = "A (উত্তম বাস্তু মাত্রা)"
-        verdict = f"পরিমাপটি বাস্তু মতে প্রশংসনীয়। ধন ব্যয় অপেক্ষা শ্রেয় এবং ভবনের দীর্ঘস্থায়িত্ব নিশ্চিত।"
-    elif score >= 50:
-        grade = "B (মধ্যম মাত্রা)"
-        verdict = f"পরিমাপটি মধ্যম শ্রেণীর। সামান্য কয়েক ইঞ্চি বাড়িয়ে বা কমিয়ে এটিকে গজ বা ধ্বজ আয়ে রূপান্তর করা সম্ভব।"
-    else:
-        grade = "C (সংশোধন বাঞ্ছনীয়)"
-        verdict = f"বর্তমান মাত্রায় ব্যয় আয়ের চেয়ে বেশি অথবা অশুভ আয়া নির্দেশিত। নিচের স্থাপত্য সংশোধন পরামর্শ অনুসরণ করুন।"
-
-    # Generate Rectification Suggestions
-    rectifications: list[str] = []
-    if not aaya_info["auspicious"]:
-        rectifications.append(f"বর্তমান {aaya_info['name_bn']} এর পরিবর্তে দৈর্ঘ্য বা প্রস্থ ১ থেকে ২ ফুট পরিবর্তন করে গজ আয় (৭) বা ধ্বজ আয় (১) গ্রহণ করা অতীব শুভ।")
-    if not is_dhana_dominant:
-        rectifications.append(f"ঋণ ({rina}) ধন ({dhana}) অপেক্ষা বেশি হওয়ায় আয়ের অপচয় হতে পারে; প্লটের ক্ষেত্রফল সমন্বয় করে ধন সংখ্যা বৃদ্ধি করুন।")
-    if aayu_years < 50:
-        rectifications.append(f"ভবনের আয়ু {aayu_years} বছর — দৈর্ঘ্য-প্রস্থের অনুপাত ১:১.২ বা ১:১.৫ রাখলে পরমায়ু বৃদ্ধি পায়।")
-    if not rectifications:
-        rectifications.append("বর্তমান পরিমাপ সম্পূর্ণ ভারসাম্যপূর্ণ ও দোষমুক্ত। কোনো পরিমাপ পরিবর্তনের প্রয়োজন নেই।")
-    rectifications.append(f"এই মাত্রার জন্য শ্রেষ্ঠ প্রবেশদ্বার অভিমুখ: {', '.join(aaya_info['directions'])}।")
-
-    return AyadiCalculationResponse(
-        length=round(length, 2),
-        width=round(width, 2),
-        unit=unit_clean,
-        area_sqft=area_sqft,
-        area_hasta=area_hasta,
-        perimeter_ft=perimeter_ft,
-        perimeter_hasta=perimeter_hasta,
-        aaya_number=aaya_num,
-        aaya_name=aaya_info["name"],
-        aaya_name_bn=aaya_info["name_bn"],
-        is_auspicious=aaya_info["auspicious"],
-        aaya_significance_bn=aaya_info["significance"],
-        dhana_score=dhana,
-        rina_score=rina,
-        vyaya_score=rina,
-        is_dhana_dominant=is_dhana_dominant,
-        yoni_number=yoni_num,
-        yoni_name=yoni_info["name"],
-        yoni_name_bn=yoni_info["name_bn"],
-        yoni_direction=yoni_info["direction"],
-        yoni_significance_bn=yoni_info["significance"],
-        varna_name=varna_info["name"],
-        varna_name_bn=varna_info["name_bn"],
-        varna_significance_bn=varna_info["significance"],
-        building_nakshatra_number=nakshatra_idx + 1,
-        building_nakshatra_name=nakshatra_name,
-        building_nakshatra_name_bn=nakshatra_name_bn,
-        tithi_number=tithi_val,
-        tithi_name=tithi_name_en,
-        tithi_name_bn=tithi_name_bn,
-        vara_name=vara_name_en,
-        vara_name_bn=vara_name_bn,
-        structure_longevity_years=aayu_years,
-        longevity_verdict_bn=longevity_verdict,
-        shadvarga_score=score,
-        shadvarga_grade=grade,
-        shadvarga_verdict_bn=verdict,
-        best_facing_directions_bn=aaya_info["directions"],
-        rectification_suggestions_bn=rectifications,
-    )
+def calculate_ayadi_shadvarga(
+    length: float,
+    width: float,
+    unit: str = "feet",
+    language: str = "bn",
+    owner_nakshatra: int | None = None,
+) -> AyadiCalculationResponse:
+    """Ayadi Shadvarga / Nava Varga from the client's *Essentials of Vastu* (see `vastu_ayadi`)."""
+    return vastu_ayadi.calculate(length, width, unit, language, owner_nakshatra)
 
 
 # ---------------------------------------------------------------------------
@@ -1163,25 +991,28 @@ ASTROVASTU_RULES: list[AstroVastuRule] = [
         critical_donts_bn=["পশ্চিমে আবর্জনা বা লাল রঙের ছটা রাখবেন না", "পশ্চিম দিক নিচু করবেন না"],
         talismanic_remedy_bn="পশ্চিম দিকে কালো ঘোড়ার নাল বা স্টেইনলেস স্টিল চক্র স্থাপন করুন।"
     ),
+    # Rahu = SSW and Ketu = NNE, as in the client's planet-direction table
+    # (a0df3a72402320df, page 5). The do's and don'ts follow the client's
+    # zone data for SSW (disposal zone) and NNE (health zone).
     AstroVastuRule(
         planet_id="rahu",
         planet_name_bn="রাহু (Rahu)",
-        governing_direction="SW (দক্ষিণ-পশ্চিম / নৈঋত)",
+        governing_direction="SSW (দক্ষিণ-দক্ষিণ-পশ্চিম / বিসর্জন জোন)",
         element="Earth (পৃথিবী)",
-        importance_during_dasha_bn="রাহুর মহাদশায় আকস্মিক দুর্ঘটনা, আইনি ঝামেলা ও পারিবারিক সংকট এড়াতে দক্ষিণ-পশ্চিম কোণ সুরক্ষিত রাখা জীবনরক্ষাকারী।",
-        critical_dos_bn=["দক্ষিণ-পশ্চিম সবচেয়ে উঁচু ও ভারী রাখুন", "হলুদ বা মাটির রঙ ব্যবহার করুন", "মাস্টার বেডরুম এখানে রাখুন"],
-        critical_donts_bn=["নৈঋতে টয়লেট বা আন্ডারগ্রাউন্ড ওয়াটার চরম বিপর্যয় ডেকে আনে", "SW-তে কাটা কোণ রাখবেন না"],
-        talismanic_remedy_bn="দক্ষিণ-পশ্চিমের মেঝের খাঁজে ৪ মিমি ব্রাস ও লেড স্ট্রিপ বসিয়ে সিল করুন এবং ভারী পিতলের হাতি রাখুন।"
+        importance_during_dasha_bn="রাহুর মহাদশায় আকস্মিক বিভ্রান্তি, আইনি ঝামেলা ও অপ্রয়োজনীয় খরচ এড়াতে দক্ষিণ-দক্ষিণ-পশ্চিম (SSW) বিসর্জন জোন পরিষ্কার ও সঠিকভাবে ব্যবহার করা জরুরি।",
+        critical_dos_bn=["SSW জোনে টয়লেট বা ডাস্টবিন রাখা উপযুক্ত", "SSW জোন নিয়মিত পরিষ্কার রাখুন ও অপ্রয়োজনীয় জিনিস বিসর্জন দিন", "হলুদ বা মাটির রঙ ব্যবহার করুন"],
+        critical_donts_bn=["SSW জোনে শোবার ঘর, লকার বা পড়ার টেবিল রাখবেন না", "SSW জোনে পূজা ঘর রাখবেন না"],
+        talismanic_remedy_bn="SSW জোনে লকার বা শোবার ঘর থাকলে মেঝের খাঁজে ৪ মিমি লেড (সিসা) স্ট্রিপ বসিয়ে জোনটি সিল করুন।"
     ),
     AstroVastuRule(
         planet_id="ketu",
         planet_name_bn="কেতু (Ketu)",
-        governing_direction="NE / Brahmasthan (কেন্দ্র ও ঈশান)",
-        element="Ether (আকাশ)",
-        importance_during_dasha_bn="কেতুর মহাদশায় মোক্ষ, গুপ্তবিদ্যা ও আত্মিক জাগরণে ব্রহ্মস্থান সম্পূর্ণ ফাঁকা ও আলোকিত রাখা উচিত।",
-        critical_dos_bn=["ঘরের কেন্দ্র সম্পূর্ণ ভারমুক্ত ও পরিচ্ছন্ন রাখুন", "ঈশানে রূপার স্বস্তিক প্রতীক রাখুন"],
-        critical_donts_bn=["ব্রহ্মস্থানে পিলার, ভারী দেওয়াল বা সেপটিক ট্যাংক রাখবেন না"],
-        talismanic_remedy_bn="ব্রহ্মস্থানে একটি অষ্টকোণী পিতলের সূর্য বা শ্রীযন্ত্র স্থাপন করুন।"
+        governing_direction="NNE (উত্তর-উত্তর-পূর্ব / স্বাস্থ্য জোন)",
+        element="Water (জল)",
+        importance_during_dasha_bn="কেতুর মহাদশায় রোগ প্রতিরোধ ক্ষমতা, আরোগ্য ও আত্মিক জাগরণের জন্য উত্তর-উত্তর-পূর্ব (NNE) স্বাস্থ্য জোন হালকা, পরিষ্কার ও বাধামুক্ত রাখা উচিত।",
+        critical_dos_bn=["NNE জোনে পরিবারের ওষুধ ও তুলসী রাখুন", "NNE জোনে ধ্যান বা প্রার্থনার স্থান রাখুন"],
+        critical_donts_bn=["NNE জোনে টয়লেট, ইনভার্টার বা ডাস্টবিন রাখবেন না", "NNE জোনে রান্নাঘর বা ভারী আবর্জনা রাখবেন না"],
+        talismanic_remedy_bn="NNE জোনে একটি জলের পাত্রে খাঁটি তুলসী পাতা রাখুন এবং জোনটি সর্বদা আলোকিত রাখুন।"
     ),
 ]
 
