@@ -252,6 +252,9 @@ def test_pdf_canon_accuracy_and_fixes():
     assert no_res.drawn_cards[0].yes_no_polarity == -1
     assert "না" in (no_res.divine_verdict or "")
     # Verify Bengali localization without leaking "Dynamic with next card"
+    death_card = get_card_by_id("death")
+    assert death_card is not None
+    assert death_card.court_persona is None
     assert "Dynamic with next card" not in (no_res.drawn_cards[0].elemental_harmony or "")
     assert len(no_res.drawn_cards[0].relevant_interpretation) > 10
 

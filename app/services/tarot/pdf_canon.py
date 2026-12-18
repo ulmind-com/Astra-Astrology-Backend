@@ -406,7 +406,7 @@ def detect_spread_patterns(drawn_cards: list[Any], lang: str) -> tuple[list[str]
     raw_nums = [int(d.card.number) for d in drawn_cards]
     suits = [d.card.suit for d in drawn_cards if d.card.suit]
     majors = [d for d in drawn_cards if d.card.arcana == "major"]
-    courts = [d for d in drawn_cards if 11 <= int(d.card.number) <= 14]
+    courts = [d for d in drawn_cards if d.card.arcana == "minor" and 11 <= int(d.card.number) <= 14]
 
     for d in courts:
         n = int(d.card.number)

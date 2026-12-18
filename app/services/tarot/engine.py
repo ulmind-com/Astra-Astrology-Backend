@@ -274,7 +274,7 @@ def _enrich_card_schema(raw_card: dict[str, Any], lang: str = "en") -> TarotCard
     if cid in MAJOR_ARCHETYPE_TAGS:
         data["archetype_tag"] = MAJOR_ARCHETYPE_TAGS[cid].get(lang, MAJOR_ARCHETYPE_TAGS[cid]["en"])
     data["space_element"] = get_space_element_label(raw_card, lang)
-    if 11 <= num <= 14 and num in COURT_PERSONA_I18N:
+    if data.get("arcana") == "minor" and 11 <= num <= 14 and num in COURT_PERSONA_I18N:
         data["court_persona"] = COURT_PERSONA_I18N[num].get(lang, COURT_PERSONA_I18N[num]["en"])
 
     if lang in ("bn", "hi"):
