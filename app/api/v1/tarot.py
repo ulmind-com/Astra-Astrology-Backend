@@ -1,9 +1,13 @@
 """FastAPI router for Tarot Card Reading and Chrono-Astrological Resonance Engine."""
 
-from typing import Any
-from fastapi import APIRouter, HTTPException, Query, status
+from typing import Literal
 
-from app.api.dependencies import OptionalUser
+from fastapi import APIRouter, HTTPException, Query, status
+from loguru import logger
+
+from app.api.dependencies import CurrentUser, OptionalUser
+from app.api.v1.astrology import finalize_feature_charge, prepare_feature_charge
+from app.models.tarot_reading import TarotReading
 from app.schemas.common import ApiResponse
 from app.schemas.tarot import (
     DailyTarotRequest,
@@ -11,6 +15,7 @@ from app.schemas.tarot import (
     TarotCardSchema,
     TarotDrawRequest,
     TarotDrawResponse,
+    TarotHistoryItem,
 )
 from app.services.tarot import (
     draw_tarot_spread,
@@ -32,9 +37,10 @@ router = APIRouter(prefix="/tarot", tags=["Tarot"])
 async def get_deck_endpoint(
     arcana: str | None = Query(default=None, description="Filter by arcana: 'major' or 'minor'"),
     suit: str | None = Query(default=None, description="Filter by suit: 'wands', 'cups', 'swords', 'pentacles'"),
+    lang: Literal["en", "bn", "hi"] = Query(default="en", description="Response language: 'en', 'bn', or 'hi'"),
 ) -> ApiResponse[list[TarotCardSchema]]:
     """Return canonical 78-card Tarot deck."""
-    cards = get_all_cards(arcana=arcana, suit=suit)
+    cards = get_all_cards(arcana=arcana, suit=suit, lang=lang)
     return ApiResponse(
         success=True,
         message=f"Retrieved {len(cards)} tarot cards.",
@@ -47,9 +53,12 @@ async def get_deck_endpoint(
     response_model=ApiResponse[TarotCardSchema],
     summary="Get details of a specific Tarot card",
 )
-async def get_card_endpoint(card_id: str) -> ApiResponse[TarotCardSchema]:
+async def get_card_endpoint(
+    card_id: str,
+    lang: Literal["en", "bn", "hi"] = Query(default="en", description="Response language: 'en', 'bn', or 'hi'"),
+) -> ApiResponse[TarotCardSchema]:
     """Return card details by unique ID."""
-    card = get_card_by_id(card_id)
+    card = get_card_by_id(card_id, lang=lang)
     if not card:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -107,13 +116,51 @@ async def perform_tarot_draw_endpoint(
     user: OptionalUser = None,
 ) -> ApiResponse[TarotDrawResponse]:
     """Perform an authentic Tarot reading with astrological harmony, elemental dignities, and Vedic remedy."""
+    cost = await prepare_feature_charge("tarot", "Tarot Reading", user)
     try:
         reading = draw_tarot_spread(payload)
+        await finalize_feature_charge("tarot", "Tarot Reading", user, cost)
+
+        if user is not None:
+            try:
+                doc = TarotReading(
+                    user_id=user.id,
+                    draw_id=reading.draw_id,
+                    spread_id=reading.spread_id,
+                    spread_name=reading.spread_name,
+                    category=reading.category,
+                    language=reading.language,
+                    question=reading.question,
+                    user_moon_sign=payload.user_moon_sign,
+                    active_dasha_lord=payload.active_dasha_lord,
+                    favorable_score=reading.favorable_score,
+                    divine_verdict=reading.divine_verdict,
+                    predicted_timeframe=reading.predicted_timeframe,
+                    auspicious_day=reading.auspicious_day,
+                    auspicious_color=reading.auspicious_color,
+                    cards_summary=[
+                        {
+                            "id": c.card.id,
+                            "name": c.card.name,
+                            "orientation": c.orientation,
+                            "position_title": c.position_title,
+                        }
+                        for c in reading.drawn_cards
+                    ],
+                    karmic_synthesis=reading.karmic_synthesis,
+                    reading_payload=reading.model_dump(),
+                )
+                await doc.insert()
+            except Exception as db_exc:
+                logger.warning("tarot history insert skipped: {}", db_exc)
+
         return ApiResponse(
             success=True,
             message="Tarot draw completed with cosmic harmonic resonance.",
             data=reading,
         )
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -144,3 +191,66 @@ async def get_daily_tarot_endpoint(
             detail=f"Daily tarot calculation failed: {str(exc)}",
         )
 
+
+@router.get(
+    "/history",
+    response_model=ApiResponse[list[TarotHistoryItem]],
+    summary="Get authenticated user's saved Tarot journal history",
+)
+async def get_tarot_history_endpoint(
+    user: CurrentUser,
+    limit: int = Query(default=20, ge=1, le=50),
+) -> ApiResponse[list[TarotHistoryItem]]:
+    """Return user's past Tarot draws newest-first."""
+    try:
+        rows = (
+            await TarotReading.find(TarotReading.user_id == user.id)
+            .sort(-TarotReading.created_at)
+            .limit(limit)
+            .to_list()
+        )
+        items = [
+            TarotHistoryItem(
+                draw_id=r.draw_id,
+                spread_id=r.spread_id,
+                spread_name=r.spread_name,
+                category=r.category,
+                language=r.language,
+                question=r.question,
+                favorable_score=r.favorable_score,
+                divine_verdict=r.divine_verdict,
+                predicted_timeframe=r.predicted_timeframe,
+                auspicious_day=r.auspicious_day,
+                cards_summary=r.cards_summary,
+                karmic_synthesis=r.karmic_synthesis,
+                created_at=r.created_at.isoformat(),
+                reading_payload=r.reading_payload,
+            )
+            for r in rows
+        ]
+        return ApiResponse(success=True, message="Tarot history retrieved.", data=items)
+    except Exception as exc:
+        logger.warning("tarot history query failed: {}", exc)
+        return ApiResponse(success=True, message="Tarot history retrieved.", data=[])
+
+
+@router.delete(
+    "/history/{draw_id}",
+    response_model=ApiResponse[dict[str, bool]],
+    summary="Delete a saved Tarot reading from user's journal",
+)
+async def delete_tarot_history_endpoint(
+    draw_id: str,
+    user: CurrentUser,
+) -> ApiResponse[dict[str, bool]]:
+    """Delete a specific saved Tarot reading owned by the user."""
+    doc = await TarotReading.find_one(
+        TarotReading.user_id == user.id, TarotReading.draw_id == draw_id
+    )
+    if not doc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Saved Tarot reading not found.",
+        )
+    await doc.delete()
+    return ApiResponse(success=True, message="Reading deleted.", data={"deleted": True})

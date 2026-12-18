@@ -13,6 +13,7 @@ Implements world-class 78-card Tarot reading engine with:
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import random
 import uuid
@@ -30,6 +31,20 @@ from app.schemas.tarot import (
     TarotDrawResponse,
 )
 from app.services.tarot.cards_data import ALL_TAROT_CARDS, TAROT_DECK_BY_ID
+from app.services.tarot.i18n_data import localize_card_for_response
+from app.services.tarot.pdf_canon import (
+    COURT_PERSONA_I18N,
+    ELEMENT_RELATIONSHIPS_I18N,
+    MAJOR_ARCHETYPE_TAGS,
+    NUMBER_PLANET_DAY_P8,
+    _extract_root_number,
+    compute_spread_verdict_and_timing,
+    detect_spread_patterns,
+    get_space_element_label,
+    normalize_dasha_lord,
+    normalize_moon_sign,
+    resolve_card_yes_no,
+)
 from app.services.tarot.spreads_data import ALL_SPREADS, SPREADS_BY_ID
 
 GRAHA_MANTRAS_I18N: dict[str, dict[str, str]] = {
@@ -226,46 +241,64 @@ SPREAD_NAMES_I18N: dict[str, dict[str, str]] = {
     "celtic_cross": {"en": "The Grand Celtic Cross", "bn": "১০-কার্ড সেল্টিক ক্রস স্প্রেড", "hi": "10-कार्ड सेल्टिक क्रॉस स्प्रेड"},
 }
 
-ELEMENT_RELATIONSHIPS: dict[str, dict[str, str]] = {
-    "Fire": {
-        "Fire": "Intensifying — dynamic passion and rapid catalytic expansion.",
-        "Air": "Complementary & Fueling — thoughts instantly ignite inspired action.",
-        "Water": "Volatile / Steamy — emotional depth challenges impulsive will.",
-        "Earth": "Grounding — stabilizes creative vision into tangible reality.",
-        "Spirit": "Divine Spark — transcendent inspiration and soul realization.",
-    },
-    "Water": {
-        "Water": "Deepening — profound emotional resonance and psychic attunement.",
-        "Earth": "Fertile & Harmonious — feelings find safety, structure, and nurture.",
-        "Air": "Misty — analytical intellect meets intuitive emotion.",
-        "Fire": "Steam & Friction — inner tension demanding emotional maturity.",
-        "Spirit": "Oceanic Oneness — deep mystical surrender and cosmic compassion.",
-    },
-    "Air": {
-        "Air": "Hyper-intellectual — razor-sharp ideas, needs grounding in physical deed.",
-        "Fire": "Dynamic Harmony — visionary ideals find explosive execution.",
-        "Earth": "Contrasting — abstract strategy anchored by pragmatic facts.",
-        "Water": "Diffusing — intellectual processing of emotional tides.",
-        "Spirit": "Cosmic Illumination — mind tuning into divine universal truth.",
-    },
-    "Earth": {
-        "Earth": "Solid & Enduring — immovable foundation, caution against stagnation.",
-        "Water": "Flourishing & Nourishing — wealth and emotional growth take root.",
-        "Fire": "Tempering — fiery passion is channeled into disciplined craft.",
-        "Air": "Pragmatic balance — ideas are rigorously tested against reality.",
-        "Spirit": "Sacred Incarnation — spirit materializing into righteous form.",
-    },
-    "Spirit": {
-        "Fire": "Divine Illumination",
-        "Water": "Mystic Oceanic Grace",
-        "Air": "Transcendent Wisdom",
-        "Earth": "Sacred Embodiment",
-        "Spirit": "Pure Cosmic Transcendence",
-    },
-}
+ELEMENT_RELATIONSHIPS: dict[str, dict[str, str]] = ELEMENT_RELATIONSHIPS_I18N["en"]
 
 
-def get_all_cards(arcana: str | None = None, suit: str | None = None) -> list[TarotCardSchema]:
+def _clean_timing_window(raw_card: dict[str, Any]) -> str | None:
+    win = raw_card.get("timing_window")
+    if not win:
+        return None
+    if "|" in win:
+        parts = [p.strip() for p in win.split("|") if p.strip()]
+        if parts:
+            return parts[-1]
+    return win
+
+
+def _enrich_card_schema(raw_card: dict[str, Any], lang: str = "en") -> TarotCardSchema:
+    """Build enriched TarotCardSchema with PDF canon tags, health insights & optional localization."""
+    data = copy.deepcopy(raw_card)
+    cid = data["id"]
+    num = int(data.get("number", 0) or 0)
+    up_loc = localize_card_for_response(raw_card, "en", "health", "upright")
+    rev_loc = localize_card_for_response(raw_card, "en", "health", "reversed")
+    if not data["upright"].get("health"):
+        data["upright"]["health"] = up_loc.get("health_en", "")
+    if not data["reversed"].get("health"):
+        data["reversed"]["health"] = rev_loc.get("health_en", "")
+
+    data["timing_window"] = _clean_timing_window(raw_card)
+    yn_label, _ = resolve_card_yes_no(raw_card, "upright")
+    data["yes_no"] = yn_label
+
+    if cid in MAJOR_ARCHETYPE_TAGS:
+        data["archetype_tag"] = MAJOR_ARCHETYPE_TAGS[cid].get(lang, MAJOR_ARCHETYPE_TAGS[cid]["en"])
+    data["space_element"] = get_space_element_label(raw_card, lang)
+    if 11 <= num <= 14 and num in COURT_PERSONA_I18N:
+        data["court_persona"] = COURT_PERSONA_I18N[num].get(lang, COURT_PERSONA_I18N[num]["en"])
+
+    if lang in ("bn", "hi"):
+        gen_up = localize_card_for_response(raw_card, lang, "general", "upright")
+        gen_rev = localize_card_for_response(raw_card, lang, "general", "reversed")
+        data["one_liner"] = gen_up.get("one_liner") or data.get("one_liner")
+        data["symbols"] = gen_up.get("symbols") or data.get("symbols", [])
+        data["professions"] = gen_up.get("professions") or data.get("professions", [])
+        data["remedy"] = gen_up.get("remedy") or data["remedy"]
+        data["affirmation"] = gen_up.get("affirmation") or data["affirmation"]
+        for cat_key in ("general", "love", "career", "finance", "health", "spiritual"):
+            c_up = localize_card_for_response(raw_card, lang, cat_key, "upright")
+            c_rev = localize_card_for_response(raw_card, lang, cat_key, "reversed")
+            data["upright"][cat_key] = c_up["relevant_interpretation"]
+            data["reversed"][cat_key] = c_rev["relevant_interpretation"]
+
+    return TarotCardSchema(**data)
+
+
+def get_all_cards(
+    arcana: str | None = None,
+    suit: str | None = None,
+    lang: str = "en",
+) -> list[TarotCardSchema]:
     """Return all cards or filtered subset."""
     results = []
     for card_data in ALL_TAROT_CARDS:
@@ -273,16 +306,16 @@ def get_all_cards(arcana: str | None = None, suit: str | None = None) -> list[Ta
             continue
         if suit and card_data.get("suit") != suit:
             continue
-        results.append(TarotCardSchema(**card_data))
+        results.append(_enrich_card_schema(card_data, lang=lang))
     return results
 
 
-def get_card_by_id(card_id: str) -> TarotCardSchema | None:
+def get_card_by_id(card_id: str, lang: str = "en") -> TarotCardSchema | None:
     """Return a single card by its ID."""
     card_data = TAROT_DECK_BY_ID.get(card_id)
     if not card_data:
         return None
-    return TarotCardSchema(**card_data)
+    return _enrich_card_schema(card_data, lang=lang)
 
 
 def get_all_spreads() -> list[SpreadConfig]:
@@ -298,22 +331,35 @@ def get_spread_by_id(spread_id: str) -> SpreadConfig | None:
     return SpreadConfig(**s)
 
 
+def _card_matches_moon_sign(card: dict[str, Any], norm_sign: str | None) -> bool:
+    if not norm_sign or not card.get("astrology"):
+        return False
+    return norm_sign in card["astrology"].lower()
+
+
+def _card_matches_dasha_lord(card: dict[str, Any], norm_dasha: str | None) -> bool:
+    if not norm_dasha or not card.get("vedic_graha"):
+        return False
+    return norm_dasha in card["vedic_graha"].lower()
+
+
 def _compute_card_weights(
     cards: list[dict[str, Any]],
     user_moon_sign: str | None,
     active_dasha_lord: str | None,
     category: QuestionCategory,
 ) -> list[float]:
-    """Calculate resonance weights for each card based on astrological factors."""
+    """Calculate resonance weights for each card based on multilingual astrological factors."""
+    norm_sign = normalize_moon_sign(user_moon_sign)
+    norm_dasha = normalize_dasha_lord(active_dasha_lord)
+
     weights: list[float] = []
     for c in cards:
         w = 1.0
-        if user_moon_sign and c.get("astrology"):
-            if user_moon_sign.lower() in c["astrology"].lower():
-                w += 0.8
-        if active_dasha_lord and c.get("vedic_graha"):
-            if active_dasha_lord.lower() in c["vedic_graha"].lower():
-                w += 1.0
+        if _card_matches_moon_sign(c, norm_sign):
+            w += 0.8
+        if _card_matches_dasha_lord(c, norm_dasha):
+            w += 1.0
 
         suit = c.get("suit")
         if category == "love" and suit == "cups":
@@ -322,6 +368,8 @@ def _compute_card_weights(
             w += 0.3
         elif category == "finance" and suit == "pentacles":
             w += 0.3
+        elif category == "health" and (suit == "pentacles" or c.get("id") in ("temperance", "the_star", "the_sun")):
+            w += 0.35
         elif category == "spiritual" and (c.get("arcana") == "major" or suit == "cups"):
             w += 0.4
 
@@ -334,110 +382,16 @@ def _calculate_timing_and_verdict(
     dominant_elem: str,
     lang: str,
     category: str,
+    aligned_moon: bool = False,
+    aligned_dasha: bool = False,
 ) -> tuple[str, str, int, str, str, dict[str, Any]]:
-    """Calculate precise timing window, divine verdict score, astrological day/color, and master course breakdown."""
-    upright_count = sum(1 for c in drawn_cards if c.orientation == "upright")
-    total = len(drawn_cards)
-    ratio = upright_count / total if total > 0 else 0.5
-
-    base_score = int(60 + (ratio * 35))
-    if base_score > 96:
-        base_score = 96
-    elif base_score < 55:
-        base_score = 55
-
-    last_card_detail = drawn_cards[-1]
-    last_card = last_card_detail.card
-    last_orientation = last_card_detail.orientation
-
-    card_speed = last_card.timing_speed or "Days to Weeks"
-    card_season = last_card.timing_season or "Spring"
-    card_window = last_card.timing_window or "Upcoming Solar Cycle"
-    card_yes_no = last_card.yes_no or "YES"
-    if last_orientation == "reversed":
-        effective_yes_no = "NO / Caution (Reversed)"
-    else:
-        effective_yes_no = card_yes_no
-
-    timing_breakdown = {
-        "speed": card_speed,
-        "season": card_season,
-        "window": card_window,
-        "verdict_card": last_card.name,
-        "orientation": last_orientation,
-        "card_yes_no": effective_yes_no,
-    }
-
-    if lang == "bn":
-        timeframe = f"প্রকাশের গতি: {card_speed} | ঋতু: {card_season} | মহাজাগতিক কাল: {card_window}"
-        if "NO" in effective_yes_no.upper():
-            verdict = f"সতর্কতা / না ({effective_yes_no}) — অনুকূল সম্ভাবনা: {base_score}%"
-        elif "MAYBE" in effective_yes_no.upper():
-            verdict = f"সম্ভাব্য কিন্তু শর্তসাপেক্ষ ({effective_yes_no}) — সম্ভাবনা: {base_score}%"
-        else:
-            verdict = f"অত্যন্ত শুভ ও অনুকূল সংকেত (হাঁ / {effective_yes_no}) — সম্ভাবনা: {base_score}%"
-
-        graha_colors_bn = {
-            "Surya": ("রবিবার", "সোনালী / প্রদীপ্ত লাল"),
-            "Chandra": ("সোমবার", "দুধসাদা / রূপালী"),
-            "Mangal": ("মঙ্গলবার", "উজ্জ্বল রক্তিম / প্রবাল"),
-            "Budha": ("বুধবার", "পান্না সবুজ"),
-            "Guru": ("বৃহস্পতিবার", "উজ্জ্বল হলুদ / কাঁচা সোনা"),
-            "Shukra": ("শুক্রবার", "সিল্ক হোয়াইট / হালকা গোলাপী"),
-            "Shani": ("শনিবার", "গাঢ় নীল / আসমানি"),
-            "Rahu": ("শনিবার", "ধূসর / গাঢ় বাদামী"),
-            "Ketu": ("মঙ্গলবার", "বহুবর্ণ / গৈরিক"),
-        }
-        lead_graha = drawn_cards[0].card.vedic_graha
-        day, color = graha_colors_bn.get(lead_graha, ("বৃহস্পতিবার", "সোনালী হলুদ"))
-
-    elif lang == "hi":
-        timeframe = f"फल प्राप्ति गति: {card_speed} | ऋतु: {card_season} | ब्रह्मांडीय काल: {card_window}"
-        if "NO" in effective_yes_no.upper():
-            verdict = f"सावधानी / नहीं ({effective_yes_no}) — संभावना: {base_score}%"
-        elif "MAYBE" in effective_yes_no.upper():
-            verdict = f"संभावित / विचारणीय ({effective_yes_no}) — संभावना: {base_score}%"
-        else:
-            verdict = f"अत्यंत शुभ व सकारात्मक (हाँ / {effective_yes_no}) — संभावना: {base_score}%"
-
-        graha_colors_hi = {
-            "Surya": ("रविवार", "सुनहरा / लाल"),
-            "Chandra": ("सोमवार", "सफेद / चांदी"),
-            "Mangal": ("मंगलवार", "लाल / मूंगा"),
-            "Budha": ("बुधवार", "पन्ना हरा"),
-            "Guru": ("गुरुवार", "पीला / सुनहरा"),
-            "Shukra": ("शुक्रवार", "चमकीला सफेद / गुलाबी"),
-            "Shani": ("शनिवार", "गहरा नीला / काला"),
-            "Rahu": ("शनिवार", "धूम्र वर्ण"),
-            "Ketu": ("मंगलवार", "चितकबरा / पीला"),
-        }
-        lead_graha = drawn_cards[0].card.vedic_graha
-        day, color = graha_colors_hi.get(lead_graha, ("गुरुवार", "पीला सुनहरा"))
-
-    else:
-        timeframe = f"{card_speed} | Season: {card_season} | Window: {card_window}"
-        if "NO" in effective_yes_no.upper():
-            verdict = f"Caution / NO ({effective_yes_no}) — {base_score}% Alignment"
-        elif "MAYBE" in effective_yes_no.upper():
-            verdict = f"Conditional / MAYBE ({effective_yes_no}) — {base_score}% Alignment"
-        else:
-            verdict = f"Strongly Favorable / YES ({effective_yes_no}) — {base_score}% Alignment"
-
-        graha_colors_en = {
-            "Surya": ("Sunday", "Golden Yellow / Sunburst Orange"),
-            "Chandra": ("Monday", "Pearl White / Lunar Silver"),
-            "Mangal": ("Tuesday", "Crimson Red / Coral"),
-            "Budha": ("Wednesday", "Emerald Green"),
-            "Guru": ("Thursday", "Royal Yellow / Radiant Gold"),
-            "Shukra": ("Friday", "Diamond White / Rose Pink"),
-            "Shani": ("Saturday", "Sapphire Navy / Charcoal"),
-            "Rahu": ("Saturday", "Smoky Topaz / Slate"),
-            "Ketu": ("Tuesday", "Ochre / Variegated Gold"),
-        }
-        lead_graha = drawn_cards[0].card.vedic_graha
-        day, color = graha_colors_en.get(lead_graha, ("Thursday", "Royal Gold"))
-
-    return timeframe, verdict, base_score, day, color, timing_breakdown
+    """Calculate precise weighted timing window, score, astrological day/color & PDF canon verdict."""
+    return compute_spread_verdict_and_timing(
+        drawn_cards=drawn_cards,
+        lang=lang,
+        aligned_moon=aligned_moon,
+        aligned_dasha=aligned_dasha,
+    )
 
 
 def draw_tarot_spread(request: TarotDrawRequest) -> TarotDrawResponse:
@@ -518,8 +472,8 @@ def draw_tarot_spread(request: TarotDrawRequest) -> TarotDrawResponse:
         orientation: OrientationType = "reversed" if is_reversed else "upright"
 
         interp_data = raw_card["reversed"] if is_reversed else raw_card["upright"]
-        cat_key = request.category if request.category in interp_data else "general"
-        relevant_interp = interp_data.get(cat_key, interp_data.get("general", ""))
+        loc = localize_card_for_response(raw_card, lang, request.category, orientation)
+        relevant_interp = loc["relevant_interpretation"]
 
         elem = raw_card.get("element", "Spirit")
         element_counts[elem] = element_counts.get(elem, 0) + 1
@@ -551,7 +505,9 @@ def draw_tarot_spread(request: TarotDrawRequest) -> TarotDrawResponse:
                 else f"Be mindful of inner resistance regarding {card_name}. Clear blockages to restore equilibrium."
             )
 
-        card_schema = TarotCardSchema(**raw_card)
+        card_schema = _enrich_card_schema(raw_card, lang=lang)
+        yn_label, yn_pol = resolve_card_yes_no(raw_card, orientation)
+        clean_window = _clean_timing_window(raw_card)
 
         drawn_cards_details.append(
             DrawnCardDetail(
@@ -565,31 +521,52 @@ def draw_tarot_spread(request: TarotDrawRequest) -> TarotDrawResponse:
                 keywords=interp_data.get("keywords", []),
                 advice=advice,
                 numerology=card_schema.numerology,
-                timing_window=card_schema.timing_window,
+                timing_window=clean_window,
                 timing_season=card_schema.timing_season,
                 timing_speed=card_schema.timing_speed,
-                yes_no=card_schema.yes_no if orientation == "upright" else "NO Card (Reversed)",
-                one_liner=card_schema.one_liner,
-                symbols=card_schema.symbols,
-                professions=card_schema.professions,
+                yes_no=yn_label,
+                yes_no_polarity=yn_pol,
+                one_liner=loc["one_liner"],
+                archetype_tag=card_schema.archetype_tag,
+                space_element=card_schema.space_element,
+                court_persona=card_schema.court_persona,
+                affirmation=loc["affirmation"],
+                symbols=loc["symbols"],
+                professions=loc["professions"],
             )
         )
 
+    elem_rel_map = ELEMENT_RELATIONSHIPS_I18N.get(lang, ELEMENT_RELATIONSHIPS_I18N["en"])
     for i in range(len(drawn_cards_details)):
         curr_elem = drawn_cards_details[i].card.element
         if i + 1 < len(drawn_cards_details):
             next_elem = drawn_cards_details[i + 1].card.element
-            rel = ELEMENT_RELATIONSHIPS.get(curr_elem, {}).get(next_elem, "Neutral celestial balance.")
-            drawn_cards_details[i].elemental_harmony = f"Dynamic with next card ({next_elem}): {rel}"
+            rel = elem_rel_map.get(curr_elem, {}).get(next_elem, "")
+            if lang == "bn":
+                drawn_cards_details[i].elemental_harmony = f"পরবর্তী কার্ড ({ELEMENT_NAMES_I18N.get(next_elem, {}).get('bn', next_elem)})-এর সাথে সম্পর্ক: {rel}"
+            elif lang == "hi":
+                drawn_cards_details[i].elemental_harmony = f"अगले कार्ड ({ELEMENT_NAMES_I18N.get(next_elem, {}).get('hi', next_elem)}) से संबंध: {rel}"
+            else:
+                drawn_cards_details[i].elemental_harmony = f"Dynamic with next card ({next_elem}): {rel}"
         elif len(drawn_cards_details) > 1:
             prev_elem = drawn_cards_details[i - 1].card.element
-            rel = ELEMENT_RELATIONSHIPS.get(curr_elem, {}).get(prev_elem, "Neutral celestial balance.")
-            drawn_cards_details[i].elemental_harmony = f"Rooted in preceding card ({prev_elem}): {rel}"
+            rel = elem_rel_map.get(curr_elem, {}).get(prev_elem, "")
+            if lang == "bn":
+                drawn_cards_details[i].elemental_harmony = f"পূর্ববর্তী কার্ড ({ELEMENT_NAMES_I18N.get(prev_elem, {}).get('bn', prev_elem)})-এর ওপর ভিত্তি: {rel}"
+            elif lang == "hi":
+                drawn_cards_details[i].elemental_harmony = f"पिछले कार्ड ({ELEMENT_NAMES_I18N.get(prev_elem, {}).get('hi', prev_elem)}) से जुड़ाव: {rel}"
+            else:
+                drawn_cards_details[i].elemental_harmony = f"Rooted in preceding card ({prev_elem}): {rel}"
 
     dominant_elem = max(element_counts, key=lambda k: element_counts[k])
     dominant_elem_loc = ELEMENT_NAMES_I18N.get(dominant_elem, {}).get(lang, dominant_elem)
 
     major_ratio = round((major_arcana_count / card_count) * 100)
+    norm_sign = normalize_moon_sign(request.user_moon_sign)
+    norm_dasha = normalize_dasha_lord(request.active_dasha_lord)
+    aligned_moon = any(_card_matches_moon_sign(d.card.model_dump(), norm_sign) for d in drawn_cards_details)
+    aligned_dasha = any(_card_matches_dasha_lord(d.card.model_dump(), norm_dasha) for d in drawn_cards_details)
+
     if lang == "bn":
         if major_ratio >= 60:
             karmic_momentum = "তীব্র কার্মিক প্রভাব — পরিস্থিতি মূলত পূর্বনির্ধারিত ভাগ্য ও মহাজাগতিক নিয়মের অধীন।"
@@ -617,21 +594,27 @@ def draw_tarot_spread(request: TarotDrawRequest) -> TarotDrawResponse:
         "karmic_momentum": karmic_momentum,
         "active_grahas": grahas_present,
         "dominant_element": dominant_elem,
-        "aligned_with_user_moon": bool(request.user_moon_sign),
-        "aligned_with_active_dasha": bool(request.active_dasha_lord),
+        "aligned_with_user_moon": aligned_moon,
+        "aligned_with_active_dasha": aligned_dasha,
+        "space_akasha_cards": major_arcana_count,
     }
 
-    # High-precision Timing Window and Verdict adhering to Tarot Master Course
+    # High-precision Timing Window, Spread Patterns & Verdict adhering to Tarot Master Course
+    spread_patterns, court_personas = detect_spread_patterns(drawn_cards_details, lang)
     timeframe, verdict, score, auspicious_day, auspicious_color, timing_breakdown = _calculate_timing_and_verdict(
-        drawn_cards_details, dominant_elem, lang, request.category
+        drawn_cards_details, dominant_elem, lang, request.category, aligned_moon=aligned_moon, aligned_dasha=aligned_dasha
     )
 
     first_card = drawn_cards_details[0]
     lead_name = f"{first_card.card.name} ({first_card.orientation})"
+    lead_root_num = _extract_root_number(first_card.card.model_dump())
+    p8_entry = NUMBER_PLANET_DAY_P8.get(lead_root_num, NUMBER_PLANET_DAY_P8[1]).get(lang, NUMBER_PLANET_DAY_P8[1]["en"])
+    number_planet_res = f"{lead_root_num} → {p8_entry['planet']} ({p8_entry['day']}) · {p8_entry['core']}"
 
-    # Detect user intent from question (e.g. Job, Love, Marriage)
+    # Detect user intent from question (Career, Love, Finance, Health)
     q_lower = (request.question or "").lower()
-    is_job_query = any(k in q_lower for k in ["job", "chakri", "kobe", "career", "interview", "চাকরি", "পাবো"])
+    is_job_query = any(k in q_lower for k in ["job", "chakri", "kobe", "career", "interview", "চাকরি", "পাবো", "नौकरी", "करियर"])
+    pattern_note = f" {spread_patterns[0]}" if spread_patterns else ""
 
     if lang == "bn":
         spread_display_name = SPREAD_NAMES_I18N.get(spread_data["id"], {}).get("bn", spread_data["name"])
@@ -639,7 +622,7 @@ def draw_tarot_spread(request: TarotDrawRequest) -> TarotDrawResponse:
 
         job_prefix = ""
         if is_job_query:
-            job_prefix = f"আপনার কর্মপ্রাপ্তি এবং জীবিকার ভবিষ্যৎ সম্পর্কে এই স্প্রেড সুস্পষ্ট ইতিবাচক সংকেত বহন করছে। "
+            job_prefix = "আপনার কর্মপ্রাপ্তি এবং জীবিকার ভবিষ্যৎ সম্পর্কে এই স্প্রেড সুস্পষ্ট দিকনির্দেশ বহন করছে। "
 
         if len(drawn_cards_details) == 1:
             synthesis = (
@@ -651,19 +634,20 @@ def draw_tarot_spread(request: TarotDrawRequest) -> TarotDrawResponse:
             p_c = drawn_cards_details[0]
             pr_c = drawn_cards_details[1]
             f_c = drawn_cards_details[2]
+            o_bn = lambda o: "সোজা" if o == "upright" else "উল্টো"
             synthesis = (
-                f"{job_prefix}আপনার অতীত ভিত্তিপ্রস্তর উন্মোচিত হয়েছে {p_c.card.name} ({p_c.orientation})-এর মাধ্যমে: {p_c.relevant_interpretation} "
-                f"বর্তমানে পরিস্থিতির কেন্দ্রে অবস্থান করছে {pr_c.card.name} ({pr_c.orientation}): {pr_c.relevant_interpretation} "
-                f"এবং আগামী দিনে ঘটনার গতিপ্রবাহ পরিচালিত হবে {f_c.card.name} ({f_c.orientation})-এর নির্দেশনায়: {f_c.relevant_interpretation} "
-                f"ফলাফল প্রকাশের প্রত্যাশিত সময়কাল: {timeframe}।"
+                f"{job_prefix}আপনার অতীত ভিত্তিপ্রস্তর উন্মোচিত হয়েছে {p_c.card.name} ({o_bn(p_c.orientation)})-এর মাধ্যমে: {p_c.relevant_interpretation} "
+                f"বর্তমানে পরিস্থিতির কেন্দ্রে অবস্থান করছে {pr_c.card.name} ({o_bn(pr_c.orientation)}): {pr_c.relevant_interpretation} "
+                f"এবং আগামী দিনে ঘটনার গতিপ্রবাহ পরিচালিত হবে {f_c.card.name} ({o_bn(f_c.orientation)})-এর নির্দেশনায়: {f_c.relevant_interpretation}"
+                f"{pattern_note} ফলাফল প্রকাশের প্রত্যাশিত সময়কাল: {timeframe}।"
             )
         else:
             cards_summary = ", ".join(f"{c.position_title}: {c.card.name}" for c in drawn_cards_details[:3])
+            last_interp = drawn_cards_details[-1].relevant_interpretation
             synthesis = (
                 f"{job_prefix}এই গভীর মহাজাগতিক স্প্রেডের মূল চক্র আবর্তিত হচ্ছে {cards_summary}-এর মাধ্যমে। "
                 f"প্রধান উপাদান '{dominant_elem_loc}' এবং {karmic_momentum} "
-                f"নির্দেশ করছে যে আপনার {request.category} ক্ষেত্রে সঠিক পরিকল্পনা ও একাগ্রতা থাকলে নিশ্চিত সাফল্য আসবে। "
-                f"মূল শিক্ষা: {first_card.relevant_interpretation}। "
+                f"মূল বার্তা: {first_card.relevant_interpretation} চূড়ান্ত পরিণতি: {last_interp}{pattern_note} "
                 f"প্রত্যাশিত সময়সীমা: {timeframe}।"
             )
 
@@ -671,7 +655,7 @@ def draw_tarot_spread(request: TarotDrawRequest) -> TarotDrawResponse:
         actionable_guidance = (
             f"{first_card.card.name}-এর সর্বোচ্চ সম্ভাবনাকে নিজের কর্মে রূপায়িত করুন। "
             f"{last_c.card.name}-সংক্রান্ত কোনো ক্ষণস্থায়ী ভীতি বা উত্তেজনায় হঠকারী সিদ্ধান্ত এড়িয়ে চলুন। "
-            f"'{dominant_elem_loc}' উপাদানের শান্ত গুণাবলি ধারণ করলে আগামী সময়ে আপনার সার্বিক স্থিতি বজায় থাকবে।"
+            f"'{dominant_elem_loc}' উপাদানের ভারসাম্য রক্ষা করলে আগামী সময়ে আপনার স্থিতি বজায় থাকবে।"
         )
 
     elif lang == "hi":
@@ -688,19 +672,20 @@ def draw_tarot_spread(request: TarotDrawRequest) -> TarotDrawResponse:
             p_c = drawn_cards_details[0]
             pr_c = drawn_cards_details[1]
             f_c = drawn_cards_details[2]
+            o_hi = lambda o: "सीधा" if o == "upright" else "उल्टा"
             synthesis = (
-                f"आपकी स्थिति का मूल आधार {p_c.card.name} ({p_c.orientation}) से प्रकट होता है: {p_c.relevant_interpretation} "
-                f"वर्तमान में घटनाक्रम के केंद्र में {pr_c.card.name} ({pr_c.orientation}) स्थित है: {pr_c.relevant_interpretation} "
-                f"तथा भविष्य की दिशा {f_c.card.name} ({f_c.orientation}) द्वारा प्रशस्त होगी: {f_c.relevant_interpretation} "
-                f"अपेक्षित समय काल: {timeframe}।"
+                f"आपकी स्थिति का मूल आधार {p_c.card.name} ({o_hi(p_c.orientation)}) से प्रकट होता है: {p_c.relevant_interpretation} "
+                f"वर्तमान में घटनाक्रम के केंद्र में {pr_c.card.name} ({o_hi(pr_c.orientation)}) स्थित है: {pr_c.relevant_interpretation} "
+                f"तथा भविष्य की दिशा {f_c.card.name} ({o_hi(f_c.orientation)}) द्वारा प्रशस्त होगी: {f_c.relevant_interpretation}"
+                f"{pattern_note} अपेक्षित समय काल: {timeframe}।"
             )
         else:
             cards_summary = ", ".join(f"{c.position_title}: {c.card.name}" for c in drawn_cards_details[:3])
+            last_interp = drawn_cards_details[-1].relevant_interpretation
             synthesis = (
                 f"इस दिव्य स्प्रेड का मुख्य आधार {cards_summary} द्वारा संचालित है। "
                 f"प्रमुख तत्व '{dominant_elem_loc}' एवं {karmic_momentum} "
-                f"बताते हैं कि आपके {request.category} क्षेत्र में विवेकपूर्ण निर्णय आवश्यक हैं। "
-                f"मुख्य संदेश: {first_card.relevant_interpretation}। "
+                f"मुख्य संदेश: {first_card.relevant_interpretation} अंतिम संकेत: {last_interp}{pattern_note} "
                 f"अपेक्षित समयावधि: {timeframe}।"
             )
 
@@ -728,8 +713,8 @@ def draw_tarot_spread(request: TarotDrawRequest) -> TarotDrawResponse:
             synthesis = (
                 f"{job_prefix}Your timeline unfolds from the energetic genesis of {past_card.card.name} ({past_card.orientation}): {past_card.relevant_interpretation} "
                 f"Presently, {pres_card.card.name} ({pres_card.orientation}) stands at the vortex: {pres_card.relevant_interpretation} "
-                f"The forward trajectory crystallizes through {fut_card.card.name} ({fut_card.orientation}): {fut_card.relevant_interpretation} "
-                f"Predicted Manifestation Window: {timeframe}."
+                f"The forward trajectory crystallizes through {fut_card.card.name} ({fut_card.orientation}): {fut_card.relevant_interpretation}"
+                f"{pattern_note} Predicted Manifestation Window: {timeframe}."
             )
         else:
             key_cards_summary = ", ".join(f"{c.position_title}: {c.card.name}" for c in drawn_cards_details[:3])
@@ -737,7 +722,7 @@ def draw_tarot_spread(request: TarotDrawRequest) -> TarotDrawResponse:
                 f"{job_prefix}This profound spread anchors through {key_cards_summary}. "
                 f"The dominant elemental frequency of {dominant_elem} combined with {karmic_momentum.lower()} "
                 f"calls for unwavering discernment in your {request.category} affairs. "
-                f"Core takeaway: {first_card.relevant_interpretation} "
+                f"Core takeaway: {first_card.relevant_interpretation}{pattern_note} "
                 f"Expected Window of Culmination: {timeframe}."
             )
 
@@ -786,15 +771,20 @@ def draw_tarot_spread(request: TarotDrawRequest) -> TarotDrawResponse:
         favorable_score=score,
         auspicious_day=auspicious_day,
         auspicious_color=auspicious_color,
+        spread_patterns=spread_patterns,
+        court_personas=court_personas,
+        number_planet_resonance=number_planet_res,
+        space_akasha_percentage=major_ratio,
     )
 
 
 def get_daily_tarot_card(request: DailyTarotRequest) -> TarotDrawResponse:
-    """Return deterministic Daily Card for today or requested date with language support."""
+    """Return deterministic Daily Card for today or requested date regardless of UI language."""
     target_date = request.date_str or datetime.now(timezone.utc).strftime("%Y-%m-%d")
     lang = request.language or "en"
+    norm_sign = normalize_moon_sign(request.moon_sign) or "universal"
 
-    seed_key = f"daily_tarot:{target_date}:{request.moon_sign or 'universal'}:{request.category}:{lang}"
+    seed_key = f"daily_tarot:{target_date}:{norm_sign}:{request.category}"
     int_seed = int(hashlib.sha256(seed_key.encode("utf-8")).hexdigest()[:8], 16)
 
     draw_req = TarotDrawRequest(

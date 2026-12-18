@@ -248,6 +248,9 @@ class PlatformSettingsOut(BaseModel):
     vastu_coins: int = 25
     vastu_enabled: bool = True
 
+    tarot_coins: int = 0
+    tarot_enabled: bool = True
+
     updated_at: datetime
 
 
@@ -308,6 +311,9 @@ class FeaturePricingUpdate(BaseModel):
 
     vastu_coins: int | None = Field(default=None, ge=0, le=1_000_000)
     vastu_enabled: bool | None = None
+
+    tarot_coins: int | None = Field(default=None, ge=0, le=1_000_000)
+    tarot_enabled: bool | None = None
 
 
 class ConsultationDefaultsUpdate(BaseModel):

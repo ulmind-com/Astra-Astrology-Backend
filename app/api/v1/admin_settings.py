@@ -68,6 +68,8 @@ def _out(doc) -> PlatformSettingsOut:
         numerology_enabled=getattr(doc, "numerology_enabled", True),
         vastu_coins=getattr(doc, "vastu_coins", 25),
         vastu_enabled=getattr(doc, "vastu_enabled", True),
+        tarot_coins=getattr(doc, "tarot_coins", 0),
+        tarot_enabled=getattr(doc, "tarot_enabled", True),
         updated_at=doc.updated_at,
     )
 

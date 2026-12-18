@@ -56,6 +56,11 @@ FEATURE_CATALOG: tuple[tuple[str, str, str], ...] = (
         "Vedic & Chaldean Numerology, Lo Shu Grid, Dasha & Mobile Audit",
     ),
     ("vastu", "Vastu Shastra", "16-Zone & 32-Pada Vastu Compass, Ayadi Shadvarga & Remedies"),
+    (
+        "tarot",
+        "Tarot Card Reading",
+        "78-Card Chrono-Astrological Spreads, Time Events, Court Personas & Vedic Remedies",
+    ),
 )
 
 # Reports that are always sold: sign-in required and never priced at 0.

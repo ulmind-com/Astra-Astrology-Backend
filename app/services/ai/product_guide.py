@@ -217,6 +217,26 @@ FEATURES: tuple[Feature, ...] = (
                  "वास्तु", "दिशा", "रसोई"),
     ),
     Feature(
+        key="tarot",
+        name="Tarot Card Reading",
+        route="/tarot",
+        does="78-card Rider-Waite spreads with Vedic Graha & Moon/Dasha synergy, Time Events, Yes/No polarity and remedies.",
+        steps=(
+            "Open Tarot, or go to /tarot.",
+            "Pick a spread (Daily, Past-Present-Future, Two Choices, Love Mirror, Career, or Celtic Cross) and focus area.",
+            "Optionally align your Moon sign and active Dasha lord, shuffle the 78-card deck, and pick your cards.",
+        ),
+        coins_field="tarot_coins",
+        enabled_field="tarot_enabled",
+        notes=(
+            "Daily Card gives one deterministic guidance card per date.",
+            "Multi-card spreads aggregate card polarity, elemental balance, and suite timing speeds.",
+        ),
+        aliases=("tarot", "tarot reading", "celtic cross", "major arcana", "minor arcana", "yes no tarot",
+                 "ট্যারো", "ট্যারোট", "তারোট", "কার্ড রিডিং",
+                 "टैरो", "टैरो कार्ड"),
+    ),
+    Feature(
         key="palm",
         name="Palm Reading",
         route="/palm-reading",

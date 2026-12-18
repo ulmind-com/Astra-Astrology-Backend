@@ -221,3 +221,59 @@ def test_tarot_fastapi_endpoints():
     assert res_daily.status_code == 200
     assert res_daily.json()["success"] is True
     assert len(res_daily.json()["data"]["drawn_cards"]) == 1
+
+
+def test_pdf_canon_accuracy_and_fixes():
+    """Verify PDF P13-P108 rules, NO-card scoring fix, health category & BN/HI i18n."""
+    # 1. Hermit (P22) is NO Card, Two of Wands (P44) is Maybe Card, Major carries Space element
+    hermit = get_card_by_id("the_hermit")
+    assert hermit is not None
+    assert "NO" in (hermit.yes_no or "").upper()
+    assert hermit.archetype_tag and "SOLITUDE" in hermit.archetype_tag
+    assert hermit.space_element and "Space" in hermit.space_element
+    assert len(hermit.upright.health) > 10
+
+    two_wands = get_card_by_id("two_of_wands")
+    assert two_wands is not None
+    assert "MAYBE" in (two_wands.yes_no or "").upper()
+
+    # 2. NO-card favorable_score paradox fixed: Death(13), Tower(16), Ten of Swords(59)
+    no_req = TarotDrawRequest(
+        spread_id="past_present_future",
+        category="health",
+        language="bn",
+        selected_indices=[13, 16, 59],
+        user_moon_sign="মেষ",
+        active_dasha_lord="বৃহস্পতি",
+    )
+    no_res = draw_tarot_spread(no_req)
+    assert no_res.favorable_score is not None
+    assert no_res.favorable_score < 60
+    assert no_res.drawn_cards[0].yes_no_polarity == -1
+    assert "না" in (no_res.divine_verdict or "")
+    # Verify Bengali localization without leaking "Dynamic with next card"
+    assert "Dynamic with next card" not in (no_res.drawn_cards[0].elemental_harmony or "")
+    assert len(no_res.drawn_cards[0].relevant_interpretation) > 10
+
+    # 3. Multilingual Moon/Dasha matching works for Bengali/Hindi/English names
+    sync_req = TarotDrawRequest(
+        spread_id="past_present_future",
+        category="career",
+        language="hi",
+        selected_indices=[10, 4, 19],  # Wheel(Guru/Sagittarius), Emperor(Mangal/Aries), Sun(Surya/Leo)
+        user_moon_sign="मेष",
+        active_dasha_lord="बृहस्पति",
+    )
+    sync_res = draw_tarot_spread(sync_req)
+    assert sync_res.astrological_resonance["aligned_with_user_moon"] is True
+    assert sync_res.astrological_resonance["aligned_with_active_dasha"] is True
+    assert sync_res.number_planet_resonance is not None
+    assert len(sync_res.spread_patterns) >= 1
+
+    # 4. Daily Tarot determinism invariant across EN/BN/HI
+    d_en = get_daily_tarot_card(DailyTarotRequest(category="general", language="en", date_str="2026-12-18", moon_sign="Aries"))
+    d_bn = get_daily_tarot_card(DailyTarotRequest(category="general", language="bn", date_str="2026-12-18", moon_sign="মেষ"))
+    d_hi = get_daily_tarot_card(DailyTarotRequest(category="general", language="hi", date_str="2026-12-18", moon_sign="मेष"))
+    assert d_en.drawn_cards[0].card.id == d_bn.drawn_cards[0].card.id == d_hi.drawn_cards[0].card.id
+    assert d_en.drawn_cards[0].orientation == d_bn.drawn_cards[0].orientation == d_hi.drawn_cards[0].orientation
+

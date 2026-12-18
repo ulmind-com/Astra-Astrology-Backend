@@ -120,6 +120,9 @@ class PlatformSettings(TimestampedDocument):
     vastu_coins: int = Field(default=25, ge=0, le=1_000_000)
     vastu_enabled: bool = True
 
+    tarot_coins: int = Field(default=0, ge=0, le=1_000_000)
+    tarot_enabled: bool = True
+
     updated_by: PydanticObjectId | None = None
 
     class Settings:

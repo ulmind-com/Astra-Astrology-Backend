@@ -487,7 +487,7 @@ async def _seed_default_custom_rules(force_reseed: bool = False) -> None:
     non_learned_count = await AICustomRule.find(
         AICustomRule.category != "learned", AICustomRule.is_active == True
     ).count()
-    if non_learned_count >= 41 and not force_reseed:
+    if non_learned_count >= 44 and not force_reseed:
         return
 
     # Always preserve admin-approved feedback rules (`category == "learned"`)
@@ -728,6 +728,45 @@ async def _seed_default_custom_rules(force_reseed: bool = False) -> None:
             remedy_en="Balance challenging cards through the mapped Vedic Graha mantra and supportive elemental color.",
             remedy_hi="चुनौतीपूर्ण कार्ड का संतुलन उससे जुड़े वैदिक ग्रह के मंत्र और शुभ रंग से करें।",
             priority=10,
+            is_active=True,
+        ),
+        AICustomRule(
+            rule_title="ট্যারো কোর্ট কার্ড ব্যক্তিত্ব, সংখ্যা-গ্রহ ও সপ্তাহের দিন (Court Cards Age/Gender & P8 Numerology)",
+            trigger_keywords=["court card", "page", "knight", "queen", "king", "tarot numerology", "তারোট সংখ্যা", "কোর্ট কার্ড"],
+            category="tarot",
+            response_bn="দীপালি (Psychdoor) ট্যারো মাস্টার কোর্স অনুযায়ী কোর্ট কার্ড বাস্তব মানুষের বয়স ও স্বভাব বোঝায়: Page = শিশু বা তরুণ, Knight = ২০–৩৫ বছরের তেজস্বী পুরুষ, Queen = পরিণত মমতাময়ী/সচেতন নারী, King = পরিণত প্রভাবশালী পুরুষ। সংখ্যার গ্রহ-বার (P8): ১=সূর্য (রবি), ২=চন্দ্র (সোম), ৩=বৃহস্পতি (বৃহঃ), ৪=রাহু/ইউরেনাস (মঙ্গল/শনি), ৫=বুধ (বুধ), ৬=শুক্র (শুক্র), ৭=কেতু/নেপচুন (শনি), ৮=শনি (শনি), ৯=মঙ্গল (মঙ্গল)।",
+            response_en="Tarot Master Course Court Personas (P38): Page=child/young person, Knight=20-35 masculine seeker, Queen=mature feminine, King=mature masculine. Numerology->Planet->Day (P8): 1=Sun(Sun), 2=Moon(Mon), 3=Jupiter(Thu), 4=Rahu/Uranus(Tue/Sat), 5=Mercury(Wed), 6=Venus(Fri), 7=Ketu/Neptune(Sat), 8=Saturn(Sat), 9=Mars(Tue).",
+            response_hi="टैरो मास्टर कोर्स (P38) कोर्ट कार्ड व्यक्तित्व: Page=युवा/किशोर, Knight=20-35 वर्षीय पुरुष, Queen=परिपक्व महिला, King=परिपक्व पुरुष। अंक-ग्रह-दिन (P8): 1=सूर्य(रवि), 2=चंद्र(सोम), 3=गुरु(गुरु), 4=राहु(मंगल/शनि), 5=बुध(बुध), 6=शुक्र(शुक्र), 7=केतु(शनि), 8=शनि(शनि), 9=मंगल(मंगल)।",
+            remedy_bn="কোর্ট কার্ড বা পুনরাবৃত্ত সংখ্যা এলে সংশ্লিষ্ট গ্রহের দিনে শুভ রঙের পোশাক ও বীজমন্ত্র জপ করুন।",
+            remedy_en="Align actions with the ruling planet's weekday and supportive color whenever strong court or number patterns appear.",
+            remedy_hi="कोर्ट कार्ड या दोहराए गए अंक आने पर संबंधित ग्रह के वार व रंग का उपयोग करें।",
+            priority=9,
+            is_active=True,
+        ),
+        AICustomRule(
+            rule_title="ট্যারো মেজর আর্খানা আর্কিটাইপ, আকাশ তত্ত্ব ও Yes/No নিয়ম (PDF P13–P34, P44)",
+            trigger_keywords=["hermit tarot", "two of wands", "yes no tarot", "space element", "আকাশ তত্ত্ব", "ট্যারো হ্যাঁ না", "মেজর আর্খানা"],
+            category="tarot",
+            response_bn="ট্যারো মাস্টার কোর্স অনুযায়ী ২২টি মেজর আর্খানা পঞ্চম 'আকাশ তত্ত্ব' (Space + মূল উপাদান) বহন করে এবং প্রতিটির বিশেষ উপাধি আছে (যেমন Magician=Manifestation/Rev:Cheating, Empress=Fertility, Hierophant=Teacher, Lovers=Soulmate, Wheel=Karmic, Sun=Life Force, World=Completion)। Yes/No বিধি: The Hermit=NO কার্ড, Two of Wands=Maybe কার্ড, Justice=Maybe, Hanged Man/Death/Devil/Tower/Moon দুই দিকেই NO।",
+            response_en="All 22 Major Arcana carry the 5th Space/Akasha element alongside Fire/Water/Air/Earth and unique archetypes (Magician=Manifestation, Empress=Fertility, Hermit=Solitude/NO Card, Two of Wands=Maybe Card, Wheel=Karmic, Sun=Life Force). Reversals turn upright YES cards into caution/NO.",
+            response_hi="सभी 22 मेजर आर्काना पाँचवें 'आकाश तत्व' (Space) के साथ आते हैं। प्रमुख टैग: Magician=प्रकटीकरण, Empress=सृजन, Hermit=एकांत (NO कार्ड), Two of Wands=Maybe कार्ड, Wheel=कार्मिक, Sun=प्राणशक्ति। उल्टा (Reversed) आने पर सकारात्मक कार्ड सावधानी या 'नहीं' का संकेत देते हैं।",
+            remedy_bn="কোনো প্রশ্ন 'না' বা 'অপেক্ষা' সংকেত দিলে তাড়াহুড়ো না করে সংশ্লিষ্ট গ্রহের উপায় ও ধৈর্য অবলম্বন করুন।",
+            remedy_en="When Hermit or reversed cards advise patience/NO, pause major commitments and balance the ruling Graha first.",
+            remedy_hi="यदि कार्ड 'नहीं' या धैर्य का संकेत दे तो जल्दबाज़ी रोकें और संबंधित ग्रह की शांति करें।",
+            priority=9,
+            is_active=True,
+        ),
+        AICustomRule(
+            rule_title="ট্যারো স্যুট ও বিশেষ জীবন-ইঙ্গিত (Time Events P57, Wands/Cups/Swords/Pentacles)",
+            trigger_keywords=["wands", "cups", "swords", "pentacles", "time events tarot", "ace of cups", "ten of swords", "ট্যারো সময়"],
+            category="tarot",
+            response_bn="PDF P57 Time Events অনুযায়ী Wands=গ্রীষ্মকাল (ঘণ্টা-দিন, মেষ/সিংহ/ধনু — নতুন চাকরি ও নতুন বাড়ি), Swords=বসন্তকাল (দিন-সপ্তাহ, কুম্ভ/মিথুন/তুলা — চুক্তি ও স্পষ্ট চিন্তা), Cups=শরৎকাল (সপ্তাহ-মাস, মীন/কর্কট/বৃশ্চিক — প্রেম ও Ace of Cups-এ গর্ভধারণ/সন্তানযোগ), Pentacles=শীতকাল (মাস-বছর, বৃষ/কন্যা/মকর — অর্থ, সম্পত্তি ও স্বাস্থ্য)।",
+            response_en="PDF P57 Time Events: Wands=Summer/Hours-to-Days (action, new job/house), Swords=Spring/Days-to-Weeks (ideas, contracts, clarity), Cups=Autumn/Weeks-to-Months (love, Ace of Cups pregnancy/fertility), Pentacles=Winter/Months-to-Years (money, property, steady health).",
+            response_hi="PDF P57 समय नियम: Wands=ग्रीष्म (घंटों-दिन, नई नौकरी/घर), Swords=वसंत (दिन-सप्ताह, विचार व अनुबंध), Cups=शरद (सप्ताह-मास, प्रेम व Ace of Cups में संतान योग), Pentacles=शीत (मास-वर्ष, धन व संपत्ति)।",
+            remedy_bn="স্যুট অনুযায়ী সঠিক ঋতু ও সপ্তাহের দিন মিলিয়ে গুরুত্বপূর্ণ পদক্ষেপ নিলে সাফল্যের হার বহুগুণ বাড়ে।",
+            remedy_en="Align launches with the dominant suit speed and planetary day while balancing opposing elemental friction.",
+            remedy_hi="प्रमुख सूट की गति और शुभ वार के अनुसार कार्य प्रारंभ करें।",
+            priority=9,
             is_active=True,
         ),
         AICustomRule(

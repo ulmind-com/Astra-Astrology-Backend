@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 ArcanaType = Literal["major", "minor"]
 SuitType = Literal["wands", "cups", "swords", "pentacles"]
 OrientationType = Literal["upright", "reversed"]
-QuestionCategory = Literal["general", "love", "career", "finance", "spiritual"]
+QuestionCategory = Literal["general", "love", "career", "finance", "health", "spiritual"]
 
 
 class CardAspectInterpretation(BaseModel):
@@ -17,6 +17,7 @@ class CardAspectInterpretation(BaseModel):
     love: str
     career: str
     finance: str
+    health: str = ""
     spiritual: str
     keywords: list[str] = Field(default_factory=list)
 
@@ -28,8 +29,8 @@ class TarotCardSchema(BaseModel):
     suit: SuitType | None = None
     number: int
     element: str  # "Fire", "Water", "Air", "Earth", "Spirit"
-    astrology: str  # e.g. "Aries", "Uranus", "Venus"
-    vedic_graha: str  # e.g. "Surya", "Chandra", "Mangal"
+    astrology: str
+    vedic_graha: str
     image_slug: str
     numerology: str | None = None
     timing_window: str | None = None
@@ -37,6 +38,9 @@ class TarotCardSchema(BaseModel):
     timing_speed: str | None = None
     yes_no: str | None = None
     one_liner: str | None = None
+    archetype_tag: str | None = None
+    space_element: str | None = None
+    court_persona: str | None = None
     symbols: list[str] = Field(default_factory=list)
     professions: list[str] = Field(default_factory=list)
     upright: CardAspectInterpretation
@@ -78,7 +82,12 @@ class DrawnCardDetail(BaseModel):
     timing_season: str | None = None
     timing_speed: str | None = None
     yes_no: str | None = None
+    yes_no_polarity: int = 1
     one_liner: str | None = None
+    archetype_tag: str | None = None
+    space_element: str | None = None
+    court_persona: str | None = None
+    affirmation: str | None = None
     symbols: list[str] = Field(default_factory=list)
     professions: list[str] = Field(default_factory=list)
 
@@ -118,6 +127,10 @@ class TarotDrawResponse(BaseModel):
     favorable_score: int | None = None
     auspicious_day: str | None = None
     auspicious_color: str | None = None
+    spread_patterns: list[str] = Field(default_factory=list)
+    court_personas: list[str] = Field(default_factory=list)
+    number_planet_resonance: str | None = None
+    space_akasha_percentage: int = 0
 
 
 class DailyTarotRequest(BaseModel):
@@ -126,3 +139,19 @@ class DailyTarotRequest(BaseModel):
     date_str: str | None = Field(default=None, description="YYYY-MM-DD or None for today")
     moon_sign: str | None = None
 
+
+class TarotHistoryItem(BaseModel):
+    draw_id: str
+    spread_id: str
+    spread_name: str
+    category: str
+    language: str
+    question: str | None = None
+    favorable_score: int | None = None
+    divine_verdict: str | None = None
+    predicted_timeframe: str | None = None
+    auspicious_day: str | None = None
+    cards_summary: list[dict[str, Any]] = Field(default_factory=list)
+    karmic_synthesis: str = ""
+    created_at: str
+    reading_payload: dict[str, Any] | None = None
