@@ -551,7 +551,7 @@ def calculate_rashi(payload: RashiCalculateRequest) -> RashiCalculateResponse:
         timezone_resolution=tz_info,
         house_cusps=house_cusps,
         calculation=CalculationMeta(
-            engine="swiss_ephemeris",
+            engine="nasa_jpl_de440",
             engine_version=getattr(swe, "version", None),
             ephemeris="NASA JPL DE440",
             ayanamsa_key=payload.ayanamsa,
@@ -981,7 +981,7 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
         namakshar_sound_profile=namakshar_sound,
         kp_nakshatra_profile=kp_profile,
         calculation=CalculationMeta(
-            engine="swiss_ephemeris",
+            engine="nasa_jpl_de440",
             engine_version=getattr(swe, "version", None),
             ephemeris="NASA JPL DE440",
             ayanamsa_key=payload.ayanamsa,

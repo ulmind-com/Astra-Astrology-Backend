@@ -136,7 +136,7 @@ def default_hero_cards() -> list[HeroCardConfig]:
 def default_trust_stats() -> list[TrustStatConfig]:
     return [
         TrustStatConfig(value="100%", label="VERIFIED JYOTISHIS"),
-        TrustStatConfig(value="SWISS", label="EPHEMERIS PRECISION"),
+        TrustStatConfig(value="NASA JPL", label="EPHEMERIS PRECISION"),
         TrustStatConfig(value="24×7", label="PRIVATE & ENCRYPTED"),
     ]
 

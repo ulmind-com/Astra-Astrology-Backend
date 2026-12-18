@@ -502,7 +502,7 @@ def test_dateline_crossing_does_not_shift_the_day():
 def test_calculation_meta_is_always_present():
     result = calculate_rashi(make_request())
     meta = result.calculation
-    assert meta.engine == "swiss_ephemeris"
+    assert meta.engine == "nasa_jpl_de440"
     assert meta.node_type == "mean"
     assert meta.julian_day_ut > 2_000_000
     assert meta.house_system_key == "placidus"
