@@ -780,8 +780,64 @@ FESTIVAL_DEFINITIONS: list[dict[str, Any]] = [
         },
     },
     {
+        "id": "maha-sashthi",
+        "name": {"en": "Durga Puja Maha Sashthi (Bodhon)", "bn": "শারদীয়া মহাষষ্ঠী ও দেবী বোধন", "hi": "दुर्गा पूजा महाषष्ठी व बिल्व निमंत्रण"},
+        "category": "major",
+        "calc_type": "lunar_tithi",
+        "lunar_month": 6,
+        "tithi_idx": 5,
+        "vyapti": "aparahna",
+        "tithi_desc": {"en": "Ashvina Shukla Sashthi", "bn": "আশ্বিন শুক্লা মহাষষ্ঠী", "hi": "अश्विन शुक्ल षष्ठी"},
+        "badge": {"en": "Devi Bodhon", "bn": "মহাষষ্ঠী বোধন", "hi": "महाषष्ठी"},
+        "accent_color": "#E11D48",
+        "shloka": "॥ बेलवृक्ष समाश्रित्य स्थिता त्वं परमेश्वरि । देवि श्रीदुर्गे महामाये गृहाणार्घ्यं नमोऽस्तु ते ॥",
+        "desc": {
+            "en": "Welcoming Maa Durga to Earth with Kalparambha, Bilva Nimantran (invoking Devi under the Bilva tree), and sacred evening Bodhon & Amantran.",
+            "bn": "বিল্ববৃক্ষ তলে দেবীর বোধন, অধিবাস ও আমন্ত্রণের মাধ্যমে শারদীয়া দুর্গোৎসবের পুণ্য সূচনা — ঢাকের বাদ্য ও শঙ্খধ্বনিতে মহামায়ার আবাহন।",
+            "hi": "बिल्व वृक्ष के नीचे देवी बोधन, कल्पारंभ और आमंत्रण के साथ दुर्गा पूजा महापर्व का भव्य शुभारंभ।",
+        },
+        "remedy": {
+            "en": "Devi Grace & Family Harmony: Offer Bilva leaves, red sandalwood, and yellow/red sacred thread at evening Bodhon.",
+            "bn": "মা দুর্গার বোধন আশীর্বাদ: সন্ধ্যায় বিল্ববৃক্ষ বা প্রতিমার সম্মুখে প্রদীপ, লাল সুতো ও চন্দন অর্পণ করে পারিবারিক শান্তি প্রার্থনা করুন।",
+            "hi": "माता कृपा उपाय: सायंकाल बेल वृक्ष व देवी के समक्ष घी का दीपक, रोली व चंदन अर्पित करें।",
+        },
+        "rituals": {
+            "en": ["Perform Kalparambha & Devi Bodhon in evening", "Invite Maa Durga at Bilva tree (Amantran & Adhivas)", "Tie yellow Shashthi Devi thread around children's wrist"],
+            "bn": ["সকালে কল্পারম্ভ ও সন্ধ্যায় বেলতলায় দেবী বোধন", "আমন্ত্রণ ও অধিবাস পূজা", "সন্তানদের মঙ্গলে ষষ্ঠী সূত্র ধারণ ও চণ্ডীপাঠ"],
+            "hi": ["कल्पारंभ व संध्या बिल्व निमंत्रण", "देवी बोधन व अधिवास पूजन", "बच्चों व परिवार के कल्याण की प्रार्थना"],
+        },
+    },
+    {
+        "id": "maha-saptami",
+        "name": {"en": "Durga Puja Maha Saptami (Navapatrika)", "bn": "শারদীয়া মহাসপ্তমী ও নবপত্রিকা প্রবেশ", "hi": "दुर्गा पूजा महासप्तमी व नवपत्रिका"},
+        "category": "major",
+        "calc_type": "lunar_tithi",
+        "lunar_month": 6,
+        "tithi_idx": 6,
+        "vyapti": "sunrise",
+        "tithi_desc": {"en": "Ashvina Shukla Saptami", "bn": "আশ্বিন শুক্লা মহাসপ্তমী", "hi": "अश्विन शुक्ल सप्तमी"},
+        "badge": {"en": "Pran Pratishtha", "bn": "নবপত্রিকা স্নান", "hi": "महासप्तमी"},
+        "accent_color": "#DC2626",
+        "shloka": "॥ नवपत्रिका वासिन्यै श्रीदुर्गायै नमो नमः ॥",
+        "desc": {
+            "en": "Morning river bath of Navapatrika (nine sacred plants symbolizing nine forms of Durga — 'Kolabou'), followed by Chakshu Daan and Pran Pratishtha.",
+            "bn": "প্রভাতে গঙ্গাতীরে কলাবউ বা নবপত্রিকা স্নান, চক্ষুদান ও প্রাণপ্রতিষ্ঠার মধ্য দিয়ে মৃন্ময়ী প্রতিমায় চিন্ময়ী মায়ের আবির্ভাব ও অঞ্জলি।",
+            "hi": "प्रातः नवपत्रिका (नौ दिव्य वनस्पतियों) के महास्नान व प्राण-प्रतिष्ठा द्वारा मां दुर्गा के विग्रह में चैतन्य आवहन।",
+        },
+        "remedy": {
+            "en": "Planetary Balance via 9 Plants: Offer 9 seasonal fruits/flowers at Saptami morning Anjali to harmonize all 9 Navagrahas.",
+            "bn": "নবগ্রহ শান্তি (নবপত্রিকা দর্শন): মহাসপ্তমীর সকালে নবপত্রিকা দর্শন ও অঞ্জলি নবগ্রহের অশুভ প্রভাব দূর করে।",
+            "hi": "नवग्रह संतुलन: महासप्तमी प्रातः नवपत्रिका दर्शन व 9 प्रकार के फल-पुष्प अर्पण से नवग्रह शांत होते हैं।",
+        },
+        "rituals": {
+            "en": ["Perform sacred river/pond bath of Navapatrika at dawn", "Complete Chakshu Daan & Pran Pratishtha of Maa Durga", "Offer Maha Saptami Pushpanjali"],
+            "bn": ["প্রভাতে নবপত্রিকা (কলাবউ) স্নান ও স্থাপন", "চক্ষুদান, প্রাণপ্রতিষ্ঠা ও সপ্তমী বিহিত পূজা", "প্রভাতে পুষ্পাঞ্জলি ও ভোগ নিবেদন"],
+            "hi": ["प्रातः नवपत्रिका महास्नान व स्थापना", "देवी नेत्रदान एवं प्राण-प्रतिष्ठा", "सप्तमी पुष्पांजलि व भोग अर्पण"],
+        },
+    },
+    {
         "id": "durga-puja",
-        "name": {"en": "Durga Puja (Maha Saptami – Ashtami & Sandhi Puja)", "bn": "শারদীয়া দুর্গোৎসব (মহা সপ্তমী – সন্ধিপূজা)", "hi": "शारदीय दुर्गा पूजा (महाष्टमी व संधि पूजा)"},
+        "name": {"en": "Durga Puja Maha Ashtami & Sandhi Puja", "bn": "মহাষ্টমী ও সন্ধিপূজা (৪৮ মিনিট সন্ধিক্ষণ)", "hi": "दुर्गा महाष्टमी एवं संधि पूजा"},
         "category": "major",
         "calc_type": "lunar_tithi",
         "lunar_month": 6,
@@ -805,6 +861,34 @@ FESTIVAL_DEFINITIONS: list[dict[str, Any]] = [
             "en": ["Morning fast & Maha Ashtami Pushpanjali with Bilva leaves", "Perform Kumari Puja honoring young girls", "Light 108 earthen lamps & offer 108 lotuses at exact Sandhi Puja window", "Perform Dhunuchi Arati in evening"],
             "bn": ["মহাষ্টমীর সকালে উপবাস থেকে বেলপাতা-ফুলে পুষ্পাঞ্জলি", "কুমারী পূজা ও মাতৃবন্দনা", "ঠিক সন্ধিক্ষণের ৪৮ মিনিটে ১০৮ প্রদীপ ও ১০৮ পদ্মে চামুণ্ডা পূজা", "সন্ধ্যায় ধুনুচি আরতি"],
             "hi": ["महाष्टमी व्रत एवं बेलपत्र से पुष्पांजलि", "कन्या पूजन व भोजन अर्पण", "सटीक संधि पूजा समय में 108 दीप व कमल अर्पण", "मां दुर्गा की भव्य संध्या आरती"],
+        },
+    },
+    {
+        "id": "maha-navami",
+        "name": {"en": "Durga Puja Maha Navami (Homa & Yajna)", "bn": "শারদীয়া মহানবমী ও মহাযজ্ঞ", "hi": "दुर्गा महानवमी व हवन"},
+        "category": "major",
+        "calc_type": "lunar_tithi",
+        "lunar_month": 6,
+        "tithi_idx": 8,
+        "vyapti": "sunrise",
+        "tithi_desc": {"en": "Ashvina Shukla Navami", "bn": "আশ্বিন শুক্লা মহানবমী", "hi": "अश्विन शुक्ल नवमी"},
+        "badge": {"en": "Maha Homa & Yajna", "bn": "মহানবমী যজ্ঞ", "hi": "महानवमी"},
+        "accent_color": "#EA580C",
+        "shloka": "॥ नमस्ते शरण्ये शिवे सानुकम्पे नमस्ते जगद्व्यापिके विश्वरूपे ॥",
+        "desc": {
+            "en": "Ninth day of Shakti worship featuring Maha Navami Pushpanjali, Kanya Pujan (for Siddhidatri Maa), and the grand sacred Homa (fire sacrifice).",
+            "bn": "শারদীয়া দুর্গোৎসবের নবমী তিথি — প্রভাতে মহানবমী পূজা, কুমারী/কন্যা পূজন, ১০৮ বলিদান-হোমযজ্ঞ ও সন্ধ্যায় আরতি।",
+            "hi": "मां सिद्धिदात्री की आराधना का पावन महानवमी पर्व। प्रातः कन्या पूजन, चंडी हवन (महायज्ञ) एवं भव्य आरती।",
+        },
+        "remedy": {
+            "en": "Mars & Ketu Fire Purification: Perform or attend Navami Homa with pure cow ghee, sesame & Bilva wood; honor young girls with sweets.",
+            "bn": "মঙ্গল ও কেতু শুদ্ধি: মহানবমীর হোমযজ্ঞে বেলকাঠ-ঘি-তিল আহুতি এবং কুমারী কন্যাদের মিষ্টি ও বস্ত্র দান কর্মবাধা কাটায়।",
+            "hi": "मंगल व केतु शुद्धि: महानवमी हवन में गाय का घी, तिल व बेल समिधा अर्पित कर कन्या पूजन करें।",
+        },
+        "rituals": {
+            "en": ["Perform Maha Navami Pushpanjali & Devi Stuti", "Conduct Kanya Pujan (honoring nine girls)", "Offer Purnahuti in sacred Maha Navami Homa"],
+            "bn": ["প্রভাতে মহানবমীর বিহিত পূজা ও পুষ্পাঞ্জলি", "বেলকাঠ ও শুদ্ধ ঘিতে হোম-যজ্ঞ ও পূর্ণাহুতি", "নবমীর মহাভোগ ও সন্ধ্যায় আরতি"],
+            "hi": ["महानवमी विशेष पूजन व पुष्पांजलि", "नौ कन्याओं का पूजन व भोज", "हवन में पूर्णाहुति व महाआरती"],
         },
     },
     {
@@ -1674,10 +1758,20 @@ def calculate_festivals_for_year(
             shloka: str,
             desc: dict[str, str],
             rituals: dict[str, list[str]],
+            ref_jd: float | None = None,
+            calculation_basis: str | None = None,
         ) -> FestivalItem:
             hm = _lunar_month_names(amanta_idx, tithi_idx, trad, is_adhika)
             samvat_str, _, _, _ = _samvat_banner(d, amanta_idx, d.month == 4 and d.day < 14)
             days_rem = (d - ref_date).days
+            jd_m = ref_jd if ref_jd is not None else float(swe.julday(d.year, d.month, d.day, 6.0))
+            m_lon = swe.calc_ut(jd_m, swe.MOON, swe.FLG_SIDEREAL)[0][0] % 360.0
+            rashi_idx = int(m_lon // 30.0) % 12
+            nak_idx = next(
+                (i for i, row in enumerate(NAKSHATRAS_TRI) if row[0] == nakshatra.get("en")),
+                int(m_lon // (360.0 / 27.0)) % 27,
+            )
+            basis = calculation_basis or ("purnimanta" if trad == "purnimanta" else "amanta")
             return FestivalItem(
                 id=fid,
                 name=name,
@@ -1694,6 +1788,9 @@ def calculate_festivals_for_year(
                 hindu_month=hm,
                 samvat_info=samvat_str,
                 nakshatra=nakshatra,
+                nakshatra_index=nak_idx,
+                moon_rashi_index=rashi_idx,
+                calculation_basis=basis,
                 remedy=remedy,
                 caution=caution,
                 is_adhika=is_adhika,
@@ -1764,6 +1861,8 @@ def calculate_festivals_for_year(
                         shloka=defn["shloka"],
                         desc=defn["desc"],
                         rituals=defn["rituals"],
+                        ref_jd=ing_jd,
+                        calculation_basis="solar_ingress",
                     )
                 )
                 continue
@@ -1943,6 +2042,7 @@ def calculate_festivals_for_year(
                             "bn": ["ঘরদোর ধুয়ে-মুছে নতুন বছরের জন্য শুদ্ধিকরণ", "শিব-মন্দিরে গাজন ও চড়ক পূজা দর্শন", "তিক্ত ব্যঞ্জন, ছাতু-গুড় গ্রহণ ও জলদান"],
                             "hi": ["गृह शुद्धि व नवीन वर्ष का स्वागत", "शिव मंदिर में गजन-आरती व दर्शन", "पारंपरिक आहार व जल पात्र दान"],
                         },
+                        calculation_basis="solar_ingress",
                     )
                 )
 
@@ -2254,6 +2354,8 @@ def calculate_festivals_for_year(
                             "bn": ["প্রভাতে সূর্যার্ঘ্য নিবেদন", "আদিত্য হৃদয় স্তোত্র পাঠ", "শস্য বা সাত্ত্বিক খাদ্য দান"],
                             "hi": ["सूर्योदय पर सूर्य को अर्घ्य अर्पित करें", "आदित्य हृदय स्तोत्र का पाठ करें", "यथाशक्ति अन्न-वस्त्र दान करें"],
                         },
+                        ref_jd=ing_jd,
+                        calculation_basis="solar_ingress",
                     )
                 )
 

@@ -30,7 +30,13 @@ def test_festival_calculation_2026_drik_accuracy():
     assert by_id["krishna-janmashtami"].date == "2026-09-04"
     assert by_id["ganesh-chaturthi"].date == "2026-09-14"
     assert by_id["mahalaya"].date == "2026-10-10"
+    assert by_id["maha-sashthi"].date == "2026-10-16"
+    assert by_id["maha-saptami"].date == "2026-10-18"
     assert by_id["durga-puja"].date == "2026-10-19"
+    assert by_id["maha-sashthi"].date < by_id["maha-saptami"].date < by_id["durga-puja"].date <= by_id["maha-navami"].date <= by_id["dussehra-vijayadashami"].date
+    assert 0 <= by_id["durga-puja"].nakshatra_index <= 26
+    assert 0 <= by_id["durga-puja"].moon_rashi_index <= 11
+    assert by_id["makar-sankranti"].calculation_basis == "solar_ingress"
     assert "Sandhi Puja" in by_id["durga-puja"].muhurat["en"]
     assert "Ashtami" in by_id["durga-puja"].parana["en"]
     assert by_id["nil-shashthi"].date == "2026-04-13"
@@ -151,6 +157,10 @@ async def test_festivals_api_endpoints():
         resp_am = await client.get("/api/v1/astrology/festivals?year=2026&category=amavasya")
         assert resp_am.status_code == 200
         assert resp_am.json()["data"]["total_count"] >= 12
+
+        resp_bn = await client.get("/api/v1/astrology/festivals?year=2026&category=bengali")
+        assert resp_bn.status_code == 200
+        assert resp_bn.json()["data"]["total_count"] >= 12
 
         resp_up = await client.get(
             "/api/v1/astrology/festivals/upcoming?ref_date=2026-11-19&limit=5"

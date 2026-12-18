@@ -2423,6 +2423,9 @@ class FestivalItem(BaseModel):
     hindu_month: dict[str, str] = Field(default_factory=dict)
     samvat_info: str = ""
     nakshatra: dict[str, str] = Field(default_factory=dict)
+    nakshatra_index: int = 0
+    moon_rashi_index: int = 0
+    calculation_basis: str = "lunar"
     remedy: dict[str, str] = Field(default_factory=dict)
     caution: dict[str, str] = Field(default_factory=dict)
     is_adhika: bool = False
