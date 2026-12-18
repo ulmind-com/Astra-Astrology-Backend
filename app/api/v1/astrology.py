@@ -1368,7 +1368,7 @@ async def get_festivals_endpoint(
     trad_norm = tradition if tradition in ("amanta", "purnimanta") else "amanta"
     ay_norm = (ayanamsa or "lahiri").lower()
     cache_key = (
-        f"ast:festivals:v2:{target_year}:{r_date.isoformat()}:"
+        f"ast:festivals:v3:{target_year}:{r_date.isoformat()}:"
         f"{round(latitude, 2)}:{round(longitude, 2)}:{timezone_name}:{ay_norm}:{trad_norm}:{int(include_all)}"
     )
 
@@ -1393,7 +1393,10 @@ async def get_festivals_endpoint(
     valid_cats = ("major", "vrat", "jayanti", "ekadashi", "pradosh", "sankranti", "eclipse")
     if category and category in valid_cats:
         if category == "ekadashi":
-            filtered = [f for f in calendar_data.festivals if f.category == "ekadashi" or f.id == "gita-jayanti"]
+            filtered = [
+                f for f in calendar_data.festivals
+                if f.category == "ekadashi" or f.id in ("gita-jayanti", "devutthana-ekadashi")
+            ]
         elif category == "sankranti":
             filtered = [
                 f for f in calendar_data.festivals

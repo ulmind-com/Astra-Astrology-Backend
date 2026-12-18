@@ -1670,7 +1670,7 @@ def calculate_festivals_for_year(
                     p_end = st["sunrise"] + 4.0 / 24.0
                 sp = _fmt_span(p_start, p_end, tz)
                 ing_clk = _fmt_clock(ing_jd, tz)
-                muhurat = {
+                s_muh = {
                     "en": f"Punya Kaal: {sp} (Ingress {ing_clk})",
                     "bn": f"পুণ্যকাল: {sp} (সংক্রান্তি {ing_clk})",
                     "hi": f"पुण्य काल: {sp} (संक्रांति {ing_clk})",
@@ -1691,7 +1691,7 @@ def calculate_festivals_for_year(
                         tithi_window=t_win,
                         badge=defn["badge"],
                         accent_color=defn["accent_color"],
-                        muhurat=muhurat,
+                        muhurat=s_muh,
                         parana={},
                         amanta_idx=amanta_guess,
                         tithi_idx=0,
@@ -1816,7 +1816,7 @@ def calculate_festivals_for_year(
                             tithi_window=_fmt_span(t_s, t_e, tz),
                             badge={"en": "Ekadashi Vrat", "bn": "একাদশী ব্রত", "hi": "एकादशी व्रत"},
                             accent_color="#10B981",
-                            muhurat=muhurat,
+                            muhurat=muh,
                             parana=par,
                             amanta_idx=am_idx,
                             tithi_idx=t_idx,
@@ -1879,7 +1879,7 @@ def calculate_festivals_for_year(
                             tithi_window=_fmt_span(t_s, t_e, tz),
                             badge={"en": "Shiva Twilight", "bn": "প্রদোষ ব্রত", "hi": "प्रदोष व्रत"},
                             accent_color="#7C3AED",
-                            muhurat=muhurat,
+                            muhurat=muh,
                             parana={},
                             amanta_idx=am_idx,
                             tithi_idx=t_idx,
@@ -1942,7 +1942,7 @@ def calculate_festivals_for_year(
                         tithi_window=_fmt_span(t_s, t_e, tz),
                         badge={"en": "Ganesha Vrat", "bn": "গণেশ চতুর্থী", "hi": "संकष्टी व्रत"},
                         accent_color="#DC2626",
-                        muhurat=muhurat,
+                        muhurat=muh,
                         parana=par,
                         amanta_idx=am_idx,
                         tithi_idx=18,

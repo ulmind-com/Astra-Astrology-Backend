@@ -57,6 +57,15 @@ def test_festival_calculation_2025_2027_and_ekadashi_eclipse():
     ekadashis = [f for f in f2027.values() if f.category == "ekadashi" or f.id == "gita-jayanti"]
     assert len(ekadashis) >= 24
     assert all(e.parana.get("en") for e in ekadashis)
+    assert all("Punya Kaal" not in e.muhurat.get("en", "") for e in ekadashis)
+
+    pradoshs = [f for f in f2027.values() if f.category == "pradosh"]
+    assert len(pradoshs) >= 24
+    assert all("Pradosh Kaal" in p.muhurat.get("en", "") for p in pradoshs)
+
+    sankashtis = [f for f in f2027.values() if f.id.startswith("sankashti-")]
+    assert len(sankashtis) >= 11
+    assert all("Moonrise" in s.muhurat.get("en", "") for s in sankashtis)
 
     eclipses_2026 = [f for f in calculate_festivals_for_year(2026) if f.category == "eclipse"]
     assert len(eclipses_2026) == 4
