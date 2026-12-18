@@ -748,7 +748,8 @@ REMEDIES_FOR_SPACE: dict[str, list[int]] = {
     "kitchen": [1], "master_bed": [8], "toilet": [9], "puja_room": [7], "underground_water": [9],
     "overhead_tank": [7], "locker": [2, 6], "staircase": [7], "owner_cabin": [8], "accounts_cash": [2, 1],
     "conference": [5], "reception": [5], "sales_marketing": [6, 4], "machinery": [1], "raw_material": [6],
-    "finished_goods": [6, 4], "generator": [1],
+    "finished_goods": [6, 4], "generator": [1], "living_room": [5, 4], "dining": [5, 2],
+    "children_bed": [6, 8], "guest_bed": [8], "bathroom": [9],
 }
 
 
@@ -908,6 +909,117 @@ MEDICAL_VASTU_CATALOG: list[MedicalVastuItem] = [
         dosha="Kapha-Pitta",
         root_cause_bn="দক্ষিণ-পশ্চিমে (SW) আয়না, ওয়াশিং মেশিন বা কাটা কোণ থাকা।",
         remedy_bn="SW বেডরুমে হলুদ চাদর ব্যবহার করুন এবং একজোড়া লাভ বার্ডসের মূর্তি বা গোলাপী কোয়ার্টজ ক্রিস্টাল স্থাপন করুন।"
+    ),
+    # Additional clinical Organ x Zone pathologies from client's 115-page a0df3a72402320df.txt & Medical Manual
+    MedicalVastuItem(
+        ailment_id="pericardium_emotional_heat",
+        name_bn="হৃদয়ের আবরণী (Pericardium), ক্রোধ ও মানসিক অস্থিরতা",
+        name_en="Pericardium Swelling, Anger & Lack of Joy",
+        affected_zone="NE",
+        affected_element="Water (জল ও প্রাণশক্তি)",
+        body_organ_bn="হৃদয়ের আবরণী (Pericardium)",
+        dosha="Pitta-Vata",
+        root_cause_bn="উত্তর-পূর্ব (NE) জোনে জলের স্থবিরতা, অতিরিক্ত সবুজ রঙ বা টয়লেট/সেপটিক ট্যাংক।",
+        remedy_bn="ঈশান কোণ হালকা ও পবিত্র রাখুন, সবুজ ভারী বস্তু সরিয়ে অফ-হোয়াইট ও হালকা নীল রঙ ব্যবহার করুন।"
+    ),
+    MedicalVastuItem(
+        ailment_id="circulation_vayu_imbalance",
+        name_bn="রক্ত সঞ্চালন দুর্বলতা ও হাত-পা ঘামা/ঠান্ডা হওয়া",
+        name_en="Poor Blood Circulation & Vayu Imbalance",
+        affected_zone="ENE / East",
+        affected_element="Air/Wood (বায়ু)",
+        body_organ_bn="রক্ত সঞ্চালন ও প্রাণ-উদান-সমান বায়ু",
+        dosha="Vata (বায়ু)",
+        root_cause_bn="পূর্ব বা পূর্ব-উত্তর-পূর্ব (ENE) জোনে স্টোর রুম, জেনারেটর বা ছাদে জলের ট্যাংক।",
+        remedy_bn="ENE ও পূর্ব জোন জঞ্জালমুক্ত ও বায়ুচলাচলযোগ্য রাখুন; সবুজ গাছ ও তামার সূর্য লাগান।"
+    ),
+    MedicalVastuItem(
+        ailment_id="gall_bladder_stones",
+        name_bn="পিত্তথলির পাথর, প্রদাহ ও পিত্তবিকার",
+        name_en="Gall Bladder Stones & Swelling",
+        affected_zone="ESE / SE",
+        affected_element="Fire & Air (অগ্নি ও বায়ু)",
+        body_organ_bn="পিত্তথলি (Gall Bladder)",
+        dosha="Pitta (পিত্ত)",
+        root_cause_bn="ESE জোনে ওভারহেড ট্যাংক বা বার্নার এবং দক্ষিণ-পূর্ব (SE) জোনে স্টোর ও ডাস্টবিন থাকা।",
+        remedy_bn="ESE জোনে ভারী স্টোরেজ সরিয়ে ফেলুন এবং রান্নাঘরে তামার ত্রিকোণ হেলিক্স স্থাপন করুন।"
+    ),
+    MedicalVastuItem(
+        ailment_id="spleen_anemia_bleeding",
+        name_bn="প্লীহা (Spleen) বৃদ্ধি, রক্তাল্পতা ও দুর্বলতা",
+        name_en="Spleen Enlargement, Anemia & Low Hemoglobin",
+        affected_zone="SSE / South",
+        affected_element="Fire (অগ্নি)",
+        body_organ_bn="প্লীহা ও রক্তকণিকা",
+        dosha="Pitta-Kapha",
+        root_cause_bn="দক্ষিণ-দক্ষিণ-পূর্ব (SSE) কাটা থাকা, খালি গর্ত, লোহার ভারী স্তূপ বা জলের বোরিং।",
+        remedy_bn="SSE জোনে লাল বা কমলা শক্তির রঙ এবং তামার পিরামিড স্থাপন করুন; লোহার জঞ্জাল সরান।"
+    ),
+    MedicalVastuItem(
+        ailment_id="stomach_acidity_ulcer",
+        name_bn="গ্যাস, অ্যাসিডিটি, আলসার ও পেট ব্যথা",
+        name_en="Hyper Acidity, Peptic Ulcer & Poor Absorption",
+        affected_zone="East / South / SSW",
+        affected_element="Fire & Earth (অগ্নি ও পৃথিবী)",
+        body_organ_bn="পাকস্থলী (Stomach)",
+        dosha="Pitta (পিত্ত)",
+        root_cause_bn="পূর্ব দিকে রান্নাঘর, দক্ষিণ-পশ্চিমে/SSW-তে খাবার ঘর বা বোরিং ও নীল রঙ।",
+        remedy_bn="পূর্বের চুল্লির নিচে সবুজ মার্বেল রাখুন এবং দক্ষিণ/SSW জোন শুষ্ক ও ভারী রাখুন।"
+    ),
+    MedicalVastuItem(
+        ailment_id="colon_piles_constipation",
+        name_bn="কোষ্ঠকাঠিন্য, অর্শ (Piles) ও বৃহদন্ত্রের সমস্যা",
+        name_en="Chronic Constipation, Piles & Colon Disorder",
+        affected_zone="West / WNW",
+        affected_element="Space/Metal (আকাশ ও ধাতু)",
+        body_organ_bn="বৃহদন্ত্র (Colon & Rectum)",
+        dosha="Vata (বায়ু)",
+        root_cause_bn="পশ্চিম বা WNW জোনে রান্নাঘরের আগুন, হিটার, ড্রেন পাইপ বা সেপটিক ট্যাংক।",
+        remedy_bn="পশ্চিমে আগুন সরাতে না পারলে চুল্লির নিচে হলুদ জেসালমের পাথর ও WNW-তে অ্যালুমিনিয়াম স্ট্রিপ ব্যবহার করুন।"
+    ),
+    MedicalVastuItem(
+        ailment_id="small_intestine_malabsorption",
+        name_bn="ক্ষুদ্রান্ত্রের দুর্বলতা ও চর্বি হজমে সমস্যা",
+        name_en="Small Intestine Obstruction & Fat Malabsorption",
+        affected_zone="WNW / NW",
+        affected_element="Air & Space (বায়ু ও আকাশ)",
+        body_organ_bn="ক্ষুদ্রান্ত্র (Small Intestine)",
+        dosha="Vata-Kapha",
+        root_cause_bn="উত্তর-পশ্চিম (NW) বা WNW-তে সেপটিক ট্যাংক, বেসমেন্ট, বর্ধিত ছাদ বা প্যান্ট্রি।",
+        remedy_bn="NW জোন সাদা ও হালকা রাখুন এবং ব্রাস/আয়রন স্ট্রিপ দিয়ে ভারসাম্য বজায় রাখুন।"
+    ),
+    MedicalVastuItem(
+        ailment_id="migraine_headache_ne",
+        name_bn="মাইগ্রেন, মাথাব্যথা ও স্নায়বিক চাপ",
+        name_en="Migraine, Headaches & Neural Stress",
+        affected_zone="NE",
+        affected_element="Water/Ether (জল ও আকাশ)",
+        body_organ_bn="মস্তিষ্ক ও শিরঃস্নায়ু",
+        dosha="Pitta-Vata",
+        root_cause_bn="ঈশান (NE) কোণে ভারী স্টোর, লাল রঙ বা ইনভার্টার ও তাপ সৃষ্টিকারী যন্ত্র।",
+        remedy_bn="ঈশান কোণ সম্পূর্ণ ভারমুক্ত করে কাচের পাত্রে পরিষ্কার জল ও কর্পূর রাখুন।"
+    ),
+    MedicalVastuItem(
+        ailment_id="joints_arthritis_legs",
+        name_bn="হাঁটু, কোমর ও জয়েন্টের বাতব্যথা",
+        name_en="Arthritis, Knee & Lower Back Joint Pain",
+        affected_zone="SW / W",
+        affected_element="Earth (পৃথিবী)",
+        body_organ_bn="হাড়, জয়েন্ট ও মেরুদণ্ড",
+        dosha="Vata (বায়ু)",
+        root_cause_bn="নৈঋত (SW) জোনে টয়লেট, আন্ডারগ্রাউন্ড ট্যাংক, খানাখন্দ বা নীল রঙ।",
+        remedy_bn="SW-তে ৪ মিমি লেড (সিসা) বা ব্রাস স্ট্রিপ বসান এবং হলুদ রঙের পাহাড়ের ছবি লাগান।"
+    ),
+    MedicalVastuItem(
+        ailment_id="thyroid_ent_throat",
+        name_bn="থাইরয়েড, গলাব্যথা ও নাক-কান-গলা (ENT) সমস্যা",
+        name_en="Thyroid & ENT (Throat, Mucus & Voice)",
+        affected_zone="WNW / ENE",
+        affected_element="Space & Air (আকাশ ও বায়ু)",
+        body_organ_bn="থাইরয়েড গ্রন্থি ও গলনালী",
+        dosha="Kapha-Vata",
+        root_cause_bn="WNW জোনে লাল রঙ বা ENE-তে টয়লেট ও বদ্ধ স্যাঁতসেঁতে পরিবেশ।",
+        remedy_bn="WNW থেকে লাল রঙ সরিয়ে সাদা/হলুদ রাখুন এবং ENE জোন আলোকময় ও পরিষ্কার রাখুন।"
     ),
 ]
 

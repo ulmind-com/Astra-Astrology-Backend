@@ -287,3 +287,32 @@ def test_astrovastu_element_balance():
     assert els["fire"].percent == 100.0 and els["fire"].status == "strong"
     assert els["earth"].percent == 33.33 and els["earth"].status == "weak" and els["earth"].remedies
     assert els["air"].percent == 0.0
+
+
+def test_devtas_mandala_45_and_gramarambha_book_example():
+    from app.services.astrology.vastu_engine import get_medical_vastu_catalog
+    from app.services.astrology.vastu_mandala import calculate_gramarambha, get_devtas_mandala
+
+    assert len(get_medical_vastu_catalog()) >= 20
+    for lang in ("en", "bn", "hi"):
+        devtas = get_devtas_mandala(lang)
+        assert len(devtas) == 45
+        for d in devtas:
+            for s in _strings(d.model_dump()):
+                if lang in ("en", "hi"):
+                    assert not _BN.search(s), s
+                if lang == "en":
+                    assert not _DEV.search(s), s
+                if lang == "bn":
+                    assert not _DEV.search(s), s
+
+        gram = calculate_gramarambha("Raman", "Bangalore", lang)
+        assert gram.overall_result == "favorable"
+        assert len(gram.methods) == 3
+        for s in _strings(gram.model_dump()):
+            if lang in ("en", "hi"):
+                assert not _BN.search(s), s
+            if lang == "en":
+                assert not _DEV.search(s), s
+            if lang == "bn":
+                assert not _DEV.search(s), s

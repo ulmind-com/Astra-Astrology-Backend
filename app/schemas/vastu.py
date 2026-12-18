@@ -275,3 +275,40 @@ class AstroVastuChartResponse(BaseModel):
     dasha_rules: list[AstroVastuRule] = Field(default_factory=list)
     method_note: str = ""
     language: str = "bn"
+
+
+class DevtaInfo(BaseModel):
+    devta_id: str
+    layer: Literal["center", "inner", "intermediate", "outer"]
+    zone: str
+    pada_code: str
+    name: str
+    role: str
+    effect: str
+
+
+class GramarambhaRequest(BaseModel):
+    person_name: str = Field(..., min_length=1, max_length=100)
+    city_name: str = Field(..., min_length=1, max_length=100)
+    language: Literal["en", "bn", "hi"] = Field(default="bn")
+
+
+class GramarambhaMethodResult(BaseModel):
+    method_name: str
+    dhana: int
+    rina: int
+    result: Literal["favorable", "neutral", "unfavorable"]
+    note: str
+
+
+class GramarambhaResponse(BaseModel):
+    person_name: str
+    city_name: str
+    person_varga: str
+    person_lord: str
+    city_varga: str
+    city_lord: str
+    overall_result: Literal["favorable", "neutral", "unfavorable"]
+    overall_verdict: str
+    methods: list[GramarambhaMethodResult]
+    language: str = "bn"

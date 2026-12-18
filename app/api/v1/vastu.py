@@ -13,6 +13,9 @@ from app.schemas.vastu import (
     AstroVastuRule,
     AyadiCalculationRequest,
     AyadiCalculationResponse,
+    DevtaInfo,
+    GramarambhaRequest,
+    GramarambhaResponse,
     MedicalVastuItem,
     PadaInfo,
     VastuAuditRequest,
@@ -20,7 +23,7 @@ from app.schemas.vastu import (
     VastuRemedyItem,
     VastuZoneInfo,
 )
-from app.services.astrology import vastu_astro, vastu_audit
+from app.services.astrology import vastu_astro, vastu_audit, vastu_mandala
 from app.services.astrology.vastu_engine import calculate_ayadi_shadvarga, perform_vastu_audit
 
 router = APIRouter(prefix="/vastu", tags=["Vastu Shastra"])
@@ -178,3 +181,31 @@ def astrovastu_chart_endpoint(
     except Exception as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"AstroVastu failed: {exc}") from exc
     return ApiResponse(success=True, data=data, message="AstroVastu chart analysis completed.")
+
+
+@router.get(
+    "/devtas",
+    response_model=ApiResponse[list[DevtaInfo]],
+    summary="Get all 45 Energy Fields (Devtas) of Vastu Purusha Mandala",
+)
+def get_devtas_mandala_endpoint(language: Lang = LANG_QUERY) -> ApiResponse[list[DevtaInfo]]:
+    """Returns all 45 Devtas (Center Brahma + 4 Inner + 8 Intermediate + 32 Outer Padas) localized cleanly."""
+    data = vastu_mandala.get_devtas_mandala(language)
+    return ApiResponse(success=True, data=data, message="All 45 Vastu Mandala Devtas retrieved.")
+
+
+@router.post(
+    "/gramarambha",
+    response_model=ApiResponse[GramarambhaResponse],
+    summary="Calculate Classical Gramarambha city/town compatibility with resident name",
+)
+def calculate_gramarambha_endpoint(
+    payload: GramarambhaRequest,
+) -> ApiResponse[GramarambhaResponse]:
+    """Computes city-to-owner Vastu harmony via Kakini, Muhurta Chintamani and Vastu Pradeepa."""
+    data = vastu_mandala.calculate_gramarambha(
+        person_name=payload.person_name,
+        city_name=payload.city_name,
+        language=payload.language,
+    )
+    return ApiResponse(success=True, data=data, message="Gramarambha city compatibility computed.")
