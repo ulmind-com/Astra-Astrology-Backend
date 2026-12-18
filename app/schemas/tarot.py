@@ -37,7 +37,13 @@ class TarotCardSchema(BaseModel):
     timing_season: str | None = None
     timing_speed: str | None = None
     yes_no: str | None = None
+    yes_no_summary: str | None = None
     one_liner: str | None = None
+    rank: str | None = None
+    decan: int | None = None
+    western_dates: str | None = None
+    elemental_dignity: str | None = None
+    image_url: str | None = None
     archetype_tag: str | None = None
     space_element: str | None = None
     court_persona: str | None = None
@@ -83,7 +89,13 @@ class DrawnCardDetail(BaseModel):
     timing_speed: str | None = None
     yes_no: str | None = None
     yes_no_polarity: int = 1
+    yes_no_summary: str | None = None
     one_liner: str | None = None
+    rank: str | None = None
+    decan: int | None = None
+    western_dates: str | None = None
+    elemental_dignity: str | None = None
+    image_url: str | None = None
     archetype_tag: str | None = None
     space_element: str | None = None
     court_persona: str | None = None

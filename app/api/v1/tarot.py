@@ -39,10 +39,13 @@ router = APIRouter(prefix="/tarot", tags=["Tarot"])
 async def get_deck_endpoint(
     arcana: str | None = Query(default=None, description="Filter by arcana: 'major' or 'minor'"),
     suit: str | None = Query(default=None, description="Filter by suit: 'wands', 'cups', 'swords', 'pentacles'"),
+    element: str | None = Query(default=None, description="Filter by element: 'fire', 'water', 'air', 'earth'"),
+    yes_no: str | None = Query(default=None, description="Filter by upright polarity: 'yes', 'no', or 'maybe'"),
+    q: str | None = Query(default=None, description="Search card name, astrology, graha, or keywords"),
     lang: Literal["en", "bn", "hi"] = Query(default="en", description="Response language: 'en', 'bn', or 'hi'"),
 ) -> ApiResponse[list[TarotCardSchema]]:
     """Return canonical 78-card Tarot deck."""
-    cards = get_all_cards(arcana=arcana, suit=suit, lang=lang)
+    cards = get_all_cards(arcana=arcana, suit=suit, element=element, yes_no=yes_no, q=q, lang=lang)
     return ApiResponse(
         success=True,
         message=f"Retrieved {len(cards)} tarot cards.",
@@ -178,6 +181,32 @@ async def perform_tarot_draw_endpoint(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Tarot draw failed: {str(exc)}",
         )
+
+
+@router.get(
+    "/random",
+    response_model=ApiResponse[TarotDrawResponse],
+    summary="Draw a random single Tarot card (Yes/No & quick guidance)",
+)
+async def random_tarot_card_endpoint(
+    category: Literal["general", "love", "career", "finance", "health", "spiritual"] = Query(default="general"),
+    lang: Literal["en", "bn", "hi"] = Query(default="en"),
+    question: str | None = Query(default=None, max_length=300),
+) -> ApiResponse[TarotDrawResponse]:
+    """Quick 1-card Yes/No or random oracle draw."""
+    reading = draw_tarot_spread(
+        TarotDrawRequest(
+            spread_id="daily_guidance",
+            category=category,
+            language=lang,
+            question=question,
+        )
+    )
+    return ApiResponse(
+        success=True,
+        message="Random Tarot card drawn.",
+        data=reading,
+    )
 
 
 @router.post(

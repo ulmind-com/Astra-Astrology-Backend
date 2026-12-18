@@ -306,4 +306,24 @@ def test_pdf_canon_accuracy_and_fixes():
     ))
     assert any(not kw.isascii() for kw in sig_res.drawn_cards[0].keywords)
 
+    # 6. Structured Rider-Waite metadata & /deck filters & /random oracle
+    from fastapi.testclient import TestClient as _TC
+    c = _TC(app)
+    two_w = get_card_by_id("two_of_wands")
+    king_w = get_card_by_id("king_of_wands")
+    assert two_w is not None and two_w.decan == 1 and two_w.western_dates == "March 21-30"
+    assert king_w is not None and king_w.elemental_dignity == "Air of Fire"
+    assert two_w.image_url == "/images/tarot/cards/wands_2.webp"
+    assert two_w.yes_no_summary is not None
+
+    r_fire_yes = c.get("/api/v1/tarot/deck?element=fire&yes_no=yes")
+    assert r_fire_yes.status_code == 200
+    assert len(r_fire_yes.json()["data"]) > 0
+    assert all(x["element"].lower() == "fire" for x in r_fire_yes.json()["data"])
+
+    r_rand = c.get("/api/v1/tarot/random?category=career&lang=bn")
+    assert r_rand.status_code == 200
+    assert len(r_rand.json()["data"]["drawn_cards"]) == 1
+
+
 

@@ -48,6 +48,7 @@ from app.services.tarot.pdf_canon import (
     resolve_card_yes_no,
 )
 from app.services.tarot.spreads_data import ALL_SPREADS, SPREADS_BY_ID
+from app.services.tarot.tarot_reference_data import TAROT_REFERENCE_BY_ID
 
 GRAHA_MANTRAS_I18N: dict[str, dict[str, str]] = {
     "Surya": {
@@ -273,6 +274,18 @@ def _enrich_card_schema(raw_card: dict[str, Any], lang: str = "en") -> TarotCard
     yn_label, _ = resolve_card_yes_no(raw_card, "upright")
     data["yes_no"] = yn_label
 
+    ref_meta = TAROT_REFERENCE_BY_ID.get(cid, {})
+    data["rank"] = ref_meta.get("rank")
+    data["decan"] = ref_meta.get("decan")
+    data["western_dates"] = ref_meta.get("western_dates")
+    data["elemental_dignity"] = ref_meta.get("elemental_dignity")
+    data["image_url"] = ref_meta.get("image_url")
+    data["yes_no_summary"] = ref_meta.get("yes_no_summary")
+    if lang == "en" and ref_meta.get("keywords_en"):
+        existing_up = list(data["upright"].get("keywords", []))
+        merged_up = list(dict.fromkeys(existing_up + list(ref_meta["keywords_en"])))[:8]
+        data["upright"]["keywords"] = merged_up
+
     if cid in MAJOR_ARCHETYPE_TAGS:
         data["archetype_tag"] = MAJOR_ARCHETYPE_TAGS[cid].get(lang, MAJOR_ARCHETYPE_TAGS[cid]["en"])
     data["space_element"] = get_space_element_label(raw_card, lang)
@@ -296,19 +309,74 @@ def _enrich_card_schema(raw_card: dict[str, Any], lang: str = "en") -> TarotCard
     return TarotCardSchema(**data)
 
 
+def _localize_yes_no_summary(cid: str, raw_summary: str | None, orientation: str, yn_pol: int, lang: str, one_liner: str | None) -> str | None:
+    if lang == "bn":
+        if yn_pol > 0:
+            return f"হ্যাঁ — {one_liner or 'ইতিবাচক ও অনুকূল শক্তির স্পষ্ট সংকেত।'}"
+        if yn_pol == 0:
+            return f"শর্তসাপেক্ষ (Maybe) — {one_liner or 'সঠিক বিচার ও প্রস্তুতির ওপর নির্ভরশীল।'}"
+        return (
+            f"সতর্কতা / না (উল্টো অবস্থান) — {one_liner or 'ভেতরের বাধা ও তাড়াহুড়ো দূর করে এগোন।'}"
+            if orientation == "reversed"
+            else f"না / বিরতি নিন — {one_liner or 'এখনই বড় সিদ্ধান্ত নয়; ধৈর্য ও আত্মবিশ্লেষণ জরুরি।'}"
+        )
+    if lang == "hi":
+        if yn_pol > 0:
+            return f"हाँ — {one_liner or 'शुभ व सकारात्मक परिणाम का स्पष्ट संकेत।'}"
+        if yn_pol == 0:
+            return f"संभावित (Maybe) — {one_liner or 'सही विवेक और संतुलन पर निर्भर।'}"
+        return (
+            f"सावधानी / नहीं (उल्टा) — {one_liner or 'आंतरिक अवरोध और जल्दबाज़ी दूर करें।'}"
+            if orientation == "reversed"
+            else f"नहीं / प्रतीक्षा करें — {one_liner or 'धैर्य रखें और अभी बड़े निर्णय टालें।'}"
+        )
+    if orientation == "reversed" and raw_summary:
+        return f"Reversed Caution: {raw_summary}"
+    return raw_summary
+
+
 def get_all_cards(
     arcana: str | None = None,
     suit: str | None = None,
+    element: str | None = None,
+    yes_no: str | None = None,
+    q: str | None = None,
     lang: str = "en",
 ) -> list[TarotCardSchema]:
-    """Return all cards or filtered subset."""
+    """Return all cards or filtered subset (supporting arcana, suit, element, yes_no, search query)."""
     results = []
+    elem_q = element.strip().lower() if element else None
+    yn_q = yes_no.strip().upper() if yes_no else None
+    text_q = q.strip().lower() if q else None
+
     for card_data in ALL_TAROT_CARDS:
-        if arcana and card_data.get("arcana") != arcana:
+        if arcana and card_data.get("arcana") != arcana.lower():
             continue
-        if suit and card_data.get("suit") != suit:
+        if suit and card_data.get("suit") != suit.lower():
             continue
-        results.append(_enrich_card_schema(card_data, lang=lang))
+        if elem_q and (card_data.get("element") or "").lower() != elem_q:
+            continue
+        if yn_q:
+            yn_lbl, pol = resolve_card_yes_no(card_data, "upright")
+            if yn_q == "YES" and pol != 1:
+                continue
+            if yn_q == "NO" and pol != -1:
+                continue
+            if yn_q == "MAYBE" and pol != 0:
+                continue
+        schema = _enrich_card_schema(card_data, lang=lang)
+        if text_q:
+            haystack = " ".join([
+                schema.name,
+                schema.astrology,
+                schema.vedic_graha,
+                schema.element,
+                " ".join(schema.upright.keywords),
+                schema.one_liner or "",
+            ]).lower()
+            if text_q not in haystack:
+                continue
+        results.append(schema)
     return results
 
 
@@ -512,7 +580,8 @@ def draw_tarot_spread(request: TarotDrawRequest) -> TarotDrawResponse:
         clean_window = _clean_timing_window(raw_card)
         arch_tag = get_card_archetype_tag(raw_card["id"], orientation, lang)
         sp_signal = get_card_special_signal(raw_card["id"], orientation, lang)
-        loc_keywords = localize_keywords(raw_card, interp_data.get("keywords", []), lang, orientation)
+        loc_keywords = localize_keywords(raw_card, card_schema.upright.keywords if orientation == "upright" else interp_data.get("keywords", []), lang, orientation)
+        yn_reason = _localize_yes_no_summary(raw_card["id"], card_schema.yes_no_summary, orientation, yn_pol, lang, loc["one_liner"])
 
         drawn_cards_details.append(
             DrawnCardDetail(
@@ -531,7 +600,13 @@ def draw_tarot_spread(request: TarotDrawRequest) -> TarotDrawResponse:
                 timing_speed=card_schema.timing_speed,
                 yes_no=yn_label,
                 yes_no_polarity=yn_pol,
+                yes_no_summary=yn_reason,
                 one_liner=loc["one_liner"],
+                rank=card_schema.rank,
+                decan=card_schema.decan,
+                western_dates=card_schema.western_dates,
+                elemental_dignity=card_schema.elemental_dignity,
+                image_url=card_schema.image_url,
                 archetype_tag=arch_tag,
                 space_element=card_schema.space_element,
                 court_persona=card_schema.court_persona,
