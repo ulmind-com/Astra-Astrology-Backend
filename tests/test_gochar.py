@@ -214,3 +214,60 @@ def test_siddh_sutras_and_lagna_overlays_integration() -> None:
     assert any(o["natal_planet"] == "Sun" for o in overlays["jupiter_overlays"])
     assert any(o["natal_planet"] == "Moon" for o in overlays["saturn_overlays"])
     assert len(overlays["event_triggers"]) >= 1
+
+
+def test_advanced_gochar_features_kakshya_murti_stations_tara_and_shodhana() -> None:
+    req = GocharCalculateRequest(
+        name="Advanced Tester",
+        gender="male",
+        day=15,
+        month=8,
+        year=1995,
+        hour=10,
+        minute=30,
+        period="AM",
+        place="Kolkata, West Bengal, India",
+        latitude=22.5726,
+        longitude=88.3639,
+        timezone=5.5,
+        timezone_name="Asia/Kolkata",
+        transit_date="2026-12-07",
+        transit_time="09:00",
+        transit_timezone_name="Asia/Kolkata",
+        language="bn",
+    )
+    res = calculate_gochar_report(req)
+
+    # Shodhana & Full 7-planet BAV matrix + Kakshya
+    assert len(res.sav_trikona) == 12
+    assert len(res.sav_ekadhipatya) == 12
+    assert len(res.bav_table) == 7
+    assert res.total_shodhya_pinda > 0
+    assert all(p.kakshya_lord and p.dignity and p.nakshatra for p in res.planets)
+    assert all(p.kakshya_has_bindu is not None for p in res.planets if p.name in SEVEN)
+
+    # Chart degrees remain strictly 0..29 (never 30->0 wrapped)
+    assert all(0 <= cp.degree <= 29 for cp in res.gochar_lagna_planets)
+    assert all(0 <= cp.degree <= 29 for cp in res.gochar_moon_planets)
+
+    # Murti Nirnaya & Retrograde Stations & Tara Bala & Degree-exact Sade Sati
+    assert len(res.ingresses) > 0 and all(i.murti and i.murti_bn for i in res.ingresses)
+    assert len(res.retrograde_stations) > 0
+    assert res.tara_bala is not None and 1 <= res.tara_bala.tara_step <= 9
+    assert res.saturn_status.in_45deg_orb is not None
+    assert res.saturn_status.saturn_distance_from_moon_deg is not None
+
+    # Localized vedha_by_local & Live Gochar with Rashi/Tara Bala
+    live = calculate_live_gochar(
+        transit_date="2026-12-07",
+        transit_time="09:00",
+        timezone_name="Asia/Kolkata",
+        ayanamsa="lahiri",
+        rashi=4,
+        language="bn",
+        birth_nakshatra=3,
+    )
+    assert live.tara_bala is not None
+    assert len(live.retrograde_stations) > 0
+    assert len(live.saturn_periods.get("sade_sati", []) + live.saturn_periods.get("kantaka_dhaiya", []) + live.saturn_periods.get("ashtama_dhaiya", [])) >= 0
+    assert all(i.murti_bn for i in live.ingresses)

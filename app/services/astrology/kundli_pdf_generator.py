@@ -2546,6 +2546,17 @@ def generate_comprehensive_kundli_pdf(
         ))
         if gochar_d.get("summary_en"):
             story.append(Paragraph(_xml_escape(str(gochar_d["summary_en"])), body_text))
+        tara_en = gochar_d.get("tara_bala") or {}
+        if tara_en:
+            tara_line = (
+                f"<b>Daily Tara Bala:</b> {_xml_escape(str(tara_en.get('birth_nakshatra_name', '')))} → "
+                f"{_xml_escape(str(tara_en.get('current_moon_nakshatra_name', '')))} "
+                f"(<b>{_xml_escape(str(tara_en.get('tara_name', '')))}</b> — {_xml_escape(str(tara_en.get('status_label', '')))}): "
+                f"{_xml_escape(str(tara_en.get('guidance', '')))}"
+            )
+            if tara_en.get("chandrashtama"):
+                tara_line += f" | <font color='#9B1C1C'><b>{_xml_escape(str(tara_en.get('chandrashtama_note', '')))}</b></font>"
+            story.append(Paragraph(tara_line, body_text))
             story.append(Spacer(1, 6))
 
         # Gochar Lagna & Chandra Transit Charts side by side
@@ -2580,9 +2591,14 @@ def generate_comprehensive_kundli_pdf(
         for gp in gochar_d.get("planets", []):
             vedha = ", ".join(gp.get("vedha_by") or []) or "None"
             res_lbl = f"{gp.get('result', '')} (Vedha: {vedha})"
+            dig = gp.get("dignity", "")
+            comb = " · Combust" if gp.get("is_combust") else ""
+            kak_l = gp.get("kakshya_lord", "")
+            kak_b = gp.get("kakshya_has_bindu")
+            kak_s = f" · Kakshya: {kak_l}{' (Bindu)' if kak_b else ' (0)' if kak_b is False else ''}" if kak_l else ""
             g_rows.append([
-                Paragraph(f"<b>{_xml_escape(str(gp.get('name', '')))}</b>{' (R)' if gp.get('is_retrograde') else ''}", table_cell_bold),
-                Paragraph(f"{_xml_escape(str(gp.get('sign', '')))} {gp.get('degree_in_sign', '')}°", table_cell),
+                Paragraph(f"<b>{_xml_escape(str(gp.get('name', '')))}</b>{' (R)' if gp.get('is_retrograde') else ''}<br/><i>{_xml_escape(dig + comb)}</i>", table_cell_bold),
+                Paragraph(f"{_xml_escape(str(gp.get('sign', '')))} {gp.get('degree_in_sign', '')}°<br/><i>{_xml_escape(kak_s.lstrip(' ·'))}</i>", table_cell),
                 Paragraph(f"H{gp.get('house_from_lagna', '')} / H{gp.get('house_from_moon', '')}", table_cell),
                 Paragraph(str(gp.get("bav_bindus", "-")), table_cell_bold),
                 Paragraph(_xml_escape(res_lbl), table_cell),
@@ -2605,7 +2621,8 @@ def generate_comprehensive_kundli_pdf(
         sat_st = gochar_d.get("saturn_status", {})
         story.append(Paragraph(
             f"Current Saturn Transit Status: {_xml_escape(str(sat_st.get('label_en', 'Neutral')))} "
-            f"(House {sat_st.get('house_from_moon', '')} from Natal Moon)",
+            f"(House {sat_st.get('house_from_moon', '')} from Natal Moon)"
+            + (f" — {_xml_escape(str(sat_st.get('degree_note', '')))}" if sat_st.get("degree_note") else ""),
             page_subhead,
         ))
         from app.services.astrology.gochar import describe_saturn_span
@@ -2675,7 +2692,7 @@ def generate_comprehensive_kundli_pdf(
             ing_rows = [[
                 Paragraph("Planet", table_header), Paragraph("Date", table_header),
                 Paragraph("Entering Sign", table_header), Paragraph("Lagna / Moon", table_header),
-                Paragraph("Outlook", table_header),
+                Paragraph("Murti Nirnaya", table_header), Paragraph("Outlook", table_header),
             ]]
             for ing in ingresses:
                 ing_rows.append([
@@ -2683,9 +2700,10 @@ def generate_comprehensive_kundli_pdf(
                     Paragraph(_xml_escape(str(ing.get("local_date", ""))), table_cell),
                     Paragraph(_xml_escape(str(ing.get("to_sign_name", ""))), table_cell),
                     Paragraph(f"H{ing.get('house_from_lagna', '')} / H{ing.get('house_from_moon', '')}", table_cell),
+                    Paragraph(_xml_escape(str(ing.get("murti", "-") or "-")), table_cell),
                     Paragraph("Favourable" if ing.get("favourable") else "Challenging", table_cell_bold if ing.get("favourable") else table_cell),
                 ])
-            t_ing = Table(ing_rows, colWidths=[85, 95, 130, 100, 110], repeatRows=1)
+            t_ing = Table(ing_rows, colWidths=[70, 85, 100, 80, 95, 90], repeatRows=1)
             t_ing.setStyle(TableStyle([
                 ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
                 ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
@@ -2694,6 +2712,64 @@ def generate_comprehensive_kundli_pdf(
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
             ]))
             story.append(t_ing)
+        stations_en = gochar_d.get("retrograde_stations", [])
+        if stations_en:
+            story.append(Spacer(1, 8))
+            story.append(Paragraph(
+                "UPCOMING RETROGRADE (VAKRI) &amp; DIRECT (MARGI) STATIONS (12 MONTHS)",
+                ParagraphStyle("StatH", parent=body_text, fontName="Helvetica-Bold", fontSize=9.5, textColor=NAVY_PRIMARY, spaceAfter=4),
+            ))
+            st_rows = [[
+                Paragraph("Planet", table_header), Paragraph("Motion Change", table_header),
+                Paragraph("Date", table_header), Paragraph("Sign, Degree &amp; Houses", table_header),
+            ]]
+            for st in stations_en[:14]:
+                st_rows.append([
+                    Paragraph(f"<b>{_xml_escape(str(st.get('planet', '')))}</b>", table_cell_bold),
+                    Paragraph(_xml_escape(str(st.get("motion_label", ""))), table_cell),
+                    Paragraph(_xml_escape(str(st.get("local_date", ""))), table_cell),
+                    Paragraph(f"{_xml_escape(str(st.get('sign_name', '')))} {st.get('degree_in_sign', '')}° (H{st.get('house_from_lagna', '-')}/H{st.get('house_from_moon', '-')})", table_cell),
+                ])
+            t_st = Table(st_rows, colWidths=[85, 145, 90, 200], repeatRows=1)
+            t_st.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
+                ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+                ("TOPPADDING", (0, 0), (-1, -1), 3),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ]))
+            story.append(t_st)
+        med_en = gochar_d.get("medical_watches", [])
+        rem_en = gochar_d.get("remedies", [])
+        if med_en or rem_en:
+            story.append(Spacer(1, 8))
+            story.append(Paragraph(
+                "TRANSIT MEDICAL WATCHES, LAL KITAB UPAYS &amp; ASTRO-VASTU REMEDIES",
+                ParagraphStyle("RemH", parent=body_text, fontName="Helvetica-Bold", fontSize=9.5, textColor=NAVY_PRIMARY, spaceAfter=4),
+            ))
+            mr_rows = [[Paragraph("Condition / Trigger", table_header), Paragraph("Guidance / Remedy", table_header), Paragraph("Astro-Vastu Tip", table_header)]]
+            for mw in med_en:
+                mr_rows.append([
+                    Paragraph(f"<b>{_xml_escape(str(mw.get('title', '')))}</b><br/><i>{_xml_escape(str(mw.get('trigger', '')))}</i>", table_cell_bold),
+                    Paragraph(_xml_escape(str(mw.get("guidance", ""))), table_cell_left),
+                    Paragraph("—", table_cell),
+                ])
+            for rm in rem_en:
+                mr_rows.append([
+                    Paragraph(f"<b>{_xml_escape(str(rm.get('title', '')))}</b><br/><i>{_xml_escape(str(rm.get('trigger', '')))}</i>", table_cell_bold),
+                    Paragraph(_xml_escape(str(rm.get("remedy", ""))), table_cell_left),
+                    Paragraph(_xml_escape(str(rm.get("vastu_tip", "") or "—")), table_cell_left),
+                ])
+            t_mr = Table(mr_rows, colWidths=[140, 220, 160], repeatRows=1)
+            t_mr.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), GOLD_PRIMARY),
+                ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]))
+            story.append(t_mr)
         bnn_yearly = gochar_d.get("bnn_yearly_timeline", [])
         if bnn_yearly:
             story.append(Spacer(1, 8))

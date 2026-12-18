@@ -515,6 +515,7 @@ def build_numerology_name_sync(
                 mulank=mulank,
                 bhagyank=bhagyank,
                 birth_date_str=dob_str,
+                language=lang,
             )
             name_single = n_res.single_number
             compound_num = n_res.compound_number

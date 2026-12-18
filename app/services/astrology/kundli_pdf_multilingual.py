@@ -1536,18 +1536,37 @@ def build_multilingual_kundli_pdf(
         for gp in gochar.get("planets", []):
             p_nm = gp.get("name_bn" if is_bn else "name_hi") or _tr_planet(gp.get("name", ""), lang)
             s_nm = gp.get("sign_bn" if is_bn else "sign_hi") or _tr_rashi_name(gp.get("sign", ""), lang)
-            ved = ", ".join(_tr_planet(v, lang) for v in (gp.get("vedha_by") or [])) or ("নেই" if is_bn else "कोई नहीं")
+            ved_list = gp.get("vedha_by_local") or [_tr_planet(v, lang) for v in (gp.get("vedha_by") or [])]
+            ved = ", ".join(ved_list) or ("নেই" if is_bn else "कोई नहीं")
+            dig = gp.get("dignity_bn" if is_bn else "dignity_hi") or gp.get("dignity", "")
+            kak_l = gp.get("kakshya_lord_bn" if is_bn else "kakshya_lord_hi") or gp.get("kakshya_lord", "")
+            kak_b = gp.get("kakshya_has_bindu")
+            kak_txt = f"{kak_l} ({'✓' if kak_b else '×'})" if kak_b is not None and kak_l else kak_l
+            comb_tag = (" · অস্ত" if is_bn else " · अस्त") if gp.get("is_combust") else ""
+            ret_tag = " (R)" if gp.get("is_retrograde") else ""
             eff = gp.get("effect_bn" if is_bn else "effect_hi") or gp.get("effect_en", "")
             g_rows.append(
-                f"<tr><td><b>{_esc(p_nm)}</b></td><td>{_esc(s_nm)} {gp.get('degree_in_sign', '')}°</td>"
+                f"<tr><td><b>{_esc(p_nm)}{ret_tag}</b><br/><small>{_esc(dig)}{comb_tag}</small></td>"
+                f"<td>{_esc(s_nm)} {gp.get('degree_in_sign', '')}°<br/><small>{_esc(kak_txt)}</small></td>"
                 f"<td>H{gp.get('house_from_lagna', '')}/H{gp.get('house_from_moon', '')}</td>"
                 f"<td><b>{gp.get('bav_bindus', '-')}</b></td><td>{_esc(gp.get('result', ''))} ({_esc(ved)})</td>"
                 f"<td class='left'>{_esc(eff)}</td></tr>"
             )
+        tara_info = gochar.get("tara_bala") or {}
+        tara_box = ""
+        if tara_info:
+            ch_flag = f" | <b style='color:#9b1c1c;'>{_esc(tara_info.get('chandrashtama_note', ''))}</b>" if tara_info.get("chandrashtama") else ""
+            tara_box = (
+                f"<div class='box'><b>{'আজকের তারাবল ও চন্দ্র নক্ষত্র:' if is_bn else 'दैनिक ताराबल एवं चंद्र नक्षत्र:'}</b> "
+                f"{_esc(tara_info.get('birth_nakshatra_name', ''))} → {_esc(tara_info.get('current_moon_nakshatra_name', ''))} "
+                f"(<b>{_esc(tara_info.get('tara_name', ''))}</b> · {_esc(tara_info.get('status_label', ''))}) — "
+                f"{_esc(tara_info.get('guidance', ''))}{ch_flag}</div>"
+            )
         _queue_html(f"""
-        <h2 class="ph">{'নবগ্রহ গোচর ফল, বেধ ও অষ্টকবর্গ বিন্দু' if is_bn else 'नवग्रह गोचर फल, वेध एवं अष्टकवर्ग बिंदु'}</h2>
+        <h2 class="ph">{'নবগ্রহ গোচর ফল, বেধ, কক্ষ্যা ও অষ্টকবর্গ' if is_bn else 'नवग्रह गोचर फल, वेध, कक्ष्या व अष्टकवर्ग'}</h2>
+        {tara_box}
         <table>
-          <tr><th>{'গ্রহ' if is_bn else 'ग्रह'}</th><th>{'গোচর রাশি' if is_bn else 'गोचर राशि'}</th>
+          <tr><th>{'গ্রহ ও বল' if is_bn else 'ग्रह व स्थिति'}</th><th>{'গোচর রাশি ও কক্ষ্যা' if is_bn else 'राशि व कक्ष्या'}</th>
               <th>{'লগ্ন/চন্দ্র' if is_bn else 'लग्न/चंद्र'}</th><th>{'বিন্দু' if is_bn else 'बिंदु'}</th>
               <th>{'ফল ও বেধ' if is_bn else 'फल व वेध'}</th><th>{'গোচর প্রভাব' if is_bn else 'गोचर प्रभाव'}</th></tr>
           {''.join(g_rows)}
@@ -1556,6 +1575,7 @@ def build_multilingual_kundli_pdf(
 
         sat_st = gochar.get("saturn_status", {})
         sat_lbl = sat_st.get("label_bn" if is_bn else "label_hi") or sat_st.get("label_en", "")
+        sat_deg_note = sat_st.get("degree_note", "")
         sat_p = gochar.get("saturn_periods", {})
         sp_rows = []
         for c_k, c_lbl in [
@@ -1570,9 +1590,10 @@ def build_multilingual_kundli_pdf(
                     f"<td>{_esc(sp_start)}</td><td>{_esc(sp_end)}</td></tr>"
                 )
         if sp_rows:
+            deg_p = f"<p class='psub' style='margin-top:-4px;'>{_esc(sat_deg_note)}</p>" if sat_deg_note else ""
             _queue_html(f"""
             <h2 class="ph">{'শনি সাড়ে সাতি ও ঢাইয়া ৫-বর্ষীয় সময়সূচি' if is_bn else 'शनि साढ़ेसाती एवं ढैय्या ५-वर्षीय सारणी'}</h2>
-            <p class="psub">{_esc(sat_lbl)}</p>
+            <p class="psub">{_esc(sat_lbl)}</p>{deg_p}
             <table>
               <tr><th>{'চক্র' if is_bn else 'चक्र'}</th><th>{'পর্যায়' if is_bn else 'चरण'}</th>
                   <th>{'শুরু' if is_bn else 'प्रारंभ'}</th><th>{'সমাপ্তি' if is_bn else 'समाप्ति'}</th></tr>
@@ -1621,17 +1642,18 @@ def build_multilingual_kundli_pdf(
         for ing in gochar.get("ingresses", []):
             p_nm = ing.get("planet_bn" if is_bn else "planet_hi") or _tr_planet(ing.get("planet", ""), lang)
             s_nm = ing.get("to_sign_bn" if is_bn else "to_sign_hi") or _tr_rashi_name(ing.get("to_sign_name", ""), lang)
+            murti_nm = ing.get("murti_bn" if is_bn else "murti_hi") or ing.get("murti", "")
             fav_lbl = ("শুভ" if is_bn else "शुभ") if ing.get("favourable") else ("সতর্কতা" if is_bn else "सावधानी")
             ing_rows.append(
                 f"<tr><td><b>{_esc(p_nm)}</b></td><td>{_esc(ing.get('local_date', ''))}</td>"
                 f"<td>{_esc(s_nm)}</td><td>H{ing.get('house_from_lagna', '')}/H{ing.get('house_from_moon', '')}</td>"
-                f"<td><b>{fav_lbl}</b></td></tr>"
+                f"<td>{_esc(murti_nm)}</td><td><b>{fav_lbl}</b></td></tr>"
             )
         if ing_rows:
             for ch_i in range(0, len(ing_rows), 14):
                 ing_chunk = ing_rows[ch_i : ch_i + 14]
                 ing_hdr = (
-                    ("আগামী ৬ মাসের গ্রহ রাশি পরিবর্তন (রাশি প্রবেশ)" if is_bn else "आगामी ६ माह के प्रमुख ग्रह राशि परिवर्तन")
+                    ("আগামী ৬ মাসের গ্রহ রাশি পরিবর্তন ও মূর্তি নির্ণয়" if is_bn else "आगामी ६ माह के ग्रह राशि परिवर्तन व मूर्ति निर्णय")
                     if ch_i == 0
                     else ("রাশি পরিবর্তন তালিকা (চলমান)" if is_bn else "राशि परिवर्तन तालिका (क्रमशः)")
                 )
@@ -1640,10 +1662,49 @@ def build_multilingual_kundli_pdf(
                 <table>
                   <tr><th>{'গ্রহ' if is_bn else 'ग्रह'}</th><th>{'তারিখ' if is_bn else 'तिथि'}</th>
                       <th>{'প্রবেশ রাশি' if is_bn else 'प्रवेश राशि'}</th><th>{'লগ্ন/চন্দ্র' if is_bn else 'लग्न/चंद्र'}</th>
-                      <th>{'ফলাফল' if is_bn else 'परिणाम'}</th></tr>
+                      <th>{'মূর্তি পাদ' if is_bn else 'मूर्ति पाद'}</th><th>{'ফলাফল' if is_bn else 'परिणाम'}</th></tr>
                   {''.join(ing_chunk)}
                 </table>
                 """)
+        stations = gochar.get("retrograde_stations", [])
+        if stations:
+            st_rows = [
+                f"<tr><td><b>{_esc(st.get('planet_bn' if is_bn else 'planet_hi') or st.get('planet', ''))}</b></td>"
+                f"<td>{_esc(st.get('motion_label', ''))}</td><td>{_esc(st.get('local_date', ''))}</td>"
+                f"<td>{_esc(st.get('sign_bn' if is_bn else 'sign_hi') or st.get('sign_name', ''))} {st.get('degree_in_sign', '')}° "
+                f"(H{st.get('house_from_lagna', '-')}/H{st.get('house_from_moon', '-')})</td></tr>"
+                for st in stations[:14]
+            ]
+            _queue_html(f"""
+            <h2 class="ph">{'আগামী ১ বছরের বক্রী ও মার্গী (Vakri/Margi) তারিখ' if is_bn else 'आगामी १ वर्ष की वक्री व मार्गी तिथियाँ'}</h2>
+            <table>
+              <tr><th>{'গ্রহ' if is_bn else 'ग्रह'}</th><th>{'গতি পরিবর্তন' if is_bn else 'गति परिवर्तन'}</th>
+                  <th>{'তারিখ' if is_bn else 'तिथि'}</th><th>{'রাশি, ডিগ্রি ও ভাব' if is_bn else 'राशि, अंश व भाव'}</th></tr>
+              {''.join(st_rows)}
+            </table>
+            """)
+        med_watches = gochar.get("medical_watches", [])
+        rem_items = gochar.get("remedies", [])
+        if med_watches or rem_items:
+            mr_rows = [
+                f"<tr><td><b>{_esc(mw.get('title', ''))}</b><br/><small>{_esc(mw.get('trigger', ''))}</small></td>"
+                f"<td class='left'>{_esc(mw.get('guidance', ''))}</td><td>—</td></tr>"
+                for mw in med_watches
+            ] + [
+                f"<tr><td><b>{_esc(rm.get('title', ''))}</b><br/><small>{_esc(rm.get('trigger', ''))}</small></td>"
+                f"<td class='left'>{_esc(rm.get('remedy', ''))}</td>"
+                f"<td class='left'>{_esc(rm.get('vastu_tip', '') or '—')}</td></tr>"
+                for rm in rem_items
+            ]
+            _queue_html(f"""
+            <h2 class="ph">{'গোচর স্বাস্থ্য সতর্কতা, লাল কিতাব উপায় ও অ্যাস্ট্রো-বাস্তু' if is_bn else 'गोचर स्वास्थ्य सावधानी, लाल किताब उपाय व एस्ट्रो-वास्तु'}</h2>
+            <table>
+              <tr><th class="gold">{'বিষয় ও যোগ' if is_bn else 'विषय व योग'}</th>
+                  <th class="gold">{'প্রতিকার ও নির্দেশ' if is_bn else 'उपाय व मार्गदर्शन'}</th>
+                  <th class="gold">{'অ্যাস্ট্রো-বাস্তু' if is_bn else 'एस्ट्रो-वास्तु'}</th></tr>
+              {''.join(mr_rows)}
+            </table>
+            """)
         bnn_yearly = gochar.get("bnn_yearly_timeline", [])
         if bnn_yearly:
             yr_rows_html = []

@@ -1487,6 +1487,45 @@ def _house_from(asc_sign: int, sign: int) -> int:
     return (sign - asc_sign) % 12 + 1
 
 
+def _localize_overlay_trigger(trig: str, lang: str) -> str:
+    if lang == "en" or not trig:
+        return trig
+    out = trig
+    for p_en, p_tri in PLANET_LOCAL.items():
+        repl = _pick(lang, *p_tri)
+        out = out.replace(f"Natal {p_en}", f"{'জন্ম ' if lang == 'bn' else 'जन्म '}{repl}")
+        out = out.replace(p_en, repl)
+    if lang == "bn":
+        out = (
+            out.replace("Lagna", "লগ্ন")
+            .replace("Leo", "সিংহ")
+            .replace("Cancer", "কর্কট")
+            .replace("5th house", "৫ম ভাব")
+            .replace("10th house", "১০ম ভাব")
+            .replace("11th house", "১১শ ভাব")
+            .replace("in transit", "গোচরে")
+            .replace("(conjunction)", "(যুতি)")
+            .replace("(5/9)", "(৫/৯ ত্রিকোণ)")
+            .replace("(1/7)", "(১/৭ সমসপ্তম)")
+            .replace("(Vakri Karma)", "(বক্রী পূর্ব-কর্ম)")
+        )
+    else:
+        out = (
+            out.replace("Lagna", "लग्न")
+            .replace("Leo", "सिंह")
+            .replace("Cancer", "कर्क")
+            .replace("5th house", "5वाँ भाव")
+            .replace("10th house", "10वाँ भाव")
+            .replace("11th house", "11वाँ भाव")
+            .replace("in transit", "गोचर में")
+            .replace("(conjunction)", "(युति)")
+            .replace("(5/9)", "(5/9 त्रिकोण)")
+            .replace("(1/7)", "(1/7 समसप्तक)")
+            .replace("(Vakri Karma)", "(वक्री पूर्व-कर्म)")
+        )
+    return out
+
+
 def evaluate_lagna_gochar_overlays(
     *,
     d1_planets: list[Any],
@@ -1512,6 +1551,7 @@ def evaluate_lagna_gochar_overlays(
         return value if 1 <= value <= 12 else 0
 
     natal: dict[str, int] = {}
+    natal_retro: set[str] = set()
     asc_sign = 0
     for p in d1_planets:
         name = getattr(p, "name", "")
@@ -1525,6 +1565,8 @@ def evaluate_lagna_gochar_overlays(
             asc_sign = s_num
         elif name in NATAL_PLANETS:
             natal[name] = s_num
+            if bool(getattr(p, "is_retrograde", False)):
+                natal_retro.add(name)
 
     t_sign = {name: transit_sign(name) for name in PLANET_LOCAL}
 
@@ -1584,12 +1626,13 @@ def evaluate_lagna_gochar_overlays(
         return distance if distance in allowed else None
 
     def add_event(key: str, event: tuple[str, str, str], trigger: str, desc: tuple[str, str, str]) -> None:
-        if (key, trigger) in seen:
+        loc_trig = _localize_overlay_trigger(trigger, lang)
+        if (key, loc_trig) in seen:
             return
-        seen.add((key, trigger))
+        seen.add((key, loc_trig))
         event_triggers.append({
             "event": _pick(lang, *event),
-            "trigger": trigger,
+            "trigger": loc_trig,
             "description": _pick(lang, *desc),
         })
 
@@ -1787,6 +1830,88 @@ def evaluate_lagna_gochar_overlays(
                 + (" और हार्मोनल या गर्भाशय स्वास्थ्य का ध्यान रखें।" if female else " का ध्यान रखें।"),
             ),
         )
+
+    # Foreign Travel & Visa (BNN Foreign Travel Guide Q1-Q30): Jupiter 1/5/9 over natal Rahu or Moon
+    foreign_hits: list[str] = []
+    for target in ("Rahu", "Moon"):
+        if link("Jupiter", target, frozenset({1, 5, 9})):
+            foreign_hits.append(f"Natal {target}")
+    if foreign_hits:
+        add_event(
+            "foreign",
+            ("Foreign Travel & Visa", "বিদেশ যাত্রা ও ভিসা", "विदेश यात्रा एवं वीज़ा"),
+            "Jupiter -> " + " / ".join(foreign_hits),
+            (
+                "Transit Jupiter aligns with natal Moon/Rahu (1/5/9): auspicious window for overseas travel, onsite work, or visa progress.",
+                "গোচরের বৃহস্পতি জন্ম চন্দ্র বা রাহুর (১/৫/৯) সাথে যুক্ত: বিদেশ ভ্রমণ, অনসাইট কাজ বা ভিসা অনুমোদনের শুভ সময়।",
+                "गोचर गुरु जन्म चंद्र या राहु (1/5/9) से जुड़ा है: विदेश यात्रा, ऑनसाइट कार्य या वीज़ा प्रगति का अनुकूल समय।",
+            ),
+        )
+
+    # Legal Relief & Dispute Closure (BNN Disputes Guide Q20-Q29): Jupiter 1/5/7/9 over natal Mars or Rahu
+    if link("Jupiter", "Mars", MARRIAGE_RELATIONS) or link("Jupiter", "Rahu", MARRIAGE_RELATIONS):
+        legal_targets = [
+            f"Natal {t}" for t in ("Mars", "Rahu") if link("Jupiter", t, MARRIAGE_RELATIONS)
+        ]
+        add_event(
+            "legal",
+            ("Legal Relief & Protection", "আইনি সুরক্ষা ও নিষ্পত্তি", "कानूनी राहत एवं सुरक्षा"),
+            "Jupiter -> " + " / ".join(legal_targets),
+            (
+                "Jupiter aspects natal Mars/Rahu: protective grace to resolve prolonged disputes, clear false allegations, and restore peace.",
+                "বৃহস্পতি জন্ম মঙ্গল/রাহুকে দৃষ্টি দিচ্ছে: দীর্ঘস্থায়ী বিবাদ নিষ্পত্তি, মিথ্যা অভিযোগ থেকে সুরক্ষা ও মীমাংসার যোগ।",
+                "गुरु जन्म मंगल/राहु से संबद्ध है: लंबित विवादों के समाधान, झूठे आरोपों से बचाव और समझौते का शुभ योग।",
+            ),
+        )
+
+    # Home Shifting / Relocation (`rules.docx`): Jupiter over Cancer or Natal Moon
+    if jup == 4 or link("Jupiter", "Moon", OVER):
+        home_parts = []
+        if jup == 4:
+            home_parts.append("Cancer")
+        if link("Jupiter", "Moon", OVER):
+            home_parts.append("Natal Moon")
+        add_event(
+            "home_shift",
+            ("Residence & Home Change", "বাসস্থান পরিবর্তন ও গৃহপ্রবেশ", "निवास परिवर्तन एवं गृह प्रवेश"),
+            "Jupiter -> " + " / ".join(home_parts),
+            (
+                "Jupiter transiting Cancer or natal Moon: strong indicator of shifting home, entering a new residence, or interior upgrade.",
+                "কর্কট রাশি বা জন্ম চন্দ্রের ওপর বৃহস্পতির গোচর: নতুন বাসায় ওঠা, গৃহপ্রবেশ বা আবাস পরিবর্তনের প্রবল যোগ।",
+                "कर्क राशि या जन्म चंद्र पर गुरु गोचर: घर बदलने, नए मकान में प्रवेश या निवास स्थान उन्नति का प्रबल योग।",
+            ),
+        )
+
+    # Retrograde (Vakri) Past Karma Reactivation (`rules.docx` + BNN Love Guide):
+    love_karma_target = "Mars" if sex == "female" else "Venus"
+    if love_karma_target in natal_retro and (
+        link("Jupiter", love_karma_target, MARRIAGE_RELATIONS)
+        or link("Venus", love_karma_target, MARRIAGE_RELATIONS)
+    ):
+        add_event(
+            "vakri_love",
+            ("Unfinished Karma / Ex-Partner", "পূর্ব-কর্ম ও প্রাক্তন সংযোগ", "पूर्व-कर्म एवं पुराने संबंध"),
+            f"Natal {love_karma_target} (Vakri Karma)",
+            (
+                f"Natal retrograde {love_karma_target} is activated by transit: unfinished relationship karma, reconciliation talks, or an old bond resurfacing.",
+                f"জন্মকালীন বক্রী {_pick('bn', *PLANET_LOCAL[love_karma_target])} গোচরে সক্রিয়: অসমাপ্ত সম্পর্কের কর্ম, পুরোনো প্রেমের প্রত্যাবর্তন বা মীমাংসার যোগ।",
+                f"जन्मकालीन वक्री {_pick('hi', *PLANET_LOCAL[love_karma_target])} गोचर से सक्रिय: अधूरे प्रेम-कर्म, पुराने साथी की वापसी या सुलह का योग।",
+            ),
+        )
+    for vk_p in ("Saturn", "Mercury", "Jupiter"):
+        if vk_p in natal_retro and (
+            link("Jupiter", vk_p, MARRIAGE_RELATIONS) or link("Saturn", vk_p, MARRIAGE_RELATIONS)
+        ):
+            add_event(
+                f"vakri_{vk_p.lower()}",
+                ("Pending Karma Fulfillment", "বকেয়া পূর্ব-কর্ম ফল", "लंबित पूर्व-कर्म फल"),
+                f"Natal {vk_p} (Vakri Karma)",
+                (
+                    f"Natal retrograde {vk_p} receives slow-planet transit: old contracts, pending dues, past colleagues, or interrupted study return for completion.",
+                    f"জন্মকালীন বক্রী {_pick('bn', *PLANET_LOCAL[vk_p])} সক্রিয়: বকেয়া চুক্তি, পুরোনো সহকর্মী-ক্লায়েন্ট বা অসমাপ্ত শিক্ষার পুনঃযোগ সক্রিয় হচ্ছে।",
+                    f"जन्मकालीन वक्री {_pick('hi', *PLANET_LOCAL[vk_p])} सक्रिय: पुराने अनुबंध, बकाया कार्य, पूर्व सहकर्मी या अधूरी शिक्षा पूर्ण होने का योग।",
+                ),
+            )
 
     return {
         "jupiter_overlays": per_planet["Jupiter"],

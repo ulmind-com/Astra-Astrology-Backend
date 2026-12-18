@@ -1583,6 +1583,8 @@ async def get_live_gochar_endpoint(
     ayanamsa: str = Query(default="lahiri", description="Ayanamsa system"),
     rashi: int | None = Query(default=None, ge=1, le=12, description="Optional Janma Rashi (1-12)"),
     ingress_days: int = Query(default=180, ge=30, le=365, description="Upcoming ingress window in days"),
+    language: str = Query(default="en", description="Response localization: en, bn, or hi"),
+    birth_nakshatra: int | None = Query(default=None, ge=0, le=26, description="Optional Janma Nakshatra index (0-26) for Tara Bala"),
 ) -> ApiResponse[LiveGocharResponse]:
     """Returns real-time NASA JPL ephemeris planetary transit positions, exact DMS,
     Nakshatra/Pada, upcoming sign ingresses, and optional Rashi-relative Gochar & Vedha.
@@ -1595,6 +1597,8 @@ async def get_live_gochar_endpoint(
             ayanamsa=ayanamsa,
             rashi=rashi,
             ingress_days=ingress_days,
+            language=language,
+            birth_nakshatra=birth_nakshatra,
         ),
         None,
         "gochar_live",

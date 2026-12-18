@@ -2558,7 +2558,25 @@ class GocharPlanetItem(BaseModel):
     longitude: float
     sign_num: int
     degree_in_sign: float
+    dms_in_sign: str = ""
+    speed_deg_per_day: float = 0.0
     is_retrograde: bool
+    is_combust: bool = False
+    sun_distance_deg: float | None = None
+    dignity: str = ""
+    dignity_bn: str = ""
+    dignity_hi: str = ""
+    nakshatra: str = ""
+    nakshatra_bn: str = ""
+    nakshatra_hi: str = ""
+    nakshatra_pada: int = 1
+    nakshatra_lord: str = ""
+    nakshatra_lord_bn: str = ""
+    nakshatra_lord_hi: str = ""
+    kakshya_lord: str = ""
+    kakshya_lord_bn: str = ""
+    kakshya_lord_hi: str = ""
+    kakshya_has_bindu: bool | None = None
     sign: str
     sign_bn: str
     sign_hi: str
@@ -2566,6 +2584,7 @@ class GocharPlanetItem(BaseModel):
     house_from_moon: int
     result: Literal["favourable", "obstructed", "unfavourable"]
     vedha_by: list[str] = Field(default_factory=list)
+    vedha_by_local: list[str] = Field(default_factory=list)
     bav_bindus: int | None = None
     strength: Literal["weak", "average", "strong"] | None = None
     effect_en: str
@@ -2579,13 +2598,24 @@ class GocharSaturnStatus(BaseModel):
     label_en: str
     label_bn: str
     label_hi: str
+    natal_moon_longitude: float | None = None
+    saturn_longitude: float | None = None
+    orb_start_deg: float | None = None
+    orb_end_deg: float | None = None
+    in_45deg_orb: bool | None = None
+    saturn_distance_from_moon_deg: float | None = None
+    degree_note: str = ""
 
 
 class GocharSaturnPeriodPhase(BaseModel):
     house_from_moon: int
     sign: str
+    sign_local: str = ""
+    phase_label: str = ""
     start: str
     end: str
+    start_local: str = ""
+    end_local: str = ""
 
 
 class GocharSaturnPeriodSpan(BaseModel):
@@ -2613,6 +2643,65 @@ class GocharIngressItem(BaseModel):
     house_from_lagna: int
     house_from_moon: int
     favourable: bool
+    murti: str = ""
+    murti_bn: str = ""
+    murti_hi: str = ""
+    murti_effect: str = ""
+
+
+class GocharRetrogradeStationItem(BaseModel):
+    planet: str
+    planet_bn: str
+    planet_hi: str
+    motion: Literal["retrograde", "direct"]
+    motion_label: str
+    at: str
+    local_date: str
+    sign_num: int
+    sign_name: str
+    sign_bn: str
+    sign_hi: str
+    degree_in_sign: float
+    house_from_lagna: int | None = None
+    house_from_moon: int | None = None
+
+
+class GocharTaraBalaInfo(BaseModel):
+    birth_nakshatra_idx: int
+    birth_nakshatra_name: str
+    current_moon_nakshatra_idx: int
+    current_moon_nakshatra_name: str
+    tara_step: int
+    tara_name: str
+    is_auspicious: bool
+    status_label: str
+    guidance: str
+    chandrashtama: bool = False
+    chandrashtama_note: str = ""
+
+
+class GocharBavRow(BaseModel):
+    planet: str
+    planet_local: str
+    bindus: list[int] = Field(default_factory=list)
+    trikona: list[int] = Field(default_factory=list)
+    ekadhipatya: list[int] = Field(default_factory=list)
+    total_bindus: int = 0
+    shodhya_pinda: int = 0
+
+
+class GocharRemedyItem(BaseModel):
+    title: str
+    trigger: str
+    remedy: str
+    vastu_tip: str = ""
+    source: str = ""
+
+
+class GocharMedicalWatchItem(BaseModel):
+    title: str
+    trigger: str
+    guidance: str
 
 
 class GocharCalculateResponse(BaseModel):
@@ -2632,11 +2721,19 @@ class GocharCalculateResponse(BaseModel):
     gochar_lagna_planets: list[KundliChartPlanet]
     gochar_moon_planets: list[KundliChartPlanet]
     sarvashtakavarga: list[int] = Field(default_factory=list)
+    sav_trikona: list[int] = Field(default_factory=list)
+    sav_ekadhipatya: list[int] = Field(default_factory=list)
+    total_shodhya_pinda: int = 0
+    bav_table: list[GocharBavRow] = Field(default_factory=list)
     saturn_status: GocharSaturnStatus
     saturn_periods: dict[str, list[GocharSaturnPeriodSpan]] = Field(default_factory=dict)
     ingresses: list[GocharIngressItem] = Field(default_factory=list)
+    retrograde_stations: list[GocharRetrogradeStationItem] = Field(default_factory=list)
+    tara_bala: GocharTaraBalaInfo | None = None
     lagna_overlays: list[GocharLagnaOverlayItem] = Field(default_factory=list)
     event_triggers: list[GocharEventTriggerItem] = Field(default_factory=list)
+    medical_watches: list[GocharMedicalWatchItem] = Field(default_factory=list)
+    remedies: list[GocharRemedyItem] = Field(default_factory=list)
     bnn_event_windows: list[GocharBnnEventWindow] = Field(default_factory=list)
     bnn_yearly_timeline: list[GocharYearlyTimelineItem] = Field(default_factory=list)
     favourable_count: int
@@ -2658,6 +2755,14 @@ class LiveGocharPlanetItem(BaseModel):
     dms_in_sign: str
     speed_deg_per_day: float
     is_retrograde: bool
+    is_combust: bool = False
+    sun_distance_deg: float | None = None
+    dignity: str = ""
+    dignity_bn: str = ""
+    dignity_hi: str = ""
+    kakshya_lord: str = ""
+    kakshya_lord_bn: str = ""
+    kakshya_lord_hi: str = ""
     sign: str
     sign_bn: str
     sign_hi: str
@@ -2666,9 +2771,12 @@ class LiveGocharPlanetItem(BaseModel):
     nakshatra_hi: str
     nakshatra_pada: int
     nakshatra_lord: str
+    nakshatra_lord_bn: str = ""
+    nakshatra_lord_hi: str = ""
     house_from_rashi: int | None = None
     result: Literal["favourable", "obstructed", "unfavourable"] | None = None
     vedha_by: list[str] = Field(default_factory=list)
+    vedha_by_local: list[str] = Field(default_factory=list)
     effect_en: str | None = None
     effect_bn: str | None = None
     effect_hi: str | None = None
@@ -2689,6 +2797,9 @@ class LiveGocharIngressItem(BaseModel):
     is_retrograde: bool
     house_from_rashi: int | None = None
     favourable: bool | None = None
+    murti: str = ""
+    murti_bn: str = ""
+    murti_hi: str = ""
 
 
 class LiveGocharResponse(BaseModel):
@@ -2704,7 +2815,13 @@ class LiveGocharResponse(BaseModel):
     planets: list[LiveGocharPlanetItem]
     chart_planets: list[KundliChartPlanet]
     saturn_status: GocharSaturnStatus | None = None
+    saturn_periods: dict[str, list[GocharSaturnPeriodSpan]] = Field(default_factory=dict)
     ingresses: list[LiveGocharIngressItem] = Field(default_factory=list)
+    retrograde_stations: list[GocharRetrogradeStationItem] = Field(default_factory=list)
+    tara_bala: GocharTaraBalaInfo | None = None
+    remedies: list[GocharRemedyItem] = Field(default_factory=list)
+    chandrashtama: bool = False
+    chandrashtama_note: str = ""
 
 
 
