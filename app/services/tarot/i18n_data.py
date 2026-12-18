@@ -1092,3 +1092,32 @@ GRAHA_REMEDY_I18N: dict[str, dict[str, str]] = {
         "hi": "भगवान गणेश की आराधना करें, श्वान (कुत्ते) को भोजन दें और प्रतिदिन प्रातः ध्यान व गणेश अथर्वशीर्ष का पाठ करें।",
     },
 }
+
+
+def localize_keywords(raw_card: dict[str, Any], raw_keywords: list[str], lang: str, orientation: str) -> list[str]:
+    """Return crisp Bengali/Hindi tags instead of English keywords when lang is bn or hi."""
+    if lang not in ("bn", "hi"):
+        return raw_keywords
+    loc = localize_card_for_response(raw_card, lang, "general", orientation)
+    one_liner = loc.get("one_liner") or ""
+    # Split clean short clauses/phrases for hashtags, plus element & graha
+    parts = [p.strip(" ।.,'\"()") for p in one_liner.replace(" ও ", ",").replace(" व ", ",").split(",") if p.strip(" ।.,'\"()")]
+    suit = raw_card.get("suit")
+    graha = raw_card.get("vedic_graha")
+    graha_tr = {
+        "bn": {"Surya": "সূর্য", "Chandra": "চন্দ্র", "Mangal": "মঙ্গল", "Budha": "বুধ", "Guru": "বৃহস্পতি", "Shukra": "শুক্র", "Shani": "শনি", "Rahu": "রাহু", "Ketu": "কেতু"},
+        "hi": {"Surya": "सूर्य", "Chandra": "चंद्र", "Mangal": "मंगल", "Budha": "बुध", "Guru": "गुरु", "Shukra": "शुक्र", "Shani": "शनि", "Rahu": "राहु", "Ketu": "केतु"},
+    }
+    suit_tr = {
+        "bn": {"wands": "ওয়ান্ডস (অগ্নি)", "cups": "কাপস (জল)", "swords": "সোর্ডস (বায়ু)", "pentacles": "পেন্টাকলস (পৃথিবী)"},
+        "hi": {"wands": "वांड्स (अग्नि)", "cups": "कप्स (जल)", "swords": "स्वॉर्ड्स (वायु)", "pentacles": "पेंटाकल्स (पृथ्वी)"},
+    }
+    tags = [p[:32] for p in parts[:3] if len(p) >= 2]
+    if graha and graha in graha_tr[lang]:
+        tags.append(graha_tr[lang][graha])
+    if suit and suit in suit_tr[lang]:
+        tags.append(suit_tr[lang][suit])
+    elif not suit:
+        tags.append("মেজর আর্খানা" if lang == "bn" else "मेजर आर्काना")
+    return tags or raw_keywords
+

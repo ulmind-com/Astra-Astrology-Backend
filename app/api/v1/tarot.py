@@ -16,6 +16,7 @@ from app.schemas.tarot import (
     TarotDrawRequest,
     TarotDrawResponse,
     TarotHistoryItem,
+    TarotProfileResonanceResponse,
 )
 from app.services.tarot import (
     draw_tarot_spread,
@@ -25,6 +26,7 @@ from app.services.tarot import (
     get_daily_tarot_card,
     get_spread_by_id,
 )
+from app.services.tarot.engine import resolve_user_cosmic_profile
 
 router = APIRouter(prefix="/tarot", tags=["Tarot"])
 
@@ -118,7 +120,17 @@ async def perform_tarot_draw_endpoint(
     """Perform an authentic Tarot reading with astrological harmony, elemental dignities, and Vedic remedy."""
     cost = await prepare_feature_charge("tarot", "Tarot Reading", user)
     try:
-        reading = draw_tarot_spread(payload)
+        effective_payload = payload
+        if user is not None and (not payload.user_moon_sign or not payload.active_dasha_lord):
+            prof = resolve_user_cosmic_profile(user)
+            if prof["has_birth_profile"]:
+                effective_payload = payload.model_copy(
+                    update={
+                        "user_moon_sign": payload.user_moon_sign or prof["moon_sign"],
+                        "active_dasha_lord": payload.active_dasha_lord or prof["mahadasha"],
+                    }
+                )
+        reading = draw_tarot_spread(effective_payload)
         await finalize_feature_charge("tarot", "Tarot Reading", user, cost)
 
         if user is not None:
@@ -179,7 +191,12 @@ async def get_daily_tarot_endpoint(
 ) -> ApiResponse[TarotDrawResponse]:
     """Get the daily divine Tarot guidance card for today or specified date."""
     try:
-        daily_reading = get_daily_tarot_card(payload)
+        effective_payload = payload
+        if user is not None and not payload.moon_sign:
+            prof = resolve_user_cosmic_profile(user)
+            if prof["has_birth_profile"] and prof["moon_sign"]:
+                effective_payload = payload.model_copy(update={"moon_sign": prof["moon_sign"]})
+        daily_reading = get_daily_tarot_card(effective_payload)
         return ApiResponse(
             success=True,
             message="Daily Tarot guidance calculated successfully.",
@@ -190,6 +207,23 @@ async def get_daily_tarot_endpoint(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Daily tarot calculation failed: {str(exc)}",
         )
+
+
+@router.get(
+    "/profile-resonance",
+    response_model=ApiResponse[TarotProfileResonanceResponse],
+    summary="Resolve signed-in user's Moon Sign & active Mahadasha for auto-attunement",
+)
+async def get_profile_resonance_endpoint(
+    user: OptionalUser = None,
+) -> ApiResponse[TarotProfileResonanceResponse]:
+    """Return user's computed Moon Sign & active Vimshottari Mahadasha from saved BirthDetails."""
+    prof = resolve_user_cosmic_profile(user)
+    return ApiResponse(
+        success=True,
+        message="Cosmic resonance resolved.",
+        data=TarotProfileResonanceResponse(**prof),
+    )
 
 
 @router.get(

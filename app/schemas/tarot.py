@@ -88,6 +88,7 @@ class DrawnCardDetail(BaseModel):
     space_element: str | None = None
     court_persona: str | None = None
     affirmation: str | None = None
+    special_signal: str | None = None
     symbols: list[str] = Field(default_factory=list)
     professions: list[str] = Field(default_factory=list)
 
@@ -131,6 +132,17 @@ class TarotDrawResponse(BaseModel):
     court_personas: list[str] = Field(default_factory=list)
     number_planet_resonance: str | None = None
     space_akasha_percentage: int = 0
+    special_signals: list[str] = Field(default_factory=list)
+    detected_moon_sign: str | None = None
+    detected_dasha_lord: str | None = None
+
+
+class TarotProfileResonanceResponse(BaseModel):
+    has_birth_profile: bool = False
+    moon_sign: str | None = None
+    nakshatra: str | None = None
+    mahadasha: str | None = None
+    antardasha: str | None = None
 
 
 class DailyTarotRequest(BaseModel):

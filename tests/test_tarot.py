@@ -280,3 +280,30 @@ def test_pdf_canon_accuracy_and_fixes():
     assert d_en.drawn_cards[0].card.id == d_bn.drawn_cards[0].card.id == d_hi.drawn_cards[0].card.id
     assert d_en.drawn_cards[0].orientation == d_bn.drawn_cards[0].orientation == d_hi.drawn_cards[0].orientation
 
+    # 5. Profile resonance auto-attunement & special PDF life signals + localized keywords
+    from datetime import date as _date
+    from app.services.tarot.engine import resolve_user_cosmic_profile
+
+    class _Birth:
+        date_of_birth = _date(1998, 5, 15)
+        time_of_birth = "10:30"
+        timezone_offset = 5.5
+
+    class _User:
+        birth = _Birth()
+
+    prof = resolve_user_cosmic_profile(_User())
+    assert prof["has_birth_profile"] is True
+    assert prof["moon_sign"] == "Sagittarius"
+    assert prof["nakshatra"] == "Mula"
+    assert prof["mahadasha"] is not None
+
+    sig_res = draw_tarot_spread(TarotDrawRequest(
+        spread_id="past_present_future",
+        category="love",
+        language="bn",
+        selected_indices=[1, 36, 59],
+    ))
+    assert any(not kw.isascii() for kw in sig_res.drawn_cards[0].keywords)
+
+

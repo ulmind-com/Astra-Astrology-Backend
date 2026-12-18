@@ -114,6 +114,151 @@ MAJOR_ARCHETYPE_TAGS: dict[str, dict[str, str]] = {
 }
 
 
+# Special PDF P14 Reversed Archetype overrides
+MAJOR_ARCHETYPE_REVERSED_TAGS: dict[str, dict[str, str]] = {
+    "the_magician": {
+        "en": "CHEATING / ILLUSION RISK CARD (Reversed)",
+        "bn": "প্রতারণা ও বিভ্রম সতর্কতা কার্ড (উল্টো)",
+        "hi": "छल व भ्रम चेतावनी कार्ड (उल्टा)",
+    },
+    "the_high_priestess": {
+        "en": "REPRESSED INTUITION / TRUST CAUTION CARD (Reversed)",
+        "bn": "অন্তর্দৃষ্টি রুদ্ধ ও অবিশ্বাস সতর্কতা কার্ড (উল্টো)",
+        "hi": "अवरुद्ध अंतर्ज्ञान व संदेह कार्ड (उल्टा)",
+    },
+    "the_lovers": {
+        "en": "TRUST & CHOICE FRICTION CARD (Reversed)",
+        "bn": "সম্পর্কে আস্থা ও দ্বিধার পরীক্ষা কার্ড (উল্টো)",
+        "hi": "संबंध व विश्वास परीक्षा कार्ड (उल्टा)",
+    },
+}
+
+# Exact Special Life-Event Flags from Deepali's 109-page PDF (P14-P108)
+# Keys: (card_id, orientation) -> trilingual signal string
+PDF_SPECIAL_LIFE_SIGNALS: dict[tuple[str, str], dict[str, str]] = {
+    ("the_high_priestess", "upright"): {
+        "en": "PDF P15: Fertility & readiness for spiritual Moksha / wishes.",
+        "bn": "PDF P15: উর্বরতা ও আধ্যাত্মিক মোক্ষ/মনোবাঞ্ছা প্রাপ্তির প্রস্তুতি।",
+        "hi": "PDF P15: उर्वरता तथा आध्यात्मिक मोक्ष व इच्छा-पूर्ति की तैयारी।",
+    },
+    ("the_high_priestess", "reversed"): {
+        "en": "PDF P15 Alert: Watch out for deceit/hidden motives and reproductive/hormonal care.",
+        "bn": "PDF P15 সতর্কতা: গোপন প্রতারণা ও প্রজনন/হরমোনাল স্বাস্থ্যের প্রতি যত্ন নিন।",
+        "hi": "PDF P15 सावधानी: गुप्त छल से बचें और प्रजनन/हार्मोनल स्वास्थ्य का ध्यान रखें।",
+    },
+    ("the_empress", "upright"): {
+        "en": "PDF P16: Strong Pregnancy, Fertility & maternal growth indicator.",
+        "bn": "PDF P16: গর্ভধারণ, উর্বরতা ও মাতৃত্ব-সমৃদ্ধির প্রবল শুভ সংকেত।",
+        "hi": "PDF P16: गर्भधारण, संतान सुख और मातृत्व-समृद्धि का प्रबल संकेत।",
+    },
+    ("the_empress", "reversed"): {
+        "en": "PDF P16 Alert: Delayed returns or extra prenatal/maternal care advised.",
+        "bn": "PDF P16 সতর্কতা: ব্যবসা-বিনিয়োগে বিলম্ব বা মাতৃত্ব/গর্ভাবস্থায় বাড়তি যত্ন প্রয়োজন।",
+        "hi": "PDF P16 सावधानी: लाभ में देरी या गर्भावस्था/मातृत्व में अतिरिक्त देखभाल जरूरी।",
+    },
+    ("the_lovers", "upright"): {
+        "en": "PDF P19: Soulmate Alignment, Fertility & Growth.",
+        "bn": "PDF P19: আত্মিক জীবনসঙ্গী (Soulmate) সংযোগ, উর্বরতা ও বৃদ্ধি।",
+        "hi": "PDF P19: सोलमेट मिलन, उर्वरता और आपसी विकास।",
+    },
+    ("the_lovers", "reversed"): {
+        "en": "PDF P19 Alert: Trust & transparency check needed in close bonds.",
+        "bn": "PDF P19 সতর্কতা: সম্পর্কে বিশ্বাস ও স্বচ্ছতার পরীক্ষা প্রয়োজন।",
+        "hi": "PDF P19 सावधानी: रिश्तों में विश्वास और पारदर्शिता की परीक्षा।",
+    },
+    ("wheel_of_fortune", "upright"): {
+        "en": "PDF P23: Akashic Records karmic ledger active; export/import & travel flourish.",
+        "bn": "PDF P23: আকাশিক রেকর্ডস কর্মফল সক্রিয়; রপ্তানি/ভ্রমণ ও হঠাৎ সৌভাগ্যে উন্নতি।",
+        "hi": "PDF P23: आकाशिक रिकॉर्ड्स का कर्मफल सक्रिय; व्यापार व यात्रा में भाग्य वृद्धि।",
+    },
+    ("the_sun", "upright"): {
+        "en": "PDF P32: Pregnancy, Marriage Harmony & Business Breakthrough.",
+        "bn": "PDF P32: সন্তানসুখ, বিবাহ-মিলন ও ব্যবসায়িক শীর্ষ সাফল্য।",
+        "hi": "PDF P32: संतान सुख, विवाह सामंजस्य और व्यापारिक शीर्ष सफलता।",
+    },
+    ("judgement", "upright"): {
+        "en": "PDF P33: 7 Solar Rays Awakening 7 Chakras — Karmic Rebirth.",
+        "bn": "PDF P33: সূর্যের ৭ রশ্মিতে ৭ চক্রের জাগরণ ও কার্মিক নবজন্ম।",
+        "hi": "PDF P33: सात किरणों से सप्त चक्र जागरण व कार्मिक पुनर्जन्म।",
+    },
+    ("ace_of_wands", "upright"): {
+        "en": "PDF P42-43: Male fertility, new venture, new house & bold beginning.",
+        "bn": "PDF P42-43: পুরুষালি উর্বরতা, নতুন কর্মসংস্থান, গৃহ বা প্রকল্প সূচনা।",
+        "hi": "PDF P42-43: पुरुष उर्वरता, नई नौकरी, नया घर और साहसी आरंभ।",
+    },
+    ("four_of_wands", "upright"): {
+        "en": "PDF P46: Akashic record access, homecoming & wedding celebration.",
+        "bn": "PDF P46: আকাশিক প্রজ্ঞা, গৃহপ্রবেশ ও বিবাহ/পারিবারিক উৎসব।",
+        "hi": "PDF P46: आकाशिक ज्ञान, गृह प्रवेश और मांगलिक विवाह उत्सव।",
+    },
+    ("seven_of_wands", "upright"): {
+        "en": "PDF P49: The Teacher / Lecturing & Standing Strong card.",
+        "bn": "PDF P49: শিক্ষকতা, প্রভাষকতা ও নিজ অবস্থানে দৃঢ় থাকার কার্ড।",
+        "hi": "PDF P49: शिक्षण, मार्गदर्शन व अपने अधिकार पर अटल रहने का कार्ड।",
+    },
+    ("eight_of_wands", "upright"): {
+        "en": "PDF P50: Pure Communication & Travel Card (no figure = wholly your story).",
+        "bn": "PDF P50: দ্রুত যোগাযোগ ও ভ্রমণের কার্ড (কার্ডে কোনো ব্যক্তি নেই — সম্পূর্ণ আপনার গল্প)।",
+        "hi": "PDF P50: त्वरित संवाद व यात्रा कार्ड (चित्र में कोई व्यक्ति नहीं — यह पूर्णतः आपकी स्थिति है)।",
+    },
+    ("ace_of_cups", "upright"): {
+        "en": "PDF P60-61: Card of Pregnancy / Conception, Soul Star Chakra & Akashic guidance.",
+        "bn": "PDF P60-61: গর্ভধারণ/সন্তানযোগ, সোল-স্টার চক্র ও আকাশিক অন্তর্দৃষ্টির প্রবল সংকেত।",
+        "hi": "PDF P60-61: गर्भधारण/संतान योग, क्राउन चक्र व आकाशिक मार्गदर्शन का प्रबल संकेत।",
+    },
+    ("two_of_cups", "upright"): {
+        "en": "PDF P62: Soulmate & Sacred Partnership Card.",
+        "bn": "PDF P62: আত্মিক জীবনসঙ্গী (Soulmate) ও পবিত্র অংশীদারিত্বের কার্ড।",
+        "hi": "PDF P62: सोलमेट व पवित्र साझेदारी का कार्ड।",
+    },
+    ("nine_of_cups", "upright"): {
+        "en": "PDF P69: The Ultimate Wish Fulfilment Card.",
+        "bn": "PDF P69: চূড়ান্ত মনোবাঞ্ছা পূরণের ('উইশ কার্ড') শুভ সংকেত।",
+        "hi": "PDF P69: परम मनोकामना पूर्ति ('विश कार्ड') का संकेत।",
+    },
+    ("ten_of_cups", "upright"): {
+        "en": "PDF P70: Pregnancy, Family Bliss & Happy Marriage.",
+        "bn": "PDF P70: সন্তানলাভ, পারিবারিক আনন্দ ও সুখী দাম্পত্য জীবন।",
+        "hi": "PDF P70: संतान योग, पारिवारिक सुख और सुखी वैवाहिक जीवन।",
+    },
+    ("ten_of_swords", "upright"): {
+        "en": "PDF P87: 10 Swords act as Acupuncture Needles — Systematic Chakra Cleansing & Dawn Rebirth.",
+        "bn": "PDF P87: দশটি তলোয়ার যেন আকুপাংচার সুচ — পূর্ণ চক্র-শুদ্ধি ও কষ্ট শেষে ভোরের সূর্যোদয়।",
+        "hi": "PDF P87: दस तलवारें एक्यूपंक्चर सुई की भाँति चक्र-शुद्धि व कष्टों के बाद नए सवेरे का प्रतीक हैं।",
+    },
+    ("four_of_pentacles", "upright"): {
+        "en": "PDF P98 Alert: Guard against Heart/Crown Chakra blockage via generosity & movement.",
+        "bn": "PDF P98 সতর্কতা: হৃদয় ও সহস্রার চক্রের জড়তা কাটাতে উদারতা ও দান চর্চা করুন।",
+        "hi": "PDF P98 सावधानी: हृदय व सहस्रार चक्र के अवरोध दूर करने हेतु उदारता व दान अपनाएँ।",
+    },
+    ("seven_of_pentacles", "upright"): {
+        "en": "PDF P101: Card of Long-Term Investment & Patient Harvest.",
+        "bn": "PDF P101: দীর্ঘমেয়াদি বিনিয়োগ ও ধৈর্যশীল সাফল্যের কার্ড।",
+        "hi": "PDF P101: दीर्घकालिक निवेश और धैर्यपूर्ण लाभ का कार्ड।",
+    },
+    ("eight_of_pentacles", "upright"): {
+        "en": "PDF P102: Card of Craftsmen & Dedicated Hardwork.",
+        "bn": "PDF P102: নিখুঁত শিল্পদক্ষতা ও একনিষ্ঠ পরিশ্রমের কার্ড।",
+        "hi": "PDF P102: समर्पित परिश्रम और कौशल-सिद्धि का कार्ड।",
+    },
+}
+
+
+def get_card_archetype_tag(card_id: str, orientation: str, lang: str) -> str | None:
+    if orientation == "reversed" and card_id in MAJOR_ARCHETYPE_REVERSED_TAGS:
+        return MAJOR_ARCHETYPE_REVERSED_TAGS[card_id].get(lang, MAJOR_ARCHETYPE_REVERSED_TAGS[card_id]["en"])
+    if card_id in MAJOR_ARCHETYPE_TAGS:
+        return MAJOR_ARCHETYPE_TAGS[card_id].get(lang, MAJOR_ARCHETYPE_TAGS[card_id]["en"])
+    return None
+
+
+def get_card_special_signal(card_id: str, orientation: str, lang: str) -> str | None:
+    sig = PDF_SPECIAL_LIFE_SIGNALS.get((card_id, orientation))
+    if sig:
+        return sig.get(lang, sig["en"])
+    return None
+
+
 def get_space_element_label(card_dict: dict[str, Any], lang: str) -> str:
     """Major Arcana carries 5th Akasha/Space element alongside primary element (PDF P13-34)."""
     elem = card_dict.get("element", "Earth")

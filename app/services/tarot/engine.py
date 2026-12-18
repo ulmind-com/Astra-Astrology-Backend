@@ -31,7 +31,7 @@ from app.schemas.tarot import (
     TarotDrawResponse,
 )
 from app.services.tarot.cards_data import ALL_TAROT_CARDS, TAROT_DECK_BY_ID
-from app.services.tarot.i18n_data import localize_card_for_response
+from app.services.tarot.i18n_data import localize_card_for_response, localize_keywords
 from app.services.tarot.pdf_canon import (
     COURT_PERSONA_I18N,
     ELEMENT_RELATIONSHIPS_I18N,
@@ -40,6 +40,8 @@ from app.services.tarot.pdf_canon import (
     _extract_root_number,
     compute_spread_verdict_and_timing,
     detect_spread_patterns,
+    get_card_archetype_tag,
+    get_card_special_signal,
     get_space_element_label,
     normalize_dasha_lord,
     normalize_moon_sign,
@@ -508,6 +510,9 @@ def draw_tarot_spread(request: TarotDrawRequest) -> TarotDrawResponse:
         card_schema = _enrich_card_schema(raw_card, lang=lang)
         yn_label, yn_pol = resolve_card_yes_no(raw_card, orientation)
         clean_window = _clean_timing_window(raw_card)
+        arch_tag = get_card_archetype_tag(raw_card["id"], orientation, lang)
+        sp_signal = get_card_special_signal(raw_card["id"], orientation, lang)
+        loc_keywords = localize_keywords(raw_card, interp_data.get("keywords", []), lang, orientation)
 
         drawn_cards_details.append(
             DrawnCardDetail(
@@ -518,7 +523,7 @@ def draw_tarot_spread(request: TarotDrawRequest) -> TarotDrawResponse:
                 card=card_schema,
                 orientation=orientation,
                 relevant_interpretation=relevant_interp,
-                keywords=interp_data.get("keywords", []),
+                keywords=loc_keywords,
                 advice=advice,
                 numerology=card_schema.numerology,
                 timing_window=clean_window,
@@ -527,10 +532,11 @@ def draw_tarot_spread(request: TarotDrawRequest) -> TarotDrawResponse:
                 yes_no=yn_label,
                 yes_no_polarity=yn_pol,
                 one_liner=loc["one_liner"],
-                archetype_tag=card_schema.archetype_tag,
+                archetype_tag=arch_tag,
                 space_element=card_schema.space_element,
                 court_persona=card_schema.court_persona,
                 affirmation=loc["affirmation"],
+                special_signal=sp_signal,
                 symbols=loc["symbols"],
                 professions=loc["professions"],
             )
@@ -749,6 +755,8 @@ def draw_tarot_spread(request: TarotDrawRequest) -> TarotDrawResponse:
     draw_id = uuid.uuid4().hex[:12]
     now_iso = datetime.now(timezone.utc).isoformat()
 
+    special_signals = [d.special_signal for d in drawn_cards_details if d.special_signal]
+
     return TarotDrawResponse(
         draw_id=draw_id,
         timestamp=now_iso,
@@ -775,7 +783,83 @@ def draw_tarot_spread(request: TarotDrawRequest) -> TarotDrawResponse:
         court_personas=court_personas,
         number_planet_resonance=number_planet_res,
         space_akasha_percentage=major_ratio,
+        special_signals=special_signals,
+        detected_moon_sign=request.user_moon_sign,
+        detected_dasha_lord=request.active_dasha_lord,
     )
+
+
+def resolve_user_cosmic_profile(user: Any) -> dict[str, Any]:
+    """Compute Moon Sign (Rashi) & live Mahadasha/Antardasha from a user's saved BirthDetails."""
+    result: dict[str, Any] = {
+        "has_birth_profile": False,
+        "moon_sign": None,
+        "nakshatra": None,
+        "mahadasha": None,
+        "antardasha": None,
+    }
+    birth = getattr(user, "birth", None) if user is not None else None
+    dob = getattr(birth, "date_of_birth", None)
+    if dob is None:
+        return result
+
+    try:
+        from datetime import timedelta
+        from app.services.astrology.ephemeris import swe
+        from app.services.astrology.calculator import NAKSHATRAS_DATA, RASHIS_DATA, _nak_of, _sign_of
+        from app.services.astrology.dasha_calculator import running_vimshottari
+
+        if swe is None:
+            return result
+
+        hour, minute = 12, 0
+        raw_time = getattr(birth, "time_of_birth", None)
+        if raw_time and ":" in raw_time:
+            parts = raw_time.split(":")
+            hour = int(parts[0])
+            minute = int(parts[1])
+
+        tz_offset = getattr(birth, "timezone_offset", None)
+        if tz_offset is None:
+            tz_offset = 5.5
+
+        local_dt = datetime(dob.year, dob.month, dob.day, hour, minute, tzinfo=timezone.utc)
+        utc_dt = local_dt - timedelta(hours=float(tz_offset))
+
+        ut_hour = utc_dt.hour + utc_dt.minute / 60.0
+        jd_ut = swe.julday(utc_dt.year, utc_dt.month, utc_dt.day, ut_hour)
+
+        swe.set_sid_mode(swe.SIDM_LAHIRI)
+        try:
+            moon_res, _ = swe.calc_ut(jd_ut, swe.MOON, swe.FLG_SIDEREAL | swe.FLG_SPEED)
+            moon_lon = moon_res[0] % 360.0
+        finally:
+            swe.set_sid_mode(swe.SIDM_LAHIRI)
+
+        rashi_idx = _sign_of(moon_lon)
+        nak_idx, _, _ = _nak_of(moon_lon)
+        rashi_name = RASHIS_DATA[rashi_idx]["name_en"]
+        nak_name = NAKSHATRAS_DATA[nak_idx]["name"]
+
+        running = running_vimshottari(birth_dt=utc_dt, moon_longitude=moon_lon)
+        dasha_lord_map = {
+            "Sun": "Surya", "Moon": "Chandra", "Mars": "Mangal",
+            "Mercury": "Budha", "Jupiter": "Guru", "Venus": "Shukra",
+            "Saturn": "Shani", "Rahu": "Rahu", "Ketu": "Ketu",
+        }
+        maha = dasha_lord_map.get(running.mahadasha, running.mahadasha)
+        antar = dasha_lord_map.get(running.antardasha, running.antardasha)
+
+        result.update({
+            "has_birth_profile": True,
+            "moon_sign": rashi_name,
+            "nakshatra": nak_name,
+            "mahadasha": maha,
+            "antardasha": antar,
+        })
+    except Exception:
+        pass
+    return result
 
 
 def get_daily_tarot_card(request: DailyTarotRequest) -> TarotDrawResponse:
