@@ -1738,6 +1738,29 @@ def build_multilingual_kundli_pdf(
               {''.join(bi_rows)}
             </table>
             """)
+        kak_sched = gochar.get("kakshya_schedule", [])
+        if kak_sched:
+            ks_rows_html = []
+            for ks in kak_sched[:7]:
+                slots_txt = " · ".join(
+                    f"{'[' if sl.get('is_current') else ''}{_esc(sl.get('lord_local', sl.get('lord', '')))}:{'✓' if sl.get('has_bindu') else '·'}{']' if sl.get('is_current') else ''}"
+                    for sl in (ks.get("slots") or [])
+                )
+                cur_b = ("বিন্দু" if is_bn else "बिंदु") if ks.get("current_has_bindu") else ("০" if is_bn else "0")
+                ks_rows_html.append(
+                    f"<tr><td><b>{_esc(ks.get('planet_local', ''))}</b><br/><small>{_esc(ks.get('sign_local', ''))} {ks.get('degree_in_sign', '')}°</small></td>"
+                    f"<td>{_esc(ks.get('current_kakshya_lord', ''))} ({cur_b})</td>"
+                    f"<td class='left'>{slots_txt}</td></tr>"
+                )
+            _queue_html(f"""
+            <h2 class="ph">{'অষ্টকবর্গ কক্ষ্যা ৮-স্লট সময়সূচি (৩.৭৫° সূক্ষ্ম গোচর)' if is_bn else 'अष्टकवर्ग कक्ष्या ८-स्लॉट सारणी (३.७५° सूक्ष्म गोचर)'}</h2>
+            <table>
+              <tr><th>{'গ্রহ ও রাশি' if is_bn else 'ग्रह व राशि'}</th>
+                  <th>{'বর্তমান কক্ষ্যা' if is_bn else 'वर्तमान कक्ष्या'}</th>
+                  <th>{'৮-স্লট বিন্দু অবস্থা' if is_bn else '८-स्लॉट बिंदु स्थिति'}</th></tr>
+              {''.join(ks_rows_html)}
+            </table>
+            """)
         med_watches = gochar.get("medical_watches", [])
         rem_items = gochar.get("remedies", [])
         if med_watches or rem_items:

@@ -2803,6 +2803,37 @@ def generate_comprehensive_kundli_pdf(
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
             ]))
             story.append(t_ni)
+        kak_sched_en = gochar_d.get("kakshya_schedule", [])
+        if kak_sched_en:
+            story.append(Spacer(1, 8))
+            story.append(Paragraph(
+                "PRASTARA KAKSHYA 8-SLOT TRANSIT SCHEDULE (3.75° SUB-WINDOWS)",
+                ParagraphStyle("KakSchedH", parent=body_text, fontName="Helvetica-Bold", fontSize=9.5, textColor=NAVY_PRIMARY, spaceAfter=4),
+            ))
+            ks_rows = [[
+                Paragraph("Planet (Sign &amp; Deg)", table_header),
+                Paragraph("Current Kakshya", table_header),
+                Paragraph("8-Slot Bindu Map (Sat..Asc)", table_header),
+            ]]
+            for ks in kak_sched_en[:7]:
+                slot_str = " | ".join(
+                    f"{'[' if s.get('is_current') else ''}{s.get('lord_local', s.get('lord', ''))[:3]}:{'Y' if s.get('has_bindu') else 'N'}{']' if s.get('is_current') else ''}"
+                    for s in (ks.get("slots") or [])
+                )
+                ks_rows.append([
+                    Paragraph(f"<b>{_xml_escape(str(ks.get('planet_local', '')))}</b><br/><i>{_xml_escape(str(ks.get('sign_local', '')))} {ks.get('degree_in_sign', '')}°</i>", table_cell_bold),
+                    Paragraph(f"{_xml_escape(str(ks.get('current_kakshya_lord', '')))} ({'Bindu' if ks.get('current_has_bindu') else '0 Bindu'})", table_cell),
+                    Paragraph(_xml_escape(slot_str), table_cell_left),
+                ])
+            t_ks = Table(ks_rows, colWidths=[115, 115, 290], repeatRows=1)
+            t_ks.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
+                ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+                ("TOPPADDING", (0, 0), (-1, -1), 3),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ]))
+            story.append(t_ks)
         med_en = gochar_d.get("medical_watches", [])
         rem_en = gochar_d.get("remedies", [])
         if med_en or rem_en:

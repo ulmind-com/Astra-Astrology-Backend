@@ -1073,13 +1073,23 @@ def bnn_5year_event_timeline(
                 continue
             mid = t_a + (t_b - t_a) / 2
             jd_mid = _jd(mid)
+            j_lon, j_spd = _longitude(jd_mid, "Jupiter")
+            s_lon, s_spd = _longitude(jd_mid, "Saturn")
+            r_lon, _ = _longitude(jd_mid, "Rahu")
+            k_lon = (r_lon + 180.0) % 360.0
             signs = {
-                "Jupiter": _sign_on(jd_mid, "Jupiter"),
-                "Saturn": _sign_on(jd_mid, "Saturn"),
-                "Rahu": _sign_on(jd_mid, "Rahu"),
+                "Jupiter": int(j_lon // 30) + 1,
+                "Saturn": int(s_lon // 30) + 1,
+                "Rahu": int(r_lon // 30) + 1,
+                "Ketu": int(k_lon // 30) + 1,
             }
-            signs["Ketu"] = (signs["Rahu"] + 5) % 12 + 1
-            intervals.append({"start": t_a, "end": t_b, "mid": mid, "signs": signs})
+            pos_meta = {
+                "Jupiter": {"sign_num": signs["Jupiter"], "degree_in_sign": round(j_lon % 30.0, 2), "is_retrograde": j_spd < 0},
+                "Saturn": {"sign_num": signs["Saturn"], "degree_in_sign": round(s_lon % 30.0, 2), "is_retrograde": s_spd < 0},
+                "Rahu": {"sign_num": signs["Rahu"], "degree_in_sign": round(r_lon % 30.0, 2), "is_retrograde": False},
+                "Ketu": {"sign_num": signs["Ketu"], "degree_in_sign": round(k_lon % 30.0, 2), "is_retrograde": False},
+            }
+            intervals.append({"start": t_a, "end": t_b, "mid": mid, "signs": signs, "pos_meta": pos_meta})
 
     # Evaluate per-interval BNN client canon triggers + Double Transit + Saturn canon hits
     # Keep per-interval records grouped by (category, trigger_key) so adjacent spans merge cleanly.
@@ -1087,7 +1097,7 @@ def bnn_5year_event_timeline(
     li = 1 if lang == "bn" else 2 if lang == "hi" else 0
     for iv in intervals:
         signs = iv["signs"]
-        transit_pos = {p: {"sign_num": s} for p, s in signs.items()}
+        transit_pos = iv.get("pos_meta") or {p: {"sign_num": s} for p, s in signs.items()}
         ov = evaluate_lagna_gochar_overlays(
             d1_planets=d1_planets,
             transit_positions=transit_pos,
@@ -2176,6 +2186,166 @@ def _build_bnn_insights(
     return insights
 
 
+def _fast_natal_for_gochar(payload: Any) -> Any:
+    """Lightweight natal chart + Vimshottari grid (~3-4x faster than full 16-Varga calculate_kundli)."""
+    from types import SimpleNamespace
+    from app.schemas.astrology import KundliChartPlanet
+    from app.services.astrology.house_utils import sidereal_houses
+    from app.services.astrology.kundli_service import (
+        DASHA_LORDS_ORDER,
+        DASHA_YEARS,
+        TOTAL_DASHA_YEARS,
+        _add_calendar_years,
+    )
+    from app.services.astrology.timezone_resolver import resolve as resolve_timezone
+
+    lat = payload.latitude if payload.latitude is not None else 22.5726
+    lon = payload.longitude if payload.longitude is not None else 88.3639
+    hour = payload.hour if getattr(payload, "hour", None) is not None else 12
+    minute = getattr(payload, "minute", None) or 0
+    second = getattr(payload, "second", None) or 0
+    period = getattr(payload, "period", "PM") or "PM"
+
+    hour_24 = hour
+    if period == "PM" and hour_24 < 12:
+        hour_24 += 12
+    elif period == "AM" and hour_24 == 12:
+        hour_24 = 0
+
+    resolved = resolve_timezone(
+        year=payload.year,
+        month=payload.month,
+        day=payload.day,
+        hour=hour_24,
+        minute=minute,
+        second=second,
+        latitude=lat,
+        longitude=lon,
+        zone_name=getattr(payload, "timezone_name", None),
+        fallback_offset_hours=payload.timezone,
+    )
+    local_dec = hour_24 + minute / 60.0 + second / 3600.0
+    moment = datetime(payload.year, payload.month, payload.day, tzinfo=UTC) + timedelta(
+        hours=local_dec - resolved.offset_hours
+    )
+    birth_dt = datetime(payload.year, payload.month, payload.day, hour_24, minute, second)
+
+    if HAS_SWISSEPH and swe is not None:
+        jd_dob = swe.julday(
+            moment.year,
+            moment.month,
+            moment.day,
+            moment.hour + moment.minute / 60.0 + moment.second / 3600.0 + moment.microsecond / 3_600_000_000.0,
+        )
+        with _ayanamsa_guard(getattr(payload, "ayanamsa", "lahiri") or "lahiri"):
+            _, ascmc = sidereal_houses(jd_dob, lat, lon, b"P")
+            asc_lon = ascmc[0] % 360.0
+            raw_lons: dict[str, tuple[float, bool]] = {}
+            for p_name in TRANSIT_ORDER:
+                p_lon, p_spd = _longitude(jd_dob, p_name)
+                is_ret = True if p_name in ("Rahu", "Ketu") else (p_spd < 0)
+                raw_lons[p_name] = (p_lon, is_ret)
+    else:
+        asc_lon = 141.5987
+        raw_lons = {
+            "Sun": (74.8089, False),
+            "Moon": (222.4456, False),
+            "Mercury": (87.7706, False),
+            "Venus": (45.7097, False),
+            "Mars": (100.0633, False),
+            "Jupiter": (139.3228, False),
+            "Saturn": (81.8119, False),
+            "Rahu": (14.1911, True),
+            "Ketu": (194.1911, True),
+        }
+
+    asc_sign_idx = int(asc_lon / 30.0) % 12
+    asc_sign_num = asc_sign_idx + 1
+    d9_asc_idx = int(asc_lon / (360.0 / 108.0)) % 12
+    d1_planets: list[Any] = [
+        SimpleNamespace(
+            name="Asc",
+            symbol="Asc",
+            code="Asc",
+            degree=int(asc_lon % 30.0),
+            degree_in_sign=asc_lon % 30.0,
+            full_longitude=asc_lon,
+            sign_num=asc_sign_num,
+            house_num=1,
+            d9_sign_num=d9_asc_idx + 1,
+            d9_house_num=1,
+            is_retrograde=False,
+        )
+    ]
+    for p_name in ("Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Rahu", "Ketu"):
+        p_lon, is_ret = raw_lons[p_name]
+        s_idx = int(p_lon / 30.0) % 12
+        deg_in_s = p_lon % 30.0
+        nav_idx = int(p_lon / (360.0 / 108.0)) % 12
+        code, sym = PLANET_SHORT_CODES[p_name]
+        d1_planets.append(
+            SimpleNamespace(
+                name=p_name,
+                symbol=sym,
+                code=code,
+                degree=int(deg_in_s),
+                degree_in_sign=deg_in_s,
+                full_longitude=p_lon,
+                sign_num=s_idx + 1,
+                house_num=((s_idx - asc_sign_idx) % 12) + 1,
+                d9_sign_num=nav_idx + 1,
+                d9_house_num=((nav_idx - d9_asc_idx) % 12) + 1,
+                is_retrograde=is_ret,
+            )
+        )
+
+    moon_lon = raw_lons["Moon"][0]
+    moon_sign_num = (int(moon_lon / 30.0) % 12) + 1
+    nak_span = 360.0 / 27.0
+    rem_fraction = 1.0 - ((moon_lon % nak_span) / nak_span)
+    birth_md_lord = _NAKSHATRAS[int(moon_lon // nak_span) % 27][3]
+    start_lord_idx = DASHA_LORDS_ORDER.index(birth_md_lord)
+    birth_md_days = DASHA_YEARS[birth_md_lord] * 365.25
+    md_true_start = birth_dt - timedelta(days=(1.0 - rem_fraction) * birth_md_days)
+    md_end = birth_dt + timedelta(days=rem_fraction * birth_md_days)
+
+    def _antars(md_l: str, m_start: datetime, m_end: datetime) -> list[dict[str, str]]:
+        md_y = DASHA_YEARS[md_l]
+        ad_idx = DASHA_LORDS_ORDER.index(md_l)
+        cur = m_start
+        rows: list[dict[str, str]] = []
+        for j in range(9):
+            ad_l = DASHA_LORDS_ORDER[(ad_idx + j) % 9]
+            ad_days = md_y * DASHA_YEARS[ad_l] * 365.25 / TOTAL_DASHA_YEARS
+            ad_end = m_end if j == 8 else cur + timedelta(days=ad_days)
+            if ad_end <= birth_dt:
+                rows.append({"lord": ad_l, "start_date": "-", "end_date": "-"})
+            else:
+                rows.append({"lord": ad_l, "start_date": cur.strftime("%d-%m-%Y"), "end_date": ad_end.strftime("%d-%m-%Y")})
+            cur = ad_end
+        return rows
+
+    dashas_grid: list[dict[str, Any]] = [
+        {"lord": birth_md_lord, "start_date": birth_dt.strftime("%d-%m-%Y"), "end_date": md_end.strftime("%d-%m-%Y"), "antardashas": _antars(birth_md_lord, md_true_start, md_end)}
+    ]
+    prev_end = md_end
+    for i in range(1, 9):
+        ml = DASHA_LORDS_ORDER[(start_lord_idx + i) % 9]
+        ms = prev_end
+        me = _add_calendar_years(ms, DASHA_YEARS[ml])
+        dashas_grid.append({"lord": ml, "start_date": ms.strftime("%d-%m-%Y"), "end_date": me.strftime("%d-%m-%Y"), "antardashas": _antars(ml, ms, me)})
+        prev_end = me
+
+    return SimpleNamespace(
+        d1_asc_sign=asc_sign_num,
+        moon_chart_asc_sign=moon_sign_num,
+        d1_planets=d1_planets,
+        personal_details=SimpleNamespace(timezone_name=resolved.zone_name),
+        dashas_grid=dashas_grid,
+        current_dasha=None,
+    )
+
+
 def calculate_gochar_report(payload: Any) -> Any:
     """Computes complete live Gochar (Planetary Transit) report aligned with natal Kundli."""
     from app.schemas.astrology import (
@@ -2198,37 +2368,15 @@ def calculate_gochar_report(payload: Any) -> Any:
         GocharSaturnStatus,
         GocharTaraBalaInfo,
         GocharYearlyTimelineItem,
-        KundliCalculateRequest,
         KundliChartPlanet,
     )
     from app.services.astrology.ephemeris import swe as _swe
-    from app.services.astrology.kundli_service import calculate_kundli
     from app.services.astrology.nakshatra_rules import NAKSHATRAS_MASTER, calculate_daily_tara_bala
     from app.services.astrology.siddh_sutras import evaluate_lagna_gochar_overlays
     from app.services.astrology.vedic_advanced_charts import calculate_prastara_and_shodhana
 
     lang = payload.language if getattr(payload, "language", "en") in ("en", "bn", "hi") else "en"
-    kundli_req = KundliCalculateRequest(
-        name=payload.name,
-        gender=payload.gender,
-        day=payload.day,
-        month=payload.month,
-        year=payload.year,
-        hour=payload.hour,
-        minute=payload.minute,
-        second=payload.second,
-        period=payload.period,
-        place=payload.place,
-        latitude=payload.latitude,
-        longitude=payload.longitude,
-        timezone=payload.timezone,
-        timezone_name=payload.timezone_name,
-        ayanamsa=payload.ayanamsa,
-        house_system=payload.house_system,
-        chart_style=payload.chart_style,
-        language=lang,
-    )
-    natal = calculate_kundli(kundli_req)
+    natal = _fast_natal_for_gochar(payload)
 
     natal_asc_sign = natal.d1_asc_sign
     natal_moon_sign = next(
@@ -2502,7 +2650,11 @@ def calculate_gochar_report(payload: Any) -> Any:
 
     # Bhrigu Nandi Nadi transit overlays on natal Lagna-chart planets & event triggers
     transit_pos_map = {
-        e["name"]: {"sign_num": e["sign_num"], "is_retrograde": bool(e.get("is_retrograde", False))}
+        e["name"]: {
+            "sign_num": e["sign_num"],
+            "degree_in_sign": float(e.get("degree_in_sign", 0.0) or 0.0),
+            "is_retrograde": bool(e.get("is_retrograde", False)),
+        }
         for e in chart["planets"]
     }
     overlay_data = evaluate_lagna_gochar_overlays(

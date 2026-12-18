@@ -1637,6 +1637,8 @@ class GocharLagnaOverlayItem(BaseModel):
     strength: str = ""  # "strong" | "moderate" | "mild"
     strength_label: str = ""
     source: str = ""  # "client_canon" | "bnn"
+    degree_orb: float | None = None
+    exact_degree: bool = False
 
 
 class GocharEventTriggerItem(BaseModel):

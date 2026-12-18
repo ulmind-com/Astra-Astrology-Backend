@@ -1551,6 +1551,7 @@ def evaluate_lagna_gochar_overlays(
         return value if 1 <= value <= 12 else 0
 
     natal: dict[str, int] = {}
+    natal_deg: dict[str, float] = {}
     natal_retro: set[str] = set()
     asc_sign = 0
     for p in d1_planets:
@@ -1565,10 +1566,26 @@ def evaluate_lagna_gochar_overlays(
             asc_sign = s_num
         elif name in NATAL_PLANETS:
             natal[name] = s_num
+            deg_v = getattr(p, "degree_in_sign", None)
+            if deg_v is None:
+                deg_v = getattr(p, "degree", None)
+            if deg_v is not None:
+                try:
+                    natal_deg[name] = float(deg_v) % 30.0
+                except (TypeError, ValueError):
+                    pass
             if bool(getattr(p, "is_retrograde", False)):
                 natal_retro.add(name)
 
     t_sign = {name: transit_sign(name) for name in PLANET_LOCAL}
+    t_deg: dict[str, float] = {}
+    for name in PLANET_LOCAL:
+        dv = (transit_positions.get(name) or {}).get("degree_in_sign")
+        if dv is not None:
+            try:
+                t_deg[name] = float(dv) % 30.0
+            except (TypeError, ValueError):
+                pass
     t_retro = {
         name: bool((transit_positions.get(name) or {}).get("is_retrograde", False))
         for name in PLANET_LOCAL
@@ -1595,6 +1612,19 @@ def evaluate_lagna_gochar_overlays(
                 continue
             code, strength, label, _ = BNN_RELATIONS[distance]
             effect, source = _overlay_effect(transit, natal_planet, distance, sex, lang)
+            deg_orb: float | None = None
+            exact_deg = False
+            if transit in t_deg and natal_planet in natal_deg:
+                deg_orb = round(abs(t_deg[transit] - natal_deg[natal_planet]), 1)
+                exact_deg = deg_orb <= 5.0
+                if exact_deg:
+                    orb_badge = _pick(
+                        lang,
+                        f" [Exact degree resonance ±{deg_orb:.1f}°]",
+                        f" [সঠিক ডিগ্রি যোগ ±{deg_orb:.1f}°]",
+                        f" [सटीक अंश योग ±{deg_orb:.1f}°]",
+                    )
+                    effect = f"{effect}{orb_badge}"
             per_planet[transit].append({
                 "transit_planet": transit,
                 "natal_planet": natal_planet,
@@ -1605,6 +1635,8 @@ def evaluate_lagna_gochar_overlays(
                 "strength_label": _pick(lang, *STRENGTH_LOCAL[strength]),
                 "source": source,
                 "effect": effect,
+                "degree_orb": deg_orb,
+                "exact_degree": exact_deg,
             })
 
     transit_rank = {t: i for i, t in enumerate(TRANSIT_PLANETS)}
@@ -1643,6 +1675,9 @@ def evaluate_lagna_gochar_overlays(
     def rel_tag(distance: int) -> str:
         return BNN_RELATIONS[distance][0]
 
+    def rel_tag_loc(distance: int) -> str:
+        return _pick(lang, *BNN_RELATIONS[distance][2])
+
     jup = t_sign["Jupiter"]
 
     # Marriage: Jupiter over natal Venus (man) / natal Mars (woman), incl. trine & 1/7.
@@ -1650,16 +1685,17 @@ def evaluate_lagna_gochar_overlays(
     for target in marriage_targets:
         d = link("Jupiter", target, MARRIAGE_RELATIONS)
         if d:
+            rl = rel_tag_loc(d)
             add_event(
                 "marriage",
                 ("Marriage / Relationship", "বিবাহ ও সম্পর্ক", "विवाह एवं संबंध"),
                 f"Jupiter -> Natal {target} ({rel_tag(d)})",
                 (
-                    f"Jupiter is transiting natal {target} ({rel_tag(d)}), the classic window for "
+                    f"Jupiter is transiting natal {target} ({rl}), the classic window for "
                     "marriage or a committed relationship.",
-                    f"গোচরের বৃহস্পতি জন্মকালীন {PLANET_BN_GENITIVE[target]} ওপর ({rel_tag(d)}); "
+                    f"গোচরের বৃহস্পতি জন্মকালীন {PLANET_BN_GENITIVE[target]} ওপর ({rl}); "
                     "বিবাহ বা স্থায়ী সম্পর্কের যোগ সক্রিয়।",
-                    f"गोचर का गुरु जन्मकालीन {_pick('hi', *PLANET_LOCAL[target])} पर ({rel_tag(d)}); "
+                    f"गोचर का गुरु जन्मकालीन {_pick('hi', *PLANET_LOCAL[target])} पर ({rl}); "
                     "विवाह या स्थायी संबंध का योग सक्रिय है।",
                 ),
             )
