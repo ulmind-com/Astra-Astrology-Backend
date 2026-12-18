@@ -130,17 +130,31 @@ def analyse(payload: KundliCalculateRequest, language: str = "bn") -> AstroVastu
         ), lang)
 
     md = ad = ""
+    lagna_lord = bhagya_lord = ""
+    sign_ruler = {
+        1: "Mars", 2: "Venus", 3: "Mercury", 4: "Moon",
+        5: "Sun", 6: "Mercury", 7: "Venus", 8: "Mars",
+        9: "Jupiter", 10: "Saturn", 11: "Saturn", 12: "Jupiter",
+    }
+    asc_sn = getattr(k, "asc_sign_num", None)
+    if isinstance(asc_sn, int) and 1 <= asc_sn <= 12:
+        lagna_lord = sign_ruler[asc_sn]
+        bhagya_sign = ((asc_sn - 1 + 8) % 12) + 1
+        bhagya_lord = sign_ruler[bhagya_sign]
+
     rules = []
     if k.current_dasha:
         md, ad = k.current_dasha.mahadasha_lord, k.current_dasha.antardasha_lord
-        for lord in dict.fromkeys([md, ad]):
-            rules += va.astrovastu_rules(lord.lower(), lang)
+    for lord in dict.fromkeys([x for x in (md, ad, lagna_lord, bhagya_lord) if x]):
+        rules += va.astrovastu_rules(lord.lower(), lang)
     return AstroVastuChartResponse(
         elements=elements,
         weak_elements=weak,
         summary=summary,
         mahadasha_lord=_p(PLANET_LABEL[md], lang) if md in PLANET_LABEL else md,
         antardasha_lord=_p(PLANET_LABEL[ad], lang) if ad in PLANET_LABEL else ad,
+        lagna_lord=_p(PLANET_LABEL[lagna_lord], lang) if lagna_lord in PLANET_LABEL else lagna_lord,
+        bhagya_lord=_p(PLANET_LABEL[bhagya_lord], lang) if bhagya_lord in PLANET_LABEL else bhagya_lord,
         dasha_rules=rules,
         method_note=_p((
             "Method from the client's Advanced Vastu (Deepak Rajput): each sign is a third of its element and counts when a planet occupies it; an element needs at least 60%.",

@@ -300,8 +300,8 @@ def test_devtas_mandala_45_and_gramarambha_book_example():
         get_therapies_catalog,
     )
 
-    assert len(get_medical_vastu_catalog()) >= 26
-    assert len(ROOM_EVALUATION_RULES) >= 31
+    assert len(get_medical_vastu_catalog()) >= 42
+    assert len(ROOM_EVALUATION_RULES) >= 39
     for lang in ("en", "bn", "hi"):
         devtas = get_devtas_mandala(lang)
         therapies = get_therapies_catalog(lang)
@@ -329,17 +329,30 @@ def test_devtas_mandala_45_and_gramarambha_book_example():
                 "store_room": "NE",
                 "family_photos": "SW",
                 "ac_cooler": "SE",
+                "shaft": "SW",
+                "drain_pipes": "NE",
+                "crockery": "SSW",
+                "pet_place": "NE",
+                "security_room": "SW",
+                "tv_music": "NE",
+                "plants": "SW",
+                "heater": "NE",
             },
             property_type="residential",
             language=lang,
             cuts=["SE"],
             extensions=["NE", "SW"],
             focus_goal="marriage",
+            zone_colors={"SE": "blue", "NE": "red"},
+            plot_shape="gomukhi",
+            plot_slope="ne_low",
             centre_open=True,
         )
-        assert len(extended_audit.evaluations) == 14
+        assert len(extended_audit.evaluations) == 22
         assert len(extended_audit.extension_effects) == 2
         assert len(extended_audit.goal_findings) >= 3
+        assert len(extended_audit.color_warnings) == 2
+        assert extended_audit.plot_verdict != ""
 
         gram = calculate_gramarambha("Raman", "Bangalore", lang)
         assert gram.overall_result == "favorable"

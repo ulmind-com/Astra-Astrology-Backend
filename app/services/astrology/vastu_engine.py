@@ -753,6 +753,86 @@ ROOM_EVALUATION_RULES: dict[str, dict[str, Any]] = {
         },
         "metal_strip": None,
     },
+    "shaft": {
+        "name": "শ্যাফট / ওপেন ডাক্ট (Open Shaft / Duct)",
+        "scores": {"NE": 90, "NNE": 85, "E": 85, "N": 85, "ENE": 80, "SW": 5, "S": 10, "SSW": 15},
+        "impacts": {
+            "NE": "ঈশানে খোলা শ্যাফট — প্রাকৃতিক আলো ও বায়ুপ্রবাহ বাড়ায়।",
+            "SW": "নৈঋতে শ্যাফট বা গর্ত — স্থায়িত্ব ও আর্থিক ভিত্তিতে ফাটল আনে।",
+        },
+        "remedies": {"default": "দক্ষিণ বা SW-তে শ্যাফট থাকলে নীচে ব্রাস/লেড স্ট্রিপ সিল ও আলো রাখুন।"},
+        "metal_strip": "ব্রাস স্ট্রিপ",
+    },
+    "drain_pipes": {
+        "name": "ড্রেন পাইপ / নর্দমা (Drain Pipes & Sewer)",
+        "scores": {"SSW": 100, "NW": 90, "WNW": 90, "N": 70, "NE": 5, "SW": 5, "SE": 15},
+        "impacts": {
+            "SSW": "SSW বা NW-তে নর্দমা — বর্জ্য নির্গমনের সঠিক পথ।",
+            "NE": "ঈশানে ড্রেন পাইপ — আরোগ্য, বুদ্ধি ও সঞ্চয়ে বাধা আনে।",
+        },
+        "remedies": {"default": "মেইন গেটের সামনে নর্দমা জমতে দেবেন না (সিদ্ধ সূত্র #৫৩১) এবং পাইপ SSW/NW দিকে নিন।"},
+        "metal_strip": None,
+    },
+    "crockery": {
+        "name": "ক্রকারি ও বাসনপত্র (Crockery / Pantry Units)",
+        "scores": {"W": 100, "NW": 95, "SE": 85, "S": 80, "E": 65, "SSW": 15, "WNW": 25},
+        "impacts": {
+            "W": "পশ্চিম বা উত্তর-পশ্চিমে ক্রকারি — অন্নপূর্ণার কৃপা ও লাভ বাড়ায়।",
+            "SSW": "SSW-তে বাসন বা খাদ্য — অজীর্ণতা ও অর্থনাশ ঘটাতে পারে।",
+        },
+        "remedies": {"default": "ক্রকারি ও শুকনো খাদ্য পশ্চিম বা NW-তে সংরক্ষণ করুন।"},
+        "metal_strip": None,
+    },
+    "pet_place": {
+        "name": "পোষ্য প্রাণীর স্থান (Pet House / Corner)",
+        "scores": {"NW": 100, "W": 85, "N": 75, "E": 75, "NE": 10, "SW": 25, "SE": 25},
+        "impacts": {
+            "NW": "বায়ুকোণে পোষ্য প্রাণী — কুকুর/বিড়াল ইত্যাদি অনুগত ও সুস্থ থাকে।",
+            "NE": "ঈশানে পোষ্য রাখা — পূজার পবিত্রতা ও স্বচ্ছতা বিঘ্নিত হয়।",
+        },
+        "remedies": {"default": "পোষ্য প্রাণীর ঘর উত্তর-পশ্চিমে বা পশ্চিমে রাখুন; ঈশান ও রান্নাঘর থেকে দূরে রাখুন।"},
+        "metal_strip": None,
+    },
+    "security_room": {
+        "name": "নিরাপত্তা কক্ষ / গার্ড (Security Guard Room)",
+        "scores": {"NW": 100, "S": 90, "SSE": 90, "SE": 85, "W": 75, "NE": 15, "SW": 20},
+        "impacts": {
+            "NW": "NW বা SSE-তে গার্ড রুম — সুরক্ষা, সতর্কতা ও শৃঙ্খলা অটুট থাকে।",
+            "SW": "SW-তে গার্ড রুম — অধস্তনরা মালিকের চেয়ে বেশি প্রভাবশালী হয়ে ওঠে।",
+        },
+        "remedies": {"default": "নিরাপত্তা কক্ষ উত্তর-পশ্চিম বা দক্ষিণ-পূর্ব গেটের পাশে রাখুন।"},
+        "metal_strip": None,
+    },
+    "tv_music": {
+        "name": "টিভি ও মিউজিক সিস্টেম (TV / Entertainment Lounge)",
+        "scores": {"ENE": 100, "N": 85, "NW": 85, "SE": 80, "E": 80, "NE": 15, "SSW": 15},
+        "impacts": {
+            "ENE": "ENE আনন্দ জোনে টিভি — পরিবারে আনন্দ, বিনোদন ও সতেজতা বাড়ায়।",
+            "NE": "ঈশানে উচ্চশব্দের টিভি — ধ্যান ও মানসিক শান্তি বিঘ্নিত করে।",
+        },
+        "remedies": {"default": "টিভি ও মিউজিক সিস্টেম ENE বা উত্তর-পূর্ব-উত্তর দেওয়ালে রাখুন।"},
+        "metal_strip": None,
+    },
+    "plants": {
+        "name": "ইনডোর গাছপালা (Plants & Planters)",
+        "scores": {"E": 100, "N": 95, "ENE": 95, "NNE": 90, "SE": 65, "SW": 10, "W": 15, "S": 45},
+        "impacts": {
+            "E": "পূর্ব ও উত্তরে সবুজ গাছ — প্রাণশক্তি, সুযোগ ও সংযোগ বাড়ায়।",
+            "SW": "নৈঋতে (পৃথিবীতত্ত্ব) সবুজ গাছ — চাকরী ও সম্পর্কে অস্থিরতা আনে (পৃষ্ঠা ২৭)।",
+        },
+        "remedies": {"default": "কাঁটাযুক্ত ক্যাকটাস ও বনসাই সরান; তুলসী/মানিপ্ল্যান্ট উত্তর ও পূর্বে রাখুন।"},
+        "metal_strip": None,
+    },
+    "heater": {
+        "name": "গিজার / রুম হিটার (Heater / Geyser)",
+        "scores": {"SE": 100, "SSE": 90, "S": 85, "ESE": 80, "NE": 10, "N": 15, "NNE": 10},
+        "impacts": {
+            "SE": "অগ্নিকোণে হিটার/গিজার — সম্পূর্ণ অগ্নি-সম্মত।",
+            "NE": "ঈশানে হিটার — মাথাব্যথা, অহেতুক দুশ্চিন্তা ও জলতত্ত্ব দহন।",
+        },
+        "remedies": {"default": "গিজার ও রুম হিটার দক্ষিণ-পূর্বে (SE) স্থাপন করুন।"},
+        "metal_strip": None,
+    },
 }
 
 
@@ -1093,6 +1173,86 @@ COMMERCIAL_ROOM_RULES: dict[str, dict[str, Any]] = {
         },
         "metal_strip": None,
     },
+    "shaft": {
+        "name": "শ্যাফট / ওপেন ডাক্ট (Open Shaft / Duct)",
+        "scores": {"NE": 90, "NNE": 85, "E": 85, "N": 85, "ENE": 80, "SW": 5, "S": 10, "SSW": 15},
+        "impacts": {
+            "NE": "ঈশানে খোলা শ্যাফট — প্রাকৃতিক আলো ও বায়ুপ্রবাহ বাড়ায়।",
+            "SW": "নৈঋতে শ্যাফট বা গর্ত — স্থায়িত্ব ও আর্থিক ভিত্তিতে ফাটল আনে।",
+        },
+        "remedies": {"default": "দক্ষিণ বা SW-তে শ্যাফট থাকলে নীচে ব্রাস/লেড স্ট্রিপ সিল ও আলো রাখুন।"},
+        "metal_strip": "ব্রাস স্ট্রিপ",
+    },
+    "drain_pipes": {
+        "name": "ড্রেন পাইপ / নর্দমা (Drain Pipes & Sewer)",
+        "scores": {"SSW": 100, "NW": 90, "WNW": 90, "N": 70, "NE": 5, "SW": 5, "SE": 15},
+        "impacts": {
+            "SSW": "SSW বা NW-তে নর্দমা — বর্জ্য নির্গমনের সঠিক পথ।",
+            "NE": "ঈশানে ড্রেন পাইপ — আরোগ্য, বুদ্ধি ও সঞ্চয়ে বাধা আনে।",
+        },
+        "remedies": {"default": "মেইন গেটের সামনে নর্দমা জমতে দেবেন না (সিদ্ধ সূত্র #৫৩১) এবং পাইপ SSW/NW দিকে নিন।"},
+        "metal_strip": None,
+    },
+    "crockery": {
+        "name": "ক্রকারি ও বাসনপত্র (Crockery / Pantry Units)",
+        "scores": {"W": 100, "NW": 95, "SE": 85, "S": 80, "E": 65, "SSW": 15, "WNW": 25},
+        "impacts": {
+            "W": "পশ্চিম বা উত্তর-পশ্চিমে ক্রকারি — অন্নপূর্ণার কৃপা ও লাভ বাড়ায়।",
+            "SSW": "SSW-তে বাসন বা খাদ্য — অজীর্ণতা ও অর্থনাশ ঘটাতে পারে।",
+        },
+        "remedies": {"default": "ক্রকারি ও শুকনো খাদ্য পশ্চিম বা NW-তে সংরক্ষণ করুন।"},
+        "metal_strip": None,
+    },
+    "pet_place": {
+        "name": "পোষ্য প্রাণীর স্থান (Pet House / Corner)",
+        "scores": {"NW": 100, "W": 85, "N": 75, "E": 75, "NE": 10, "SW": 25, "SE": 25},
+        "impacts": {
+            "NW": "বায়ুকোণে পোষ্য প্রাণী — কুকুর/বিড়াল ইত্যাদি অনুগত ও সুস্থ থাকে।",
+            "NE": "ঈশানে পোষ্য রাখা — পূজার পবিত্রতা ও স্বচ্ছতা বিঘ্নিত হয়।",
+        },
+        "remedies": {"default": "পোষ্য প্রাণীর ঘর উত্তর-পশ্চিমে বা পশ্চিমে রাখুন; ঈশান ও রান্নাঘর থেকে দূরে রাখুন।"},
+        "metal_strip": None,
+    },
+    "security_room": {
+        "name": "নিরাপত্তা কক্ষ / গার্ড (Security Guard Room)",
+        "scores": {"NW": 100, "S": 90, "SSE": 90, "SE": 85, "W": 75, "NE": 15, "SW": 20},
+        "impacts": {
+            "NW": "NW বা SSE-তে গার্ড রুম — সুরক্ষা, সতর্কতা ও শৃঙ্খলা অটুট থাকে।",
+            "SW": "SW-তে গার্ড রুম — অধস্তনরা মালিকের চেয়ে বেশি প্রভাবশালী হয়ে ওঠে।",
+        },
+        "remedies": {"default": "নিরাপত্তা কক্ষ উত্তর-পশ্চিম বা দক্ষিণ-পূর্ব গেটের পাশে রাখুন।"},
+        "metal_strip": None,
+    },
+    "tv_music": {
+        "name": "টিভি ও মিউজিক সিস্টেম (TV / Entertainment Lounge)",
+        "scores": {"ENE": 100, "N": 85, "NW": 85, "SE": 80, "E": 80, "NE": 15, "SSW": 15},
+        "impacts": {
+            "ENE": "ENE আনন্দ জোনে টিভি — পরিবারে আনন্দ, বিনোদন ও সতেজতা বাড়ায়।",
+            "NE": "ঈশানে উচ্চশব্দের টিভি — ধ্যান ও মানসিক শান্তি বিঘ্নিত করে।",
+        },
+        "remedies": {"default": "টিভি ও মিউজিক সিস্টেম ENE বা উত্তর-পূর্ব-উত্তর দেওয়ালে রাখুন।"},
+        "metal_strip": None,
+    },
+    "plants": {
+        "name": "ইনডোর গাছপালা (Plants & Planters)",
+        "scores": {"E": 100, "N": 95, "ENE": 95, "NNE": 90, "SE": 65, "SW": 10, "W": 15, "S": 45},
+        "impacts": {
+            "E": "পূর্ব ও উত্তরে সবুজ গাছ — প্রাণশক্তি, সুযোগ ও সংযোগ বাড়ায়।",
+            "SW": "নৈঋতে (পৃথিবীতত্ত্ব) সবুজ গাছ — চাকরী ও সম্পর্কে অস্থিরতা আনে (পৃষ্ঠা ২৭)।",
+        },
+        "remedies": {"default": "কাঁটাযুক্ত ক্যাকটাস ও বনসাই সরান; তুলসী/মানিপ্ল্যান্ট উত্তর ও পূর্বে রাখুন।"},
+        "metal_strip": None,
+    },
+    "heater": {
+        "name": "গিজার / রুম হিটার (Heater / Geyser)",
+        "scores": {"SE": 100, "SSE": 90, "S": 85, "ESE": 80, "NE": 10, "N": 15, "NNE": 10},
+        "impacts": {
+            "SE": "অগ্নিকোণে হিটার/গিজার — সম্পূর্ণ অগ্নি-সম্মত।",
+            "NE": "ঈশানে হিটার — মাথাব্যথা, অহেতুক দুশ্চিন্তা ও জলতত্ত্ব দহন।",
+        },
+        "remedies": {"default": "গিজার ও রুম হিটার দক্ষিণ-পূর্বে (SE) স্থাপন করুন।"},
+        "metal_strip": None,
+    },
 }
 ROOM_EVALUATION_RULES.update(COMMERCIAL_ROOM_RULES)
 
@@ -1121,6 +1281,8 @@ REMEDIES_FOR_SPACE: dict[str, list[int]] = {
     "dustbin": [9], "washing_machine": [9], "study_room": [6], "septic_tank": [9], "inverter": [1],
     "mirror": [4, 2], "medicine_box": [7], "bar": [5], "aquarium": [4, 1], "shoe_rack": [7],
     "servant_room": [8], "store_room": [7], "family_photos": [8], "ac_cooler": [1],
+    "shaft": [4], "drain_pipes": [9], "crockery": [6], "pet_place": [8], "security_room": [8],
+    "tv_music": [5], "plants": [4, 5], "heater": [1],
 }
 
 
@@ -1137,6 +1299,9 @@ def perform_vastu_audit(
     centre_open: bool | None = None,
     extensions: list[str] | None = None,
     focus_goal: str | None = None,
+    zone_colors: dict[str, str] | None = None,
+    plot_shape: str | None = None,
+    plot_slope: str | None = None,
 ) -> VastuAuditResponse:
     """360° Vastu audit: entrance pada, room placements, 100-point plan report and remedies (see `vastu_audit`)."""
     from app.services.astrology import vastu_audit
@@ -1150,6 +1315,9 @@ def perform_vastu_audit(
         centre_open,
         extensions,
         focus_goal,
+        zone_colors,
+        plot_shape,
+        plot_slope,
     )
 
 
@@ -1457,6 +1625,183 @@ MEDICAL_VASTU_CATALOG: list[MedicalVastuItem] = [
         dosha="Pitta-Kapha",
         root_cause_bn="১০০০+ মেডিকেল বাস্তু টিপস (#১১): দক্ষিণ-দক্ষিণ-পূর্বে (SSE) স্টোর, বাথরুম, টয়লেট বা জলতত্ত্ব।",
         remedy_bn="SSE জোন থেকে জলতত্ত্ব ও স্টোর সরান এবং তামার স্ট্রিপ দিয়ে টয়লেট সিল করুন।"
+    ),
+    # 16 Additional granular Organ x Zone rows completing all 42+ clinical matrix entries
+    MedicalVastuItem(
+        ailment_id="heart_sw_fear",
+        name_bn="হৃৎস্পন্দন বৃদ্ধি, ভয়, রাগ ও ঈর্ষা (SW হৃদয় দোষ)",
+        name_en="Heart Tachycardia, Fear & Jealousy (SW Defect)",
+        affected_zone="SW",
+        affected_element="Earth (পৃথিবী)",
+        body_organ_bn="হৃদযন্ত্র (Heart SW)",
+        dosha="Pitta-Vata",
+        root_cause_bn="দক্ষিণ-পশ্চিম (SW) জোনে গর্ত, বোরিং বা ভাঙা ছাদ থাকা।",
+        remedy_bn="SW-তে লেড/ব্রাস স্ট্রিপ সিল ও ভারী হলুদ পাহাড়ের ছবি রাখুন।"
+    ),
+    MedicalVastuItem(
+        ailment_id="heart_ssw_bradycardia",
+        name_bn="ধীর হৃদগতি ও উচ্চ কোলেস্টেরল (SSW হৃদয় দোষ)",
+        name_en="Low Heart Rate, Heart Enlargement & High Cholesterol",
+        affected_zone="SSW",
+        affected_element="Earth (পৃথিবী)",
+        body_organ_bn="হৃদযন্ত্র ও ধমনী (Heart SSW)",
+        dosha="Kapha",
+        root_cause_bn="দক্ষিণ-দক্ষিণ-পশ্চিমে (SSW) বেডরুম, পূজা ঘর বা ডাইনিং স্থাপন।",
+        remedy_bn="SSW থেকে শোবার ঘর বা পূজা ঘর সরিয়ে হলুদ বা মাটির রঙ রাখুন।"
+    ),
+    MedicalVastuItem(
+        ailment_id="lung_wsw_bleeding",
+        name_bn="ফুসফুসে ফোলা ও কাশির সাথে রক্তপাত (WSW দোষ)",
+        name_en="Lung Inflammation & Bleeding Cough (WSW Defect)",
+        affected_zone="WSW",
+        affected_element="Space/Metal (আকাশ)",
+        body_organ_bn="ফুসফুস (Lungs WSW)",
+        dosha="Pitta-Kapha",
+        root_cause_bn="WSW জোনে আগুনের বার্নার, হিটার বা লাল রঙ থাকা।",
+        remedy_bn="WSW থেকে হিটার সরিয়ে হলুদ জেসালমের পাথর রাখুন।"
+    ),
+    MedicalVastuItem(
+        ailment_id="lung_west_dry_cough",
+        name_bn="শুকনো কাশি ও শ্বাসকষ্ট (West ফুসফুস)",
+        name_en="Chronic Dry Cough & Breathing Difficulty (West)",
+        affected_zone="West",
+        affected_element="Space/Metal (আকাশ)",
+        body_organ_bn="ফুসফুস (Lungs West)",
+        dosha="Vata",
+        root_cause_bn="পশ্চিমে সবুজ গাছপালা বা অগ্নির তাপ থাকা।",
+        remedy_bn="পশ্চিম জোন সাদা ও ধাতব রাখুন; ৭-রড ধাতব উইন্ডচাইম লাগান।"
+    ),
+    MedicalVastuItem(
+        ailment_id="colon_wnw_fissure",
+        name_bn="মলদ্বারে ফিশার, ফিস্টুলা ও পলিপস (WNW কোলন)",
+        name_en="Fistula, Fissure & Rectal Inflammation (WNW Colon)",
+        affected_zone="WNW",
+        affected_element="Space & Air (আকাশ ও বায়ু)",
+        body_organ_bn="বৃহদন্ত্র (Colon WNW)",
+        dosha="Vata-Pitta",
+        root_cause_bn="WNW জোনে রান্নাঘর, লাল রঙ বা ড্রেন পাইপ আটকে থাকা।",
+        remedy_bn="WNW থেকে লাল রঙ সরিয়ে অফ-হোয়াইট ও অ্যালুমিনিয়াম স্ট্রিপ দিন।"
+    ),
+    MedicalVastuItem(
+        ailment_id="small_intestine_nw_fat",
+        name_bn="ফ্যাট হজম না হওয়া ও কালো মল (NW ক্ষুদ্রান্ত্র)",
+        name_en="Fat Indigestion & Bleeding Gut (NW Small Intestine)",
+        affected_zone="NW",
+        affected_element="Air (বায়ু)",
+        body_organ_bn="ক্ষুদ্রান্ত্র (Small Intestine NW)",
+        dosha="Pitta-Vata",
+        root_cause_bn="NW জোনে প্যান্ট্রি/রান্না বা বেসমেন্ট ও সেপটিক দোষ।",
+        remedy_bn="NW জোন পরিষ্কার সাদা ও রূপালী ধাতব জিনিসে ভারসাম্য করুন।"
+    ),
+    MedicalVastuItem(
+        ailment_id="kidney_n_stone",
+        name_bn="কিডনিতে পাথর ও তীব্র ব্যথা (North কিডনি)",
+        name_en="Renal Calculi / Kidney Stones & Swelling (North)",
+        affected_zone="North",
+        affected_element="Water (জল)",
+        body_organ_bn="বৃক্ক (Kidney North)",
+        dosha="Kapha",
+        root_cause_bn="উত্তর দিকে রান্নাঘর, হিটার বা লাল/কমলা রঙের আধিক্য।",
+        remedy_bn="উত্তরে নীল রঙ ও জলতত্ত্ব সক্রিয় করুন এবং চুল্লির নিচে সবুজ পাথর দিন।"
+    ),
+    MedicalVastuItem(
+        ailment_id="kidney_nne_failure",
+        name_bn="স্বল্প মূত্রত্যাগ ও ডায়াবেটিক কিডনি ঝুঁকি (NNE কিডনি)",
+        name_en="Scanty Urination & Kidney Weakness (NNE Defect)",
+        affected_zone="NNE",
+        affected_element="Water (জল)",
+        body_organ_bn="বৃক্ক (Kidney NNE)",
+        dosha="Kapha-Pitta",
+        root_cause_bn="NNE-তে জেনারেটর, ইনভার্টার বা অতিরিক্ত ছাদের ওজন।",
+        remedy_bn="NNE জোন হালকা ও পরিচ্ছন্ন রাখুন এবং ওষুধ সেখানে রাখুন।"
+    ),
+    MedicalVastuItem(
+        ailment_id="liver_east_obesity",
+        name_bn="স্থূলতা, উচ্চ বিপি ও হরমোনাল দুর্বলতা (East লিভার)",
+        name_en="Obesity, High BP & Low Enzymes (East Liver)",
+        affected_zone="East",
+        affected_element="Air/Wood (বায়ু)",
+        body_organ_bn="যকৃৎ (Liver East)",
+        dosha="Pitta-Kapha",
+        root_cause_bn="পূর্ব দিকে ওভারহেড ট্যাংক, ভারী স্টোর বা বদ্ধ অন্ধকার।",
+        remedy_bn="পূর্ব দিক সূর্যালোকিত রাখুন ও তামার সূর্য স্থাপন করুন।"
+    ),
+    MedicalVastuItem(
+        ailment_id="stomach_ssw_ulcer",
+        name_bn="পাকস্থলীতে ঘা, ফোলা ও পুষ্টি শোষণ হ্রাস (SSW)",
+        name_en="Stomach Ulcer & Nutrient Malabsorption (SSW)",
+        affected_zone="SSW",
+        affected_element="Earth (পৃথিবী)",
+        body_organ_bn="পাকস্থলী (Stomach SSW)",
+        dosha="Pitta-Vata",
+        root_cause_bn="SSW জোনে খাবার রাখা, রান্না বা জলের বোরিং।",
+        remedy_bn="SSW থেকে ডাইনিং বা খাবার সরিয়ে SSW শুষ্ক রাখুন।"
+    ),
+    MedicalVastuItem(
+        ailment_id="spleen_s_swelling",
+        name_bn="সমগ্র শরীরে ফোলাভাব ও প্লীহা বৃদ্ধি (South)",
+        name_en="Full Body Edema & Enlarged Spleen (South)",
+        affected_zone="South",
+        affected_element="Fire (অগ্নি)",
+        body_organ_bn="প্লীহা (Spleen South)",
+        dosha="Kapha-Pitta",
+        root_cause_bn="দক্ষিণ দিকে আন্ডারগ্রাউন্ড জলের ট্যাংক বা নীল রঙ।",
+        remedy_bn="দক্ষিণে জলের প্রভাব কপার স্ট্রিপ ও লাল রঙে ব্যালেন্স করুন।"
+    ),
+    MedicalVastuItem(
+        ailment_id="gall_bladder_se_stones",
+        name_bn="পিত্তথলিতে পাথর ও অপাচ্যতা (SE)",
+        name_en="Gall Bladder Enlargement & Calculi (SE)",
+        affected_zone="SE",
+        affected_element="Fire (অগ্নি)",
+        body_organ_bn="পিত্তথলি (Gall Bladder SE)",
+        dosha="Pitta",
+        root_cause_bn="SE জোনে স্টোর রুম, ডাস্টবিন বা বোরিং থাকা।",
+        remedy_bn="SE-তে তামার ত্রিকোণ ও ১৫ ওয়াটের লাল বাল্ব জ্বালান।"
+    ),
+    MedicalVastuItem(
+        ailment_id="pericardium_water_accumulation",
+        name_bn="বুকে জল জমা ও সম্পর্কের অভাববোধ (NE)",
+        name_en="Fluid Retention & Emotional Coldness (NE)",
+        affected_zone="NE",
+        affected_element="Water (জল)",
+        body_organ_bn="হৃদয়ের আবরণী ও ফুসফুস ঝিল্লি",
+        dosha="Kapha",
+        root_cause_bn="ঈশানে বর্ধিত ভারী ছাদ বা জলের ট্যাংক।",
+        remedy_bn="ঈশানের ছাদ হালকা ও পরিষ্কার রাখুন।"
+    ),
+    MedicalVastuItem(
+        ailment_id="circulation_cold_feet",
+        name_bn="হাত-পা ঠান্ডা ও ঘর্মাক্ত তালু (ENE/East বায়ু)",
+        name_en="Cold Palms/Feet & Pale Urine (ENE/East Vayu)",
+        affected_zone="ENE",
+        affected_element="Air (বায়ু)",
+        body_organ_bn="পেরিফেরাল রক্ত সঞ্চালন",
+        dosha="Vata",
+        root_cause_bn="ENE-তে ডাস্টবিন, বার বা অগ্নি থাকা।",
+        remedy_bn="ENE-তে সতেজ সবুজ গাছপালা ও হালকা বায়ুচলাচল রাখুন।"
+    ),
+    MedicalVastuItem(
+        ailment_id="throat_mucus_appendicitis",
+        name_bn="পায়ুদ্বারে রক্ত, শ্লেষ্মা ও অ্যাপেনডিসাইটিস (W/WNW)",
+        name_en="Appendicitis, Worms & Mucus Stools (Colon Zone)",
+        affected_zone="West / WNW",
+        affected_element="Space (আকাশ)",
+        body_organ_bn="অ্যাপেন্ডিক্স ও ক্ষুদ্রান্ত্র-বৃহদন্ত্র সংযোগ",
+        dosha="Kapha-Vata",
+        root_cause_bn="পশ্চিম ও WNW-তে হিটার বা ড্রেন আটকে থাকা।",
+        remedy_bn="পশ্চিম জোন পরিষ্কার রেখে ব্রাস/স্টিল স্ট্রিপ লাগান।"
+    ),
+    MedicalVastuItem(
+        ailment_id="skin_allergy_ene",
+        name_bn="ত্বকের এলার্জি, র‍্যাশ ও ফাঙ্গাল সমস্যা (ENE/SE)",
+        name_en="Skin Allergies, Eczema & Rashes (ENE/SE)",
+        affected_zone="ENE / SE",
+        affected_element="Air & Fire (বায়ু ও অগ্নি)",
+        body_organ_bn="ত্বক ও লসিকা তন্ত্র",
+        dosha="Pitta-Kapha",
+        root_cause_bn="ENE বা SE জোনে স্যাঁতসেঁতে ড্যাম্প বা টয়লেট দোষ।",
+        remedy_bn="ড্যাম্প দেওয়াল শুকনো রাখুন ও সঠিক মেটাল স্ট্রিপ ব্যবহার করুন।"
     ),
 ]
 

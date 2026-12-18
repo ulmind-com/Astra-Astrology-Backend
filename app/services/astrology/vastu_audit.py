@@ -475,6 +475,9 @@ def perform_audit(
     centre_open: bool | None = None,
     extensions: list[str] | None = None,
     focus_goal: str | None = None,
+    zone_colors: dict[str, str] | None = None,
+    plot_shape: str | None = None,
+    plot_slope: str | None = None,
 ) -> VastuAuditResponse:
     lang = norm_lang(language)
     ptype = property_type if property_type in PROPERTY_TYPES else "residential"
@@ -830,6 +833,12 @@ def perform_audit(
         focus_goal=focus_goal,
         lang=lang,
     )
+    color_warnings, plot_verdict = vm.evaluate_zone_colors_and_plot(
+        zone_colors=zone_colors,
+        plot_shape=plot_shape,
+        plot_slope=plot_slope,
+        lang=lang,
+    )
 
     return VastuAuditResponse(
         overall_score=final,
@@ -849,6 +858,8 @@ def perform_audit(
         cut_effects=cut_effects,
         extension_effects=ext_effects,
         goal_findings=goal_findings,
+        color_warnings=color_warnings,
+        plot_verdict=plot_verdict,
         language=lang,
     )
 

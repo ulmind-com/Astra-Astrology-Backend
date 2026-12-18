@@ -732,3 +732,120 @@ def evaluate_extensions_and_goal(
                 goal_findings.append(_p(cp, lang))
 
     return ext_effects, goal_findings
+
+
+# ---------------------------------------------------------------------------
+# Anti-Color Clash & Plot Shape / Slope Evaluation (full client parity)
+# ---------------------------------------------------------------------------
+
+_ZONE_ANTI_COLORS: dict[str, set[str]] = {
+    "N": {"red", "orange", "pink", "yellow"},
+    "NNE": {"red", "orange", "pink"},
+    "NE": {"red", "orange", "pink", "black"},
+    "ENE": {"white", "silver", "grey", "gray"},
+    "E": {"white", "silver", "grey", "gray", "black"},
+    "ESE": {"red", "white"},
+    "SE": {"blue", "black", "grey", "gray"},
+    "SSE": {"blue", "black"},
+    "S": {"blue", "black", "white"},
+    "SSW": {"green", "blue", "red"},
+    "SW": {"green", "blue", "red"},
+    "WSW": {"red", "green"},
+    "W": {"green", "red", "orange"},
+    "WNW": {"red", "green"},
+    "NW": {"red", "orange", "green"},
+    "NNW": {"red", "yellow"},
+}
+
+_PLOT_SHAPE_TEXT: dict[str, T3] = {
+    "square": (
+        "Square plot (Chaturasra): Supreme Vastu geometry giving equal four-corner stability and lasting harmony.",
+        "বর্গাকার প্লট (চতুরস্র): বাস্তুশাস্ত্রের সর্বশ্রেষ্ঠ জ্যামিতিক আকার — স্থায়িত্ব ও সুখ-সমৃদ্ধির প্রতীক।",
+        "वर्गाकार भूखंड (चतुरस्र): वास्तु शास्त्र का सर्वश्रेष्ठ आकार — चारों ओर पूर्ण संतुलन व समृद्धि देता है।",
+    ),
+    "rectangle": (
+        "Rectangular plot (ratio within 1:2): Very auspicious for residence and commerce when North-East stays intact.",
+        "আয়তাকার প্লট (অনুপাত ১:২ এর মধ্যে): ঈশান কোণ অটুট থাকলে গৃহ ও ব্যবসার জন্য পরম শুভ।",
+        "आयताकार भूखंड (अनुपात 1:2 तक): ईशान कोण अक्षुण्ण होने पर आवास व व्यापार हेतु अत्यंत शुभ।",
+    ),
+    "gomukhi": (
+        "Gomukhi (narrow front, wider back): Auspicious for residential dwellings (supports calm accumulation and family peace).",
+        "গোমুখী প্লট (সামনে সরু, পিছনে চওড়া): বসতবাড়ির জন্য শুভ ও শান্তিদায়ক।",
+        "गोमुखी भूखंड (आगे संकरा, पीछे चौड़ा): आवासीय भवन और पारिवारिक शांति के लिए शुभ।",
+    ),
+    "vyaghramukhi": (
+        "Sher-mukhi / Vyaghramukhi (wider front, narrow back): Great for shops/commercial showrooms, avoid for peaceful residence without NE/SW correction.",
+        "ব্যাঘ্রমুখী / সিংহমুখী প্লট (সামনে চওড়া, পিছনে সরু): দোকান ও ব্যবসার জন্য ভালো; বসতবাড়ির ক্ষেত্রে SW/NE ব্যালেন্স করা উচিত।",
+        "सिंहमुखी भूखंड (आगे चौड़ा, पीछे संकरा): दुकान व व्यापार के लिए उत्तम; आवास में SW/NE संतुलन करें।",
+    ),
+    "irregular": (
+        "Irregular / Triangular / L-shaped plot: Contains corner cuts or extensions — square off usable energy perimeter using brass/lead floor strips.",
+        "অনিয়মিত / ত্রিভুজাকার বা L-আকৃতির প্লট: এতে কোণ কাটা বা বর্ধিত দোষ থাকে — মেঝেতে ব্রাস/লেড স্ট্রিপ বসিয়ে বর্গাকার এনার্জি ক্ষেত্র তৈরি করুন।",
+        "अनियमित / त्रिकोणीय या L-आकार भूखंड: इसमें कटाव या विस्तार दोष होता है — पीतल/सीसा पट्टी से ऊर्जा सीमा सीधी करें।",
+    ),
+}
+
+_PLOT_SLOPE_TEXT: dict[str, T3] = {
+    "ne_low": (
+        "Dhana Veedhi Slope (North-East / NE lowest): Most auspicious plot declivity — attracts wealth, enlightenment and growth.",
+        "ধন-বীথি ঢাল (উত্তর-পূর্ব / NE সবচেয়ে নিচু): সর্বোচ্চ শুভ ঢাল — অপার ধনসম্পদ ও বংশবৃদ্ধি দেয়।",
+        "धन-वीथी ढलान (ईशान / NE सबसे नीचा): सर्वोच्च शुभ ढलान — धन, ज्ञान व प्रगति दिलाती है।",
+    ),
+    "n_low": (
+        "Gaja Veedhi Slope (North lowest): Brings Kubera prosperity, career fluidity and continuous income.",
+        "গজ-বীথি ঢাল (উত্তর নিচু): কুবেরের আশিসে আয়, ব্যবসা ও সুযোগ বৃদ্ধি পায়।",
+        "गज-वीथी ढलान (उत्तर नीचा): कुबेर कृपा से आय, व्यापार व नए अवसर बढ़ते हैं।",
+    ),
+    "e_low": (
+        "Go Veedhi Slope (East lowest): Fosters solar vitality, progeny blessings and social goodwill.",
+        "গো-বীথি ঢাল (পূর্ব নিচু): সূর্যতেজ, সুনাম ও সুসন্তান লাভ করায়।",
+        "गो-वीथी ढलान (पूर्व नीचा): सूर्य ऊर्जा, प्रतिष्ठा व संतान सुख देता है।",
+    ),
+    "sw_low": (
+        "Naga Veedhi Defect (South-West lowest): Inauspicious declivity — raise SW/S floor plinth height and install Lead/Brass pyramids.",
+        "নাগ-বীথি দোষ (দক্ষিণ-পশ্চিম নিচু): অশুভ ঢাল — SW অংশ উঁচু করুন বা লেড/ব্রাস পিরামিড স্থাপন করুন।",
+        "नाग-वीथी दोष (नैऋत्य SW नीचा): अशुभ ढलान — SW को ऊँचा करें व सीसा/पीतल पिरामिड लगाएँ।",
+    ),
+    "s_low": (
+        "Preta Veedhi Defect (South lowest): Risks exhaustion and health issues — keep South elevated above North.",
+        "প্রেত-বীথি দোষ (দক্ষিণ নিচু): দুর্বলতা ও স্বাস্থ্যহানির ঝুঁকি — দক্ষিণ দিক উত্তরের চেয়ে উঁচু রাখুন।",
+        "प्रेत-वीथी दोष (दक्षिण नीचा): थकान व स्वास्थ्य समस्या का खतरा — दक्षिण भाग उत्तर से ऊँचा रखें।",
+    ),
+    "se_low": (
+        "Vahni Veedhi Defect (South-East lowest): Risks sudden spending or fire trouble — elevate SE plinth and add copper triangle helix.",
+        "বহ্নি-বীথি দোষ (দক্ষিণ-পূর্ব নিচু): অগ্নিভয় ও খরচের ঝুঁকি — SE উঁচু করে কপার ত্রিকোণ হেলিক্স দিন।",
+        "वह्नि-वीथी दोष (अग्नि SE नीचा): खर्च व अग्नि भय का जोखिम — SE ऊँचा रखें व तांबा हेलिक्स लगाएँ।",
+    ),
+    "flat": (
+        "Level Plot: Balanced ground; give subtle 1-2 inch natural drainage toward North or North-East.",
+        "সমতল প্লট: সামঞ্জস্যপূর্ণ জমি; জল নিষ্কাশনের সামান্য ঢাল উত্তর বা উত্তর-পূর্বে রাখলে শ্রেষ্ঠ।",
+        "समतल भूखंड: संतुलित भूमि; वर्षा जल निकासी की हल्की ढलान उत्तर या ईशान में रखना उत्तम।",
+    ),
+}
+
+
+def evaluate_zone_colors_and_plot(
+    zone_colors: dict[str, str] | None,
+    plot_shape: str | None,
+    plot_slope: str | None,
+    lang: str,
+) -> tuple[list[str], str]:
+    warnings: list[str] = []
+    for raw_z, raw_c in (zone_colors or {}).items():
+        z = (raw_z or "").strip().upper()
+        c = (raw_c or "").strip().lower()
+        anti = _ZONE_ANTI_COLORS.get(z, set())
+        if c and c in anti:
+            warnings.append(
+                _p((
+                    f"Anti-colour clash in {z}: '{c}' colour conflicts with this zone's element — repaint in zone self/enhancing colour.",
+                    f"{z} জোনে অ্যান্টি-কালার দোষ: '{c}' রঙ এই জোনের তত্ত্বের বিপরীত — জোনের শুভ রঙে পরিবর্তন করুন।",
+                    f"{z} ज़ोन में विपरीत रंग दोष: '{c}' रंग इस ज़ोन के तत्व के विरुद्ध है — इसे शुभ रंग से बदलें।",
+                ), lang)
+            )
+    parts: list[str] = []
+    if plot_shape and plot_shape in _PLOT_SHAPE_TEXT:
+        parts.append(_p(_PLOT_SHAPE_TEXT[plot_shape], lang))
+    if plot_slope and plot_slope in _PLOT_SLOPE_TEXT:
+        parts.append(_p(_PLOT_SLOPE_TEXT[plot_slope], lang))
+    return warnings, " ".join(parts)

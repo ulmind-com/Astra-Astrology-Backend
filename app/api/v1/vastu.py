@@ -56,6 +56,9 @@ async def audit_vastu_endpoint(
             centre_open=payload.centre_open,
             extensions=payload.extensions,
             focus_goal=payload.focus_goal,
+            zone_colors=payload.zone_colors,
+            plot_shape=payload.plot_shape,
+            plot_slope=payload.plot_slope,
         )
         charged, balance = await finalize_feature_charge("vastu", "Vastu Audit", user, cost)
         msg = "Vastu audit executed successfully."

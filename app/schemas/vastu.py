@@ -98,6 +98,18 @@ class VastuAuditRequest(BaseModel):
         default=None,
         description="Optional investigation focus (marriage, career, business, politics, fame, behaviour, health)",
     )
+    zone_colors: dict[str, str] = Field(
+        default_factory=dict,
+        description="Optional map of 16-zone code -> wall/floor colour (e.g. {'SE': 'blue', 'NE': 'red'})",
+    )
+    plot_shape: str | None = Field(
+        default=None,
+        description="Plot geometry: square, rectangle, gomukhi, vyaghramukhi, irregular",
+    )
+    plot_slope: str | None = Field(
+        default=None,
+        description="Plot declivity/slope direction: ne_low, n_low, e_low, sw_low, s_low, se_low, flat",
+    )
     centre_open: bool | None = Field(
         default=None,
         description="Is the Brahmasthan (centre) light, empty and free of weight? None = not checked",
@@ -122,6 +134,8 @@ class VastuAuditResponse(BaseModel):
     cut_effects: list[str] = Field(default_factory=list)
     extension_effects: list[str] = Field(default_factory=list)
     goal_findings: list[str] = Field(default_factory=list)
+    color_warnings: list[str] = Field(default_factory=list)
+    plot_verdict: str = ""
     language: str = "bn"
 
 
@@ -283,6 +297,8 @@ class AstroVastuChartResponse(BaseModel):
     summary: str
     mahadasha_lord: str = ""
     antardasha_lord: str = ""
+    lagna_lord: str = ""
+    bhagya_lord: str = ""
     dasha_rules: list[AstroVastuRule] = Field(default_factory=list)
     method_note: str = ""
     language: str = "bn"
