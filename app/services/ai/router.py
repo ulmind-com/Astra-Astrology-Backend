@@ -66,6 +66,17 @@ _TRIGGERS: dict[str, tuple[str, ...]] = {
         "জ্যোতিষী", "কথা", "পরামর্শ", "বিশেষজ্ঞ", "সরাসরি",
         "ज्योतिषी", "बात", "परामर्श", "विशेषज्ञ",
     ),
+    "draw_tarot_tool": (
+        "tarot", "arcana", "wands", "cups", "swords", "pentacles", "spread",
+        "ট্যারো", "তারোট", "তারো", "স্প্রেড",
+        "टैरो", "स्प्रेड",
+    ),
+    "lookup_tarot_card_tool": (
+        "tarot", "arcana", "wands", "cups", "swords", "pentacles", "hierophant",
+        "hermit", "chariot", "temperance", "judgement", "hanged",
+        "ট্যারো", "তারোট", "তারো",
+        "टैरो",
+    ),
 }
 
 

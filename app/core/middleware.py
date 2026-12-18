@@ -125,6 +125,7 @@ def register_middleware(app: FastAPI) -> None:
             "X-Request-ID",
             "X-Response-Time-ms",
             "X-RateLimit-Remaining",
+            "MCP-Protocol-Version",
             *PAGINATION_HEADERS,
         ],
     )

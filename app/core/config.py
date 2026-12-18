@@ -174,6 +174,8 @@ class Settings(BaseSettings):
     GROQ_API_KEY: str = ""
     GROQ_DEFAULT_MODEL: str = "openai/gpt-oss-120b"
     GROQ_FALLBACK_MODEL: str = "qwen/qwen3.8-27b"
+    # Optional Bearer secret to protect /api/v1/mcp if configured; empty = public read-only MCP.
+    MCP_API_KEY: str = ""
 
     @property
     def groq_configured(self) -> bool:

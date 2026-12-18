@@ -956,3 +956,189 @@ def get_daily_tarot_card(request: DailyTarotRequest) -> TarotDrawResponse:
     )
 
     return draw_tarot_spread(draw_req)
+
+
+def resolve_birth_dict_cosmic_profile(birth_details: dict[str, Any] | None) -> dict[str, Any]:
+    """Compute Moon Sign & active Mahadasha/Antardasha from a chat birth-details dict."""
+    if not birth_details:
+        return {"has_birth_profile": False, "moon_sign": None, "mahadasha": None, "antardasha": None}
+    try:
+        from datetime import date
+        from types import SimpleNamespace
+
+        b_day = int(birth_details["day"])
+        b_month = int(birth_details["month"])
+        b_year = int(birth_details["year"])
+        b_hour = int(birth_details.get("hour", 12))
+        b_min = int(birth_details.get("minute", 0))
+        tz = birth_details.get("timezone", 5.5)
+        fake_user = SimpleNamespace(
+            birth=SimpleNamespace(
+                date_of_birth=date(b_year, b_month, b_day),
+                time_of_birth=f"{b_hour:02d}:{b_min:02d}",
+                timezone_offset=float(tz) if tz is not None else 5.5,
+            )
+        )
+        return resolve_user_cosmic_profile(fake_user)
+    except Exception:
+        return {"has_birth_profile": False, "moon_sign": None, "mahadasha": None, "antardasha": None}
+
+
+def resolve_card_query(query: str, lang: str = "en") -> TarotCardSchema | None:
+    """Resolve a card ID or free-text card name (EN/BN/HI) to a full TarotCardSchema."""
+    cleaned = (query or "").strip()
+    if not cleaned:
+        return None
+    norm_slug = cleaned.lower().replace("-", "_").replace(" ", "_")
+    while "__" in norm_slug:
+        norm_slug = norm_slug.replace("__", "_")
+
+    exact = get_card_by_id(norm_slug, lang=lang)
+    if exact is not None:
+        return exact
+
+    q_lower = cleaned.lower()
+    # Exact match on ID or English name
+    for raw in ALL_TAROT_CARDS:
+        raw_id = raw["id"]
+        if raw_id == norm_slug or raw.get("name", "").lower() == q_lower:
+            return _enrich_card_schema(raw, lang=lang)
+        loc_title = localize_card_for_response(raw, lang, "general", "upright").get("name") or ""
+        if loc_title.lower() == q_lower:
+            return _enrich_card_schema(raw, lang=lang)
+
+    # Substring fallback across English ID/name and localized name
+    for raw in ALL_TAROT_CARDS:
+        raw_id = raw["id"]
+        loc_title = localize_card_for_response(raw, lang, "general", "upright").get("name") or ""
+        haystack = " | ".join(
+            [
+                raw_id.replace("_", " "),
+                str(raw.get("name") or ""),
+                str(loc_title),
+            ]
+        ).lower()
+        if q_lower in haystack or norm_slug in raw_id:
+            return _enrich_card_schema(raw, lang=lang)
+    return None
+
+
+def summarize_tarot_card_compact(card: TarotCardSchema) -> dict[str, Any]:
+    """Build an LLM-compact, full-canon dictionary for a single Tarot card."""
+    return {
+        "id": card.id,
+        "name": card.name,
+        "arcana": card.arcana,
+        "suit": card.suit,
+        "number": card.number,
+        "rank": card.rank,
+        "element": card.element,
+        "space_element": card.space_element,
+        "archetype_tag": card.archetype_tag,
+        "court_persona": card.court_persona,
+        "astrology": card.astrology,
+        "vedic_graha": card.vedic_graha,
+        "decan": card.decan,
+        "western_dates": card.western_dates,
+        "elemental_dignity": card.elemental_dignity,
+        "numerology": card.numerology,
+        "yes_no": card.yes_no,
+        "yes_no_summary": card.yes_no_summary,
+        "one_liner": card.one_liner,
+        "timing": {
+            "window": card.timing_window,
+            "season": card.timing_season,
+            "speed": card.timing_speed,
+        },
+        "symbols": card.symbols,
+        "professions": card.professions,
+        "upright": {
+            "keywords": card.upright.keywords,
+            "meaning": card.upright.general,
+            "love": card.upright.love,
+            "career": card.upright.career,
+            "finance": card.upright.finance,
+            "health": card.upright.health,
+            "spiritual": card.upright.spiritual,
+        },
+        "reversed": {
+            "keywords": card.reversed.keywords,
+            "meaning": card.reversed.general,
+            "love": card.reversed.love,
+            "career": card.reversed.career,
+            "finance": card.reversed.finance,
+            "spiritual": card.reversed.spiritual,
+        },
+        "remedy": card.remedy,
+        "affirmation": card.affirmation,
+        "url": "https://divinlink.com/tarot",
+    }
+
+
+def summarize_tarot_reading_compact(resp: TarotDrawResponse) -> dict[str, Any]:
+    """Build an LLM-compact, zero-loss summary for a completed Tarot spread."""
+    cards_out: list[dict[str, Any]] = []
+    for d in resp.drawn_cards:
+        cards_out.append(
+            {
+                "position": d.position_index,
+                "position_title": d.position_title,
+                "position_role": d.position_role,
+                "id": d.card.id,
+                "name": d.card.name,
+                "orientation": d.orientation,
+                "yes_no": d.yes_no,
+                "yes_no_polarity": d.yes_no_polarity,
+                "yes_no_summary": d.yes_no_summary,
+                "archetype_tag": d.archetype_tag,
+                "element": d.card.element,
+                "space_element": d.space_element,
+                "court_persona": d.court_persona,
+                "vedic_graha": d.card.vedic_graha,
+                "decan": d.decan,
+                "western_dates": d.western_dates,
+                "elemental_dignity": d.elemental_dignity,
+                "timing_window": d.timing_window,
+                "timing_season": d.timing_season,
+                "timing_speed": d.timing_speed,
+                "special_signal": d.special_signal,
+                "symbols": d.symbols,
+                "professions": d.professions,
+                "keywords": d.keywords,
+                "interpretation": d.relevant_interpretation,
+                "advice": d.advice,
+                "affirmation": d.affirmation,
+            }
+        )
+    return {
+        "draw_id": resp.draw_id,
+        "spread_id": resp.spread_id,
+        "spread_name": resp.spread_name,
+        "category": resp.category,
+        "language": resp.language,
+        "question": resp.question,
+        "divine_verdict": resp.divine_verdict,
+        "favorable_score": resp.favorable_score,
+        "predicted_timeframe": resp.predicted_timeframe,
+        "auspicious_day": resp.auspicious_day,
+        "auspicious_color": resp.auspicious_color,
+        "dominant_element": resp.dominant_element,
+        "space_akasha_percentage": resp.space_akasha_percentage,
+        "elemental_breakdown": resp.elemental_breakdown,
+        "spread_patterns": resp.spread_patterns,
+        "court_personas": resp.court_personas,
+        "special_signals": resp.special_signals,
+        "number_planet_resonance": resp.number_planet_resonance,
+        "detected_moon_sign": resp.detected_moon_sign,
+        "detected_dasha_lord": resp.detected_dasha_lord,
+        "astrological_resonance": resp.astrological_resonance,
+        "cards": cards_out,
+        "karmic_synthesis": resp.karmic_synthesis,
+        "actionable_guidance": resp.actionable_guidance,
+        "prescribed_remedy": resp.prescribed_remedy,
+        "vedic_mantra": resp.vedic_mantra,
+        "links": {
+            "interactive_tarot": "https://divinlink.com/tarot",
+            "consult_tarot_astrologer": "https://divinlink.com/astrologers?skill=tarot",
+        },
+    }
