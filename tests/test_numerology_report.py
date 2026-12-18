@@ -14,9 +14,11 @@ import pymupdf
 import pytest
 
 from app.models.report_store import ReportPerson
+from app.schemas.report_store import NumerologyOptionsIn
 from app.services.astrology.numerology_engine import (
     COMPOUND_NAMES,
     calculate_mobile_numerology,
+    correct_mobile_number,
 )
 from app.services.report_store import numerology_pdf as npdf
 from app.services.report_store import numerology_text as nt
@@ -50,6 +52,7 @@ def _sections(person: ReportPerson, data: dict, lang: str) -> str:
         + npdf._name(nd, data["name_correction"], lang)
         + npdf._calling_names(data, nd, lang)
         + npdf._mobile(nd, lang)
+        + npdf._mobile_correction(data, lang)
         + npdf._mobile_compare(data, lang)
         + npdf._business_and_assets(data, nd, lang)
         + npdf._remedies(nd, lang)
@@ -154,3 +157,76 @@ def test_numerology_pdf_supports_full_dynamic_options_and_masks_bank(lang: str) 
     assert "WB02AB1234" in text
     assert "••••6655" in text
     assert "501009988776655" not in text
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_mobile_correction_engine_and_pdf_section(lang: str) -> None:
+    res = correct_mobile_number(
+        "9848024800",
+        mulank=5,
+        bhagyank=6,
+        birth_date="1995-10-25",
+        profession="business",
+        target_goal="wealth",
+        language=lang,
+    )
+    assert res.original_number == "9848024800"
+    assert res.needs_correction is True
+    assert len(res.suggestions) >= 3
+    for sug in res.suggestions:
+        assert sug.suggested_number.startswith("984802") or sug.suggested_number.startswith("9848")
+        assert len(sug.suggested_number) == 10
+        assert sug.compatibility_score >= res.original_score
+    assert res.non_change_remedies
+    assert res.switching_protocol
+    assert res.charging_direction
+
+    opts = NumerologyOptionsIn(target_goal="wealth", profession="business")
+    assert opts.to_template_options()["target_goal"] == "wealth"
+
+    person = _person("Samiran Samanta", 25, 10, 1995, "male")
+    data = npdf.build_numerology_data(
+        person,
+        "9848024800",
+        lang,
+        options={"target_goal": "wealth", "profession": "business"},
+    )
+    assert data["mobile_correction"] is not None
+    assert len(data["mobile_correction"]["suggestions"]) >= 3
+    html = _DEVA_SPAN.sub("", npdf._mobile_correction(data, lang))
+    assert npdf.fits_script(html, lang)
+
+    pdf = npdf.render_numerology_pdf_from_data(person, lang, data)
+    assert pdf.startswith(b"%PDF")
+    with pymupdf.open("pdf", pdf) as doc:
+        text = "".join(page.get_text() for page in doc)
+    assert "9848024800" in text or "৯৮৪৮০২৪৮০০" in text
+
+
+def test_mobile_correction_api_endpoint() -> None:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api.v1.numerology import router as numerology_router
+
+    app = FastAPI()
+    app.include_router(numerology_router, prefix="/api/v1")
+    tc = TestClient(app)
+
+    resp = tc.post(
+        "/api/v1/numerology/mobile-correction",
+        json={
+            "mobile_number": "9848024800",
+            "mulank": 5,
+            "bhagyank": 6,
+            "birth_date": "1995-10-25",
+            "profession": "business",
+            "target_goal": "wealth",
+            "language": "en",
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()["data"]
+    assert body["original_number"] == "9848024800"
+    assert len(body["suggestions"]) >= 3
+    assert body["charging_direction"]

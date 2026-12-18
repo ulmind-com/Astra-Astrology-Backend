@@ -163,6 +163,7 @@ def build_numerology_data(
         calculate_full_numerology,
         calculate_name_numerology,
         compare_mobile_numbers,
+        correct_mobile_number,
         correct_name_spelling,
         evaluate_business_numerology,
     )
@@ -229,6 +230,20 @@ def build_numerology_data(
             compare_list.append(digits)
 
     profession = str(opts.get("profession") or "").strip() or None
+    target_goal = str(opts.get("target_goal") or "").strip() or None
+    mobile_correction = (
+        correct_mobile_number(
+            mobile,
+            m_no,
+            b_no,
+            birth_date=birth,
+            profession=profession,
+            target_goal=target_goal,
+            language=lang,
+        ).model_dump(mode="json")
+        if mobile
+        else None
+    )
     mobile_comparison = (
         compare_mobile_numbers(
             compare_list[:6], m_no, b_no, profession=profession, birth_date=birth, language=lang
@@ -281,6 +296,8 @@ def build_numerology_data(
     }
     if calling_analyses:
         snapshot["calling_names"] = calling_analyses
+    if mobile_correction:
+        snapshot["mobile_correction"] = mobile_correction
     if mobile_comparison:
         snapshot["mobile_comparison"] = mobile_comparison
     if business_analysis:
@@ -1348,6 +1365,83 @@ def _mobile(nd: dict[str, Any], lang: str) -> str:
     return "".join(out)
 
 
+def _mobile_correction(data: dict[str, Any], lang: str) -> str:
+    mc = data.get("mobile_correction")
+    if not mc:
+        return ""
+    suggestions = mc.get("suggestions") or []
+    issues = [_ok(i, lang) for i in (mc.get("issues_found") or []) if _ok(i, lang)]
+    remedies = [_ok(r, lang) for r in (mc.get("non_change_remedies") or []) if _ok(r, lang)]
+    out = [
+        f"<h2>{esc(_t(lang, 'Mobile number correction & lucky replacements', 'মোবাইল নম্বর সংশোধন ও শুভ বিকল্প পরামর্শ', 'मोबाइल नंबर सुधार व शुभ विकल्प सुझाव'))}</h2>",
+    ]
+    needs = bool(mc.get("needs_correction"))
+    score = mc.get("original_score")
+    roots = ", ".join(num(r, lang) for r in (mc.get("recommended_roots") or []))
+    compounds = ", ".join(num(c, lang) for c in (mc.get("recommended_compounds") or []))
+    status_box = "warn" if needs else "ok"
+    status_msg = (
+        _t(
+            lang,
+            f"Current number scored {score}/99 — targeted digit correction is advised to eliminate harmful pairs and align with your lucky totals ({roots}).",
+            f"বর্তমান নম্বরটির স্কোর {num(score, lang)}/৯৯ — অশুভ জোড়া বাদ দিয়ে শুভ মোট অঙ্ক ({roots})-এর সাথে মেলাতে নিচের সংশোধিত নম্বরগুলো অত্যন্ত কার্যকর।",
+            f"वर्तमान नंबर का स्कोर {score}/99 है — अशुभ जोड़े हटाने और आपके शुभ कुल योग ({roots}) से मिलाने हेतु नीचे दिए गए सुधारे गए नंबर श्रेष्ठ हैं।",
+        )
+        if needs
+        else _t(
+            lang,
+            f"Your current number already scores {score}/99. Below are top optimized backups if you ever add another SIM (ideal roots: {roots}).",
+            f"আপনার বর্তমান নম্বরটির স্কোর {num(score, lang)}/৯৯ (শুভ)। অতিরিক্ত সিম বা বিজনেস লাইন নিতে চাইলে নিচের সেরা বিকল্পগুলো দেখতে পারেন (শুভ রুট: {roots})।",
+            f"आपके वर्तमान नंबर का स्कोर {score}/99 (अच्छा) है। भविष्य में अतिरिक्त सिम लेने हेतु ये सर्वश्रेष्ठ शुभ विकल्प हैं (शुभ मूल: {roots})।",
+        )
+    )
+    out.append(f"<div class='{status_box}'><p>{esc(status_msg)}</p>")
+    if compounds:
+        out.append(
+            f"<p class='small'>{esc(_t(lang, 'Recommended Compound Totals:', 'প্রস্তাবিত শুভ কম্পাউন্ড টোটাল:', 'अनुशंसित शुभ कम्पाउंड योग:'))} <b>{esc(compounds)}</b></p>"
+        )
+    out.append("</div>")
+    if issues:
+        out.append(
+            f"<h3>{esc(_t(lang, 'Issues detected in current mobile', 'বর্তমান নম্বরে চিহ্নিত সমস্যা', 'वर्तमान नंबर में मिली कमियाँ'))}</h3>"
+            + bullets(issues)
+        )
+    if suggestions:
+        srows = []
+        for s in suggestions[:6]:
+            scope_lbl = _t(lang, "Last 4 Changed", "শেষ ৪ ডিজিট পরিবর্তন", "अंतिम 4 अंक बदलाव") if s.get("change_scope") == "last_4" else _t(lang, "Last 6 Changed", "শেষ ৬ ডিজিট পরিবর্তন", "अंतिम 6 अंक बदलाव")
+            prefix_k = esc(num(s.get("prefix_kept", ""), lang))
+            suf_k = esc(num(s.get("new_suffix", ""), lang))
+            pos_p = ", ".join(num(p, lang) for p in (s.get("positive_pairs_added") or [])[:4])
+            srows.append(
+                [
+                    f"<b>{prefix_k}<span style='color:#b45309;text-decoration:underline;'>{suf_k}</span></b><br/><span class='small'>{esc(scope_lbl)}</span>",
+                    esc(f"{num(s.get('new_total_sum'), lang)} / {num(s.get('new_single_digit'), lang)}"),
+                    f"<span class='good'>{esc(num(s.get('compatibility_score'), lang))}/99</span><br/><span class='small'>{esc(s.get('grade', ''))}</span>",
+                    esc(pos_p or "—"),
+                    esc(s.get("why_lucky", "")),
+                ]
+            )
+        out.append(
+            table(
+                [
+                    _t(lang, "Corrected Mobile", "সংশোধিত নম্বর", "सुधारा गया नंबर"),
+                    _t(lang, "Sum / Root", "যোগ / রুট", "योग / मूल"),
+                    _t(lang, "Score", "স্কোর", "स्कोर"),
+                    _t(lang, "Lucky Pairs", "শুভ জোড়া", "शुभ जोड़े"),
+                    _t(lang, "Why Lucky", "কেন শুভ", "क्यों शुभ है"),
+                ],
+                srows,
+            )
+        )
+    if remedies:
+        out.append(
+            f"<h3>{esc(_t(lang, 'Remedies if you keep your current number', 'নম্বর বদলানো না গেলে প্রতিকার', 'यदि नंबर बदलना संभव न हो तो उपाय'))}</h3>"
+            + bullets(remedies)
+        )
+    return "".join(out)
+
+
 def _calling_names(data: dict[str, Any], nd: dict[str, Any], lang: str) -> str:
     items = data.get("calling_names") or []
     count = int(data.get("calling_names_count") or 1)
@@ -1606,6 +1700,7 @@ def render_numerology_pdf_from_data(person: ReportPerson, lang: str, data: dict[
         + _name(nd, data.get("name_correction") or {}, pdf.lang)
         + _calling_names(data, nd, pdf.lang)
         + _mobile(nd, pdf.lang)
+        + _mobile_correction(data, pdf.lang)
         + _mobile_compare(data, pdf.lang)
         + _business_and_assets(data, nd, pdf.lang)
         + _remedies(nd, pdf.lang)

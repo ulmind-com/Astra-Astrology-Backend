@@ -16,6 +16,8 @@ from app.schemas.numerology import (
     MobileAnalysisResponse,
     MobileCompareRequest,
     MobileCompareResponse,
+    MobileCorrectionRequest,
+    MobileCorrectionResponse,
     MobilePinAuditRequest,
     MobilePinAuditResponse,
     MulankProfile,
@@ -36,6 +38,7 @@ from app.services.astrology.numerology_engine import (
     calculate_mobile_numerology,
     calculate_name_numerology,
     compare_mobile_numbers,
+    correct_mobile_number,
     correct_name_spelling,
     evaluate_business_numerology,
     evaluate_mobile_pin,
@@ -216,6 +219,35 @@ def compare_mobile_endpoint(payload: MobileCompareRequest) -> ApiResponse[Mobile
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Mobile comparison failed: {str(exc)}",
+        ) from exc
+
+
+@router.post(
+    "/mobile-correction",
+    response_model=ApiResponse[MobileCorrectionResponse],
+    summary="Suggest corrected lucky mobile numbers (Last-4 & Last-6) + non-change remedies",
+)
+def correct_mobile_endpoint(
+    payload: MobileCorrectionRequest,
+) -> ApiResponse[MobileCorrectionResponse]:
+    """Generates lucky replacement mobile suffixes and non-change remedies per 01/02/03.pdf."""
+    try:
+        data = correct_mobile_number(
+            payload.mobile_number,
+            payload.mulank,
+            payload.bhagyank,
+            birth_date=payload.birth_date,
+            profession=payload.profession,
+            target_goal=payload.target_goal,
+            language=payload.language,
+        )
+        return ApiResponse(
+            success=True, data=data, message="Mobile correction suggestions generated."
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Mobile correction failed: {str(exc)}",
         ) from exc
 
 

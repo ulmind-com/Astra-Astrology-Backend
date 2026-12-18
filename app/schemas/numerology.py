@@ -481,3 +481,57 @@ class MobilePinAuditResponse(BaseModel):
     missing_dob_activated: list[int] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
 
+
+# ---------------------------------------------------------------------------
+# Mobile Number Correction & Lucky Number Selection Schemas (01/02/03.pdf)
+# ---------------------------------------------------------------------------
+
+
+class MobileCorrectionRequest(BaseModel):
+    mobile_number: str = Field(..., min_length=10, max_length=20)
+    mulank: int = Field(default=1, ge=1, le=9)
+    bhagyank: int = Field(default=1, ge=1, le=9)
+    birth_date: str | None = Field(default=None, description="Optional DOB YYYY-MM-DD")
+    profession: str | None = Field(
+        default=None,
+        description="Optional profession e.g. 'it', 'business'",
+    )
+    target_goal: str | None = Field(
+        default=None,
+        description="Optional goal: general|wealth|career|marriage|foreign|education|health",
+    )
+    language: Literal["en", "bn", "hi"] = Field(default="bn")
+
+
+class MobileCorrectionSuggestion(BaseModel):
+    suggested_number: str
+    prefix_kept: str
+    new_suffix: str
+    change_scope: Literal["last_4", "last_6"]
+    new_total_sum: int
+    new_single_digit: int
+    compound_quality: str
+    compatibility_score: int
+    grade: str
+    positive_pairs_added: list[str] = Field(default_factory=list)
+    missing_dob_filled: list[int] = Field(default_factory=list)
+    why_lucky: str
+
+
+class MobileCorrectionResponse(BaseModel):
+    original_number: str
+    original_total_sum: int
+    original_single_digit: int
+    original_score: int
+    needs_correction: bool
+    issues_found: list[str] = Field(default_factory=list)
+    recommended_roots: list[int] = Field(default_factory=list)
+    recommended_compounds: list[int] = Field(default_factory=list)
+    digits_to_prioritize: list[int] = Field(default_factory=list)
+    digits_to_avoid: list[int] = Field(default_factory=list)
+    suggestions: list[MobileCorrectionSuggestion] = Field(default_factory=list)
+    non_change_remedies: list[str] = Field(default_factory=list)
+    switching_protocol: list[str] = Field(default_factory=list)
+    charging_direction: str = ""
+    lucky_pins: list[dict[str, Any]] = Field(default_factory=list)
+

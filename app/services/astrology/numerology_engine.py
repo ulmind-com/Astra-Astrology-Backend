@@ -29,6 +29,8 @@ from app.schemas.numerology import (
     MobileCompareResponse,
     MobileComparisonItem,
     MobileConjunctionPair,
+    MobileCorrectionResponse,
+    MobileCorrectionSuggestion,
     MobileLShape,
     MobilePinAuditResponse,
     MulankProfile,
@@ -2874,6 +2876,412 @@ def correct_name_spelling(
 # ---------------------------------------------------------------------------
 # Mobile Sim Comparison Suite Engine
 # ---------------------------------------------------------------------------
+
+def correct_mobile_number(
+    mobile_str: str,
+    mulank: int,
+    bhagyank: int,
+    birth_date: str | None = None,
+    profession: str | None = None,
+    target_goal: str | None = None,
+    language: str = "bn",
+) -> MobileCorrectionResponse:
+    """Generates lucky mobile replacements & remedies per 01/02/03.pdf."""
+    import itertools
+
+    lang = get_lang(language)
+    clean_mob = re.sub(r"[^0-9]", "", mobile_str)
+    if len(clean_mob) == 12 and clean_mob.startswith("91"):
+        clean_mob = clean_mob[2:]
+    elif len(clean_mob) == 11 and clean_mob.startswith("0"):
+        clean_mob = clean_mob[1:]
+    if len(clean_mob) < 10:
+        clean_mob = clean_mob.ljust(10, "5")
+    elif len(clean_mob) > 10:
+        clean_mob = clean_mob[-10:]
+
+    dob_str = (birth_date or "").strip()
+    orig_audit = calculate_mobile_numerology(clean_mob, mulank, bhagyank, dob_str, language=lang)
+    orig_comp = compare_mobile_numbers(
+        [clean_mob], mulank, bhagyank, profession=profession, birth_date=dob_str, language=lang
+    ).items[0]
+
+    # Friendly single-digit total rules (`03.pdf` pp.164, 166, 167 + `01.pdf`)
+    dob_unknown = not bool(dob_str)
+    if dob_unknown:
+        allowed_roots = [5, 6, 3, 1]
+    else:
+        allowed_roots = [1, 3, 5, 6]
+        if mulank == 8 or bhagyank == 8:
+            allowed_roots = [r for r in allowed_roots if r != 1]
+        if mulank == 3 or bhagyank == 3:
+            allowed_roots = [r for r in allowed_roots if r != 6]
+        if mulank == 6 or bhagyank == 6:
+            allowed_roots = [r for r in allowed_roots if r != 3]
+        enemy_totals = {
+            1: {8}, 2: {4, 8, 9}, 3: {6}, 4: {2, 4, 8, 9}, 5: set(),
+            6: {3}, 7: {3, 8, 9, 2}, 8: {1, 2, 4, 8}, 9: {4, 2},
+        }
+        bad = enemy_totals.get(mulank, set()) | enemy_totals.get(bhagyank, set())
+        filtered = [r for r in allowed_roots if r not in bad]
+        allowed_roots = filtered or [5, 3, 6]
+
+    preferred_compounds = {
+        1: [46, 37, 55, 64],
+        3: [66, 39, 30, 21, 57],
+        5: [41, 32, 50, 59, 23],
+        6: [42, 24, 33, 60, 51],
+    }
+    recommended_compounds: list[int] = []
+    for r in allowed_roots:
+        recommended_compounds.extend(preferred_compounds.get(r, [])[:3])
+
+    dob_digits = {int(c) for c in dob_str if c.isdigit() and c != "0"} | {mulank, bhagyank}
+    dob_missing = [d for d in range(1, 10) if dob_digits and d not in dob_digits]
+
+    goal_key = (target_goal or "general").lower().strip()
+    goal_digits: dict[str, list[int]] = {
+        "wealth": [5, 6, 1, 3],
+        "business": [5, 1, 6, 3],
+        "career": [1, 3, 5, 7],
+        "marriage": [6, 2, 5, 1],
+        "love": [6, 2, 5, 1],
+        "foreign": [1, 5, 6, 3],
+        "education": [3, 5, 1, 7],
+        "health": [5, 3, 1, 6],
+        "general": [1, 3, 5, 6],
+    }
+    prof_key = (profession or "").lower().strip()
+    prof_digits = PROFESSION_COMBINATIONS_03.get(prof_key, {}).get("digits", [])
+    prioritized_digits: list[int] = []
+    seed_digits = (
+        dob_missing + prof_digits + goal_digits.get(goal_key, [1, 3, 5, 6]) + [1, 3, 5, 6, 9, 7]
+    )
+    for d in seed_digits:
+        if d not in (4, 8) and d != 0 and d not in prioritized_digits:
+            prioritized_digits.append(d)
+
+    bad_pairs = {
+        "14", "41", "16", "61", "18", "81", "23", "32", "26", "62", "27", "72",
+        "28", "82", "34", "43", "45", "54", "46", "64", "48", "84", "67", "76",
+        "68", "86", "89", "98", "36", "63", "49", "94", "58", "85",
+    }
+    good_pairs = {
+        "12", "13", "31", "15", "51", "25", "52", "29", "92", "37", "73",
+        "47", "74", "57", "75", "69", "96", "78", "87", "17", "71", "19", "91",
+        "33", "55", "66", "11",
+    }
+    good_suffix4_blocks = [
+        "5137", "1355", "5513", "3157", "1569", "5157", "5566", "3751",
+        "1955", "5731", "6951", "1551", "5575", "3351", "1331", "5115",
+        "7551", "9651", "3115", "5537", "1596", "5169", "3375", "5715",
+    ]
+    base_pool = [d for d in prioritized_digits if d in (1, 3, 5, 6, 9, 7, 2)][:6]
+    for fallback_d in (1, 3, 5, 6):
+        if fallback_d not in base_pool:
+            base_pool.append(fallback_d)
+
+    def _suffix_ok(full_num: str, scope_start: int) -> bool:
+        suffix = full_num[scope_start:]
+        if "4" in suffix or "8" in suffix or "0" in suffix:
+            return False
+        for i in range(max(0, scope_start - 1), len(full_num) - 1):
+            if full_num[i : i + 2] in bad_pairs:
+                return False
+        if any(suffix.count(str(bad_d)) > 1 for bad_d in (2, 7)):
+            return False
+        return not any(suffix.count(str(d)) > 2 for d in (1, 3, 5, 6, 9))
+
+    candidate_tuples: list[tuple[str, str]] = []
+    seen_nums: set[str] = {clean_mob}
+
+    p6 = clean_mob[:6]
+    for blk in good_suffix4_blocks:
+        cand = p6 + blk
+        if cand not in seen_nums and _suffix_ok(cand, 6):
+            seen_nums.add(cand)
+            candidate_tuples.append((cand, "last_4"))
+
+    for comb in itertools.product(base_pool[:5], repeat=4):
+        suf = "".join(str(x) for x in comb)
+        cand = p6 + suf
+        if cand in seen_nums:
+            continue
+        tot = sum(int(ch) for ch in cand)
+        root = reduce_to_single_digit(tot)
+        if root in allowed_roots and _suffix_ok(cand, 6):
+            seen_nums.add(cand)
+            candidate_tuples.append((cand, "last_4"))
+            if len(candidate_tuples) >= 60:
+                break
+
+    p4 = clean_mob[:4]
+    six_blocks = [
+        "515537", "153157", "551375", "135569", "513755", "315751",
+        "556951", "155731", "513355", "695157", "575133", "195537",
+        "551569", "335157", "153351", "751533", "519655", "135751",
+    ]
+    for s6 in six_blocks:
+        cand = p4 + s6
+        if cand not in seen_nums and _suffix_ok(cand, 4):
+            seen_nums.add(cand)
+            candidate_tuples.append((cand, "last_6"))
+
+    b4 = base_pool[:4]
+    for a, b, c, d, e, f in itertools.product(b4, b4, b4, b4[:3], b4[:3], b4[:2]):
+        suf = f"{a}{b}{c}{d}{e}{f}"
+        cand = p4 + suf
+        if cand in seen_nums:
+            continue
+        tot = sum(int(ch) for ch in cand)
+        root = reduce_to_single_digit(tot)
+        if root in allowed_roots and tot not in (28, 48, 16, 18, 44) and _suffix_ok(cand, 4):
+            seen_nums.add(cand)
+            candidate_tuples.append((cand, "last_6"))
+            if len(candidate_tuples) >= 140:
+                break
+
+    all_cands = [c[0] for c in candidate_tuples]
+    scope_by_num = dict(candidate_tuples)
+    scored_items = (
+        compare_mobile_numbers(
+            all_cands[:120],
+            mulank,
+            bhagyank,
+            profession=profession,
+            birth_date=dob_str,
+            language=lang,
+        ).items
+        if all_cands
+        else []
+    )
+
+    ranked: list[tuple[int, MobileComparisonItem, list[int], list[str]]] = []
+    for item in scored_items:
+        c_digits = [int(ch) for ch in item.mobile_number]
+        filled = [d for d in dob_missing if d in c_digits]
+        pos_added = [
+            p for p in dict.fromkeys(item.positive_pairs)
+            if p in good_pairs and p not in orig_comp.positive_pairs
+        ]
+        bonus = len(filled) * 4 + (6 if item.compound_number in recommended_compounds else 0)
+        if item.single_digit in allowed_roots:
+            bonus += 5
+        ranked.append((item.compatibility_score + bonus, item, filled, pos_added))
+
+    ranked.sort(key=lambda x: x[0], reverse=True)
+
+    chosen: list[MobileCorrectionSuggestion] = []
+    seen_roots_scope: set[tuple[int, str]] = set()
+    for _, item, filled, pos_added in ranked:
+        scope = scope_by_num.get(item.mobile_number, "last_6")
+        key = (item.single_digit, scope)
+        if len(chosen) < 4 and key in seen_roots_scope:
+            continue
+        seen_roots_scope.add(key)
+        prefix_len = 6 if scope == "last_4" else 4
+        prefix_kept = item.mobile_number[:prefix_len]
+        new_suffix = item.mobile_number[prefix_len:]
+        filled_txt = (
+            t3(
+                lang,
+                f"Compensates missing DOB digit(s) {', '.join(map(str, filled))}",
+                f"জন্ম-গ্রিডের অনুপস্থিত অঙ্ক {', '.join(map(str, filled))} পূরণ করে",
+                f"जन्म तिथि के अनुपस्थित अंक {', '.join(map(str, filled))} की पूर्ति करता है",
+            )
+            if filled
+            else t3(
+                lang,
+                "Removes malefic suffix combinations",
+                "শেষ ডিজিটের অশুভ জোড়া দূর করে",
+                "अंतिम अंकों के अशुभ जोड़े हटाता है",
+            )
+        )
+        pairs_txt = ", ".join(item.positive_pairs[:4]) or "clean pairs"
+        why_lucky = t3(
+            lang,
+            (
+                f"Root {item.single_digit} (Compound {item.compound_number}) "
+                f"fits BN {mulank} & DN {bhagyank}. "
+                f"Positive pairs: {pairs_txt}. {filled_txt}."
+            ),
+            (
+                f"টোটাল {item.single_digit} (কম্পাউন্ড {item.compound_number}) আপনার "
+                f"মূলাঙ্ক {mulank} ও ভাগ্যাঙ্ক {bhagyank}-এর মিত্র। "
+                f"শুভ জোড়া: {pairs_txt}। {filled_txt}।"
+            ),
+            (
+                f"मूलांक {mulank} व भाग्यांक {bhagyank} के अनुकूल योग "
+                f"{item.single_digit} (कम्पाउंड {item.compound_number})। "
+                f"शुभ जोड़े: {pairs_txt}। {filled_txt}।"
+            ),
+        )
+        chosen.append(
+            MobileCorrectionSuggestion(
+                suggested_number=item.mobile_number,
+                prefix_kept=prefix_kept,
+                new_suffix=new_suffix,
+                change_scope=scope,  # type: ignore[arg-type]
+                new_total_sum=item.compound_number,
+                new_single_digit=item.single_digit,
+                compound_quality=item.compound_quality,
+                compatibility_score=item.compatibility_score,
+                grade=item.grade,
+                positive_pairs_added=pos_added or item.positive_pairs[:4],
+                missing_dob_filled=filled,
+                why_lucky=why_lucky,
+            )
+        )
+        if len(chosen) >= 6:
+            break
+
+    if len(chosen) < 6:
+        picked_nums = {s.suggested_number for s in chosen}
+        for _, item, filled, pos_added in ranked:
+            if item.mobile_number in picked_nums:
+                continue
+            scope = scope_by_num.get(item.mobile_number, "last_6")
+            prefix_len = 6 if scope == "last_4" else 4
+            chosen.append(
+                MobileCorrectionSuggestion(
+                    suggested_number=item.mobile_number,
+                    prefix_kept=item.mobile_number[:prefix_len],
+                    new_suffix=item.mobile_number[prefix_len:],
+                    change_scope=scope,  # type: ignore[arg-type]
+                    new_total_sum=item.compound_number,
+                    new_single_digit=item.single_digit,
+                    compound_quality=item.compound_quality,
+                    compatibility_score=item.compatibility_score,
+                    grade=item.grade,
+                    positive_pairs_added=pos_added or item.positive_pairs[:4],
+                    missing_dob_filled=filled,
+                    why_lucky=t3(
+                        lang,
+                        (
+                            f"Total {item.single_digit} ({item.compound_number}) "
+                            "balanced with positive last digits."
+                        ),
+                        (
+                            f"টোটাল {item.single_digit} ({item.compound_number}) ও "
+                            "শুভ শেষ ডিজিটসহ ভারসাম্যপূর্ণ।"
+                        ),
+                        (
+                            f"कुल योग {item.single_digit} ({item.compound_number}) व "
+                            "शुभ अंतिम अंकों से संतुलित।"
+                        ),
+                    ),
+                )
+            )
+            if len(chosen) >= 6:
+                break
+
+    issues_found = list(orig_audit.warnings_avoid)
+    if orig_comp.negative_pairs:
+        issues_found.insert(
+            0,
+            t3(
+                lang,
+                f"Harmful pairs present: {', '.join(dict.fromkeys(orig_comp.negative_pairs))}",
+                f"নম্বরে অশুভ/বর্জনীয় জোড়া রয়েছে: {', '.join(dict.fromkeys(orig_comp.negative_pairs))}",
+                f"नंबर में अशुभ/परिहार्य जोड़े मिले: {', '.join(dict.fromkeys(orig_comp.negative_pairs))}",
+            ),
+        )
+    if orig_audit.single_digit not in allowed_roots:
+        issues_found.append(
+            t3(
+                lang,
+                (
+                    f"Total digit {orig_audit.single_digit} is not in your "
+                    f"optimal friendly set {allowed_roots}."
+                ),
+                (
+                    f"নম্বরের মোট যোগফল {orig_audit.single_digit} আপনার "
+                    f"মূলাঙ্ক/ভাগ্যাঙ্কের মিত্র সেট {allowed_roots}-এ নেই।"
+                ),
+                (
+                    f"नंबर का कुल अंक {orig_audit.single_digit} आपके "
+                    f"मित्र समूह {allowed_roots} में नहीं है।"
+                ),
+            )
+        )
+    needs_correction = (
+        not orig_audit.is_recommended
+        or orig_comp.compatibility_score < 75
+        or len(orig_comp.negative_pairs) > 0
+    )
+
+    best_pin_str = ", ".join(
+        p["pin_suggestion"] for p in (orig_audit.lucky_pins or []) if p.get("pin_suggestion")
+    )
+    pin_fallback = best_pin_str or "5133 / 3751"
+    non_change_remedies = [
+        t3(
+            lang,
+            (
+                f"1. Lucky Screen-Lock & UPI PIN: If you cannot replace this SIM "
+                f"immediately, balance energy using PIN {pin_fallback} "
+                "(03.pdf pp.169-174)."
+            ),
+            (
+                f"১. শুভ স্ক্রিন-লক ও UPI পিন: এখনই সিম বদলাতে না পারলে শুভ পিন "
+                f"{pin_fallback} ব্যবহার করে শক্তির ভারসাম্য আনুন "
+                "(০৩.পিডিএফ পৃ.১৬৯-১৭৪)।"
+            ),
+            (
+                f"1. शुभ स्क्रीन-लॉक व UPI पिन: यदि तुरंत नंबर बदलना संभव न हो तो "
+                f"शुभ पिन {pin_fallback} से ऊर्जा संतुलित करें (03.pdf पृ.169-174)।"
+            ),
+        ),
+        t3(
+            lang,
+            (
+                f"2. Phone Charging Direction (03.pdf p.163): Charge your phone "
+                f"facing {orig_audit.charging_direction} to neutralize planetary friction."
+            ),
+            (
+                f"২. ফোন চার্জ দেওয়ার শুভ দিক (০৩.পিডিএফ পৃ.১৬৩): গ্রহের নেগেটিভ "
+                f"প্রভাব কাটাতে {orig_audit.charging_direction} অভিমুখে চার্জ করুন।"
+            ),
+            (
+                f"2. फ़ोन चार्जिंग दिशा (03.pdf पृ.163): ग्रह दोष शांत करने हेतु "
+                f"फ़ोन {orig_audit.charging_direction} में चार्ज करें।"
+            ),
+        ),
+        t3(
+            lang,
+            (
+                "3. Wallpaper & Cover Remedy: Use a bright Sun/Green Mercury or "
+                "White-Silver wallpaper (avoid torn dark covers) matching missing DOB digits."
+            ),
+            (
+                "৩. ওয়ালপেপার ও কভার প্রতিকার: অনুপস্থিত অঙ্ক অনুযায়ী সবুজ/সোনালি বা "
+                "সাদা শুভ ওয়ালপেপার রাখুন (কালো বা ছেঁড়া কভার এড়িয়ে চলুন)।"
+            ),
+            (
+                "3. वॉलपेपर व कवर उपाय: अनुपस्थित अंकों अनुसार हरा, सुनहरा या सफेद "
+                "शुभ वॉलपेपर रखें (काले/कटे कवर से बचें)।"
+            ),
+        ),
+    ]
+
+    return MobileCorrectionResponse(
+        original_number=clean_mob,
+        original_total_sum=orig_audit.compound_number,
+        original_single_digit=orig_audit.single_digit,
+        original_score=orig_comp.compatibility_score,
+        needs_correction=needs_correction,
+        issues_found=list(dict.fromkeys(issues_found)),
+        recommended_roots=allowed_roots,
+        recommended_compounds=list(dict.fromkeys(recommended_compounds))[:8],
+        digits_to_prioritize=prioritized_digits[:6],
+        digits_to_avoid=[4, 8, 0],
+        suggestions=chosen,
+        non_change_remedies=non_change_remedies,
+        switching_protocol=orig_audit.switching_protocol,
+        charging_direction=orig_audit.charging_direction or "",
+        lucky_pins=orig_audit.lucky_pins,
+    )
+
 
 def compare_mobile_numbers(
     numbers: list[str],

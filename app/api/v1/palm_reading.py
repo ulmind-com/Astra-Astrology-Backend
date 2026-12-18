@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import asyncio
 import base64
-from typing import Any
+import re
+from typing import Any, Literal
 
 from beanie import PydanticObjectId
 from fastapi import APIRouter, Query, Request, Response
 from loguru import logger
+from pydantic import BaseModel, Field
 from typing import Annotated
 
 from app.api.dependencies import AdminUser, CurrentUser, OptionalUser
@@ -541,6 +543,87 @@ async def one(reading_id: PydanticObjectId, user: CurrentUser) -> ApiResponse[Pa
     if reading is None or reading.user_id != user.id:
         raise NotFoundError("That reading could not be found.", error_code="reading_not_found")
     return ApiResponse(message="Palm reading", data=_reading_out(reading))
+
+
+class PalmPdfRequest(BaseModel):
+    reading_id: str | None = None
+    scan_data: dict[str, Any] | None = None
+    subject_name: str | None = Field(default=None, max_length=80)
+    language: Literal["en", "bn", "hi"] = "en"
+
+
+def _palm_pdf_response(pdf_bytes: bytes, subject_name: str) -> Response:
+    safe_name = re.sub(r"[^A-Za-z0-9_-]+", "", subject_name.replace(" ", "_"))[:40] or "Seeker"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="DivinLink_Palmistry_{safe_name}.pdf"',
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@router.get(
+    "/mine/{reading_id}/pdf",
+    response_class=Response,
+    summary="Download formatted A4 Palmistry & Samudrika PDF dossier for a saved reading",
+)
+async def download_palm_pdf_by_id(
+    reading_id: PydanticObjectId,
+    user: CurrentUser,
+    language: Literal["en", "bn", "hi"] = Query(default="en"),
+    name: str | None = Query(default=None, max_length=80),
+) -> Response:
+    from app.services.report_store.palm_pdf import generate_palmistry_pdf
+
+    reading = await PalmReading.get(reading_id)
+    if reading is None or reading.user_id != user.id:
+        raise NotFoundError("That reading could not be found.", error_code="reading_not_found")
+    reading_dict = _reading_out(reading).model_dump(mode="json")
+    subject = (name or getattr(user, "full_name", None) or "Seeker").strip() or "Seeker"
+    pdf_bytes = await asyncio.to_thread(
+        generate_palmistry_pdf, reading_dict, subject_name=subject, lang=language
+    )
+    return _palm_pdf_response(pdf_bytes, subject)
+
+
+@router.post(
+    "/pdf",
+    response_class=Response,
+    summary="Generate formatted A4 Palmistry PDF dossier from live or saved scan",
+)
+async def generate_palm_pdf_endpoint(
+    payload: PalmPdfRequest,
+    user: CurrentUser,
+) -> Response:
+    from app.services.report_store.palm_pdf import generate_palmistry_pdf
+
+    merged: dict[str, Any] = {}
+    if payload.reading_id:
+        try:
+            oid = PydanticObjectId(payload.reading_id)
+            doc = await PalmReading.get(oid)
+            if doc is None or doc.user_id != user.id:
+                raise NotFoundError(
+                    "That reading could not be found.", error_code="reading_not_found"
+                )
+            merged = _reading_out(doc).model_dump(mode="json")
+        except NotFoundError:
+            raise
+        except Exception:
+            pass
+    if isinstance(payload.scan_data, dict):
+        merged.update({k: v for k, v in payload.scan_data.items() if v is not None})
+    if not merged:
+        raise BadRequestError("No palm reading or scan payload provided.", error_code="empty_scan")
+    subject = (
+        payload.subject_name or getattr(user, "full_name", None) or "Seeker"
+    ).strip() or "Seeker"
+    pdf_bytes = await asyncio.to_thread(
+        generate_palmistry_pdf, merged, subject_name=subject, lang=payload.language
+    )
+    return _palm_pdf_response(pdf_bytes, subject)
 
 
 @router.post(

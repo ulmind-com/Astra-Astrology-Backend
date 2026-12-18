@@ -1,11 +1,13 @@
 import asyncio
 import base64
 import json
-from typing import Annotated, Any
+import re
+from typing import Annotated, Any, Literal
 
 from beanie import PydanticObjectId
 from fastapi import APIRouter, Query, Request, Response, status
 from loguru import logger
+from pydantic import BaseModel, Field
 
 from app.api.dependencies import AdminUser, CurrentUser
 from app.core.exceptions import BadRequestError, NotFoundError, ServiceUnavailableError
@@ -580,6 +582,108 @@ async def mine(
     result = await service.for_user(user.id, page)
     result.apply_headers(response)
     return ApiResponse(message="Readings fetched.", data=[_out(r) for r in result.items])
+
+
+class FacePdfRequest(BaseModel):
+    reading_id: str | None = None
+    scan_data: dict[str, Any] | None = None
+    subject_name: str | None = Field(default=None, max_length=80)
+    language: Literal["en", "bn", "hi"] = "en"
+
+
+def _face_pdf_response(pdf_bytes: bytes, subject_name: str) -> Response:
+    safe_name = re.sub(r"[^A-Za-z0-9_-]+", "", subject_name.replace(" ", "_"))[:40] or "Seeker"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="DivinLink_FaceReading_{safe_name}.pdf"',
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@router.post(
+    "/pdf",
+    response_class=Response,
+    summary="Generate formatted A4 Face Reading PDF dossier from live or saved scan",
+)
+async def generate_face_pdf_endpoint(
+    payload: FacePdfRequest,
+    user: CurrentUser,
+) -> Response:
+    from app.services.report_store.face_pdf import generate_face_reading_pdf
+
+    merged: dict[str, Any] = {}
+    if payload.reading_id:
+        try:
+            oid = PydanticObjectId(payload.reading_id)
+            doc = await FaceReading.get(oid)
+            if doc is None or doc.user_id != user.id:
+                raise NotFoundError("Reading not found.", error_code="reading_not_found")
+            merged = _out(doc).model_dump(mode="json")
+        except NotFoundError:
+            raise
+        except Exception:
+            pass
+    if isinstance(payload.scan_data, dict):
+        # Flatten nested `.reading` fields if caller passes full FaceScanResponse
+        nested_reading = payload.scan_data.get("reading")
+        if isinstance(nested_reading, dict):
+            for k, v in nested_reading.items():
+                if v is not None and k not in merged:
+                    merged[k] = v
+        merged.update(
+            {
+                k: v
+                for k, v in payload.scan_data.items()
+                if v is not None and k != "reading"
+            }
+        )
+    if not merged:
+        raise BadRequestError("No face reading or scan payload provided.", error_code="empty_scan")
+
+    subject = (
+        payload.subject_name
+        or merged.get("subject_name")
+        or getattr(user, "full_name", None)
+        or "Seeker"
+    )
+    subject = str(subject).strip() or "Seeker"
+    pdf_bytes = await asyncio.to_thread(
+        generate_face_reading_pdf, merged, subject_name=subject, lang=payload.language
+    )
+    return _face_pdf_response(pdf_bytes, subject)
+
+
+@router.get(
+    "/{reading_id}/pdf",
+    response_class=Response,
+    summary="Download formatted A4 Face Reading PDF dossier for a saved reading",
+)
+async def download_face_pdf_by_id(
+    reading_id: PydanticObjectId,
+    user: CurrentUser,
+    language: Literal["en", "bn", "hi"] = Query(default="en"),
+    name: str | None = Query(default=None, max_length=80),
+) -> Response:
+    from app.services.report_store.face_pdf import generate_face_reading_pdf
+
+    reading = await FaceReading.get(reading_id)
+    if reading is None or reading.user_id != user.id:
+        raise NotFoundError("Reading not found.", error_code="reading_not_found")
+    merged = _out(reading).model_dump(mode="json")
+    subject = (
+        name
+        or merged.get("subject_name")
+        or getattr(user, "full_name", None)
+        or "Seeker"
+    )
+    subject = str(subject).strip() or "Seeker"
+    pdf_bytes = await asyncio.to_thread(
+        generate_face_reading_pdf, merged, subject_name=subject, lang=language
+    )
+    return _face_pdf_response(pdf_bytes, subject)
 
 
 @router.get(

@@ -88,6 +88,7 @@ class NumerologyOptionsIn(BaseModel):
     calling_names_count: int | None = Field(default=None, ge=1, le=10)
     compare_mobiles: list[str] = Field(default_factory=list, max_length=5)
     profession: str | None = Field(default=None, max_length=40)
+    target_goal: str | None = Field(default=None, max_length=40)
     business_name: str | None = Field(default=None, max_length=100)
     business_industry: str | None = Field(default=None, max_length=40)
     vehicle_number: str | None = Field(default=None, max_length=32)
@@ -128,6 +129,7 @@ class NumerologyOptionsIn(BaseModel):
 
     @field_validator(
         "profession",
+        "target_goal",
         "business_name",
         "business_industry",
         "vehicle_number",
@@ -153,6 +155,8 @@ class NumerologyOptionsIn(BaseModel):
             opts["compare_mobiles"] = list(self.compare_mobiles)
         if self.profession:
             opts["profession"] = self.profession
+        if self.target_goal:
+            opts["target_goal"] = self.target_goal
         if self.business_name:
             opts["business_name"] = self.business_name
             opts["business_industry"] = self.business_industry or "technology"
