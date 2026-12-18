@@ -89,6 +89,15 @@ class VastuAuditRequest(BaseModel):
         max_length=16,
         description="Zones where the plot or building is cut (missing), e.g. ['NE']",
     )
+    extensions: list[str] = Field(
+        default_factory=list,
+        max_length=16,
+        description="Zones where the plot or building is extended, e.g. ['NE', 'SW']",
+    )
+    focus_goal: str | None = Field(
+        default=None,
+        description="Optional investigation focus (marriage, career, business, politics, fame, behaviour, health)",
+    )
     centre_open: bool | None = Field(
         default=None,
         description="Is the Brahmasthan (centre) light, empty and free of weight? None = not checked",
@@ -111,6 +120,8 @@ class VastuAuditResponse(BaseModel):
     plan_score_grade: str = ""
     plan_score_items: list[PlanScoreItem] = Field(default_factory=list)
     cut_effects: list[str] = Field(default_factory=list)
+    extension_effects: list[str] = Field(default_factory=list)
+    goal_findings: list[str] = Field(default_factory=list)
     language: str = "bn"
 
 
@@ -312,3 +323,28 @@ class GramarambhaResponse(BaseModel):
     overall_verdict: str
     methods: list[GramarambhaMethodResult]
     language: str = "bn"
+
+
+class VastuTherapyItem(BaseModel):
+    therapy_id: str
+    number: int
+    name: str
+    sanskrit_term: str
+    focus: str
+    application: str
+    caution: str
+
+
+class VastuGoalChecklist(BaseModel):
+    goal_id: str
+    title: str
+    key_zones: list[str]
+    checkpoints: list[str]
+
+
+class VastuPlotGuideItem(BaseModel):
+    guide_id: str
+    category: Literal["slope_auspicious", "slope_inauspicious", "veedhi_shoola", "nadi_energy", "vedha"]
+    name: str
+    status: Literal["auspicious", "inauspicious", "remedy"]
+    description: str

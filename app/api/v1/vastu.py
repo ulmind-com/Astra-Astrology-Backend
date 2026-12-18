@@ -20,7 +20,10 @@ from app.schemas.vastu import (
     PadaInfo,
     VastuAuditRequest,
     VastuAuditResponse,
+    VastuGoalChecklist,
+    VastuPlotGuideItem,
     VastuRemedyItem,
+    VastuTherapyItem,
     VastuZoneInfo,
 )
 from app.services.astrology import vastu_astro, vastu_audit, vastu_mandala
@@ -51,6 +54,8 @@ async def audit_vastu_endpoint(
             language=payload.language,
             cuts=payload.cuts,
             centre_open=payload.centre_open,
+            extensions=payload.extensions,
+            focus_goal=payload.focus_goal,
         )
         charged, balance = await finalize_feature_charge("vastu", "Vastu Audit", user, cost)
         msg = "Vastu audit executed successfully."
@@ -209,3 +214,45 @@ def calculate_gramarambha_endpoint(
         language=payload.language,
     )
     return ApiResponse(success=True, data=data, message="Gramarambha city compatibility computed.")
+
+
+@router.get(
+    "/therapies",
+    response_model=ApiResponse[list[VastuTherapyItem]],
+    summary="Get 15 Deepak Rajput Vastu Remedy Therapies & 3 Nadis (Ida, Pingala, Sushumna)",
+)
+def get_vastu_therapies_endpoint(language: Lang = LANG_QUERY) -> ApiResponse[list[VastuTherapyItem]]:
+    """Returns all 15 non-demolition therapy modes (Dhatu helix grid, Ratnadeep 9-gems, 3 Nadis, etc.)."""
+    return ApiResponse(
+        success=True,
+        data=vastu_mandala.get_therapies_catalog(language),
+        message="15 Vastu therapies retrieved.",
+    )
+
+
+@router.get(
+    "/goals",
+    response_model=ApiResponse[list[VastuGoalChecklist]],
+    summary="Get 8 Career & Life Goal Vastu Investigation Checklists (incl. Age 40+ Marmasthan)",
+)
+def get_vastu_goals_endpoint(language: Lang = LANG_QUERY) -> ApiResponse[list[VastuGoalChecklist]]:
+    """Returns goal-specific directional investigation checklists from client's 115-page manual."""
+    return ApiResponse(
+        success=True,
+        data=vastu_mandala.get_goal_checklists(language),
+        message="Goal checklists retrieved.",
+    )
+
+
+@router.get(
+    "/plot-guide",
+    response_model=ApiResponse[list[VastuPlotGuideItem]],
+    summary="Get Essentials of Vastu Plot Slope, Veedhi Shoola & Door Vedha Guide",
+)
+def get_vastu_plot_guide_endpoint(language: Lang = LANG_QUERY) -> ApiResponse[list[VastuPlotGuideItem]]:
+    """Returns classical slope declivity, Gajaprishta/Kurmaprishta, Veedhi Shoola and 16 Vedha guidelines."""
+    return ApiResponse(
+        success=True,
+        data=vastu_mandala.get_plot_vedha_guide(language),
+        message="Plot slope & Veedhi Shoola guide retrieved.",
+    )

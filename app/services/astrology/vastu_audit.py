@@ -473,10 +473,13 @@ def perform_audit(
     language: str = "bn",
     cuts: list[str] | None = None,
     centre_open: bool | None = None,
+    extensions: list[str] | None = None,
+    focus_goal: str | None = None,
 ) -> VastuAuditResponse:
     lang = norm_lang(language)
     ptype = property_type if property_type in PROPERTY_TYPES else "residential"
     cuts = cuts or []
+    extensions = extensions or []
     entrance_bn = ve.resolve_entrance_pada(main_entrance_degree)
     entrance = _loc(entrance_bn, lang)
 
@@ -817,6 +820,17 @@ def perform_audit(
     for eff in cut_effects:
         warnings.append(eff)
 
+    from app.services.astrology import vastu_mandala as vm
+
+    ext_effects, goal_findings = vm.evaluate_extensions_and_goal(
+        extensions=extensions,
+        placements=clean,
+        entrance_auspicious=entrance_bn.is_auspicious,
+        cuts=cuts,
+        focus_goal=focus_goal,
+        lang=lang,
+    )
+
     return VastuAuditResponse(
         overall_score=final,
         grade=grade,
@@ -833,6 +847,8 @@ def perform_audit(
         plan_score_grade=plan_grade,
         plan_score_items=plan_items,
         cut_effects=cut_effects,
+        extension_effects=ext_effects,
+        goal_findings=goal_findings,
         language=lang,
     )
 

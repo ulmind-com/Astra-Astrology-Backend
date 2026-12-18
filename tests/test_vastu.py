@@ -290,29 +290,67 @@ def test_astrovastu_element_balance():
 
 
 def test_devtas_mandala_45_and_gramarambha_book_example():
-    from app.services.astrology.vastu_engine import get_medical_vastu_catalog
-    from app.services.astrology.vastu_mandala import calculate_gramarambha, get_devtas_mandala
+    from app.services.astrology.vastu_audit import perform_audit
+    from app.services.astrology.vastu_engine import ROOM_EVALUATION_RULES, get_medical_vastu_catalog
+    from app.services.astrology.vastu_mandala import (
+        calculate_gramarambha,
+        get_devtas_mandala,
+        get_goal_checklists,
+        get_plot_vedha_guide,
+        get_therapies_catalog,
+    )
 
-    assert len(get_medical_vastu_catalog()) >= 20
+    assert len(get_medical_vastu_catalog()) >= 26
+    assert len(ROOM_EVALUATION_RULES) >= 31
     for lang in ("en", "bn", "hi"):
         devtas = get_devtas_mandala(lang)
+        therapies = get_therapies_catalog(lang)
+        goals = get_goal_checklists(lang)
+        plot_guide = get_plot_vedha_guide(lang)
         assert len(devtas) == 45
-        for d in devtas:
-            for s in _strings(d.model_dump()):
-                if lang in ("en", "hi"):
-                    assert not _BN.search(s), s
-                if lang == "en":
-                    assert not _DEV.search(s), s
-                if lang == "bn":
-                    assert not _DEV.search(s), s
+        assert len(therapies) == 15
+        assert len(goals) == 8
+        assert len(plot_guide) >= 6
+
+        extended_audit = perform_audit(
+            main_entrance_degree=65.0,
+            placements={
+                "dustbin": "NE",
+                "washing_machine": "SW",
+                "study_room": "WSW",
+                "septic_tank": "NE",
+                "inverter": "NNE",
+                "mirror": "SE",
+                "medicine_box": "NE",
+                "bar": "NE",
+                "aquarium": "SE",
+                "shoe_rack": "NE",
+                "servant_room": "SW",
+                "store_room": "NE",
+                "family_photos": "SW",
+                "ac_cooler": "SE",
+            },
+            property_type="residential",
+            language=lang,
+            cuts=["SE"],
+            extensions=["NE", "SW"],
+            focus_goal="marriage",
+            centre_open=True,
+        )
+        assert len(extended_audit.evaluations) == 14
+        assert len(extended_audit.extension_effects) == 2
+        assert len(extended_audit.goal_findings) >= 3
 
         gram = calculate_gramarambha("Raman", "Bangalore", lang)
         assert gram.overall_result == "favorable"
         assert len(gram.methods) == 3
-        for s in _strings(gram.model_dump()):
-            if lang in ("en", "hi"):
-                assert not _BN.search(s), s
-            if lang == "en":
-                assert not _DEV.search(s), s
-            if lang == "bn":
-                assert not _DEV.search(s), s
+
+        for bundle in (devtas, therapies, goals, plot_guide, [extended_audit], [gram]):
+            for item in bundle:
+                for s in _strings(item.model_dump()):
+                    if lang in ("en", "hi"):
+                        assert not _BN.search(s), s
+                    if lang == "en":
+                        assert not _DEV.search(s), s
+                    if lang == "bn":
+                        assert not _DEV.search(s), s
