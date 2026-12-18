@@ -1,4 +1,4 @@
-"""Tests for Vedic Festival Calendar dynamic calculation service and endpoints."""
+"""Tests for Drik-Panchang Vedic Festival Calendar calculation service and endpoints."""
 
 from datetime import date
 
@@ -13,56 +13,76 @@ from app.services.astrology.festival_calculator import (
 )
 
 
-def test_festival_calculation_2026():
-    """Verify dynamic calculation of 2026 festivals via Swiss Ephemeris."""
+def test_festival_calculation_2026_drik_accuracy():
+    """Verify 2026 Drik dates (fixes Adhika Jyeshtha & Krishna-paksha month shifts)."""
     festivals = calculate_festivals_for_year(2026)
-    assert len(festivals) >= 15
+    by_id = {f.id: f for f in festivals}
 
-    fest_ids = {f.id for f in festivals}
-    assert "makar-sankranti" in fest_ids
-    assert "vasant-panchami" in fest_ids
-    assert "maha-shivaratri" in fest_ids
-    assert "holi" in fest_ids
-    assert "chaitra-navratri" in fest_ids
-    assert "pohela-boishakh" in fest_ids
-    assert "durga-puja" in fest_ids
-    assert "diwali" in fest_ids
+    assert len(festivals) >= 90
+    assert by_id["makar-sankranti"].date == "2026-01-14"
+    assert by_id["vasant-panchami"].date == "2026-01-23"
+    assert by_id["maha-shivaratri"].date == "2026-02-15"
+    assert by_id["holi"].date == "2026-03-03"
+    assert by_id["chaitra-navratri"].date == "2026-03-19"
+    assert by_id["pohela-boishakh"].date == "2026-04-15"
+    assert by_id["jagannath-rath-yatra"].date == "2026-07-16"
+    assert by_id["raksha-bandhan"].date == "2026-08-28"
+    assert by_id["krishna-janmashtami"].date == "2026-09-04"
+    assert by_id["ganesh-chaturthi"].date == "2026-09-14"
+    assert by_id["mahalaya"].date == "2026-10-10"
+    assert by_id["durga-puja"].date == "2026-10-19"
+    assert "Sandhi Puja" in by_id["durga-puja"].muhurat["en"]
+    assert by_id["diwali"].date == "2026-11-08"
+    assert by_id["chhath-puja"].date == "2026-11-15"
+    assert by_id["gita-jayanti"].date == "2026-12-20"
+    assert "Dwadashi Parana" in by_id["gita-jayanti"].parana["en"]
 
-    # Check dates are in chronological order
+    # Chronological ordering
     dates = [f.date for f in festivals]
     assert dates == sorted(dates)
 
 
-def test_festival_calculation_2027():
-    """Verify that 2027 festivals are automatically calculated with 2027 dates."""
-    festivals = calculate_festivals_for_year(2027)
-    assert len(festivals) >= 15
+def test_festival_calculation_2025_2027_and_ekadashi_eclipse():
+    """Verify multi-year accuracy, Ekadashi Parana, Eclipses & Adhika Masa."""
+    f2025 = {f.id: f for f in calculate_festivals_for_year(2025)}
+    assert f2025["vasant-panchami"].date == "2025-02-02"
+    assert f2025["holi"].date == "2025-03-14"
+    assert f2025["diwali"].date == "2025-10-20"
 
-    # Check that all dates fall in 2027
-    for f in festivals:
-        d = date.fromisoformat(f.date)
-        assert d.year == 2027 or (d.month == 1 and d.year == 2028)
+    f2027 = {f.id: f for f in calculate_festivals_for_year(2027)}
+    assert f2027["vasant-panchami"].date == "2027-02-11"
+    assert f2027["holi"].date == "2027-03-22"
+    assert f2027["diwali"].date == "2027-10-29"
+
+    ekadashis = [f for f in f2027.values() if f.category == "ekadashi" or f.id == "gita-jayanti"]
+    assert len(ekadashis) >= 24
+    assert all(e.parana.get("en") for e in ekadashis)
+
+    eclipses_2026 = [f for f in calculate_festivals_for_year(2026) if f.category == "eclipse"]
+    assert len(eclipses_2026) == 4
+    assert all("Sutak" in e.caution.get("en", "") for e in eclipses_2026)
 
 
-def test_upcoming_festivals_relative_to_november_2026():
-    """Critical user bug test: On Nov 19, 2026, upcoming festival MUST NOT be Makar Sankranti 2026 (past)."""
-    ref_date = date(2026, 11, 19)
+def test_tradition_amanta_vs_purnimanta_and_timezone():
+    """Verify Amanta vs Purnimanta month naming and dynamic location Muhurat."""
+    am_cal = get_festival_calendar(2026, ref_date=date(2026, 12, 18), tradition="amanta")
+    pu_cal = get_festival_calendar(2026, ref_date=date(2026, 12, 18), tradition="purnimanta")
 
-    calendar = get_festival_calendar(2026, ref_date=ref_date)
-    assert calendar.next_upcoming is not None
+    assert am_cal.next_upcoming is not None
+    assert am_cal.next_upcoming.id == "gita-jayanti"
+    assert am_cal.next_upcoming.date == "2026-12-20"
 
-    # Next upcoming must be on or after 2026-11-19
-    next_date = date.fromisoformat(calendar.next_upcoming.date)
-    assert next_date >= ref_date, f"Expected next upcoming >= {ref_date}, but got {next_date}"
-    assert calendar.next_upcoming.days_remaining >= 0
+    am_diw = next(f for f in am_cal.festivals if f.id == "diwali")
+    pu_diw = next(f for f in pu_cal.festivals if f.id == "diwali")
+    assert am_diw.date == pu_diw.date == "2026-11-08"
+    assert am_diw.hindu_month["en"] == "Ashvina"
+    assert pu_diw.hindu_month["en"] == "Kartika"
 
-    # Ensure get_upcoming_festivals returns future dates
-    upcoming = get_upcoming_festivals(ref_date=ref_date, limit=10)
-    assert len(upcoming) > 0
-    for u in upcoming:
-        u_date = date.fromisoformat(u.date)
-        assert u_date >= ref_date
-        assert u.days_remaining >= 0
+    london_cal = get_festival_calendar(
+        2026, ref_date=date(2026, 12, 18), city="London, UK", latitude=51.5074, longitude=-0.1278, timezone_name="Europe/London"
+    )
+    lon_diw = next(f for f in london_cal.festivals if f.id == "diwali")
+    assert lon_diw.muhurat["en"] != am_diw.muhurat["en"]
 
 
 @pytest.mark.asyncio
@@ -70,16 +90,20 @@ async def test_festivals_api_endpoints():
     """Test public GET /api/v1/astrology/festivals and /festivals/upcoming endpoints."""
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        # 1. Full year calendar
-        resp = await client.get("/api/v1/astrology/festivals?year=2026&ref_date=2026-11-19")
+        resp = await client.get(
+            "/api/v1/astrology/festivals?year=2026&ref_date=2026-12-18&tradition=purnimanta"
+        )
         assert resp.status_code == 200
         data = resp.json()["data"]
         assert data["year"] == 2026
-        assert data["total_count"] >= 15
-        assert data["next_upcoming"] is not None
-        assert date.fromisoformat(data["next_upcoming"]["date"]) >= date(2026, 11, 19)
+        assert data["total_count"] >= 90
+        assert data["next_upcoming"]["id"] == "gita-jayanti"
+        assert data["next_upcoming"]["date"] == "2026-12-20"
 
-        # 2. Upcoming festivals endpoint
+        resp_ek = await client.get("/api/v1/astrology/festivals?year=2026&category=ekadashi")
+        assert resp_ek.status_code == 200
+        assert resp_ek.json()["data"]["total_count"] >= 24
+
         resp_up = await client.get(
             "/api/v1/astrology/festivals/upcoming?ref_date=2026-11-19&limit=5"
         )

@@ -1329,17 +1329,29 @@ async def get_festivals_endpoint(
         default=None, description="Optional reference ISO date YYYY-MM-DD for relative countdowns"
     ),
     category: str | None = Query(
-        default=None, description="Optional category filter: major, vrat, jayanti"
+        default=None,
+        description="Optional category filter: major, vrat, jayanti, ekadashi, pradosh, sankranti, eclipse",
+    ),
+    city: str = Query(default="Kolkata, India"),
+    latitude: float = Query(default=22.5726, ge=-90.0, le=90.0),
+    longitude: float = Query(default=88.3639, ge=-180.0, le=180.0),
+    timezone_name: str = Query(default="Asia/Kolkata"),
+    ayanamsa: str = Query(default="lahiri"),
+    tradition: str = Query(default="amanta", description="amanta or purnimanta"),
+    include_all: bool = Query(
+        default=True,
+        description="Include all 24 Ekadashis, Pradosh, Sankashti, Sankrantis & Eclipses",
     ),
 ) -> ApiResponse[FestivalCalendarResponse]:
-    """Calculates all authentic Vedic festivals for the requested year dynamically.
+    """Calculates authentic Drik Vedic Festivals, Ekadashis, Pradosh, Sankrantis & Eclipses."""
+    from datetime import date as dt_date, datetime as dt_datetime
+    from zoneinfo import ZoneInfo
 
-    1. Uses NASA JPL DE440 planetary positions and Lahiri Ayanamsha.
-    2. Identifies exact solar ingresses (Makar Sankranti, Pohela Boishakh) and lunisolar tithis.
-    3. Provides dynamic relative days remaining and real-time next upcoming festival spotlight.
-    4. Supports multilingual metadata (English, Bengali, Hindi), sacred shlokas, and rituals.
-    """
-    from datetime import date as dt_date
+    try:
+        tz = ZoneInfo(timezone_name)
+    except Exception:
+        tz = ZoneInfo("Asia/Kolkata")
+        timezone_name = "Asia/Kolkata"
 
     r_date: dt_date | None = None
     if ref_date:
@@ -1349,20 +1361,46 @@ async def get_festivals_endpoint(
             raise HTTPException(
                 status_code=422, detail="Invalid ref_date format, must be YYYY-MM-DD"
             )
+    else:
+        r_date = dt_datetime.now(tz).date()
 
-    target_year = year or dt_date.today().year
-    cache_key = f"ast:festivals:{target_year}:{ref_date or 'today'}"
+    target_year = year or r_date.year
+    trad_norm = tradition if tradition in ("amanta", "purnimanta") else "amanta"
+    ay_norm = (ayanamsa or "lahiri").lower()
+    cache_key = (
+        f"ast:festivals:v2:{target_year}:{r_date.isoformat()}:"
+        f"{round(latitude, 2)}:{round(longitude, 2)}:{timezone_name}:{ay_norm}:{trad_norm}:{int(include_all)}"
+    )
 
     async def _compute_calendar() -> dict:
-        data = get_festival_calendar(year=year, ref_date=r_date)
+        data = get_festival_calendar(
+            year=year,
+            ref_date=r_date,
+            city=city,
+            latitude=latitude,
+            longitude=longitude,
+            timezone_name=timezone_name,
+            ayanamsa=ay_norm,
+            tradition=trad_norm,
+            include_minor=include_all,
+        )
         return data.model_dump()
 
     from app.core.redis import cached_fetch
     calendar_dict = await cached_fetch(cache_key, _compute_calendar, ttl_seconds=3600, l1_ttl_seconds=120)
     calendar_data = FestivalCalendarResponse.model_validate(calendar_dict)
 
-    if category and category in ("major", "vrat", "jayanti"):
-        filtered = [f for f in calendar_data.festivals if f.category == category]
+    valid_cats = ("major", "vrat", "jayanti", "ekadashi", "pradosh", "sankranti", "eclipse")
+    if category and category in valid_cats:
+        if category == "ekadashi":
+            filtered = [f for f in calendar_data.festivals if f.category == "ekadashi" or f.id == "gita-jayanti"]
+        elif category == "sankranti":
+            filtered = [
+                f for f in calendar_data.festivals
+                if f.category == "sankranti" or f.id in ("makar-sankranti", "pohela-boishakh")
+            ]
+        else:
+            filtered = [f for f in calendar_data.festivals if f.category == category]
         calendar_data.festivals = filtered
         calendar_data.total_count = len(filtered)
 
@@ -1384,11 +1422,14 @@ async def get_upcoming_festivals_endpoint(
     limit: int = Query(
         default=15, ge=1, le=50, description="Number of upcoming festivals to return"
     ),
+    latitude: float = Query(default=22.5726, ge=-90.0, le=90.0),
+    longitude: float = Query(default=88.3639, ge=-180.0, le=180.0),
+    timezone_name: str = Query(default="Asia/Kolkata"),
+    ayanamsa: str = Query(default="lahiri"),
+    tradition: str = Query(default="amanta"),
+    include_all: bool = Query(default=False),
 ) -> ApiResponse[list[FestivalItem]]:
-    """Returns dynamic upcoming festivals strictly starting from today or ref_date.
-
-    Rolls forward across year boundary so that past festivals are never falsely shown as upcoming.
-    """
+    """Returns dynamic upcoming festivals strictly starting from today or ref_date."""
     from datetime import date as dt_date
 
     r_date: dt_date | None = None
@@ -1400,7 +1441,16 @@ async def get_upcoming_festivals_endpoint(
                 status_code=422, detail="Invalid ref_date format, must be YYYY-MM-DD"
             )
 
-    upcoming = get_upcoming_festivals(ref_date=r_date, limit=limit)
+    upcoming = get_upcoming_festivals(
+        ref_date=r_date,
+        limit=limit,
+        latitude=latitude,
+        longitude=longitude,
+        timezone_name=timezone_name,
+        ayanamsa=ayanamsa,
+        tradition=tradition,
+        include_minor=include_all,
+    )
     msg = f"Retrieved {len(upcoming)} upcoming Vedic festivals"
     return ApiResponse(message=msg, data=upcoming)
 

@@ -2404,10 +2404,20 @@ class FestivalItem(BaseModel):
     date_formatted: dict[str, str]
     day_of_week: dict[str, str]
     tithi: dict[str, str]
-    category: Literal["major", "vrat", "jayanti"]
+    tithi_window: str = ""
+    category: Literal[
+        "major", "vrat", "jayanti", "ekadashi", "pradosh", "sankranti", "eclipse"
+    ]
     badge: dict[str, str]
     accent_color: str
     muhurat: dict[str, str]
+    parana: dict[str, str] = Field(default_factory=dict)
+    hindu_month: dict[str, str] = Field(default_factory=dict)
+    samvat_info: str = ""
+    nakshatra: dict[str, str] = Field(default_factory=dict)
+    remedy: dict[str, str] = Field(default_factory=dict)
+    caution: dict[str, str] = Field(default_factory=dict)
+    is_adhika: bool = False
     shloka: str
     desc: dict[str, str]
     rituals: dict[str, list[str]]
@@ -2420,6 +2430,11 @@ class FestivalItem(BaseModel):
 class FestivalCalendarResponse(BaseModel):
     year: int
     total_count: int
+    city: str = "Kolkata, India"
+    timezone_name: str = "Asia/Kolkata"
+    ayanamsa: str = "lahiri"
+    tradition: str = "amanta"
+    categories_count: dict[str, int] = Field(default_factory=dict)
     next_upcoming: FestivalItem | None = None
     festivals: list[FestivalItem] = Field(default_factory=list)
     engine: str = "NASA JPL DE440"
