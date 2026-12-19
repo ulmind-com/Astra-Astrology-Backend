@@ -88,10 +88,33 @@ def _draw_cover(pdf: ReportPdf, reading: dict[str, Any], subject_name: str) -> N
 
     hp = reading.get("height_prediction") or {}
     height_txt = ""
-    if hp.get("predicted_height_range"):
-        cm_range = hp.get("predicted_cm_range") or ""
+    if isinstance(hp, dict) and (hp.get("available", True)):
+        sel_g = hp.get("selected_gender")
+        by_g = hp.get("predictions_by_gender") or {}
+        primary_hp = hp.get("primary_prediction") or (
+            by_g.get(sel_g) if sel_g and isinstance(by_g, dict) else None
+        )
+        ft_range = (
+            (primary_hp.get("height_range_ft_in") if isinstance(primary_hp, dict) else None)
+            or hp.get("predicted_height_range")
+        )
+        cm_range = (
+            (primary_hp.get("height_range_cm") if isinstance(primary_hp, dict) else None)
+            or hp.get("predicted_cm_range")
+            or ""
+        )
         hlen = hp.get("hand_length_cm") or ""
-        height_txt = f"{hp['predicted_height_range']} ({cm_range}) | Hand: {hlen} cm"
+        if ft_range:
+            height_txt = f"{ft_range}" + (f" ({cm_range})" if cm_range else "") + (
+                f" | Hand: {hlen} cm" if hlen else ""
+            )
+        elif isinstance(by_g, dict) and by_g.get("male") and by_g.get("female"):
+            m_rng = by_g["male"].get("height_range_ft_in")
+            f_rng = by_g["female"].get("height_range_ft_in")
+            if m_rng and f_rng:
+                height_txt = f"M: {m_rng} / F: {f_rng}" + (f" | Hand: {hlen} cm" if hlen else "")
+        elif hlen:
+            height_txt = f"Hand: {hlen} cm"
 
     cup_mm = reading.get("palm_cup_depth_mm")
     nvi = reading.get("name_vibration_insight") or {}
@@ -353,12 +376,42 @@ def _section_kundli_sync_medical_and_rules(reading: dict[str, Any], lang: str) -
 
     ft = reading.get("fingers_thumb_analysis") or {}
     if isinstance(ft, dict) and ft:
-        ft_rows = []
-        for k, v in ft.items():
-            lbl = str(k).replace("_", " ").title()
-            val = _pick(v, "meaning", lang) if isinstance(v, dict) else str(v)
+        ft_rows: list[list[str]] = []
+        if ft.get("digit_ratio_2d_4d") is not None:
+            r_type = _pick(ft, "digit_ratio_type", lang)
+            r_desc = _pick(ft, "digit_ratio_desc", lang)
+            ft_rows.append([
+                f"<b>{esc(_t(lang, '2D:4D Finger Ratio', '২ডি:৪ডি আঙুল অনুপাত', '2D:4D उंगली अनुपात'))}</b>",
+                esc(f"{ft['digit_ratio_2d_4d']} — {r_type}. {r_desc}".strip(" —.")),
+            ])
+        if ft.get("thumb_class_en") or ft.get("thumb_meaning_en"):
+            t_cls = _pick(ft, "thumb_class", lang)
+            t_mng = _pick(ft, "thumb_meaning", lang)
+            will_l = (
+                f" (Will {ft.get('willpower_pct')}% / Logic {ft.get('logic_reasoning_pct')}%)"
+                if ft.get("willpower_pct") is not None and ft.get("logic_reasoning_pct") is not None
+                else ""
+            )
+            ft_rows.append([
+                f"<b>{esc(_t(lang, 'Thumb Will & Logic', 'বৃদ্ধাঙ্গুষ্ঠ ও ইচ্ছাশক্তি', 'अंगूठा एवं इच्छाशक्ति'))}</b>",
+                esc(f"{t_cls}{will_l}: {t_mng}".strip(": ")),
+            ])
+        for label_en, label_bn, label_hi, key_prefix in (
+            ("Phalange Shape", "আঙুলের পর্বের গঠন", "पोर का आकार", "phalange_shape"),
+            ("Finger Flexibility", "আঙুলের নমনীয়তা", "उंगलियों का लचीलापन", "flexibility"),
+            ("Spread Stance", "আঙুলের বিস্তার", "उंगलियों का फैलाव", "spread_stance"),
+            ("Cognitive Pace", "চিন্তা ও সিদ্ধান্তের গতি", "निर्णय गति", "cognitive_pace"),
+            ("Nail & Lunula Health", "নখ ও প্রাণশক্তি চিহ্ন", "नाखून स्वास्थ्य", "nail_health"),
+        ):
+            val = _pick(ft, key_prefix, lang)
             if val:
-                ft_rows.append([f"<b>{esc(lbl)}</b>", esc(val)])
+                ft_rows.append([f"<b>{esc(_t(lang, label_en, label_bn, label_hi))}</b>", esc(val)])
+        if not ft_rows:
+            for k, v in ft.items():
+                lbl = str(k).replace("_", " ").title()
+                val = _pick(v, "meaning", lang) if isinstance(v, dict) else (str(v) if not isinstance(v, (dict, list)) else "")
+                if val:
+                    ft_rows.append([f"<b>{esc(lbl)}</b>", esc(val)])
         if ft_rows:
             parts.append(
                 f"<h2>{esc(_t(lang, '7. Fingers, Phalanges & Thumb Power Analysis', '৭. আঙুল ও বৃদ্ধাঙ্গুষ্ঠ বিশ্লেষণ', '7. उंगलियाँ एवं अंगूठा विश्लेषण'))}</h2>"
@@ -370,15 +423,39 @@ def _section_kundli_sync_medical_and_rules(reading: dict[str, Any], lang: str) -
     skin = reading.get("skin_vitality") or {}
     arch = reading.get("temperament_archetype") or {}
     health_items: list[str] = []
-    for label_prefix, block in (
-        (_t(lang, "Temperament", "স্বভাব", "स्वभाव"), arch),
-        (_t(lang, "Ayurvedic Constitution", "আয়ুর্বেদিক প্রকৃতি", "आयुर्वेदिक प्रकृति"), med),
-        (_t(lang, "Skin & Prana Vitality", "ত্বক ও প্রাণশক্তি", "त्वचा एवं प्राण शक्ति"), skin),
-    ):
-        if isinstance(block, dict) and block:
-            txt = _pick(block, "summary", lang) or _pick(block, "description", lang) or _pick(block, "archetype", lang) or _pick(block, "status", lang)
-            if txt:
-                health_items.append(f"{label_prefix}: {txt}")
+    if isinstance(arch, dict) and arch:
+        arch_name = _pick(arch, "vedic_archetype_name", lang) or arch.get("primary_archetype")
+        arch_desc = _pick(arch, "description", lang) or _pick(arch, "summary", lang)
+        arch_txt = " — ".join(p for p in (str(arch_name or "").strip(), str(arch_desc or "").strip()) if p)
+        if arch_txt:
+            health_items.append(f"{_t(lang, 'Temperament', 'স্বভাব', 'स्वभाव')}: {arch_txt}")
+    if isinstance(med, dict) and med:
+        med_txt = (
+            _pick(med, "summary", lang)
+            or _pick(med, "description", lang)
+            or _pick(med, "dosha_imbalance", lang)
+            or _pick(med, "constitutional_note", lang)
+        )
+        if not med_txt and isinstance(med.get("pallor_diagnosis"), dict):
+            pd = med["pallor_diagnosis"]
+            med_txt = pd.get("interpretation") or pd.get("status") or ""
+        if med_txt:
+            health_items.append(f"{_t(lang, 'Ayurvedic Constitution', 'আয়ুর্বেদিক প্রকৃতি', 'आयुर्वेदिक प्रकृति')}: {med_txt}")
+    if isinstance(skin, dict) and skin:
+        skin_tone = skin.get("flush_tone")
+        skin_dosha = skin.get("ayurvedic_dosha")
+        skin_score = skin.get("vitality_score")
+        skin_desc = _pick(skin, "temperament", lang) or _pick(skin, "summary", lang) or _pick(skin, "description", lang)
+        skin_head = " | ".join(
+            p for p in (
+                str(skin_tone).replace("_", " ").title() if skin_tone else "",
+                str(skin_dosha) if skin_dosha else "",
+                f"{skin_score}%" if skin_score is not None else "",
+            ) if p
+        )
+        skin_txt = " — ".join(p for p in (skin_head, str(skin_desc or "").strip()) if p)
+        if skin_txt:
+            health_items.append(f"{_t(lang, 'Skin & Prana Vitality', 'ত্বক ও প্রাণশক্তি', 'त्वचा एवं प्राण शक्ति')}: {skin_txt}")
     if health_items:
         parts.append(
             f"<h2>{esc(_t(lang, '8. Ayurvedic Health, Skin Vitality & Temperament', '৮. স্বাস্থ্য, ত্বকের তেজ ও স্বভাব প্রকৃতি', '8. आयुर्वेदिक स्वास्थ्य एवं स्वभाव प्रकृति'))}</h2>"
@@ -388,14 +465,46 @@ def _section_kundli_sync_medical_and_rules(reading: dict[str, Any], lang: str) -
     # Kundli-Palm Sync
     ks = reading.get("kundli_palm_sync") or {}
     if isinstance(ks, dict) and ks:
-        ks_items = []
+        ks_items: list[str] = []
+        if ks.get("overall_alignment_pct") is not None:
+            ks_items.append(f"{_t(lang, 'Overall Alignment', 'সামগ্রিক সামঞ্জস্য', 'कुल संरेखण')}: {num(ks['overall_alignment_pct'], lang)}%")
+        if ks.get("dominant_ruling_graha"):
+            ks_items.append(f"{_t(lang, 'Dominant Ruling Graha', 'প্রধান প্রভাবশালী গ্রহ', 'प्रमुख शासक ग्रह')}: {ks['dominant_ruling_graha']}")
+        if ks.get("karmic_harmony_verdict"):
+            ks_items.append(str(ks["karmic_harmony_verdict"]))
+        if ks.get("master_remedy"):
+            ks_items.append(f"{_t(lang, 'Vedic Remedy', 'শাস্ত্রীয় প্রতিকার', 'वैदिक उपाय')}: {ks['master_remedy']}")
         for key in ("ascendant", "moon_sign", "dominant_planet", "synthesis", "summary"):
             if ks.get(key):
                 ks_items.append(f"{key.replace('_', ' ').title()}: {ks[key]}")
-        if ks_items or ks.get("alignments"):
+
+        planet_rows: list[list[str]] = []
+        for pl in (ks.get("planets") or [])[:9]:
+            if isinstance(pl, dict):
+                g_name = f"{pl.get('graha', '')} ({pl.get('english_name', '')})".strip(" ()")
+                mnt = str(pl.get("palm_mount") or "—")
+                pct = f"{num(pl.get('alignment_pct', 0), lang)}%" if pl.get("alignment_pct") is not None else "—"
+                pot = str(pl.get("alignment_status") or pl.get("manifestation_potency") or "—")
+                rem = str(pl.get("gemstone_upaya") or "—")
+                planet_rows.append([f"<b>{esc(g_name)}</b>", esc(mnt), esc(pct), esc(f"{pot} | {rem}")])
+
+        if ks_items or planet_rows:
             parts.append(
                 f"<h2>{esc(_t(lang, '9. Kundli – Palm Planetary Synchronization', '৯. জন্মকুণ্ডলী ও হস্তরেখার গ্রহ সামঞ্জস্য', '9. कुंडली – हस्तरेखा ग्रह संरेखण'))}</h2>"
-                + bullets(ks_items)
+                + (bullets(ks_items) if ks_items else "")
+                + (
+                    table(
+                        [
+                            _t(lang, "Graha", "গ্রহ", "ग्रह"),
+                            _t(lang, "Mount", "পর্বত", "पर्वत"),
+                            _t(lang, "Sync", "সামঞ্জস্য", "संरेखण"),
+                            _t(lang, "Potency & Upaya", "প্রভাব ও প্রতিকার", "प्रभाव एवं उपाय"),
+                        ],
+                        planet_rows,
+                    )
+                    if planet_rows
+                    else ""
+                )
             )
 
     # Timeline & 1-Year Summary
