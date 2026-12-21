@@ -11,6 +11,10 @@ from typing import Any
 
 import pymupdf
 
+from app.services.astrology.kundli_royal_theme import (
+    CREAM_FILL_RGB,
+    _draw_ornate_box_mupdf,
+)
 from app.services.report_store.pdf_kit import (
     A4,
     CREAM,
@@ -86,10 +90,7 @@ def _draw_cover(pdf: ReportPdf, data: dict[str, Any], subject_name: str) -> None
     card_right = A4.width - MARGIN if not img_bytes else A4.width - MARGIN - 165
 
     box_rect = pymupdf.Rect(MARGIN, y + 6, card_right, y + 215)
-    shape = page.new_shape()
-    shape.draw_rect(box_rect)
-    shape.finish(color=STROKE, fill=CREAM, width=1.0)
-    shape.commit()
+    _draw_ornate_box_mupdf(page, box_rect, fill=CREAM_FILL_RGB)
 
     info_lines = [
         (_t(lang, "Subject Name", "ব্যক্তির নাম", "व्यक्ति का नाम"), subject_name),
@@ -118,23 +119,22 @@ def _draw_cover(pdf: ReportPdf, data: dict[str, Any], subject_name: str) -> None
     info_lines.append((_t(lang, "Report Date", "তারিখ", "दिनांक"), today(lang)))
 
     rows_html = "".join(
-        f"<tr><td style='width:40%;color:#78350f;font-weight:700;'>{esc(k)}</td>"
-        f"<td style='color:#0f172a;'>{esc(v)}</td></tr>"
+        f"<p style='margin:0 0 3.5pt 0;font-size:8.3pt;line-height:1.28;'>"
+        f"<b style='color:#6E1515;'>{esc(k)}:</b> "
+        f"<span style='color:#2A1510;'>{esc(v)}</span></p>"
         for k, v in info_lines
     )
     pdf.html_box(
         batch,
-        pymupdf.Rect(box_rect.x0 + 8, box_rect.y0 + 8, box_rect.x1 - 8, box_rect.y1 - 8),
-        f"<table>{rows_html}</table>",
+        pymupdf.Rect(box_rect.x0 + 10, box_rect.y0 + 9, box_rect.x1 - 10, box_rect.y1 - 9),
+        f"<div>{rows_html}</div>",
+        fit=True,
     )
 
     if img_bytes:
         img_rect = pymupdf.Rect(card_right + 12, y + 6, A4.width - MARGIN, y + 215)
         try:
-            sh = page.new_shape()
-            sh.draw_rect(img_rect)
-            sh.finish(color=STROKE, fill=(0.98, 0.97, 0.95), width=0.8)
-            sh.commit()
+            _draw_ornate_box_mupdf(page, img_rect, fill=CREAM_FILL_RGB)
             page.insert_image(
                 pymupdf.Rect(img_rect.x0 + 4, img_rect.y0 + 4, img_rect.x1 - 4, img_rect.y1 - 18),
                 stream=img_bytes,

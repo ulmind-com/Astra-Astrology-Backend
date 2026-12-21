@@ -210,7 +210,7 @@ def _cover(pdf: ReportPdf, r: Any, groom: ReportPerson, bride: ReportPerson) -> 
     def card(p: ReportPerson, prof: Any, label: str) -> str:
         return (
             f"<div class='box'><div class='small'>{esc(label)}</div>"
-            f"<div style='font-size:13pt;font-weight:700;color:#451a03;'>{esc(p.name)}</div>"
+            f"<div style='font-size:13pt;font-weight:700;color:#6E1515;'>{esc(p.name)}</div>"
             f"<p>{esc(num(f'{p.day:02d}/{p.month:02d}/{p.year}', lang))}, "
             f"{esc(num(f'{p.hour:02d}:{p.minute:02d}', lang) if p.time_known else _t(lang, 'time not known', 'সময় অজানা', 'समय अज्ञात'))}<br/>"
             f"{esc(p.place)}<br/>"
@@ -253,7 +253,7 @@ def _cover(pdf: ReportPdf, r: Any, groom: ReportPerson, bride: ReportPerson) -> 
     y += 190
     pdf.html_box(
         batch,
-        pymupdf.Rect(MARGIN, y, A4.width - MARGIN, y + 120),
+        pymupdf.Rect(MARGIN, y, A4.width - MARGIN, y + 100),
         "<p class='small'>"
         + esc(
             _t(
@@ -319,7 +319,7 @@ def _charts_page(pdf: ReportPdf, r: Any) -> None:
         pdf.html_box(
             batch,
             pymupdf.Rect(MARGIN, y, A4.width - MARGIN, y + 20),
-            f"<div style='font-size:11pt;font-weight:700;color:#451a03;'>{esc(name)}</div>",
+            f"<div style='font-size:11pt;font-weight:700;color:#6E1515;'>{esc(name)}</div>",
         )
         y += 22
         for i, (title, asc, planets) in enumerate(specs):

@@ -1176,3 +1176,269 @@ class RoyalEnglishCoverFlowable(Flowable):
         c.drawCentredString(txt_cx, y_rl(776), s["brand_note"])
 
         c.restoreState()
+
+
+# =============================================================================
+# SHARED ROYAL THEME HELPERS FOR ALL REPORT STORE & TOOL PDFs (PyMuPDF)
+# =============================================================================
+
+_INVOCATION_TRI = {
+    "en": "SHREE GANESHAYA NAMAH",
+    "bn": "শ্রী গণেশায় নমঃ",
+    "hi": "श्री गणेशाय नमः",
+}
+
+_INNER_HEADER_TRI = {
+    "en": "DIVINLINK VEDIC ASTROLOGY & RESEARCH",
+    "bn": "ডিভিনলিঙ্ক বৈদিক জ্যোতিষ ও রিসার্চ",
+    "hi": "डिविन्लिंक वैदिक ज्योतिष एवं शोध",
+}
+
+_BRAND_CARD_SUB_TRI = {
+    "en": "Verified Vedic Ephemeris • Samudrika • KP • Lal Kitab • Vastu",
+    "bn": "বৈদিক জ্যোতিষ • সামুদ্রিক শাস্ত্র • লাল কিতাব • বাস্তু • সংখ্যাতত্ত্ব",
+    "hi": "वैदिक ज्योतिष • सामुद्रिक शास्त्र • लाल किताब • वास्तु • अंक शास्त्र",
+}
+
+
+def apply_royal_page_bg(
+    page: pymupdf.Page,
+    *,
+    is_cover: bool,
+    xref_cache: dict[str, int] | None = None,
+) -> None:
+    """Stamp the royal cover or parchment inner frame behind all page content."""
+    bg_path = ROYAL_COVER_BG_PATH if is_cover else ROYAL_INNER_BG_PATH
+    if not os.path.exists(bg_path):
+        return
+    if xref_cache is not None and bg_path in xref_cache:
+        page.insert_image(page.rect, xref=xref_cache[bg_path], overlay=False)
+        return
+    xref = page.insert_image(page.rect, filename=bg_path, overlay=False)
+    if xref_cache is not None and xref:
+        xref_cache[bg_path] = xref
+
+
+def _queue_or_insert_html(
+    page: pymupdf.Page,
+    rect: pymupdf.Rect,
+    snippet: str,
+    css: str,
+    archive: pymupdf.Archive | None,
+    batch: Any | None = None,
+    *,
+    fit: bool = False,
+) -> None:
+    if batch is not None:
+        try:
+            batch.add(rect, snippet, css, fit=fit)
+            return
+        except TypeError:
+            batch.add(rect, snippet, css)
+            return
+    kwargs: dict[str, Any] = {"css": css}
+    if archive is not None:
+        kwargs["archive"] = archive
+    page.insert_htmlbox(rect, snippet, **kwargs)
+
+
+def draw_royal_cover_header(
+    page: pymupdf.Page,
+    *,
+    title: str,
+    subtitle: str,
+    lang: str,
+    css: str,
+    archive: pymupdf.Archive | None,
+    badge: str = "",
+    batch: Any | None = None,
+) -> float:
+    """Render the signature Ganesha-Saraswati-Om-Swastika royal header and return content start Y."""
+    w = page.rect.width
+    cx = w / 2.0
+    if os.path.exists(ROYAL_GANESHA_PATH):
+        page.insert_image(pymupdf.Rect(44, 34, 130, 120), filename=ROYAL_GANESHA_PATH, keep_proportion=True)
+    if os.path.exists(ROYAL_SARASWATI_PATH):
+        page.insert_image(pymupdf.Rect(w - 130, 34, w - 44, 122), filename=ROYAL_SARASWATI_PATH, keep_proportion=True)
+    if os.path.exists(ROYAL_OM_PATH):
+        page.insert_image(pymupdf.Rect(166, 40, 188, 62), filename=ROYAL_OM_PATH, keep_proportion=True)
+    if os.path.exists(ROYAL_SWASTIKA_PATH):
+        page.insert_image(pymupdf.Rect(w - 188, 41, w - 166, 63), filename=ROYAL_SWASTIKA_PATH, keep_proportion=True)
+
+    inv_txt = _INVOCATION_TRI.get(lang, _INVOCATION_TRI["en"])
+    inv_size = "11.5pt" if lang == "en" else "14pt"
+    inv_html = (
+        f"<div style='text-align:center;font-size:{inv_size};font-weight:700;"
+        f"color:#4E1212;line-height:1.15;letter-spacing:0.3pt;'>{html.escape(inv_txt)}</div>"
+    )
+    _queue_or_insert_html(page, pymupdf.Rect(190, 41, w - 190, 66), inv_html, css, archive, batch)
+
+    # Gold divider line with central maroon-filled diamond ornament
+    page.draw_line(pymupdf.Point(172, 68), pymupdf.Point(w - 172, 68), color=GOLD_DARK_RGB, width=0.9)
+    page.draw_polyline(
+        [
+            pymupdf.Point(cx, 64.5),
+            pymupdf.Point(cx + 4.5, 68),
+            pymupdf.Point(cx, 71.5),
+            pymupdf.Point(cx - 4.5, 68),
+            pymupdf.Point(cx, 64.5),
+        ],
+        color=GOLD_DARK_RGB,
+        fill=MAROON_RGB,
+        width=0.7,
+    )
+
+    t_len = len(title or "")
+    t_pt = "19.5pt" if t_len <= 24 else ("16pt" if t_len <= 42 else "13.8pt")
+    badge_html = (
+        f"<div style='font-size:6.8pt;font-weight:700;color:#8B5A00;letter-spacing:0.5pt;margin-bottom:1.5pt;'>{html.escape(badge)}</div>"
+        if badge
+        else ""
+    )
+    title_html = (
+        "<div style='text-align:center;'>"
+        + badge_html
+        + f"<div style='font-size:{t_pt};font-weight:700;color:#6E1515;line-height:1.14;'>{html.escape(title)}</div>"
+        + f"<div style='font-size:7.6pt;font-weight:700;color:#7A4E10;margin-top:2.5pt;line-height:1.22;'>{html.escape(subtitle)}</div>"
+        + "</div>"
+    )
+    _queue_or_insert_html(page, pymupdf.Rect(134, 73, w - 134, 134), title_html, css, archive, batch, fit=True)
+    return 138.0
+
+
+def draw_royal_inner_banner(
+    page: pymupdf.Page,
+    *,
+    title: str,
+    subtitle: str,
+    css: str,
+    archive: pymupdf.Archive | None,
+    badge: str = "",
+    margin: float = 40.0,
+    batch: Any | None = None,
+) -> float:
+    """Compact ornate section banner for secondary chart pages (Page 2+) inside parchment frame."""
+    w = page.rect.width
+    rect = pymupdf.Rect(margin, 46, w - margin, 102)
+    _draw_ornate_box_mupdf(page, rect, fill=CARD_FILL_RGB)
+    badge_html = (
+        f"<div style='font-size:6.8pt;font-weight:700;color:#8B5A00;letter-spacing:0.5pt;'>{html.escape(badge)}</div>"
+        if badge
+        else ""
+    )
+    inner_html = (
+        "<div style='text-align:center;'>"
+        + badge_html
+        + f"<div style='font-size:14pt;font-weight:700;color:#6E1515;line-height:1.15;'>{html.escape(title)}</div>"
+        + f"<div style='font-size:7.8pt;font-weight:700;color:#5C3A16;margin-top:2pt;'>{html.escape(subtitle)}</div>"
+        + "</div>"
+    )
+    _queue_or_insert_html(
+        page,
+        pymupdf.Rect(margin + 12, 52, w - margin - 12, 98),
+        inner_html,
+        css,
+        archive,
+        batch,
+        fit=True,
+    )
+    return 112.0
+
+
+def draw_royal_cover_brand_card(
+    page: pymupdf.Page,
+    *,
+    lang: str,
+    css: str,
+    archive: pymupdf.Archive | None,
+    subtitle_note: str = "",
+    rect: pymupdf.Rect | None = None,
+    batch: Any | None = None,
+) -> None:
+    """Draw the signature bottom DivinLink Royal Branding Card on Page 1."""
+    w = page.rect.width
+    box = rect if rect is not None else pymupdf.Rect(68, 696, w - 68, 782)
+    _draw_ornate_box_mupdf(page, box, fill=CARD_FILL_RGB)
+
+    has_logo = os.path.exists(DIVINLINK_LOGO_PATH)
+    if has_logo:
+        logo_h = min(52.0, box.height - 20.0)
+        ly0 = (box.y0 + box.y1 - logo_h) / 2.0
+        page.insert_image(
+            pymupdf.Rect(box.x0 + 14, ly0, box.x0 + 14 + logo_h, ly0 + logo_h),
+            filename=DIVINLINK_LOGO_PATH,
+            keep_proportion=True,
+        )
+        tx0 = box.x0 + 22 + logo_h
+    else:
+        tx0 = box.x0 + 12
+
+    sub = subtitle_note or _BRAND_CARD_SUB_TRI.get(lang, _BRAND_CARD_SUB_TRI["en"])
+    eyebrow = "DIVINLINK ASTROLOGY"
+    brand_title = (
+        "DivinLink — বৈদিক জ্যোতিষ ও কর্মবিজ্ঞান"
+        if lang == "bn"
+        else ("DivinLink — वैदिक ज्योतिष एवं कर्म विज्ञान" if lang == "hi" else "DivinLink — Authentic Vedic Astrology Platform")
+    )
+    card_html = (
+        "<div style='text-align:center;'>"
+        f"<div style='font-size:7.2pt;font-weight:700;color:#8B5A00;letter-spacing:0.6pt;'>{html.escape(eyebrow)}</div>"
+        f"<div style='font-size:11.2pt;font-weight:700;color:#4E1212;margin-top:2pt;'>{html.escape(brand_title)}</div>"
+        f"<div style='font-size:7.2pt;font-weight:700;color:#6E1515;margin-top:2pt;'>{html.escape(sub)}</div>"
+        "<div style='font-size:8pt;font-weight:700;color:#6E1515;margin-top:3.5pt;'>www.divinlink.com &nbsp;&nbsp;|&nbsp;&nbsp; support@divinlink.com</div>"
+        "</div>"
+    )
+    _queue_or_insert_html(
+        page,
+        pymupdf.Rect(tx0, box.y0 + 8, box.x1 - 12, box.y1 - 8),
+        card_html,
+        css,
+        archive,
+        batch,
+        fit=True,
+    )
+
+
+def stamp_royal_inner_header_footer(
+    page: pymupdf.Page,
+    *,
+    page_num: int,
+    total_pages: int,
+    footer_text: str,
+    lang: str,
+    css: str,
+    archive: pymupdf.Archive | None,
+) -> None:
+    """Stamp matching Kundli royal inner running header, footer, and circled page number."""
+    w, h = page.rect.width, page.rect.height
+    hdr_txt = _INNER_HEADER_TRI.get(lang, _INNER_HEADER_TRI["en"])
+    kwargs: dict[str, Any] = {"css": css}
+    if archive is not None:
+        kwargs["archive"] = archive
+
+    page.insert_htmlbox(
+        pymupdf.Rect(45, 22, w - 45, 42),
+        f"<div style='text-align:center;font-size:7.8pt;font-weight:700;color:#6E1515;'>{html.escape(hdr_txt)}</div>",
+        **kwargs,
+    )
+    page.insert_htmlbox(
+        pymupdf.Rect(45, h - 40, w - 80, h - 22),
+        f"<div style='text-align:left;font-size:7.0pt;color:#7A4E10;'>{html.escape(footer_text)}</div>",
+        **kwargs,
+    )
+    page.draw_circle(
+        pymupdf.Point(w - 55, h - 32),
+        10.5,
+        color=GOLD_DARK_RGB,
+        fill=CREAM_FILL_RGB,
+        width=0.9,
+    )
+    page.insert_textbox(
+        pymupdf.Rect(w - 69, h - 38.5, w - 41, h - 24),
+        str(page_num),
+        fontsize=7.6,
+        fontname="helv",
+        color=MAROON_RGB,
+        align=pymupdf.TEXT_ALIGN_CENTER,
+    )
+

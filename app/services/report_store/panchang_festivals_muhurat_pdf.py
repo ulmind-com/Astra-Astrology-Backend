@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pymupdf
+
 from app.services.report_store.pdf_helpers import (
     draw_cover_summary_box,
     kv_box,
@@ -62,7 +64,7 @@ def generate_panchang_pdf(
         f"<p><b>Yoga & Karana:</b> {safe_esc(panchang.get('yoga', ''), norm)} | {safe_esc(panchang.get('karana', ''), norm)}</p>"
         f"<p><b>Karma Verdict:</b> {safe_esc(panchang.get('panchang_karma_verdict', ''), norm)}</p></div>"
     )
-    pdf.html_box(batch, pymupdf_rect(MARGIN, next_y, A4.width - MARGIN, next_y + 150), limb_box)
+    pdf.html_box(batch, pymupdf.Rect(MARGIN, next_y, A4.width - MARGIN, next_y + 150), limb_box)
     batch.flush()
 
     parts: list[str] = []
@@ -336,7 +338,7 @@ def generate_muhurat_pdf(
             )
     pdf.html_box(
         batch,
-        pymupdf_rect(MARGIN, next_y, A4.width - MARGIN, next_y + 185),
+        pymupdf.Rect(MARGIN, next_y, A4.width - MARGIN, next_y + 185),
         f"<div class='box'><h3>{safe_esc(t3(norm, 'Core Auspicious & Inauspicious Windows', 'প্রধান শুভ ও বর্জনীয় সময়সীমা', 'प्रमुख शुभ व अशुभ काल'), norm)}</h3><table style='margin:0;'>{''.join(core_rows)}</table></div>",
     )
     batch.flush()

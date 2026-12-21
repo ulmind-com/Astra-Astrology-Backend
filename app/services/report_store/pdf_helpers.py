@@ -13,6 +13,10 @@ from typing import Any
 import pymupdf
 from fastapi.responses import Response
 
+from app.services.astrology.kundli_royal_theme import (
+    CREAM_FILL_RGB,
+    _draw_ornate_box_mupdf,
+)
 from app.services.report_store.pdf_kit import A4, CREAM, MARGIN, STROKE, ReportPdf, esc
 
 _EMOJI_RE = re.compile(
@@ -204,25 +208,23 @@ def draw_cover_summary_box(
     *,
     height: float = 165.0,
 ) -> float:
-    """Draw a warm cream metadata box on the cover page and return next Y coordinate."""
+    """Draw a royal parchment metadata box with double antique gold frame on the cover page."""
     lang = pdf.lang
     box = pymupdf.Rect(MARGIN, y + 6, A4.width - MARGIN, y + 6 + height)
-    shape = page.new_shape()
-    shape.draw_rect(box)
-    shape.finish(color=STROKE, fill=CREAM, width=1.0)
-    shape.commit()
+    _draw_ornate_box_mupdf(page, box, fill=CREAM_FILL_RGB)
 
-    tr_html = "".join(
-        f"<tr><td style='border:none;width:36%;font-weight:700;color:#7c2d12;padding:2.5pt 4pt;'>"
-        f"{safe_esc(k, lang)}</td>"
-        f"<td style='border:none;color:#0f172a;padding:2.5pt 4pt;'>{safe_esc(v, lang)}</td></tr>"
+    rows_html = "".join(
+        f"<p style='margin:0 0 3.2pt 0;font-size:8.4pt;line-height:1.28;'>"
+        f"<b style='color:#6E1515;'>{safe_esc(k, lang)}:</b> "
+        f"<span style='color:#2A1510;'>{safe_esc(v, lang)}</span></p>"
         for k, v in rows
         if v
     )
     pdf.html_box(
         batch,
-        pymupdf.Rect(MARGIN + 10, box.y0 + 8, box.x1 - 10, box.y1 - 8),
-        f"<table style='margin:0;'>{tr_html}</table>",
+        pymupdf.Rect(MARGIN + 12, box.y0 + 9, box.x1 - 12, box.y1 - 9),
+        f"<div>{rows_html}</div>",
+        fit=True,
     )
     return box.y1 + 14
 

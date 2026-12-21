@@ -6,6 +6,10 @@ from typing import Any
 
 import pymupdf
 
+from app.services.astrology.kundli_royal_theme import (
+    CREAM_FILL_RGB,
+    _draw_ornate_box_mupdf,
+)
 from app.services.report_store.pdf_helpers import (
     draw_cover_summary_box,
     kv_box,
@@ -36,10 +40,7 @@ def _draw_elemental_bars(
     lang: str,
 ) -> None:
     """Draw a visual Panchatattva (5 Elements including Space/Akasha) bar box on Page 1."""
-    shape = page.new_shape()
-    shape.draw_rect(rect)
-    shape.finish(color=STROKE, fill=CREAM, width=1.0)
-    shape.commit()
+    _draw_ornate_box_mupdf(page, rect, fill=CREAM_FILL_RGB)
 
     total = max(1, sum(int(v or 0) for v in breakdown.values()))
     rows_html = []
@@ -52,7 +53,7 @@ def _draw_elemental_bars(
         )
     if space_pct:
         rows_html.append(
-            f"<tr><td style='border:none;padding:2.5pt 4pt;font-weight:700;color:#7c2d12;'>{safe_esc(t3(lang, 'Akasha (Space)', 'আকাশ তত্ত্ব (Space)', 'आकाश तत्व (Space)'), lang)}</td>"
+            f"<tr><td style='border:none;padding:2.5pt 4pt;font-weight:700;color:#6E1515;'>{safe_esc(t3(lang, 'Akasha (Space)', 'আকাশ তত্ত্ব (Space)', 'आकाश तत्व (Space)'), lang)}</td>"
             f"<td style='border:none;padding:2.5pt 4pt;text-align:right;font-weight:700;'>{space_pct}%</td></tr>"
         )
 
@@ -148,7 +149,7 @@ def generate_tarot_pdf(
             kws = ", ".join(str(k) for k in (dc.get("keywords") or [])[:5])
             aff = dc.get("affirmation") or card.get("affirmation") or ""
             body_parts = [
-                f"<b>{safe_esc(dc.get('one_liner') or card.get('one_liner') or '', norm)}</b>" if (dc.get("one_liner") or card.get("one_liner")) else "",
+                f"<b>{safe_esc(dc.get('one_liner') or card.get('one_liner') or '', norm)}</b><br/>" if (dc.get("one_liner") or card.get("one_liner")) else "",
                 safe_esc(dc.get("relevant_interpretation") or "", norm),
                 f"<br/><span class='small'><b>Advice:</b> {safe_esc(dc.get('advice') or '', norm)}</span>" if dc.get("advice") else "",
                 f"<br/><span class='small'><b>Affirmation:</b> {safe_esc(aff, norm)}</span>" if aff else "",
