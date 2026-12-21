@@ -1231,15 +1231,24 @@ def build_monthly_gochar_story(
             fav = bool(tr.get("favourable"))
             if fav:
                 fav_count += 1
-            p_nm = tr.get("planet_bn" if lang == "bn" else "planet_hi") or tr.get("planet", "")
-            s_nm = tr.get("to_sign_bn" if lang == "bn" else "to_sign_hi") or tr.get("to_sign_name", "")
+            p_nm = (
+                tr.get("planet", "")
+                if lang == "en"
+                else (tr.get("planet_bn" if lang == "bn" else "planet_hi") or tr.get("planet", ""))
+            )
+            s_nm = (
+                tr.get("to_sign_name", "")
+                if lang == "en"
+                else (tr.get("to_sign_bn" if lang == "bn" else "to_sign_hi") or tr.get("to_sign_name", ""))
+            )
             bav = tr.get("bav_bindus")
             md = tr.get("mahadasha", "")
             ad = tr.get("antardasha", "")
             verdict = _pick(lang, "Supportive", "শুভ", "अनुकूल") if fav else _pick(lang, "Cautious", "সতর্ক", "सावधान")
             bav_s = f"BAV {bav}/8" if bav is not None else "Node Axis"
+            arrow = "->" if lang == "en" else "→"
             lines.append(
-                f"• {tr.get('local_date', '')}: {p_nm} → {s_nm} (Lagna H{tr.get('house_from_lagna', '-')}, Moon H{tr.get('house_from_moon', '-')}, {bav_s}, {verdict}"
+                f"• {tr.get('local_date', '')}: {p_nm} {arrow} {s_nm} (Lagna H{tr.get('house_from_lagna', '-')}, Moon H{tr.get('house_from_moon', '-')}, {bav_s}, {verdict}"
                 + (f", Dasha: {md}-{ad}" if md else "")
                 + ")"
             )

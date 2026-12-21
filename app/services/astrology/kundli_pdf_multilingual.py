@@ -747,7 +747,8 @@ def build_multilingual_kundli_pdf(
     def _queue_html(block: str, toc_title: str | None = None) -> None:
         if toc_title:
             flow_markers[len(flow_blocks)] = toc_title
-        flow_blocks.append(block.strip())
+        cleaned = block.strip().replace("\u00b7", "•").replace("⚠️", "(!)").replace("⚠", "(!)")
+        flow_blocks.append(cleaned)
 
     def _flush_flow() -> None:
         if not flow_blocks:
@@ -3115,12 +3116,12 @@ def build_multilingual_kundli_pdf(
     </table>
     """)
 
-    kp_rp = kpd.get("ruling_planets") or {}
+    kp_rp = kpd.get("ruling_planets") or kpd.get("ruling_planets_dob") or {}
     asc_c = (kp_cusps[0] if kp_cusps else {})
-    rp_lagna_l = _tr_planet(str(kp_rp.get("lagna_sign_lord") or asc_c.get("sign_lord") or "Sun"), lang)
-    rp_lagna_star = _tr_planet(str(kp_rp.get("lagna_star_lord") or asc_c.get("star_lord") or "Moon"), lang)
-    rp_moon_l = _tr_planet(str(kp_rp.get("moon_sign_lord") or "Moon"), lang)
-    rp_moon_star = _tr_planet(str(kp_rp.get("moon_star_lord") or "Mars"), lang)
+    rp_lagna_l = _tr_planet(str(kp_rp.get("lagna_sign_lord") or kp_rp.get("lagna_rashi_lord") or asc_c.get("sign_lord") or "Sun"), lang)
+    rp_lagna_star = _tr_planet(str(kp_rp.get("lagna_star_lord") or kp_rp.get("lagna_nakshatra_lord") or asc_c.get("star_lord") or "Moon"), lang)
+    rp_moon_l = _tr_planet(str(kp_rp.get("moon_sign_lord") or kp_rp.get("moon_rashi_lord") or "Moon"), lang)
+    rp_moon_star = _tr_planet(str(kp_rp.get("moon_star_lord") or kp_rp.get("moon_nakshatra_lord") or "Mars"), lang)
     rp_day_l = _tr_planet(str(kp_rp.get("day_lord") or "Jupiter"), lang)
     kp_blocks: list[str] = [
         f"""
