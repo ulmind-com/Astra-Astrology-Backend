@@ -20,12 +20,19 @@ import pymupdf
 
 from app.services.astrology.gochar import describe_saturn_span, transit_timeline
 from app.services.astrology.jaimini import YOGINI_BN, YOGINI_HI
+from app.services.astrology.kundli_royal_theme import (
+    ROYAL_COVER_BG_PATH,
+    ROYAL_INNER_BG_PATH,
+    compute_royal_cover_metadata,
+    render_royal_cover_mupdf,
+)
 
 ASSET_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../assets/kundli_template")
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../assets/fonts")
 
 COVER_GANESHA_PATH = os.path.join(ASSET_DIR, "cover_ganesha.jpg")
-PAGE_BACKGROUND_PATH = os.path.join(ASSET_DIR, "page_background.jpg")
+PAGE_BACKGROUND_PATH = ROYAL_INNER_BG_PATH
+COVER_BACKGROUND_PATH = ROYAL_COVER_BG_PATH
 DIVINLINK_LOGO_PATH = os.path.join(ASSET_DIR, "divinlink_logo.png")
 
 PLANET_I18N: dict[str, dict[str, str]] = {
@@ -241,7 +248,10 @@ HOUSE_SYS_I18N: dict[str, dict[str, str]] = {
 
 
 def _esc(val: Any) -> str:
-    return html.escape(str(val or ""), quote=True)
+    txt = str(val or "")
+    # Replace glyphs missing from NotoSansBengali/Devanagari so Story never emits tofu boxes
+    txt = txt.replace("\u00b7", "•").replace("⚠️", "(!)").replace("⚠", "(!)")
+    return html.escape(txt, quote=True)
 
 
 class _HtmlLabelLayer:
@@ -371,9 +381,9 @@ def _draw_north_indian_chart_on_page(
     cw = right - left
     ch = bot - top
 
-    gold_dark = (0.57, 0.25, 0.05)
-    gold_line = (0.71, 0.33, 0.04)
-    bg_ivory = (1.0, 0.992, 0.968)
+    gold_dark = (0.61, 0.42, 0.10)
+    gold_line = (0.76, 0.59, 0.23)
+    bg_ivory = (0.988, 0.965, 0.906)
 
     page.draw_rect(pymupdf.Rect(left, top, right, bot), color=gold_dark, fill=bg_ivory, width=1.4)
     page.draw_line(pymupdf.Point(left, top), pymupdf.Point(right, bot), color=gold_line, width=0.9)
@@ -437,7 +447,7 @@ def _draw_north_indian_chart_on_page(
             spans = []
             for item in formatted[:4]:
                 is_retro = "(ব)" in item or "(व)" in item
-                clr = "#B91C1C" if is_retro else "#0F172A"
+                clr = "#991B1B" if is_retro else "#2A1510"
                 spans.append(f"<span style='color:{clr};'>{_esc(item)}</span>")
             joined = " ".join(spans)
             labels.add(
@@ -498,7 +508,7 @@ def _draw_sudarshan_on_page(
             s_num = ((asc_s - 1 + (h_idx - 1)) % 12) + 1
             plist = [_tr_planet(p, lang, short=True) for p in p_map.get(h_idx, [])]
             p_str = " ".join(plist[:3])
-            lbl = f"<div style='text-align:center;line-height:1.08;font-size:6.2pt;font-weight:700;'><span style='color:#B45309;'>{s_num}</span><br/><span style='color:#0F172A;'>{_esc(p_str)}</span></div>"
+            lbl = f"<div style='text-align:center;line-height:1.08;font-size:6.2pt;font-weight:700;'><span style='color:#8B5A00;'>{s_num}</span><br/><span style='color:#2A1510;'>{_esc(p_str)}</span></div>"
             labels.add(pymupdf.Rect(tx - 24, ty - 14, tx + 24, ty + 14), lbl)
 
     lbl_c = "সুদর্শন চক্র" if lang == "bn" else "सुदर्शन चक्र"
@@ -506,7 +516,7 @@ def _draw_sudarshan_on_page(
     hub = (
         f"<div style='text-align:center;line-height:1.25;'>"
         f"<div style='font-size:7.8pt;font-weight:700;color:#92400E;'>{lbl_c}</div>"
-        f"<div style='font-size:6.8pt;font-weight:700;color:#1E293B;'>{_esc(native_name[:16])}</div>"
+        f"<div style='font-size:6.8pt;font-weight:700;color:#2A1510;'>{_esc(native_name[:16])}</div>"
         f"<div style='font-size:5.8pt;color:#475569;'>{_esc(dob_tob_str)}</div>"
         f"<div style='font-size:6.3pt;font-weight:700;color:#B45309;'>{lbl_l}</div></div>"
     )
@@ -530,16 +540,16 @@ body {{
   font-family: '{ff}', sans-serif;
   font-size: 8.8pt;
   line-height: 1.52;
-  color: #1E293B;
+  color: #2A1510;
   margin: 0;
   padding: 0;
 }}
 h2.ph {{
   font-size: 11.8pt;
   font-weight: 700;
-  color: #0F172A;
+  color: #5A1515;
   margin: 0 0 3pt 0;
-  border-bottom: 1pt solid #D4AF37;
+  border-bottom: 1pt solid #B6862C;
   padding-bottom: 3pt;
 }}
 p.psub {{
@@ -554,12 +564,12 @@ table {{
   margin-bottom: 8pt;
 }}
 th {{
-  background-color: #0F172A;
+  background-color: #6E1515;
   color: #FFFFFF;
   font-weight: 700;
   font-size: 7.6pt;
   padding: 4.5pt 5pt;
-  border: 0.5pt solid #CBD5E1;
+  border: 0.5pt solid #C4963B;
   text-align: center;
 }}
 th.gold {{
@@ -568,7 +578,7 @@ th.gold {{
 td {{
   font-size: 7.6pt;
   padding: 4pt 5pt;
-  border: 0.5pt solid #E2E8F0;
+  border: 0.5pt solid #E5D2AA;
   text-align: center;
   vertical-align: middle;
 }}
@@ -576,11 +586,11 @@ td.left {{
   text-align: left;
 }}
 tr:nth-child(even) td {{
-  background-color: #FDFBF7;
+  background-color: #FAF4E6;
 }}
 .box {{
-  background-color: #FCF8EE;
-  border: 1pt solid #D4AF37;
+  background-color: #FBF2DC;
+  border: 1pt solid #B6862C;
   padding: 10pt 12pt;
   margin-top: 8pt;
   border-radius: 3pt;
@@ -589,7 +599,7 @@ tr:nth-child(even) td {{
 }}
 .box-title {{
   font-weight: 700;
-  color: #0F172A;
+  color: #5A1515;
   margin-bottom: 4pt;
   font-size: 9.0pt;
 }}
@@ -657,17 +667,17 @@ def build_multilingual_kundli_pdf(
     hf_pg = hf_raw.new_page(width=w_a4, height=h_a4)
     hf_pg.insert_htmlbox(
         pymupdf.Rect(45, 22, w_a4 - 45, 42),
-        f"<div style='text-align:center;font-size:8pt;font-weight:700;color:#92400E;'>{hdr_txt}</div>",
+        f"<div style='text-align:center;font-size:8pt;font-weight:700;color:#6E1515;'>{hdr_txt}</div>",
         css=css,
         archive=archive,
     )
     hf_pg.insert_htmlbox(
         pymupdf.Rect(45, h_a4 - 40, w_a4 - 75, h_a4 - 22),
-        f"<div style='text-align:left;font-size:7.2pt;color:#78350F;'>{ftr_txt}</div>",
+        f"<div style='text-align:left;font-size:7.2pt;color:#7A4E10;'>{ftr_txt}</div>",
         css=css,
         archive=archive,
     )
-    hf_pg.draw_circle(pymupdf.Point(w_a4 - 55, h_a4 - 33), 10, color=(0.47, 0.21, 0.06), width=0.8)
+    hf_pg.draw_circle(pymupdf.Point(w_a4 - 55, h_a4 - 33), 10, color=(0.61, 0.42, 0.10), width=0.9)
     hf_bytes = hf_raw.tobytes(garbage=4, deflate=True)
     hf_raw.close()
     hf_doc = pymupdf.open("pdf", hf_bytes)
@@ -691,7 +701,7 @@ def build_multilingual_kundli_pdf(
             _flush_batch()
         w, h = 595.0, 842.0
         page = doc.new_page(width=w, height=h)
-        bg_path = PAGE_BACKGROUND_PATH
+        bg_path = COVER_BACKGROUND_PATH if is_cover else PAGE_BACKGROUND_PATH
         if os.path.exists(bg_path):
             cached = bg_xref_cache.get(bg_path)
             if cached:
@@ -700,9 +710,7 @@ def build_multilingual_kundli_pdf(
                 bg_xref_cache[bg_path] = page.insert_image(pymupdf.Rect(0, 0, w, h), filename=bg_path)
 
         if is_cover:
-            if os.path.exists(DIVINLINK_LOGO_PATH):
-                page.insert_image(pymupdf.Rect(w / 2.0 - 115, 95, w / 2.0 + 115, 325), filename=DIVINLINK_LOGO_PATH)
-            content_rect = pymupdf.Rect(38, 355, w - 38, h - 34)
+            content_rect = pymupdf.Rect(38, 38, w - 38, h - 38)
         else:
             page.show_pdf_page(page.rect, hf_doc, 0)
             page.insert_textbox(
@@ -710,7 +718,7 @@ def build_multilingual_kundli_pdf(
                 str(page_idx),
                 fontsize=7.5,
                 fontname="helv",
-                color=(0.12, 0.16, 0.23),
+                color=(0.43, 0.08, 0.08),
                 align=pymupdf.TEXT_ALIGN_CENTER,
             )
             content_rect = pymupdf.Rect(38, 48, w - 38, h - 46)
@@ -768,62 +776,33 @@ def build_multilingual_kundli_pdf(
         flow_markers.clear()
 
     # =========================================================================
-    # PAGE 1: ROYAL COVER PAGE (clean ivory panel so Ganesha artwork never clashes)
+    # PAGE 1: ROYAL PANJIKA-STYLE COVER PAGE (Matches Reference Spec)
     # =========================================================================
-    g_lbl = GENDER_I18N.get((payload.gender or "male").lower(), {}).get(lang, payload.gender or "")
     place_str = payload.place or ("কলকাতা, ভারত" if is_bn else "कोलकाता, भारत")
-    h_sys_lbl = _tr_lookup(getattr(payload, "house_system", "placidus"), HOUSE_SYS_I18N, lang, "Placidus")
-    if is_bn:
-        cov_html = f"""
-        <div style="background:#FFFDF7;border:1.2pt solid #B45309;border-radius:5pt;padding:8pt 10pt;">
-          <div style="text-align:center;">
-            <div style="font-size:18pt;font-weight:700;color:#92400E;line-height:1.15;">ডিভিনলিঙ্ক</div>
-            <div style="font-size:9.5pt;font-weight:700;color:#78350F;">সম্পূর্ণ বৈদিক জন্মকুষ্ঠি মহাগ্রন্থ</div>
-            <div style="font-size:7.4pt;color:#B45309;margin-bottom:4pt;">হোরোসফট প্রফেশনাল এডিশন • মডিউল ৭ মাস্টার ডসিয়ার</div>
-            <div style="font-size:7.4pt;color:#1E293B;margin-bottom:6pt;">
-              <i>শুক্লাম্বরধরং বিষ্ণুং শশিবর্ণং চতুর্ভুজম্ । প্রসন্নবদনং ধ্যায়েৎ সর্ববিঘ্নোপশান্তয়ে ॥</i><br/>
-              <i>গুরুর্ব্রহ্মা গুরুর্বিষ্ণুঃ গুরুর্দেবো মহেশ্বরঃ । গুরুঃ সাক্ষাৎ পরব্রহ্ম তস্মৈ শ্রীগুরবে নমঃ ॥</i>
-            </div>
-          </div>
-          <table style="margin-bottom:6pt;">
-            <tr><td class="left"><b>জাতকের নাম:</b></td><td class="left">{_esc(c_name)}</td><td class="left"><b>জন্ম তারিখ:</b></td><td class="left">{_esc(birth_dt_str)}</td></tr>
-            <tr><td class="left"><b>লিঙ্গ:</b></td><td class="left">{_esc(g_lbl)}</td><td class="left"><b>জন্ম সময়:</b></td><td class="left">{_esc(birth_tm_str)}</td></tr>
-            <tr><td class="left"><b>জন্মস্থান:</b></td><td class="left">{_esc(place_str)}</td><td class="left"><b>অক্ষাংশ ও দ্রাঘিমা:</b></td><td class="left">{payload.latitude:.4f}° N, {payload.longitude:.4f}° E</td></tr>
-            <tr><td class="left"><b>লগ্ন (উদয় রাশি):</b></td><td class="left">{_tr_rashi_idx(d1_asc_sign, lang)}</td><td class="left"><b>জন্ম রাশি (চন্দ্র):</b></td><td class="left">{_tr_rashi_idx(moon_sign, lang)}</td></tr>
-            <tr><td class="left"><b>অয়নাংশ:</b></td><td class="left">লাহিড়ী / চিত্রপক্ষ ({_esc(ayan_val)})</td><td class="left"><b>ভাব পদ্ধতি:</b></td><td class="left">{_esc(h_sys_lbl)}</td></tr>
-          </table>
-          <div class="box" style="text-align:center;margin-top:4pt;">
-            <div class="box-title" style="color:#92400E;">ডিভিনলিঙ্ক রাজকীয় অভিমন্ত্রিত কোষ্ঠি সনদ</div>
-            নাসা জেপিএল এফিমেরিস জ্যোতির্বিজ্ঞান এবং বৃহৎ পরাশর হোরা শাস্ত্র, জৈমিনি সূত্র ও কৃষ্ণমূর্তি পদ্ধতির পূর্ণ অনুসরণে প্রস্তুত।
-          </div>
-        </div>
-        """
-    else:
-        cov_html = f"""
-        <div style="background:#FFFDF7;border:1.2pt solid #B45309;border-radius:5pt;padding:8pt 10pt;">
-          <div style="text-align:center;">
-            <div style="font-size:18pt;font-weight:700;color:#92400E;line-height:1.15;">डिविन्लिंक</div>
-            <div style="font-size:9.5pt;font-weight:700;color:#78350F;">सम्पूर्ण वैदिक जन्मकुंडली महाग्रंथ</div>
-            <div style="font-size:7.4pt;color:#B45309;margin-bottom:4pt;">होरोसॉफ्ट प्रोफेशनल एडिशन • मॉड्यूल ७ मास्टर डोसियर</div>
-            <div style="font-size:7.4pt;color:#1E293B;margin-bottom:6pt;">
-              <i>शुक्लाम्बरधरं विष्णुं शशिवर्णं चतुर्भुजम् । प्रसन्नवदनं ध्यायेत् सर्वविघ्नोपशान्तये ॥</i><br/>
-              <i>गुरुर्ब्रह्मा गुरुर्विष्णुः गुरुर्देवो महेश्वरः । गुरुः साक्षात् परब्रह्म तस्मै श्रीगुरवे नमः ॥</i>
-            </div>
-          </div>
-          <table style="margin-bottom:6pt;">
-            <tr><td class="left"><b>जातक का नाम:</b></td><td class="left">{_esc(c_name)}</td><td class="left"><b>जन्म तिथि:</b></td><td class="left">{_esc(birth_dt_str)}</td></tr>
-            <tr><td class="left"><b>लिंग:</b></td><td class="left">{_esc(g_lbl)}</td><td class="left"><b>जन्म समय:</b></td><td class="left">{_esc(birth_tm_str)}</td></tr>
-            <tr><td class="left"><b>जन्म स्थान:</b></td><td class="left">{_esc(place_str)}</td><td class="left"><b>अक्षांश व देशांतर:</b></td><td class="left">{payload.latitude:.4f}° N, {payload.longitude:.4f}° E</td></tr>
-            <tr><td class="left"><b>लग्न राशि:</b></td><td class="left">{_tr_rashi_idx(d1_asc_sign, lang)}</td><td class="left"><b>जन्म राशि (चन्द्र):</b></td><td class="left">{_tr_rashi_idx(moon_sign, lang)}</td></tr>
-            <tr><td class="left"><b>अयनांश:</b></td><td class="left">चित्रा पक्ष / लाहिड़ी ({_esc(ayan_val)})</td><td class="left"><b>भाव प्रणाली:</b></td><td class="left">{_esc(h_sys_lbl)}</td></tr>
-          </table>
-          <div class="box" style="text-align:center;margin-top:4pt;">
-            <div class="box-title" style="color:#92400E;">डिविन्लिंक राजसी अभिमंत्रित कुंडली दस्तावेज़</div>
-            नासा जेपीएल एफ़ेमेरिस खगोलीय गणना तथा बृहत् पाराशर होरा शास्त्र, जैमिनी सूत्र और कृष्णमूर्ति पद्धति के अनुसार निर्मित।
-          </div>
-        </div>
-        """
-    _new_page(1, cov_html, is_cover=True)
+    cover_meta = compute_royal_cover_metadata(
+        payload=payload,
+        kd=kd,
+        c_name=c_name,
+        birth_dt_str=birth_dt_str,
+        birth_tm_str=birth_tm_str,
+        planet_positions=planet_positions,
+        d1_asc_sign=d1_asc_sign,
+        moon_sign=moon_sign,
+        lang=lang,
+        tr_nak_fn=lambda v: _tr_lookup(v, NAKSHATRA_I18N, lang),
+        tr_tithi_fn=lambda v: _tr_lookup(v, TITHI_I18N, lang),
+        tr_avakhada_fn=lambda v: _tr_lookup(v, AVAKHADA_I18N, lang),
+    )
+    cov_pg = _new_page(1, "", is_cover=True)
+    render_royal_cover_mupdf(
+        cov_pg,
+        meta=cover_meta,
+        d1_asc_sign=d1_asc_sign,
+        d1_house_map=d1_house_map,
+        lang=lang,
+        css=css,
+        archive=archive,
+    )
     # Reserve Page 2 for dynamic Master Table of Contents (inserted at end)
     page_counter = 2
 
@@ -3277,7 +3256,7 @@ def build_multilingual_kundli_pdf(
         "2",
         fontsize=7.5,
         fontname="helv",
-        color=(0.12, 0.16, 0.23),
+        color=(0.43, 0.08, 0.08),
         align=pymupdf.TEXT_ALIGN_CENTER,
     )
     toc_pg.insert_htmlbox(pymupdf.Rect(38, 48, w_a4 - 38, h_a4 - 46), toc_html, css=css, archive=archive)
