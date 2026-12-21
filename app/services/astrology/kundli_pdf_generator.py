@@ -80,19 +80,26 @@ from app.services.astrology.numerology_engine import calculate_full_numerology
 
 
 # =============================================================================
-# COLOR PALETTE & STYLES (DivinLink Royal Vedic Theme)
+# COLOR PALETTE & STYLES (DivinLink Royal Maroon-Gold Traditional Theme)
 # =============================================================================
+from app.services.astrology.kundli_royal_theme import (
+    ROYAL_COVER_BG_PATH,
+    ROYAL_INNER_BG_PATH,
+    RoyalEnglishCoverFlowable,
+    compute_royal_cover_metadata,
+)
+
 GOLD_PRIMARY = colors.HexColor("#8B5A00")
-GOLD_ACCENT = colors.HexColor("#D4AF37")
-GOLD_LIGHT = colors.HexColor("#FCF8EE")
-NAVY_PRIMARY = colors.HexColor("#0F172A")
-NAVY_SECONDARY = colors.HexColor("#1E293B")
-TEXT_DARK = colors.HexColor("#1E293B")
-TEXT_MUTED = colors.HexColor("#64748B")
-BORDER_LIGHT = colors.HexColor("#E2E8F0")
-TABLE_HEADER_BG = colors.HexColor("#8B5A00")
-TABLE_ALT_ROW = colors.HexColor("#FDFBF7")
-WHITE = colors.HexColor("#FFFFFF")
+GOLD_ACCENT = colors.HexColor("#B6862C")
+GOLD_LIGHT = colors.HexColor("#FBF2DC")
+NAVY_PRIMARY = colors.HexColor("#6E1515")
+NAVY_SECONDARY = colors.HexColor("#4E1212")
+TEXT_DARK = colors.HexColor("#2A1510")
+TEXT_MUTED = colors.HexColor("#6E4B2B")
+BORDER_LIGHT = colors.HexColor("#E5D2AA")
+TABLE_HEADER_BG = colors.HexColor("#6E1515")
+TABLE_ALT_ROW = colors.HexColor("#FAF4E6")
+WHITE = colors.HexColor("#FFFDF7")
 
 ZODIAC_NAMES = [
     "Aries", "Taurus", "Gemini", "Cancer",
@@ -104,7 +111,8 @@ PLANET_NAMES = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", 
 
 TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../assets/kundli_template")
 COVER_GANESHA_PATH = os.path.join(TEMPLATE_DIR, "cover_ganesha.jpg")
-PAGE_BACKGROUND_PATH = os.path.join(TEMPLATE_DIR, "page_background.jpg")
+COVER_BACKGROUND_PATH = ROYAL_COVER_BG_PATH
+PAGE_BACKGROUND_PATH = ROYAL_INNER_BG_PATH
 DIVINLINK_LOGO_PATH = os.path.join(TEMPLATE_DIR, "divinlink_logo.png")
 CHART_FRAME_SQUARE_PATH = os.path.join(TEMPLATE_DIR, "chart_frame_square.jpg")
 CHART_FRAME_RECT_PATH = os.path.join(TEMPLATE_DIR, "chart_frame_rect.jpg")
@@ -112,8 +120,8 @@ CHART_FRAME_RECT_PATH = os.path.join(TEMPLATE_DIR, "chart_frame_rect.jpg")
 
 def on_cover_page(canv: canvas.Canvas, doc: Any) -> None:
     canv.saveState()
-    if os.path.exists(PAGE_BACKGROUND_PATH):
-        canv.drawImage(PAGE_BACKGROUND_PATH, 0, 0, width=A4[0], height=A4[1])
+    if os.path.exists(COVER_BACKGROUND_PATH):
+        canv.drawImage(COVER_BACKGROUND_PATH, 0, 0, width=A4[0], height=A4[1])
     canv.restoreState()
 
 
@@ -125,7 +133,7 @@ def on_later_pages(canv: canvas.Canvas, doc: Any) -> None:
 
 
 class DivinLinkNumberedCanvas(canvas.Canvas):
-    """Two-pass canvas for precise running headers, page numbers & royal borders."""
+    """Two-pass canvas for precise running headers, page numbers & royal maroon-gold borders."""
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._saved_page_states: list[dict[str, Any]] = []
@@ -143,20 +151,20 @@ class DivinLinkNumberedCanvas(canvas.Canvas):
                 self.saveState()
                 # Running Header
                 self.setFont("Helvetica-Bold", 8)
-                self.setFillColor(colors.HexColor("#92400E"))
+                self.setFillColor(colors.HexColor("#6E1515"))
                 self.drawCentredString(w / 2.0, h - 33, "DIVINLINK VEDIC ASTROLOGY")
 
                 # Running Footer Left
                 self.setFont("Helvetica", 7.5)
-                self.setFillColor(colors.HexColor("#78350F"))
+                self.setFillColor(colors.HexColor("#7A4E10"))
                 self.drawString(45, 34, "DivinLink  •  Vedic Astrology & Planetary Science Platform  •  www.divinlink.com")
 
-                # Running Footer Right: Circled Page Number matching Horosoft
-                self.setStrokeColor(colors.HexColor("#78350F"))
-                self.setLineWidth(0.8)
+                # Running Footer Right: Circled Gold Page Number
+                self.setStrokeColor(colors.HexColor("#9C6B19"))
+                self.setLineWidth(0.9)
                 self.circle(w - 55, 36, 10, fill=0, stroke=1)
                 self.setFont("Helvetica-Bold", 8)
-                self.setFillColor(colors.HexColor("#1E293B"))
+                self.setFillColor(colors.HexColor("#6E1515"))
                 self.drawCentredString(w - 55, 33, str(self._pageNumber))
                 self.restoreState()
             super().showPage()
@@ -199,12 +207,27 @@ class NorthIndianChartFlowable(Flowable):
         # Draw Title
         if self.title:
             canv.setFont("Helvetica-Bold", 8.5)
-            canv.setFillColor(colors.HexColor("#92400E"))
+            canv.setFillColor(colors.HexColor("#6E1515"))
             canv.drawCentredString(w / 2.0, h + 3, self.title)
 
-        # Draw Chart Frame Image
-        if os.path.exists(self.frame_path):
-            canv.drawImage(self.frame_path, 0, 0, width=w, height=h)
+        # Draw crisp vector North Indian chart frame matching royal parchment & antique gold
+        canv.setFillColor(colors.HexColor("#FCF6E7"))
+        canv.setStrokeColor(colors.HexColor("#8B5A00"))
+        canv.setLineWidth(1.4)
+        canv.rect(0, 0, w, h, stroke=1, fill=1)
+        canv.setStrokeColor(colors.HexColor("#C4963B"))
+        canv.setLineWidth(0.8)
+        canv.line(0, 0, w, h)
+        canv.line(0, h, w, 0)
+        p_mid = canv.beginPath()
+        p_mid.moveTo(w / 2.0, 0)
+        p_mid.lineTo(w, h / 2.0)
+        p_mid.lineTo(w / 2.0, h)
+        p_mid.lineTo(0, h / 2.0)
+        p_mid.close()
+        canv.setStrokeColor(colors.HexColor("#8B5A00"))
+        canv.setLineWidth(1.0)
+        canv.drawPath(p_mid, stroke=1, fill=0)
 
         # House Rashi Numbers at 12 Inner Vertices (offset from diagonals to prevent collisions)
         rashi_coords = {
@@ -231,17 +254,17 @@ class NorthIndianChartFlowable(Flowable):
         # House Planet Coordinates (Centers of house areas)
         planet_centers = {
             1:  (w * 0.50, h * 0.74),
-            2:  (w * 0.32, h * 0.88),
+            2:  (w * 0.30, h * 0.90),
             3:  (w * 0.12, h * 0.70),
             4:  (w * 0.26, h * 0.50),
             5:  (w * 0.12, h * 0.30),
-            6:  (w * 0.32, h * 0.12),
+            6:  (w * 0.30, h * 0.10),
             7:  (w * 0.50, h * 0.26),
-            8:  (w * 0.68, h * 0.12),
+            8:  (w * 0.70, h * 0.10),
             9:  (w * 0.88, h * 0.30),
             10: (w * 0.74, h * 0.50),
             11: (w * 0.88, h * 0.70),
-            12: (w * 0.68, h * 0.88),
+            12: (w * 0.70, h * 0.90),
         }
 
         ABBR_MAP = {
@@ -270,11 +293,23 @@ class NorthIndianChartFlowable(Flowable):
                     abbr = ABBR_MAP.get(base, base) if not self.is_rect else base
                     clean_list.append(f"{abbr}(R)" if is_r else abbr)
 
-            line_height = 7.0 if not self.is_rect else 9.0
-            total_h = len(clean_list) * line_height
-            start_y = py + (total_h / 2.0) - line_height + 2
-            for i, p_str in enumerate(clean_list):
-                canv.drawCentredString(px, start_y - (i * line_height), p_str)
+            if not self.is_rect and len(clean_list) >= 4:
+                per_line = 3 if (house_idx in (2, 6, 8, 12) and len(clean_list) >= 5) else 2
+                paired_lines = [
+                    " ".join(clean_list[idx_p : idx_p + per_line])
+                    for idx_p in range(0, len(clean_list), per_line)
+                ]
+                line_height = 6.2
+                total_h = len(paired_lines) * line_height
+                start_y = py + (total_h / 2.0) - line_height + 2
+                for i, p_str in enumerate(paired_lines):
+                    canv.drawCentredString(px, start_y - (i * line_height), p_str)
+            else:
+                line_height = 7.0 if not self.is_rect else 9.0
+                total_h = len(clean_list) * line_height
+                start_y = py + (total_h / 2.0) - line_height + 2
+                for i, p_str in enumerate(clean_list):
+                    canv.drawCentredString(px, start_y - (i * line_height), p_str)
 
         canv.restoreState()
 
@@ -1216,67 +1251,29 @@ def generate_comprehensive_kundli_pdf(
     story = []
 
     # =========================================================================
-    # PAGE 1: COVER PAGE
+    # PAGE 1: ROYAL PANJIKA-STYLE COVER PAGE (Matches Reference Spec)
     # =========================================================================
     story.append(NextPageTemplate("Later"))
-    story.append(Spacer(1, 95))
-    if os.path.exists(DIVINLINK_LOGO_PATH):
-        story.append(RLImage(DIVINLINK_LOGO_PATH, width=190, height=190))
-    story.append(Spacer(1, 24))
-    story.append(Paragraph("<b>DIVINLINK</b>", ParagraphStyle("CBrand", fontName="Helvetica-Bold", fontSize=22, leading=26, alignment=1, textColor=colors.HexColor("#92400E"))))
-    story.append(Spacer(1, 2))
-    story.append(Paragraph("<b>COMPREHENSIVE VEDIC KUNDLI MASTER DOSSIER</b>", ParagraphStyle("CSub", fontName="Helvetica-Bold", fontSize=9.5, leading=12, alignment=1, textColor=colors.HexColor("#78350F"))))
-    story.append(Spacer(1, 2))
-    story.append(Paragraph("HOROSOFT PROFESSIONAL EDITION • MODULE 7 MASTER DOSSIER", ParagraphStyle("CEd", fontName="Helvetica", fontSize=7.5, leading=10, alignment=1, textColor=colors.HexColor("#B45309"))))
-    story.append(Spacer(1, 6))
-
-    stotram_text = (
-        "<i>Shuklambaradharam Vishnum Shashivarnam Chaturbhujam | Prasannavadanam Dhyayet Sarvavighnopashantaye ||</i><br/>"
-        "<i>Gurur Brahma Gurur Vishnuh Gurur Devo Maheshvarah | Guruh Sakshat Param Brahma Tasmai Shri Gurave Namah ||</i>"
+    cover_meta = compute_royal_cover_metadata(
+        payload=payload,
+        kd=kd,
+        c_name=c_name,
+        birth_dt_str=birth_dt_str,
+        birth_tm_str=birth_tm_str,
+        planet_positions=planet_positions,
+        d1_asc_sign=d1_asc_sign,
+        moon_sign=moon_sign,
+        lang="en",
     )
-    story.append(Paragraph(stotram_text, ParagraphStyle("Stotram", fontName="Helvetica", fontSize=7.5, leading=10.5, alignment=1, textColor=colors.HexColor("#1E293B"))))
-    story.append(Spacer(1, 8))
-
-    cover_meta = [
-        [Paragraph("Native Name:", table_cell_bold), Paragraph(_xml_escape(c_name), table_cell_left),
-         Paragraph("Date of Birth:", table_cell_bold), Paragraph(_xml_escape(birth_dt_str), table_cell_left)],
-        [Paragraph("Gender:", table_cell_bold), Paragraph(_xml_escape((payload.gender or "Male").capitalize()), table_cell_left),
-         Paragraph("Time of Birth:", table_cell_bold), Paragraph(_xml_escape(f"{birth_tm_str} (IST / Local)"), table_cell_left)],
-        [Paragraph("Place of Birth:", table_cell_bold), Paragraph(_xml_escape(payload.place or "Kolkata, WB, India"), table_cell_left),
-         Paragraph("Coordinates:", table_cell_bold), Paragraph(f"{payload.latitude:.4f}° N, {payload.longitude:.4f}° E", table_cell_left)],
-        [Paragraph("Ascendant (Lagna):", table_cell_bold), Paragraph(ZODIAC_NAMES[d1_asc_sign - 1], table_cell_left),
-         Paragraph("Moon Sign (Rasi):", table_cell_bold), Paragraph(ZODIAC_NAMES[moon_sign - 1], table_cell_left)],
-        [Paragraph("Ayanamsa:", table_cell_bold), Paragraph(f"Chitra Paksha / Lahiri ({kd.get('astronomical_info', {}).get('ayan_type', '23°51\'02\"')})", table_cell_left),
-         Paragraph("House System:", table_cell_bold), Paragraph(str(payload.house_system or "Placidus / KP"), table_cell_left)],
-    ]
-    t_cov = Table(cover_meta, colWidths=[105, 155, 105, 155])
-    t_cov.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FFFDF7")),
-        ("BOX", (0, 0), (-1, -1), 1.0, colors.HexColor("#B45309")),
-        ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#FDE68A")),
-        ("TOPPADDING", (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-        ("LEFTPADDING", (0, 0), (-1, -1), 6),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-    ]))
-    story.append(t_cov)
-    story.append(Spacer(1, 8))
-
-    consec_banner = Table([[
-        Paragraph(
-            "<b>DIVINLINK ROYAL CONSECRATED HOROSCOPE DOSSIER</b><br/>"
-            "Calculated via high-precision NASA JPL DE440 ephemeris in strict compliance with "
-            "Brihat Parashara Hora Shastra, Jaimini Sutram, and Krishnamurti Paddhati principles.",
-            ParagraphStyle("CvrFt", parent=body_text, alignment=1, leading=9, textColor=colors.HexColor("#92400E"))
+    story.append(
+        RoyalEnglishCoverFlowable(
+            meta=cover_meta,
+            d1_asc_sign=d1_asc_sign,
+            d1_house_map=d1_house_map,
+            page_w=w,
+            page_h=h,
         )
-    ]], colWidths=[520])
-    consec_banner.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FFFBEB")),
-        ("BOX", (0, 0), (-1, -1), 0.8, colors.HexColor("#D97706")),
-        ("TOPPADDING", (0, 0), (-1, -1), 4),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-    ]))
-    story.append(consec_banner)
+    )
     story.append(PageBreak())  # End of Page 1
 
     # =========================================================================
@@ -1292,14 +1289,14 @@ def generate_comprehensive_kundli_pdf(
         ("shodashvarga", "Shodashvarga Divisional Charts (D1 to D60)"),
         ("dasha", "Vimshottari Mahadasha, Antardasha & Yogini/Chara"),
         ("alt_dashas", "Kalachakra (85y), Ashtottari (108y) & Pratyantar Dashas"),
-        ("upagraha_arudha", "Upagrahas, Ghat Chakra, Arudha Padas & Partner Milan"),
         ("transits", "12-Month Transit Timeline & Running Dasha"),
+        ("upagraha_arudha", "Upagrahas, Ghat Chakra, Arudha Padas & Partner Milan"),
         ("gochar", "Live Gochar (Transit), Vedha, Sade Sati & Overlays"),
         ("ashtakavarga", "Prastarashtakavarga, Maitri & 6-Fold Shadbala"),
         ("bhavas", "12-Bhava Complete Life & Career Narratives"),
+        ("remedies", "Gemstones, Mantras, Rudraksha & Numerology"),
         ("insights", "Kaal Purusha, Nakshatra & Active Yogas Dossier"),
         ("topics", "Life Topic Dossiers & Cross-System Numerology"),
-        ("remedies", "Gemstones, Mantras, Rudraksha & Numerology"),
         ("varshaphal", "Tajika Varshaphala, 40 Sahams & Tripataki"),
         ("lalkitab", "Lal Kitab Kundli & 12 Houses Farman"),
         ("siddh", "Siddh Jyotish Sutras, Sun Check & Remedies"),
@@ -1340,7 +1337,7 @@ def generate_comprehensive_kundli_pdf(
             Paragraph(n2, table_cell), Paragraph(t2, table_cell_left), p2_cell,
         ])
 
-    toc_table = Table(toc_rows, colWidths=[24, 196, 40, 24, 196, 40])
+    toc_table = Table(toc_rows, colWidths=[28, 192, 40, 28, 192, 40])
     toc_table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
         ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
