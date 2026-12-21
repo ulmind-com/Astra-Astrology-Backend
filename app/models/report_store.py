@@ -195,6 +195,9 @@ class ReportOrder(TimestampedDocument):
     email_claimed_at: datetime | None = None
     downloads: int = 0
 
+    # User-triggered soft hide from Saved Reports (preserves ledger/admin audit).
+    user_deleted_at: datetime | None = None
+
     # Refund.
     refund_id: str | None = None
     refund_reason: str | None = None

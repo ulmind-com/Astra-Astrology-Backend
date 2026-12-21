@@ -754,3 +754,41 @@ async def test_a_coin_report_fails_if_the_wallet_ran_dry_before_it_was_ready(
     assert done.error_code == "insufficient_coins"
     assert done.report_data is None
     assert await _balance(user) == 0
+
+
+async def test_user_can_soft_delete_saved_report_and_blocks_other_users(
+    client: AsyncClient, builds: list[str]
+) -> None:
+    await _product(price_paise=0, price_coins=0)
+    owner_headers, owner = await _user_with_coins(client, "rs_del_owner@test.dev", 0)
+    other_headers, _ = await _user_with_coins(client, "rs_del_other@test.dev", 0)
+    checkout = await _checkout(client, owner_headers)
+    oid = checkout["order"]["id"]
+    await _wait_for(oid, {S.READY})
+
+    # Another user cannot delete someone else's saved report
+    forbidden = await client.delete(f"{P}/reports/orders/{oid}", headers=other_headers)
+    assert forbidden.status_code == 404
+
+    # Listed before deletion
+    listed_before = await client.get(f"{P}/reports/orders", headers=owner_headers)
+    assert listed_before.status_code == 200
+    assert any(item["id"] == oid for item in listed_before.json()["data"]["items"])
+
+    # Owner deletes saved report
+    deleted = await client.delete(f"{P}/reports/orders/{oid}", headers=owner_headers)
+    assert deleted.status_code == 200
+    assert deleted.json()["data"]["deleted"] is True
+
+    # Hidden from Saved Reports list and direct order/download endpoints, but retained in DB
+    listed_after = await client.get(f"{P}/reports/orders", headers=owner_headers)
+    assert listed_after.status_code == 200
+    assert all(item["id"] != oid for item in listed_after.json()["data"]["items"])
+
+    detail_after = await client.get(f"{P}/reports/orders/{oid}", headers=owner_headers)
+    assert detail_after.status_code == 404
+
+    doc = await ReportOrder.get(oid)
+    assert doc is not None
+    assert doc.user_id == owner.id
+    assert doc.user_deleted_at is not None
