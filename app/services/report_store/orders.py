@@ -628,6 +628,25 @@ async def get_owned(order_id: str, user: User) -> ReportOrder:
     order = await ReportOrder.get(oid)
     if order is None or (order.user_id != user.id and not _is_staff(user)):
         raise NotFoundError("Order not found.", error_code="report_order_not_found")
+    if order.user_deleted_at is not None and not _is_staff(user):
+        raise NotFoundError("Order not found.", error_code="report_order_not_found")
+    return order
+
+
+async def soft_delete_owned(order_id: str, user: User) -> ReportOrder:
+    """Hide a finished saved report from the user's Saved Reports without breaking financial ledgers."""
+    order = await get_owned(order_id, user)
+    if order.status in (S.PAID, S.GENERATING):
+        raise BadRequestError(
+            "Report is still being prepared. Please wait a moment before deleting.",
+            error_code="report_still_preparing",
+        )
+    now = _now()
+    await _coll().update_one(
+        {"_id": order.id},
+        {"$set": {"user_deleted_at": now, "updated_at": now}},
+    )
+    order.user_deleted_at = now
     return order
 
 

@@ -76,6 +76,7 @@ async def my_orders(
     query = ReportOrder.find(
         ReportOrder.user_id == user.id,
         {"status": {"$in": [s.value for s in (*PAID_STATES, ReportOrderStatus.REFUNDED)]}},
+        {"user_deleted_at": None},
     )
     total = await query.count()
     items = await query.sort("-created_at").skip((page - 1) * limit).limit(limit).to_list()
@@ -120,4 +121,14 @@ async def download(order_id: str, user: CurrentUser) -> Response:
             "Content-Disposition": f'attachment; filename="{safe}"',
             "Cache-Control": "private, no-store",
         },
+    )
+
+
+@router.delete("/orders/{order_id}", response_model=ApiResponse[dict[str, object]])
+async def delete_order(order_id: str, user: CurrentUser) -> ApiResponse[dict[str, object]]:
+    """Soft-delete a user's saved report from their Saved Reports list."""
+    order = await orders.soft_delete_owned(order_id, user)
+    return ApiResponse(
+        message="Saved report deleted.",
+        data={"deleted": True, "id": str(order.id)},
     )
