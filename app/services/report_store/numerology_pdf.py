@@ -19,6 +19,10 @@ from typing import Any
 import pymupdf
 
 from app.models.report_store import ReportPerson
+from app.services.astrology.kundli_royal_theme import (
+    CREAM_FILL_RGB,
+    _draw_ornate_box_mupdf,
+)
 from app.services.report_store import numerology_text as nt
 from app.services.report_store.numerology_text import pick
 from app.services.report_store.pdf_kit import (
@@ -318,15 +322,15 @@ def _grid_html(cells: list[dict[str, Any]], lang: str) -> str:
         tds = []
         for cell in cells[r * 3 : r * 3 + 3]:
             filled = cell["count"] > 0
-            digits = num(cell["repeated"], lang) if filled else "–"
-            bg = "#fff7ed" if filled else "#f8fafc"
+            digits = num(cell["repeated"], lang) if filled else "-"
+            bg = "#FBF2DC" if filled else "#FAF4E6"
             tds.append(
-                f"<td style='text-align:center;background-color:{bg};padding:6pt 2pt;width:33%;'>"
-                f"<div style='font-size:15pt;font-weight:700;color:{'#7c2d12' if filled else '#cbd5e1'};'>{esc(digits)}</div>"
-                f"<div class='small'>{esc(num(cell['digit'], lang))} | {esc(cell.get('planet_' + lang) or cell.get('planet_en'))}</div></td>"
+                f"<td style='text-align:center;background-color:{bg};padding:4pt 3pt;width:33.3%;border:0.6pt solid #D4B475;'>"
+                f"<div style='font-size:13pt;font-weight:700;line-height:1.15;color:{'#6E1515' if filled else '#C4A882'};'>{esc(digits)}</div>"
+                f"<div class='small' style='line-height:1.15;'>{esc(num(cell['digit'], lang))} | {esc(cell.get('planet_' + lang) or cell.get('planet_en'))}</div></td>"
             )
         rows.append("<tr>" + "".join(tds) + "</tr>")
-    return "<table>" + "".join(rows) + "</table>"
+    return "<table style='width:100%;table-layout:fixed;margin:0;'>" + "".join(rows) + "</table>"
 
 
 def _cover(pdf: ReportPdf, person: ReportPerson, data: dict[str, Any]) -> None:
@@ -348,7 +352,7 @@ def _cover(pdf: ReportPdf, person: ReportPerson, data: dict[str, Any]) -> None:
     birth = num(f"{person.day:02d}/{person.month:02d}/{person.year}", lang)
     mobile = data.get("mobile") or ""
     lines = [
-        f"<div style='font-size:15pt;font-weight:700;color:#451a03;'>{esc(person.name)}</div>",
+        f"<div style='font-size:15pt;font-weight:700;color:#6E1515;'>{esc(person.name)}</div>",
         "<p>"
         + esc(_t(lang, "Date of birth", "জন্মতারিখ", "जन्म तिथि"))
         + f": <b>{esc(birth)}</b>"
@@ -387,20 +391,24 @@ def _cover(pdf: ReportPdf, person: ReportPerson, data: dict[str, Any]) -> None:
             nd["year_prediction_number"],
         )
     )
+    tile_w = round(100.0 / max(1, len(tiles)), 2)
+    cols = "".join(f"<col style='width:{tile_w}%;'/>" for _ in tiles)
     cells = "".join(
-        f"<td style='text-align:center;'><div class='score'>{esc(num(v, lang))}</div><div class='small'>{esc(label)}</div></td>"
+        f"<td style='text-align:center;width:{tile_w}%;background-color:#FBF2DC;border:0.7pt solid #C4963B;padding:5pt 2pt;'>"
+        f"<div class='score'>{esc(num(v, lang))}</div><div class='small'>{esc(label)}</div></td>"
         for label, v in tiles
     )
     pdf.html_box(
         batch,
-        pymupdf.Rect(MARGIN, y, A4.width - MARGIN, y + 70),
-        f"<table><tr>{cells}</tr></table>",
+        pymupdf.Rect(MARGIN, y, A4.width - MARGIN, y + 64),
+        f"<table style='width:100%;table-layout:fixed;margin:0;'><colgroup>{cols}</colgroup><tr>{cells}</tr></table>",
+        fit=True,
     )
-    y += 82
+    y += 74
 
     vedic = nd.get("vedic_numerology") or {}
     if vedic.get("grid_cells"):
-        gw = 300
+        gw = 320
         x0 = (A4.width - gw) / 2
         pdf.html_box(
             batch,
@@ -409,14 +417,11 @@ def _cover(pdf: ReportPdf, person: ReportPerson, data: dict[str, Any]) -> None:
             f"<span class='small'>3-1-9 / 6-7-5 / 2-8-4</span></p>",
         )
         y += 22
-        shape = page.new_shape()
-        shape.draw_rect(pymupdf.Rect(x0 - 4, y - 4, x0 + gw + 4, y + 126))
-        shape.finish(color=STROKE, fill=CREAM, width=1.0)
-        shape.commit()
+        _draw_ornate_box_mupdf(page, pymupdf.Rect(x0 - 8, y - 6, x0 + gw + 8, y + 150), fill=CREAM_FILL_RGB)
         pdf.html_box(
-            batch, pymupdf.Rect(x0, y, x0 + gw, y + 122), _grid_html(vedic["grid_cells"], lang)
+            batch, pymupdf.Rect(x0, y, x0 + gw, y + 144), _grid_html(vedic["grid_cells"], lang), fit=True
         )
-        y += 140
+        y += 160
 
     note = _t(
         lang,
@@ -428,17 +433,12 @@ def _cover(pdf: ReportPdf, person: ReportPerson, data: dict[str, Any]) -> None:
         "आपके नाम, जन्म तिथि और मोबाइल नंबर से DivinLink अंक ज्योतिष इंजन द्वारा निर्मित, "
         "हमारे अंक ज्योतिषियों के कैल्डियन और वैदिक नियमों के अनुसार। यह चिंतन के लिए मार्गदर्शन है, कोई गारंटी नहीं।",
     )
+    note_y = max(y + 10, 585.0)
     pdf.html_box(
         batch,
-        pymupdf.Rect(MARGIN, A4.height - 110, A4.width - MARGIN, A4.height - 50),
-        f"<p class='small'>{esc(note)}</p>",
+        pymupdf.Rect(MARGIN, note_y, A4.width - MARGIN, min(note_y + 72, 675.0)),
+        f"<div class='box'><p class='small' style='margin:0;'>{esc(note)}</p></div>",
     )
-    shape = page.new_shape()
-    shape.draw_line(
-        pymupdf.Point(MARGIN, A4.height - 116), pymupdf.Point(A4.width - MARGIN, A4.height - 116)
-    )
-    shape.finish(color=BRAND_DARK, width=0.6)
-    shape.commit()
     batch.flush()
 
 

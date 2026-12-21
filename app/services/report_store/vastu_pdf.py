@@ -7,6 +7,13 @@ from typing import Any
 
 import pymupdf
 
+from app.services.astrology.kundli_royal_theme import (
+    CARD_FILL_RGB,
+    CREAM_FILL_RGB,
+    GOLD_DARK_RGB,
+    GOLD_MED_RGB,
+    MAROON_RGB,
+)
 from app.services.report_store.pdf_helpers import (
     draw_cover_summary_box,
     kv_box,
@@ -41,13 +48,13 @@ def _draw_compass_diagram(
     cx = (rect.x0 + rect.x1) / 2.0
     cy = (rect.y0 + rect.y1) / 2.0
     r_outer = min(rect.width, rect.height) * 0.44
-    r_inner = r_outer * 0.34
+    r_inner = r_outer * 0.37
 
     shape = page.new_shape()
     shape.draw_circle(pymupdf.Point(cx, cy), r_outer)
-    shape.finish(color=STROKE, fill=CREAM, width=1.2)
+    shape.finish(color=GOLD_DARK_RGB, fill=CREAM_FILL_RGB, width=1.4)
     shape.draw_circle(pymupdf.Point(cx, cy), r_inner)
-    shape.finish(color=STROKE, fill=(1.0, 0.96, 0.86), width=0.9)
+    shape.finish(color=GOLD_DARK_RGB, fill=CARD_FILL_RGB, width=1.0)
 
     zones16 = [
         "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
@@ -61,7 +68,7 @@ def _draw_compass_diagram(
         x_out = cx + r_outer * math.cos(sep_rad)
         y_out = cy + r_outer * math.sin(sep_rad)
         shape.draw_line(pymupdf.Point(x_in, y_in), pymupdf.Point(x_out, y_out))
-        shape.finish(color=STROKE, width=0.5)
+        shape.finish(color=GOLD_MED_RGB, width=0.55)
 
         lbl_rad = math.radians(mid_deg - 90.0)
         lr = r_outer * 0.72
@@ -70,23 +77,25 @@ def _draw_compass_diagram(
         pdf.html_box(
             batch,
             pymupdf.Rect(lx - 14, ly - 7, lx + 14, ly + 7),
-            f"<div style='text-align:center;font-size:6.5pt;font-weight:700;color:#451a03;'>{safe_esc(z, lang)}</div>",
+            f"<div style='text-align:center;font-size:6.5pt;font-weight:700;color:#2A1510;'>{safe_esc(z, lang)}</div>",
         )
 
-    # Entrance vector needle
+    # Entrance vector needle (start from inner Brahma circle edge so center label stays unobstructed)
     ent_rad = math.radians(entrance_deg - 90.0)
+    sx = cx + (r_inner * 1.02) * math.cos(ent_rad)
+    sy = cy + (r_inner * 1.02) * math.sin(ent_rad)
     ex = cx + (r_outer * 0.94) * math.cos(ent_rad)
     ey = cy + (r_outer * 0.94) * math.sin(ent_rad)
-    shape.draw_line(pymupdf.Point(cx, cy), pymupdf.Point(ex, ey))
-    shape.finish(color=(0.85, 0.15, 0.15), width=2.0)
-    shape.draw_circle(pymupdf.Point(ex, ey), 3.2)
-    shape.finish(color=(0.85, 0.15, 0.15), fill=(0.85, 0.15, 0.15))
+    shape.draw_line(pymupdf.Point(sx, sy), pymupdf.Point(ex, ey))
+    shape.finish(color=MAROON_RGB, width=2.0)
+    shape.draw_circle(pymupdf.Point(ex, ey), 3.4)
+    shape.finish(color=MAROON_RGB, fill=MAROON_RGB)
     shape.commit()
 
     pdf.html_box(
         batch,
         pymupdf.Rect(cx - 28, cy - 9, cx + 28, cy + 9),
-        f"<div style='text-align:center;font-size:6.2pt;font-weight:700;color:#7c2d12;'>{safe_esc(t3(lang, 'Brahma', 'ব্রহ্মস্থান', 'ब्रह्मस्थान'), lang)}</div>",
+        f"<div style='text-align:center;font-size:6.2pt;font-weight:700;color:#6E1515;'>{safe_esc(t3(lang, 'Brahma', 'ব্রহ্মস্থান', 'ब्रह्मस्थान'), lang)}</div>",
     )
 
 

@@ -18,6 +18,18 @@ import pymupdf
 
 from app.schemas.astrology import LalKitabRequest
 from app.services.astrology import lal_kitab_engine as L
+from app.services.astrology.kundli_royal_theme import (
+    CREAM_FILL_RGB,
+    GOLD_DARK_RGB,
+    GOLD_MED_RGB,
+    MAROON_RGB,
+    _draw_ornate_box_mupdf,
+    _get_soft_om_watermark_bytes,
+    apply_royal_page_bg,
+    draw_royal_cover_brand_card,
+    draw_royal_cover_header,
+    stamp_royal_inner_header_footer,
+)
 
 FONT_DIR = os.path.abspath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../assets/fonts")
@@ -221,7 +233,7 @@ _LABELS: dict[str, dict[str, str]] = {
 
 
 def _esc(val: Any) -> str:
-    return html.escape(str(val or ""), quote=True)
+    return html.escape(str(val or ""), quote=True).replace("\u00b7", "|")
 
 
 def _story_css(lang: str) -> str:
@@ -229,29 +241,30 @@ def _story_css(lang: str) -> str:
         font_rule = (
             "@font-face { font-family: 'NotoInd'; src: url(NotoSansBengali-Regular.ttf); font-weight: 400; }\n"
             "@font-face { font-family: 'NotoInd'; src: url(NotoSansBengali-Bold.ttf); font-weight: 700; }\n"
-            "body { font-family: 'NotoInd', sans-serif; font-size: 8.6pt; line-height: 1.4; color: #1e293b; margin: 0; }\n"
+            "body { font-family: 'NotoInd', sans-serif; font-size: 8.6pt; line-height: 1.42; color: #2A1510; margin: 0; }\n"
         )
     elif lang == "hi":
         font_rule = (
             "@font-face { font-family: 'NotoInd'; src: url(NotoSansDevanagari-Regular.ttf); font-weight: 400; }\n"
             "@font-face { font-family: 'NotoInd'; src: url(NotoSansDevanagari-Bold.ttf); font-weight: 700; }\n"
-            "body { font-family: 'NotoInd', sans-serif; font-size: 8.6pt; line-height: 1.4; color: #1e293b; margin: 0; }\n"
+            "body { font-family: 'NotoInd', sans-serif; font-size: 8.6pt; line-height: 1.42; color: #2A1510; margin: 0; }\n"
         )
     else:
-        font_rule = "body { font-family: Helvetica, sans-serif; font-size: 8.8pt; line-height: 1.42; color: #1e293b; margin: 0; }\n"
+        font_rule = "body { font-family: Helvetica, sans-serif; font-size: 8.8pt; line-height: 1.42; color: #2A1510; margin: 0; }\n"
     return (
         font_rule
         + """
-h2 { font-size: 11.5pt; font-weight: 700; color: #7c2d12; margin: 12pt 0 5pt 0; border-bottom: 1.2pt solid #d97706; padding-bottom: 2.5pt; }
-h3 { font-size: 9.8pt; font-weight: 700; color: #0f172a; margin: 8pt 0 4pt 0; }
+h2 { font-size: 11.2pt; font-weight: 700; color: #6E1515; margin: 11pt 0 5pt 0; border-bottom: 1.4pt solid #B6862C; padding-bottom: 2.5pt; }
+h3 { font-size: 9.6pt; font-weight: 700; color: #4E1212; margin: 8pt 0 4pt 0; }
 p { margin: 0 0 5pt 0; }
-.box { background-color: #fffbeb; border: 0.8pt solid #f59e0b; padding: 6pt 8pt; margin-bottom: 8pt; }
-.warn { background-color: #fef2f2; border: 0.8pt solid #ef4444; padding: 6pt 8pt; margin-bottom: 8pt; }
+.box { background-color: #FBF2DC; border: 0.9pt solid #C4963B; border-left: 3.2pt solid #6E1515; padding: 6pt 8pt; margin-bottom: 8pt; }
+.warn { background-color: #FDF0EE; border: 0.9pt solid #C62828; border-left: 3.2pt solid #8B0000; padding: 6pt 8pt; margin-bottom: 8pt; }
 table { width: 100%; border-collapse: collapse; margin-bottom: 8pt; font-size: 7.9pt; }
-th { background-color: #451a03; color: #ffffff; font-weight: 700; padding: 4pt 5pt; text-align: left; }
-td { border: 0.5pt solid #e2e8f0; padding: 4pt 5pt; vertical-align: top; }
-tr:nth-child(even) td { background-color: #fafaf9; }
-.muted { color: #64748b; font-size: 7.5pt; }
+th { background-color: #6E1515; color: #ffffff; font-weight: 700; padding: 4.5pt 5.5pt; text-align: left; border: 0.5pt solid #561010; }
+th.gold { background-color: #8B5A00; color: #ffffff; border: 0.5pt solid #704800; }
+td { border: 0.5pt solid #E5D2AA; padding: 4pt 5.5pt; vertical-align: top; }
+tr:nth-child(even) td { background-color: #FAF4E6; }
+.muted { color: #5C3A16; font-size: 7.5pt; }
 ul { margin: 2pt 0 2pt 12pt; padding: 0; }
 li { margin-bottom: 1.5pt; }
 """
@@ -263,16 +276,16 @@ def _label_css(lang: str, font_pt: float) -> str:
         ff = (
             "@font-face { font-family: 'NotoInd'; src: url(NotoSansBengali-Regular.ttf); font-weight: 400; }"
             "@font-face { font-family: 'NotoInd'; src: url(NotoSansBengali-Bold.ttf); font-weight: 700; }"
-            f"body {{ font-family: 'NotoInd', sans-serif; font-size: {font_pt}pt; color: #0f172a; margin: 0; text-align: center; }}"
+            f"body {{ font-family: 'NotoInd', sans-serif; font-size: {font_pt}pt; color: #2A1510; margin: 0; text-align: center; }}"
         )
     elif lang == "hi":
         ff = (
             "@font-face { font-family: 'NotoInd'; src: url(NotoSansDevanagari-Regular.ttf); font-weight: 400; }"
             "@font-face { font-family: 'NotoInd'; src: url(NotoSansDevanagari-Bold.ttf); font-weight: 700; }"
-            f"body {{ font-family: 'NotoInd', sans-serif; font-size: {font_pt}pt; color: #0f172a; margin: 0; text-align: center; }}"
+            f"body {{ font-family: 'NotoInd', sans-serif; font-size: {font_pt}pt; color: #2A1510; margin: 0; text-align: center; }}"
         )
     else:
-        ff = f"body {{ font-family: Helvetica, sans-serif; font-size: {font_pt}pt; color: #0f172a; margin: 0; text-align: center; }}"
+        ff = f"body {{ font-family: Helvetica, sans-serif; font-size: {font_pt}pt; color: #2A1510; margin: 0; text-align: center; }}"
     return ff
 
 
@@ -331,7 +344,7 @@ def _draw_diamond_chart(
     title_css = _label_css(lang, 7.3 if compact else 9.2)
 
     title_rect = pymupdf.Rect(rect.x0, rect.y0, rect.x1, rect.y0 + (15 if compact else 18))
-    batch.add(title_rect, f"<b>{_esc(title)}</b>", title_css)
+    batch.add(title_rect, f"<b style='color:#6E1515;'>{_esc(title)}</b>", title_css)
 
     top = title_rect.y1 + 2
     size = min(rect.width, rect.y1 - top)
@@ -340,11 +353,15 @@ def _draw_diamond_chart(
     x1, y1 = x0 + size, y0 + size
     xm, ym = (x0 + x1) / 2.0, (y0 + y1) / 2.0
 
-    stroke = (0.71, 0.33, 0.04)  # warm amber-brown
-    fill = (1.0, 0.992, 0.965)
+    stroke = GOLD_DARK_RGB
+    inner_stroke = GOLD_MED_RGB
+    fill = CREAM_FILL_RGB
     shape = page.new_shape()
     shape.draw_rect(pymupdf.Rect(x0, y0, x1, y1))
-    shape.finish(color=stroke, fill=fill, width=1.1 if compact else 1.5)
+    shape.finish(color=stroke, fill=fill, width=1.1 if compact else 1.4)
+    if not compact:
+        shape.draw_rect(pymupdf.Rect(x0 + 2.5, y0 + 2.5, x1 - 2.5, y1 - 2.5))
+        shape.finish(color=inner_stroke, fill=None, width=0.55)
     for p1, p2 in (
         ((x0, y0), (x1, y1)),
         ((x1, y0), (x0, y1)),
@@ -354,8 +371,17 @@ def _draw_diamond_chart(
         ((x1, ym), (xm, y0)),
     ):
         shape.draw_line(pymupdf.Point(*p1), pymupdf.Point(*p2))
-        shape.finish(color=stroke, width=0.65 if compact else 0.9)
+        shape.finish(color=inner_stroke if compact else stroke, width=0.65 if compact else 0.9)
     shape.commit()
+
+    if not compact:
+        wm_bytes = _get_soft_om_watermark_bytes()
+        if wm_bytes:
+            wm_s = size * 0.36
+            page.insert_image(
+                pymupdf.Rect(xm - wm_s / 2.0, ym - wm_s / 2.0, xm + wm_s / 2.0, ym + wm_s / 2.0),
+                stream=wm_bytes,
+            )
 
     by_house: dict[int, list[str]] = {h: [] for h in range(1, 13)}
     for planet, h in houses.items():
@@ -369,8 +395,8 @@ def _draw_diamond_chart(
         hy = y0 + fy * size
         planets_txt = " ".join(by_house[h])
         h_html = (
-            f"<div style='color:#92400e;font-size:{5.6 if compact else 6.8}pt;'>{h}</div>"
-            f"<div style='color:#0f172a;font-weight:700;'>{_esc(planets_txt)}</div>"
+            f"<div style='color:#8B5A00;font-weight:700;font-size:{5.6 if compact else 6.8}pt;'>{h}</div>"
+            f"<div style='color:#2A1510;font-weight:700;'>{_esc(planets_txt)}</div>"
         )
         batch.add(
             pymupdf.Rect(hx - bw / 2.0, hy - bh / 2.0, hx + bw / 2.0, hy + bh / 2.0),
@@ -531,48 +557,56 @@ def generate_lal_kitab_pdf(
     a4 = pymupdf.paper_rect("a4")
 
     doc = pymupdf.open()
+    bg_cache: dict[str, int] = {}
+    story_css = _story_css(lang)
     try:
-        # 1. Cover Page: Header banner, birth details card, Natal + Annual (or Alternate) diamonds
+        # 1. Cover Page: Royal Panjika Cover BG, Deities, Title, Ornate Summary Card, Natal + Annual (or Alternate)
         cover = doc.new_page(width=a4.width, height=a4.height)
+        apply_royal_page_bg(cover, is_cover=True, xref_cache=bg_cache)
         cover_batch = _PageHtmlBatch(cover, archive)
-        header_shape = cover.new_shape()
-        header_shape.draw_rect(pymupdf.Rect(0, 0, a4.width, 96))
-        header_shape.finish(color=(0.27, 0.10, 0.01), fill=(0.27, 0.10, 0.01))
-        header_shape.commit()
-
-        cover_css = _story_css(lang).replace("#1e293b", "#ffffff")
-        cover_batch.add(
-            pymupdf.Rect(36, 18, a4.width - 36, 88),
-            f"<div style='color:#fbbf24;font-size:9pt;font-weight:700;'>{_esc(t['brand'])}</div>"
-            f"<div style='color:#ffffff;font-size:17pt;font-weight:700;margin-top:3pt;'>{_esc(t['title'])}</div>"
-            f"<div style='color:#fde68a;font-size:8.5pt;margin-top:2pt;'>{_esc(t['subtitle'])}</div>",
-            cover_css,
+        y = draw_royal_cover_header(
+            cover,
+            title=t["title"],
+            subtitle=t["subtitle"],
+            lang=lang,
+            css=story_css,
+            archive=archive,
+            badge="DIVINLINK LAL KITAB 1952 EDITION",
+            batch=cover_batch,
         )
 
-        # Birth summary box
+        # Birth summary box (ornate double gold border)
+        meta_rect = pymupdf.Rect(44, y + 4, a4.width - 44, y + 92)
+        _draw_ornate_box_mupdf(cover, meta_rect, fill=CREAM_FILL_RGB)
         period_str = f" {payload.period}" if payload.period != "24H" else ""
         birth_line = f"{payload.day:02d}/{payload.month:02d}/{payload.year} · {payload.hour:02d}:{payload.minute:02d}:{payload.second:02d}{period_str}"
         meta_html = (
-            "<table style='width:100%;border-collapse:collapse;font-size:9pt;'>"
-            f"<tr><td><b>{_esc(t['name'])}:</b> {_esc(report['name'])}</td>"
-            f"<td><b>{_esc(t['lagna'])}:</b> {_esc(report['ascendant_sign'])} ({report['ascendant_degree']}°)</td></tr>"
-            f"<tr><td><b>{_esc(t['birth'])}:</b> {_esc(birth_line)}</td>"
-            f"<td><b>{_esc(t['ayanamsa'])}:</b> {_esc(report['ayanamsa'])} ({report['ayanamsa_value']}°)</td></tr>"
-            f"<tr><td><b>{_esc(t['place'])}:</b> {_esc(payload.place or '—')}</td>"
-            f"<td><b>{_esc(t['bday_planet'])}:</b> {_esc(report['birthday_planet']['name'])} · "
-            f"<b>{_esc(t['cycle35'])}:</b> {report['cycle_35_now']['planet'].title()} ({report['cycle_35_now']['from_age']}–{report['cycle_35_now']['to_age']})</td></tr>"
+            "<table style='width:100%;border-collapse:collapse;font-size:8.4pt;margin:0;'>"
+            f"<tr><td style='border:none;padding:2.5pt 4pt;'><b style='color:#6E1515;'>{_esc(t['name'])}:</b> {_esc(report['name'])}</td>"
+            f"<td style='border:none;padding:2.5pt 4pt;'><b style='color:#6E1515;'>{_esc(t['lagna'])}:</b> {_esc(report['ascendant_sign'])} ({report['ascendant_degree']}°)</td></tr>"
+            f"<tr><td style='border:none;padding:2.5pt 4pt;'><b style='color:#6E1515;'>{_esc(t['birth'])}:</b> {_esc(birth_line)}</td>"
+            f"<td style='border:none;padding:2.5pt 4pt;'><b style='color:#6E1515;'>{_esc(t['ayanamsa'])}:</b> {_esc(report['ayanamsa'])} ({report['ayanamsa_value']}°)</td></tr>"
+            f"<tr><td style='border:none;padding:2.5pt 4pt;'><b style='color:#6E1515;'>{_esc(t['place'])}:</b> {_esc(payload.place or '—')}</td>"
+            f"<td style='border:none;padding:2.5pt 4pt;'><b style='color:#6E1515;'>{_esc(t['bday_planet'])}:</b> {_esc(report['birthday_planet']['name'])} | "
+            f"<b style='color:#6E1515;'>{_esc(t['cycle35'])}:</b> {report['cycle_35_now']['planet'].title()} ({report['cycle_35_now']['from_age']}–{report['cycle_35_now']['to_age']})</td></tr>"
             "</table>"
         )
-        cover_batch.add(pymupdf.Rect(36, 112, a4.width - 36, 225), meta_html, _story_css(lang))
+        cover_batch.add(
+            pymupdf.Rect(meta_rect.x0 + 10, meta_rect.y0 + 7, meta_rect.x1 - 10, meta_rect.y1 - 7),
+            meta_html,
+            story_css,
+        )
 
-        # Natal + Annual charts side-by-side on cover
+        # Natal + Annual charts side-by-side on cover (sized so Alternate chart or Brand card fits <= 784pt)
         varsh = report.get("varshphal")
         annual_houses_map: dict[str, int] = (
             {r["planet"]: r["house"] for r in varsh["planets"]} if varsh else {}
         )
+        chart_top = meta_rect.y1 + 12
+        chart_bot = chart_top + 240
         _draw_diamond_chart(
             cover,
-            pymupdf.Rect(36, 240, 286, 505),
+            pymupdf.Rect(44, chart_top, 288, chart_bot),
             report["natal_houses"],
             lang,
             t["natal_chart"],
@@ -581,14 +615,14 @@ def generate_lal_kitab_pdf(
         if varsh:
             _draw_diamond_chart(
                 cover,
-                pymupdf.Rect(309, 240, a4.width - 36, 505),
+                pymupdf.Rect(307, chart_top, a4.width - 44, chart_bot),
                 annual_houses_map,
                 lang,
                 t["annual_chart"].format(year=varsh["year"]),
                 cover_batch,
             )
 
-        # Alternate chart below on cover if Lagna warning is active
+        # Alternate chart below on cover if Lagna warning is active, else DivinLink Royal Branding Card
         stab = report.get("lagna_stability") or {}
         if stab.get("warning") and stab.get("alternate"):
             alt = stab["alternate"]
@@ -596,37 +630,48 @@ def generate_lal_kitab_pdf(
             warn_txt = t["lagna_warn_body"].format(
                 mins=float(alt["minutes"] or 0.0), dir_word=dir_word, alt_sign=alt["ascendant_sign"]
             )
+            warn_top = chart_bot + 10
             cover_batch.add(
-                pymupdf.Rect(36, 520, a4.width - 36, 570),
+                pymupdf.Rect(44, warn_top, a4.width - 44, warn_top + 48),
                 f"<div class='warn'><b>{_esc(t['lagna_warn'])}:</b> {_esc(warn_txt)}</div>",
-                _story_css(lang),
+                story_css,
             )
             _draw_diamond_chart(
                 cover,
-                pymupdf.Rect(175, 575, 420, 795),
+                pymupdf.Rect(185, warn_top + 52, 410, 778),
                 alt["natal_houses"],
                 lang,
                 f"{t['alt_chart']}: {alt['ascendant_sign']}",
                 cover_batch,
+            )
+        else:
+            draw_royal_cover_brand_card(
+                cover,
+                lang=lang,
+                css=story_css,
+                archive=archive,
+                subtitle_note="1952 Lal Kitab Tradition • Varshphal • Karmic Rin • Upayas",
+                batch=cover_batch,
             )
         cover_batch.flush()
 
         # 2. Dedicated 12-Monthly Grid Page (if varshphal exists)
         if varsh and varsh.get("months"):
             m_page = doc.new_page(width=a4.width, height=a4.height)
+            apply_royal_page_bg(m_page, is_cover=False, xref_cache=bg_cache)
             m_batch = _PageHtmlBatch(m_page, archive)
             m_batch.add(
-                pymupdf.Rect(36, 28, a4.width - 36, 56),
-                f"<h2>{_esc(t['monthly_page'].format(year=varsh['year']))}</h2>",
-                _story_css(lang),
+                pymupdf.Rect(42, 46, a4.width - 42, 74),
+                f"<h2 style='margin:0;'>{_esc(t['monthly_page'].format(year=varsh['year']))}</h2>",
+                story_css,
             )
-            # 3 cols x 4 rows grid
-            col_w = (a4.width - 72 - 24) / 3.0
-            row_h = (a4.height - 70 - 90) / 4.0
+            # 3 cols x 4 rows grid strictly inside royal inner margins (top 78, bottom 744)
+            col_w = (a4.width - 84 - 24) / 3.0
+            row_h = (744 - 78 - 18) / 4.0
             for idx, m in enumerate(varsh["months"][:12]):
                 col, row = idx % 3, idx // 3
-                rx0 = 36 + col * (col_w + 12)
-                ry0 = 64 + row * (row_h + 6)
+                rx0 = 42 + col * (col_w + 12)
+                ry0 = 78 + row * (row_h + 6)
                 lbl = t["month_lbl"].format(
                     m=m["month"], starts=m["starts"], ends=m["ends"], sun=m["sun_house"]
                 )
@@ -642,21 +687,21 @@ def generate_lal_kitab_pdf(
             if varsh.get("today"):
                 td = varsh["today"]
                 m_batch.add(
-                    pymupdf.Rect(36, a4.height - 62, a4.width - 36, a4.height - 32),
-                    f"<div class='box'><b>{_esc(t['today_lbl'].format(date=td['date'], day=td['day_of_month']))}</b></div>",
-                    _story_css(lang),
+                    pymupdf.Rect(42, 744, a4.width - 42, 780),
+                    f"<div style='background-color:#FBF2DC;border:0.9pt solid #C4963B;border-left:3.2pt solid #6E1515;padding:4pt 8pt;margin:0;font-size:8pt;'><b>{_esc(t['today_lbl'].format(date=td['date'], day=td['day_of_month']))}</b></div>",
+                    story_css,
                 )
             m_batch.flush()
 
         # 3. Paginated Story pages for detailed tables, remedies, debts, attributes, conventions
         story_html = _build_story_html(report, payload, lang)
-        kwargs: dict[str, Any] = {"user_css": _story_css(lang)}
+        kwargs: dict[str, Any] = {"user_css": story_css}
         if archive is not None:
             kwargs["archive"] = archive
         story = pymupdf.Story(html=story_html, **kwargs)
         story_buf = io.BytesIO()
         writer = pymupdf.DocumentWriter(story_buf)
-        body_rect = pymupdf.Rect(36, 36, a4.width - 36, a4.height - 42)
+        body_rect = pymupdf.Rect(42, 48, a4.width - 42, a4.height - 52)
         more = 1
         while more:
             dev = writer.begin_page(a4)
@@ -665,21 +710,27 @@ def generate_lal_kitab_pdf(
             writer.end_page()
         writer.close()
 
+        prev_len = len(doc)
         with pymupdf.open("pdf", story_buf.getvalue()) as story_doc:
             doc.insert_pdf(story_doc)
+        for i in range(prev_len, len(doc)):
+            apply_royal_page_bg(doc[i], is_cover=False, xref_cache=bg_cache)
 
-        # Page footer numbers
+        # Royal running header, footer & circled page numbers on inner pages (Page 2+)
         total_pages = len(doc)
-        for pno, p in enumerate(doc, start=1):
-            p.insert_text(
-                pymupdf.Point(a4.width - 96, a4.height - 20),
-                f"{pno} / {total_pages}",
-                fontsize=8,
-                fontname="helv",
-                color=(0.45, 0.45, 0.5),
+        footer_lbl = f"DivinLink Lal Kitab | {report.get('name', '')} | www.divinlink.com"
+        for pno in range(2, total_pages + 1):
+            stamp_royal_inner_header_footer(
+                doc[pno - 1],
+                page_num=pno,
+                total_pages=total_pages,
+                footer_text=footer_lbl,
+                lang=lang,
+                css=story_css,
+                archive=archive,
             )
 
-        out = doc.tobytes(deflate=True, garbage=3)
+        out = doc.tobytes(deflate=True, garbage=4)
         return out
     finally:
         doc.close()

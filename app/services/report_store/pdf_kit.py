@@ -14,6 +14,18 @@ from typing import Any
 
 import pymupdf
 
+from app.services.astrology.kundli_royal_theme import (
+    CREAM_FILL_RGB,
+    GOLD_DARK_RGB,
+    GOLD_MED_RGB,
+    MAROON_RGB,
+    _get_soft_om_watermark_bytes,
+    apply_royal_page_bg,
+    draw_royal_cover_brand_card,
+    draw_royal_cover_header,
+    draw_royal_inner_banner,
+    stamp_royal_inner_header_footer,
+)
 from app.services.astrology.lal_kitab_pdf import (
     _HOUSE_CENTERS,
     _PLANET_SHORT,
@@ -24,10 +36,10 @@ from app.services.astrology.lal_kitab_pdf import (
 from app.services.report_store.terms import num
 
 A4 = pymupdf.paper_rect("a4")
-MARGIN = 36
-BRAND_DARK = (0.27, 0.10, 0.01)
-STROKE = (0.71, 0.33, 0.04)
-CREAM = (1.0, 0.992, 0.965)
+MARGIN = 40
+BRAND_DARK = MAROON_RGB
+STROKE = GOLD_DARK_RGB
+CREAM = CREAM_FILL_RGB
 
 
 def esc(value: Any) -> str:
@@ -36,19 +48,19 @@ def esc(value: Any) -> str:
 
 
 def css(lang: str) -> str:
-    # border-collapse: collapse makes MuPDF repaint table fills on every later page.
+    # border-collapse: separate makes MuPDF repaint table fills on every later page.
     return (
         _story_css(lang)
         + """
 table { border-collapse: separate; border-spacing: 0; }
-h1 { font-size: 15pt; font-weight: 700; color: #451a03; margin: 0 0 6pt 0; }
-.lead { font-size: 9.4pt; color: #334155; margin-bottom: 8pt; }
-.score { font-size: 20pt; font-weight: 700; color: #7c2d12; }
+h1 { font-size: 15pt; font-weight: 700; color: #6E1515; margin: 0 0 6pt 0; }
+.lead { font-size: 9.2pt; color: #4E1212; margin-bottom: 8pt; }
+.score { font-size: 20pt; font-weight: 700; color: #6E1515; line-height: 1.1; }
 .good { color: #166534; font-weight: 700; }
-.bad { color: #b91c1c; font-weight: 700; }
-.mid { color: #b45309; font-weight: 700; }
-.small { font-size: 7.6pt; color: #64748b; }
-.ok { background-color: #f0fdf4; border: 0.8pt solid #22c55e; padding: 6pt 8pt; margin-bottom: 8pt; }
+.bad { color: #991B1B; font-weight: 700; }
+.mid { color: #8B5A00; font-weight: 700; }
+.small { font-size: 7.5pt; color: #5C3A16; }
+.ok { background-color: #F6F7E8; border: 0.9pt solid #558B2F; border-left: 3.2pt solid #2E7D32; padding: 6pt 8pt; margin-bottom: 8pt; }
 td.num, th.num { text-align: right; }
 """
     )
@@ -111,32 +123,44 @@ class ReportPdf:
         self.archive = pymupdf.Archive(FONT_DIR) if self.lang in ("bn", "hi") else None
         self.doc = pymupdf.open()
         self.css = css(self.lang)
+        self._bg_xref_cache: dict[str, int] = {}
 
     # ---------------------------------------------------------------- pages
 
-    def new_page(self) -> tuple[pymupdf.Page, _PageHtmlBatch]:
+    def new_page(self, *, is_cover: bool | None = None) -> tuple[pymupdf.Page, _PageHtmlBatch]:
+        cover_flag = (len(self.doc) == 0) if is_cover is None else is_cover
         page = self.doc.new_page(width=A4.width, height=A4.height)
+        apply_royal_page_bg(page, is_cover=cover_flag, xref_cache=self._bg_xref_cache)
         return page, _PageHtmlBatch(page, self.archive)
 
     def banner(
         self, page: pymupdf.Page, batch: _PageHtmlBatch, brand: str, title: str, subtitle: str
     ) -> float:
-        """The dark header band; returns the y below it."""
-        shape = page.new_shape()
-        shape.draw_rect(pymupdf.Rect(0, 0, A4.width, 96))
-        shape.finish(color=BRAND_DARK, fill=BRAND_DARK)
-        shape.commit()
-        batch.add(
-            pymupdf.Rect(MARGIN, 18, A4.width - MARGIN, 90),
-            f"<div style='color:#fbbf24;font-size:9pt;font-weight:700;'>{esc(brand)}</div>"
-            f"<div style='color:#ffffff;font-size:17pt;font-weight:700;margin-top:3pt;'>{esc(title)}</div>"
-            f"<div style='color:#fde68a;font-size:8.5pt;margin-top:2pt;'>{esc(subtitle)}</div>",
-            self.css.replace("#1e293b", "#ffffff"),
+        """Render Royal Panjika header on Cover Page 1 or ornate inner banner on Page 2+; returns next Y."""
+        if page.number == 0:
+            return draw_royal_cover_header(
+                page,
+                title=title,
+                subtitle=subtitle,
+                lang=self.lang,
+                css=self.css,
+                archive=self.archive,
+                badge=brand,
+                batch=batch,
+            )
+        return draw_royal_inner_banner(
+            page,
+            title=title,
+            subtitle=subtitle,
+            css=self.css,
+            archive=self.archive,
+            badge=brand,
+            margin=float(MARGIN),
+            batch=batch,
         )
-        return 110.0
 
-    def html_box(self, batch: _PageHtmlBatch, rect: pymupdf.Rect, snippet: str) -> None:
-        batch.add(rect, snippet, self.css)
+    def html_box(self, batch: _PageHtmlBatch, rect: pymupdf.Rect, snippet: str, *, fit: bool = False) -> None:
+        batch.add(rect, snippet, self.css, fit=fit)
 
     def vedic_chart(
         self,
@@ -149,12 +173,12 @@ class ReportPdf:
         title: str,
         compact: bool = False,
     ) -> None:
-        """North Indian chart. `asc_sign` 1–12; planets as (name, house 1–12, retrograde)."""
+        """North Indian Royal Parchment chart. `asc_sign` 1-12; planets as (name, house 1-12, retrograde)."""
         lang = self.lang
         title_css = _label_css(lang, 7.4 if compact else 8.8)
         lbl_css = _label_css(lang, 7.0 if compact else 8.2)
         title_rect = pymupdf.Rect(rect.x0, rect.y0, rect.x1, rect.y0 + 16)
-        batch.add(title_rect, f"<b>{esc(title)}</b>", title_css)
+        batch.add(title_rect, f"<b style='color:#6E1515;'>{esc(title)}</b>", title_css)
 
         top = title_rect.y1 + 2
         size = min(rect.width, rect.y1 - top)
@@ -164,7 +188,10 @@ class ReportPdf:
         xm, ym = (x0 + x1) / 2.0, (y0 + y1) / 2.0
         shape = page.new_shape()
         shape.draw_rect(pymupdf.Rect(x0, y0, x1, y1))
-        shape.finish(color=STROKE, fill=CREAM, width=1.1)
+        shape.finish(color=GOLD_DARK_RGB, fill=CREAM_FILL_RGB, width=1.25 if not compact else 1.0)
+        if not compact:
+            shape.draw_rect(pymupdf.Rect(x0 + 2.5, y0 + 2.5, x1 - 2.5, y1 - 2.5))
+            shape.finish(color=GOLD_MED_RGB, fill=None, width=0.55)
         for p1, p2 in (
             ((x0, y0), (x1, y1)),
             ((x1, y0), (x0, y1)),
@@ -174,8 +201,17 @@ class ReportPdf:
             ((x1, ym), (xm, y0)),
         ):
             shape.draw_line(pymupdf.Point(*p1), pymupdf.Point(*p2))
-            shape.finish(color=STROKE, width=0.7)
+            shape.finish(color=GOLD_MED_RGB if compact else GOLD_DARK_RGB, width=0.7 if not compact else 0.55)
         shape.commit()
+
+        if not compact:
+            wm_bytes = _get_soft_om_watermark_bytes()
+            if wm_bytes:
+                wm_s = size * 0.36
+                page.insert_image(
+                    pymupdf.Rect(xm - wm_s / 2.0, ym - wm_s / 2.0, xm + wm_s / 2.0, ym + wm_s / 2.0),
+                    stream=wm_bytes,
+                )
 
         by_house: dict[int, list[str]] = {h: [] for h in range(1, 13)}
         for name, house, retro in planets:
@@ -186,23 +222,27 @@ class ReportPdf:
         for house, (fx, fy) in _HOUSE_CENTERS.items():
             hx, hy = x0 + fx * size, y0 + fy * size
             sign_no = (asc_sign - 1 + house - 1) % 12 + 1
+            pl_spans = []
+            for lbl_p in by_house[house]:
+                clr = "#991B1B" if "*" in lbl_p else "#2A1510"
+                pl_spans.append(f"<span style='color:{clr};'>{esc(lbl_p)}</span>")
             snippet = (
-                f"<div style='color:#92400e;font-size:{5.6 if compact else 6.6}pt;'>{num(sign_no, lang)}</div>"
-                f"<div style='color:#0f172a;font-weight:700;'>{esc(' '.join(by_house[house]))}</div>"
+                f"<div style='color:#8B5A00;font-weight:700;font-size:{5.6 if compact else 6.6}pt;'>{num(sign_no, lang)}</div>"
+                f"<div style='font-weight:700;'>{' '.join(pl_spans)}</div>"
             )
             batch.add(
                 pymupdf.Rect(hx - bw / 2, hy - bh / 2, hx + bw / 2, hy + bh / 2), snippet, lbl_css, fit=True
             )
 
     def story(self, body_html: str) -> None:
-        """Flows HTML over as many A4 pages as it needs."""
+        """Flows HTML over as many A4 pages as it needs inside royal inner margins."""
         kwargs: dict[str, Any] = {"user_css": self.css}
         if self.archive is not None:
             kwargs["archive"] = self.archive
         story = pymupdf.Story(html=body_html, **kwargs)
         buf = io.BytesIO()
         writer = pymupdf.DocumentWriter(buf)
-        body = pymupdf.Rect(MARGIN, MARGIN, A4.width - MARGIN, A4.height - 44)
+        body = pymupdf.Rect(MARGIN, 48, A4.width - MARGIN, A4.height - 52)
         more = 1
         pages_written = 0
         while more and pages_written < 120:
@@ -212,29 +252,43 @@ class ReportPdf:
             writer.end_page()
             pages_written += 1
         writer.close()
+        prev_len = len(self.doc)
         with pymupdf.open("pdf", buf.getvalue()) as part:
             self.doc.insert_pdf(part)
+        for i in range(prev_len, len(self.doc)):
+            apply_royal_page_bg(self.doc[i], is_cover=False, xref_cache=self._bg_xref_cache)
 
     def finish(self, footer: str) -> bytes:
-        """Footer line and page numbers on every page; returns the PDF."""
+        """Stamp Cover DivinLink Brand Card (if clear) & Royal inner header/footer/page numbers."""
         try:
             total = len(self.doc)
-            for number, page in enumerate(self.doc, start=1):
-                batch = _PageHtmlBatch(page, self.archive)
-                batch.add(
-                    pymupdf.Rect(MARGIN, A4.height - 30, A4.width - 120, A4.height - 14),
-                    f"<div style='font-size:6.6pt;color:#94a3b8;text-align:left;'>{esc(footer)}</div>",
-                    _label_css(self.lang, 6.6),
+            if total > 0:
+                cover = self.doc[0]
+                has_bottom_content = any(
+                    b[3] > 685.0 and b[1] > 140.0 for b in cover.get_text("blocks")
+                ) or any(
+                    d.get("rect") and d["rect"].y1 > 685.0 and d["rect"].y0 > 140.0
+                    for d in cover.get_drawings()
                 )
-                batch.flush()
-                page.insert_text(
-                    pymupdf.Point(A4.width - 90, A4.height - 20),
-                    f"{number} / {total}",
-                    fontsize=8,
-                    fontname="helv",
-                    color=(0.45, 0.45, 0.5),
+                if not has_bottom_content:
+                    draw_royal_cover_brand_card(
+                        cover,
+                        lang=self.lang,
+                        css=self.css,
+                        archive=self.archive,
+                    )
+
+            for number in range(2, total + 1):
+                stamp_royal_inner_header_footer(
+                    self.doc[number - 1],
+                    page_num=number,
+                    total_pages=total,
+                    footer_text=footer,
+                    lang=self.lang,
+                    css=self.css,
+                    archive=self.archive,
                 )
-            # garbage=4 merges the identical font streams each overlay page embeds (3.6 MB -> 0.7 MB).
+            # garbage=4 merges identical font streams & background XObjects across pages.
             return self.doc.tobytes(deflate=True, garbage=4)
         finally:
             self.doc.close()

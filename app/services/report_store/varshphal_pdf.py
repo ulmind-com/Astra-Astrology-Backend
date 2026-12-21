@@ -390,7 +390,7 @@ def _cover(
         else _t(lang, "time not known", "সময় অজানা", "समय अज्ञात")
     )
     lines = [
-        f"<div style='font-size:15pt;font-weight:700;color:#451a03;'>{esc(person.name)}</div>",
+        f"<div style='font-size:15pt;font-weight:700;color:#6E1515;'>{esc(person.name)}</div>",
         f"<p>{esc(birth)}, {esc(time_txt)}, {esc(person.place)}</p>",
     ]
     if current:
