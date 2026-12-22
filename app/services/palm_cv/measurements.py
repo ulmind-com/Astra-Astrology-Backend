@@ -332,21 +332,33 @@ def hand_type(values: dict[str, float]) -> dict[str, Any]:
     if long_fingers and fingers >= 1.02 and thickness < 0.25:
         v_en, v_bn, v_hi = "Nukila (Pointed / Psychic)", "নুকিলা (আধ্যাত্মিক ও কল্পনাপ্রবণ)", "नुकीला हाथ (आध्यात्मिक व संवेदनशील)"
         v_desc_en = "Tapered pointed fingers signifying dreamy idealism, intuitive grace, and spiritual detachment."
+        v_desc_bn = "সরু ও তীক্ষ্ণ আঙুল আদর্শবাদ, স্বপ্নময় কল্পনা, সূক্ষ্ম শিল্পবোধ ও আধ্যাত্মিক বৈরাগ্যের প্রতীক।"
+        v_desc_hi = "नुकीली उंगलियां आदर्शवाद, कोमल कल्पना, कलात्मक रुचि एवं आध्यात्मिक अंतर्ज्ञान दर्शाती हैं।"
     elif long_fingers and phal_mid >= 0.305 and square_palm:
         v_en, v_bn, v_hi = "Ganthdar (Knotty / Philosophic)", "গাঁঠদার (বিশ্লেষক ও দার্শনিক)", "गांठदार हाथ (दार्शनिक व विश्लेषक)"
         v_desc_en = "Analytical, systematic thinker suited for scientific research, law, and methodical inquiry."
+        v_desc_bn = "গাঁঠদার যুক্তিবাদী আঙুল গবেষণা, বিজ্ঞান, আইন, দর্শন ও নিয়মতান্ত্রিক বিশ্লেষণে অসাধারণ দক্ষতা দেয়।"
+        v_desc_hi = "गांठदार उंगलियां वैज्ञानिक शोध, कानून, तर्क और गहन दार्शनिक विश्लेषण की क्षमता प्रदान करती हैं।"
     elif not square_palm and long_fingers:
         v_en, v_bn, v_hi = "Kalatmak (Artistic / Creative)", "কলাত্মক (সৃজনশীল ও সৌন্দর্যপিয়াসী)", "कलात्मक हाथ (रचनात्मक व सौंदर्यप्रेमी)"
         v_desc_en = "Refined aesthetic perception with affinity for fine arts, music, literature, and graceful expression."
+        v_desc_bn = "কলাত্মক করতল চারুকলা, সংগীত, সাহিত্য, নকশা ও সৌন্দর্যবোধে সহজাত উৎকর্ষ এনে দেয়।"
+        v_desc_hi = "कलात्मक हथेली संगीत, साहित्य, ललित कला और सौंदर्यबोध में स्वाभाविक उत्कृष्टता देती है।"
     elif square_palm and thickness >= 0.255:
         v_en, v_bn, v_hi = "Vargakar (Square / Practical)", "বর্গাকার (বাস্তববাদী ও কর্মঠ)", "वर्गाकार हाथ (व्यावहारिक व अनुशासित)"
         v_desc_en = "Grounded, punctual, disciplined builder valuing structure, order, and tangible achievements."
+        v_desc_bn = "বর্গাকার করতল নিয়মানুবর্তিতা, সময়নিষ্ঠা, স্থায়ী নির্মাণ ও বাস্তবমুখী কর্মসাফল্যের শ্রেষ্ঠ চিহ্ন।"
+        v_desc_hi = "वर्गाकार हथेली अनुशासन, समयपालन, ठोस निर्माण और व्यावहारिक सफलता का प्रतीक है।"
     elif not square_palm and thickness >= 0.25:
         v_en, v_bn, v_hi = "Aytakar (Rectangular / Empathetic)", "আয়তাকার (সহানুভূতিশীল ও কূটনৈতিক)", "आयताकार हाथ (सहानुभूतिशील व कूटनीतिक)"
         v_desc_en = "Versatile communicator blending practical ambition with social warmth and strategic tact."
+        v_desc_bn = "আয়তাকার করতল কূটনৈতিক বিচক্ষণতা, সহজাত বাগ্মিতা, অভিযোজন ক্ষমতা ও মানবিক উষ্ণতার মেলবন্ধন ঘটায়।"
+        v_desc_hi = "आयताकार हथेली कूटनीतिक सूझबूझ, संवाद कौशल, अनुकूलनशीलता और आत्मीयता का संगम है।"
     else:
         v_en, v_bn, v_hi = "Chipta (Flat / Steadfast)", "চ্যাপ্টা (ধৈর্যশীল ও অবিচল)", "चिपटा हाथ (धैर्यशील व दृढ़)"
         v_desc_en = "Realistic, patient temperament with steady resilience through prolonged life duties."
+        v_desc_bn = "চ্যাপ্টা করতল অসীম ধৈর্য, বাস্তববোধ এবং জীবনের কঠিন দায়িত্বেও অবিচল অধ্যবসায়ের প্রতীক।"
+        v_desc_hi = "चिपटा हाथ असीम धैर्य, यथार्थवादिता और कठिन परिस्थितियों में भी अडिग सहनशक्ति दर्शाता है।"
 
     confidence = min(1.0, (abs(aspect - 0.92) / 0.12 + abs(fingers - 0.95) / 0.12) / 2.0)
 
@@ -360,6 +372,8 @@ def hand_type(values: dict[str, float]) -> dict[str, Any]:
         "vedic_shape_bn": v_bn,
         "vedic_shape_hi": v_hi,
         "vedic_shape_desc_en": v_desc_en,
+        "vedic_shape_desc_bn": v_desc_bn,
+        "vedic_shape_desc_hi": v_desc_hi,
     }
 
 

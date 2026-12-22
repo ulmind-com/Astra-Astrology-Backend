@@ -105,6 +105,34 @@ def trace_secondary_lines(
     mars_path, _ = _trace_vertical(resp_secondary, mars_band[2], mars_band[3], mars_band[0], mars_band[1], config)
     secondary["mars"] = finish_secondary("mars", mars_path, min_contrast=2.40, min_str=0.22, min_cont=0.35)
 
+    # 4. Rahu Rekha (Horizontal Effort / Timing Barriers cutting lower Mars -> Life quadrant) [Arun Pandit Ch 10]
+    rh_band = resp_secondary[int(0.44 * size):int(0.68 * size), int(0.22 * size):int(0.52 * size)]
+    if rh_band.size > 0:
+        rh_mean, rh_std, rh_max = float(rh_band.mean()), float(rh_band.std()), float(rh_band.max())
+        rh_found = rh_max >= 0.46 and rh_std >= 0.115 and rh_mean >= 0.10
+        secondary["rahu"] = TracedCrease(
+            name="rahu",  # type: ignore[arg-type]
+            found=rh_found,
+            strength=round(min(1.0, rh_mean * 2.8 if rh_found else rh_mean * 1.4), 3),
+            continuity=0.65 if rh_found else 0.0,
+            contrast=round(rh_max * 5.0, 2),
+            notes=["Rahu transition lines crossing central Mars-Life axis indicate transformative tests yielding growth." if rh_found else "Smooth uncrossed Rahu sector free of heavy horizontal obstacles."],
+        )
+
+    # 5. Santan Rekha (Vertical fine lines above Mercury marriage zone) [Arun Pandit Ch 10]
+    sn_band = response[int(0.14 * size):int(0.24 * size), int(0.82 * size):int(0.96 * size)]
+    if sn_band.size > 0:
+        sn_mean, sn_std, sn_max = float(sn_band.mean()), float(sn_band.std()), float(sn_band.max())
+        sn_found = sn_max >= 0.36 and sn_std >= 0.095
+        secondary["santan"] = TracedCrease(
+            name="santan",  # type: ignore[arg-type]
+            found=sn_found,
+            strength=round(min(1.0, sn_max * 1.1 if sn_found else sn_mean * 1.2), 3),
+            continuity=0.60 if sn_found else 0.0,
+            contrast=round(sn_max * 4.5, 2),
+            notes=["Fine vertical Santan verticals noticed above Vivaha zone — creative progeny & joyful family blessing." if sn_found else "Subtle Santan verticals require macro close-up inspection above Mercury marriage edge."],
+        )
+
     return secondary
 
 
@@ -363,6 +391,66 @@ def detect_sacred_marks(
                 "rarity": "Royal Triumph Sign",
                 "auspicious": True,
             })
+
+    # --- 10. Surya Valaya (Ring of Apollo — Arun Pandit Ch 11) ----------------
+    su_mean, su_std, su_max = _region_texture(response, size, 0.56, 0.72, 0.14, 0.25)
+    if su_max >= 0.48 and su_std >= 0.125 and su_mean >= 0.105:
+        ax = (landmarks_norm[13][0] * 0.85 + landmarks_norm[0][0] * 0.15) if has_lm else 0.64
+        ay = (landmarks_norm[13][1] * 0.85 + landmarks_norm[0][1] * 0.15) if has_lm else 0.20
+        marks.append({
+            "id": "surya_valaya",
+            "name": "Surya Valaya (Ring of Apollo)",
+            "name_bn": "সূর্য বলয় (অ্যাপোলো রিং)",
+            "name_hi": "सूर्य वलय (रिंग ऑफ अपोलो)",
+            "sanskrit_name": "Surya Valaya",
+            "found": True,
+            "location_norm": [round(float(ax), 4), round(float(ay), 4)],
+            "significance": "Arun Pandit Ch 11: Semicircle under Ring finger — intense artistic craving; remedy via morning Surya Arghya to clear fame delays.",
+            "meaning_bn": "অনামিকার নিচে সূর্য বলয়: সৃজনশীল দক্ষতা থাকলেও স্বীকৃতি পেতে ধৈর্য পরীক্ষা; সকালে সূর্য অর্ঘ্য অর্পণে অসাধারণ সাফল্য আসে।",
+            "meaning_hi": "अनामिका के नीचे सूर्य वलय: प्रतिभा में निखार हेतु नित्य प्रातः सूर्य अर्घ्य देना अत्यंत फलदायी है।",
+            "rarity": "Classical Valaya (Ring)",
+            "auspicious": True,
+        })
+
+    # --- 11. Shani Valaya (Ring of Saturn — Arun Pandit Ch 11) ----------------
+    sh_mean, sh_std, sh_max = _region_texture(response, size, 0.40, 0.56, 0.14, 0.25)
+    if sh_max >= 0.48 and sh_std >= 0.125 and sh_mean >= 0.105:
+        shx = (landmarks_norm[9][0] * 0.85 + landmarks_norm[0][0] * 0.15) if has_lm else 0.50
+        shy = (landmarks_norm[9][1] * 0.85 + landmarks_norm[0][1] * 0.15) if has_lm else 0.18
+        marks.append({
+            "id": "shani_valaya",
+            "name": "Shani Valaya (Ring of Saturn)",
+            "name_bn": "শনি বলয় (শনি রিং)",
+            "name_hi": "शनि वलय (रिंग ऑफ सैटर्न)",
+            "sanskrit_name": "Shani Valaya",
+            "found": True,
+            "location_norm": [round(float(shx), 4), round(float(shy), 4)],
+            "significance": "Arun Pandit Ch 11: Arc beneath Saturn middle finger — deep philosophical discipline, solitary research, and karmic austerity.",
+            "meaning_bn": "মধ্যমা আঙুলের নিচে শনি বলয়: গভীর দার্শনিক মনন, একাকী সাধনা ও শৃঙ্খলাবদ্ধ কর্মনিষ্ঠার প্রতীক।",
+            "meaning_hi": "मध्यमा के नीचे शनि वलय: गहन दार्शनिक चिंतन, एकांत साधना व कर्म-अनुशासन दर्शाता है।",
+            "rarity": "Classical Valaya (Ring)",
+            "auspicious": True,
+        })
+
+    # --- 12. Tribhuj (Sacred Triangle below Saturn — Earth line / Arun Pandit Ch 12) ---
+    tr_mean, tr_std, tr_max = _region_texture(response, size, 0.44, 0.62, 0.54, 0.72)
+    if life and life.found and tr_max >= 0.47 and tr_std >= 0.115 and tr_mean >= 0.10:
+        tx = (landmarks_norm[9][0] * 0.5 + landmarks_norm[0][0] * 0.5) if has_lm else 0.50
+        ty = (landmarks_norm[9][1] * 0.4 + landmarks_norm[0][1] * 0.6) if has_lm else 0.60
+        marks.append({
+            "id": "tribhuj_property",
+            "name": "Tribhuj (Property & Wisdom Triangle)",
+            "name_bn": "পবিত্র ত্রিভুজ চিহ্ন (ভূমি ও প্রজ্ঞা)",
+            "name_hi": "पवित्र त्रिभुज चिह्न (संपत्ति एवं विवेक)",
+            "sanskrit_name": "Shubha Tribhuj",
+            "found": True,
+            "location_norm": [round(float(tx), 4), round(float(ty), 4)],
+            "significance": "Arun Pandit Ch 12 & Earth line.docx: A closed triangle outside Earth/Saturn horizon denotes immovable property acquisition & strategic mind.",
+            "meaning_bn": "শনির নিচে জীবনরেখার সংলগ্ন ত্রিভুজ চিহ্ন: নিজস্ব ভূমি-বাড়ি লাভ, কৌশলগত ধীশক্তি ও দীর্ঘমেয়াদী সম্পদ বৃদ্ধির শুভ যোগ।",
+            "meaning_hi": "शनि के नीचे जीवन रेखा के पास त्रिभुज: अचल संपत्ति लाभ व तीक्ष्ण रणनीतिक बुद्धि का शुभ संकेत।",
+            "rarity": "Auspicious Property Sign",
+            "auspicious": True,
+        })
 
     return marks
 
@@ -1067,6 +1155,8 @@ def detect_marriage_patterns(
             "card_id": 10,
             "image_ref": "IMG_2719.jpg",
             "name": "Dwipa Chinha (Temporary Turbulence & Recovery)",
+            "name_bn": "দ্বীপ চিহ্ন (সাময়িক পরীক্ষা ও পুনর্মিলন) [কার্ড ১০]",
+            "name_hi": "द्वीप चिह्न (अस्थायी चुनौती व सुधार) [कार्ड 10]",
             "vedic_title": "Vivaha Dwipa (Card 10)",
             "found": True,
             "category": "Karmic Test & Healing",
@@ -1075,7 +1165,92 @@ def detect_marriage_patterns(
                 "An island configuration on the marriage line signifies a temporary phase of physical separation, "
                 "partner health challenges, or acute emotional strain, followed by gradual reconciliation and renewed harmony."
             ),
+            "description_bn": "বিবাহ রেখায় দ্বীপ চিহ্ন সাময়িক মতান্তর, দূরত্ব বা সঙ্গীর স্বাস্থ্যের প্রতি যত্নের প্রয়োজন নির্দেশ করে, যা ধৈর্যে কেটে যায়।",
+            "description_hi": "विवाह रेखा पर द्वीप अस्थायी तनाव या दूरी का संकेत है, जो धैर्य और संवाद से शीघ्र ठीक हो जाता है।",
             "remedy": "Chant Maha Mrityunjaya Mantra for spouse's health and marital peace.",
+            "remedy_bn": "দাম্পত্য শান্তি ও সঙ্গীর সুস্থতার জন্য মহামৃত্যুঞ্জয় মন্ত্র ও সোমবার শিব-পার্বতী পূজা করুন।",
+            "remedy_hi": "दांपत्य शांति व जीवनसाथी के स्वास्थ्य हेतु महामृत्युंजय मंत्र का जप करें।",
+        })
+
+    # Card 2: Marriage line curving sharply downward toward Heart line (IMG_2727)
+    if heart and heart.found and heart.curvature < -0.04:
+        patterns.append({
+            "card_id": 2,
+            "image_ref": "IMG_2727.jpg",
+            "name": "Adho-Mukhi Vivaha (Emotional Empathy Caution) [Card 2]",
+            "name_bn": "অধোমুখী বিবাহ রেখা (আবেগ ও সংবেদনশীলতার যত্ন) [কার্ড ২]",
+            "name_hi": "अधोमुखी विवाह रेखा (भावनात्मक सावधानी) [कार्ड 2]",
+            "vedic_title": "Hridaya Sparsha Vivaha (Card 2)",
+            "found": True,
+            "category": "Emotional Caution",
+            "auspicious": False,
+            "description": "Marriage curvature sloping downward toward the Heart zone alerts against suppressing hurt emotions or chronic spousal stress.",
+            "description_bn": "হৃদয়রেখার দিকে ঝুঁকে থাকা বিবাহ রেখা সম্পর্কের অভিমান বা মানসিক চাপ দীর্ঘদিন চেপে না রেখে খোলামেলা আলোচনার পরামর্শ দেয়।",
+            "description_hi": "हृदय रेखा की ओर झुकती विवाह रेखा भावनात्मक संवाद बढ़ाने और संचित तनाव को शांत करने की सलाह देती है।",
+            "remedy": "Strengthen Shukra-Chandra harmony via Friday white offerings & open communication.",
+            "remedy_bn": "শুক্রবার সাদা মিষ্টান্ন দান ও জীবনসঙ্গীর প্রতি নম্র শ্রদ্ধা বজায় রাখুন।",
+            "remedy_hi": "शुक्रवार को सफेद मिष्ठान दान करें और मधुर संवाद बनाए रखें।",
+        })
+
+    # Card 3: Marriage obstacle / T-bar check (IMG_2726)
+    _, bar_std, bar_max = _region_texture(response, size, 0.84, 0.98, 0.22, 0.36)
+    if bar_max >= 0.48 and bar_std >= 0.125 and num_visible_lines >= 2:
+        patterns.append({
+            "card_id": 3,
+            "image_ref": "IMG_2726.jpg",
+            "name": "Vivaha Bandhana (Delay & Obstacle Check) [Card 3]",
+            "name_bn": "বিবাহ-প্রতিবন্ধক আড়াআড়ি যোগ (বিলম্ব ও পারিবারিক সমন্বয়) [কার্ড ৩]",
+            "name_hi": "विवाह अवरोध चिह्न (विलंब व पारिवारिक तालमेल) [कार्ड 3]",
+            "vedic_title": "Vighna-Nivarana Vivaha (Card 3)",
+            "found": True,
+            "category": "Timing & Consensus",
+            "auspicious": False,
+            "description": "Fine crossbar resistance along Mercury edge denotes initial family hesitation or engagement delays that resolve through patience.",
+            "description_bn": "বুধ পর্বতের প্রান্তে আড়াআড়ি রেখা বিবাহে সাময়িক বিলম্ব বা পারিবারিক মতপার্থক্য নির্দেশ করে, যা ধৈর্য ও শুভ সময়ে সমাধান হয়।",
+            "description_hi": "बुध क्षेत्र के किनारे आड़ी रेखा विवाह में अस्थायी विलंब या पारिवारिक बाधा का संकेत है, जो धैर्य से दूर होती है।",
+            "remedy": "Perform Parvati Swayamvara Mantra or worship Uma-Maheshwara before finalizing dates.",
+            "remedy_bn": "বিবাহ স্থিরের পূর্বে উমা-মহেশ্বর পূজা ও বৃহস্পতিবার কলাগাছে জল অর্পণ শুভ ফল দেয়।",
+            "remedy_hi": "उमा-महेश्वर पूजन और गुरुवार को गुरु मंत्र जप से विवाह बाधा दूर होती है।",
+        })
+
+    # Card 5: Lunar line intersecting Fate line with pressure (IMG_2724)
+    if moon_elev > 1.3 and fate and fate.found and fate.strength < 0.35:
+        patterns.append({
+            "card_id": 5,
+            "image_ref": "IMG_2724.jpg",
+            "name": "Chandra-Shani Sangharsha (Work-Relationship Balance) [Card 5]",
+            "name_bn": "চন্দ্র-ভাগ্যরেখা সমন্বয় সতর্কতা (কর্ম ও সম্পর্কের ভারসাম্য) [কার্ড ৫]",
+            "name_hi": "चंद्र-भाग्य संतुलन (करियर व संबंध सामंजस्य) [कार्ड 5]",
+            "vedic_title": "Karmic Balance Vivaha (Card 5)",
+            "found": True,
+            "category": "Balance & Prudence",
+            "auspicious": False,
+            "description": "Emotional attachments impacting career momentum call for clear boundaries between personal romance and financial commitments.",
+            "description_bn": "আবেগগত সম্পর্কের প্রভাব যেন কর্মজীবন বা আর্থিক সিদ্ধান্তে অস্থিরতা না আনে সেজন্য সুস্থ সীমারেখা জরুরি।",
+            "description_hi": "भावनात्मक संबंधों और व्यावसायिक निर्णयों के बीच स्पष्ट संतुलन व धैर्य बनाए रखना आवश्यक है।",
+            "remedy": "Align Monday Chandra worship & keep major career decisions objective.",
+            "remedy_bn": "সোমবার মহাদেবের আরাধনা করুন এবং অর্থ-সংক্রান্ত সিদ্ধান্তে আবেগ নিয়ন্ত্রণ রাখুন।",
+            "remedy_hi": "सोमवार शिव पूजन करें और आर्थिक निर्णयों में व्यावहारिक रहें।",
+        })
+
+    # Card 9: Terminating Fork Divergence (IMG_2720)
+    if head and head.found and measurements.get("finger_spread", 0.0) >= 16.0:
+        patterns.append({
+            "card_id": 9,
+            "image_ref": "IMG_2720.jpg",
+            "name": "Dwimukhi Shakha (Dual Perspectives & Space Need) [Card 9]",
+            "name_bn": "দ্বিমুখী শাখা (ব্যক্তিগত স্বকীয়তা ও বোঝাপড়ার প্রয়োজন) [কার্ড ৯]",
+            "name_hi": "द्विमुखी शाखा (वैचारिक भिन्नता व संवाद) [कार्ड 9]",
+            "vedic_title": "Dwi-Margi Vivaha (Card 9)",
+            "found": True,
+            "category": "Harmony Calibration",
+            "auspicious": True,
+            "description": "Diverging fork tendencies reflect partners having distinct career ambitions requiring mutual space and weekly shared rituals.",
+            "description_bn": "দাম্পত্য জীবনে উভয়ের ভিন্ন কর্মধারা ও নিজস্ব দৃষ্টিভঙ্গি থাকে; একে অপরের স্বাধীনতা ও নিয়মিত আলাপচারিতা সম্পর্ককে শক্তিশালী করে।",
+            "description_hi": "जीवनसाथी के साथ अलग कार्यशैली के बावजूद परस्पर सम्मान और नियमित संवाद से संबंध अत्यंत मजबूत बनता है।",
+            "remedy": "Maintain transparent communication & respect each other's personal growth cycle.",
+            "remedy_bn": "পরস্পরের মতামতের প্রতি সম্মান এবং একসাথে আধ্যাত্মিক বা ভ্রমণ সময় কাটান।",
+            "remedy_hi": "आपसी संवाद और एक-दूसरे के विचारों के सम्मान से मधुरता बढ़ती है।",
         })
 
     return patterns

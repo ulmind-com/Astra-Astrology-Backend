@@ -267,6 +267,11 @@ def analyze_fingers_thumb_and_nails(
         if finger_palm_ratio >= 0.96
         else "ক্ষিপ্র ও চটপটে আঙুল (তাৎক্ষণিক সিদ্ধান্ত গ্রহণ ও দ্রুত কর্মসম্পাদন)"
     )
+    pace_hi = (
+        "लंबी खोजी उंगलियां (पूर्ण जांच-परख के बाद निर्णय लेने वाले शोधकर्ता)"
+        if finger_palm_ratio >= 0.96
+        else "तेज़ व स्फूर्तिवान उंगलियां (त्वरित निर्णय और शीघ्र कार्य निष्पादन)"
+    )
 
     return {
         "digit_ratio_2d_4d": round(digit_ratio, 3),
@@ -296,6 +301,7 @@ def analyze_fingers_thumb_and_nails(
         "phalange_shape_hi": phal_shape_hi,
         "cognitive_pace_en": pace_en,
         "cognitive_pace_bn": pace_bn,
+        "cognitive_pace_hi": pace_hi,
         "leukonychia_detected": leukonychia_found,
         "tip_dryness_index": tip_dryness,
         "lunula_score": lunula_score,
