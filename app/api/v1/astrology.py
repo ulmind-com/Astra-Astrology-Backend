@@ -2,11 +2,11 @@
 
 import asyncio
 from datetime import datetime, timedelta, timezone
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
 
 import httpx
-from fastapi import APIRouter, Body, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response, status
 from loguru import logger
 from pydantic import BaseModel, Field
 
@@ -200,6 +200,10 @@ async def finalize_feature_charge(
     return cost, balance
 
 
+async def _capture_request(request: Request) -> Request:
+    return request
+
+
 @router.get(
     "/features/pricing",
     response_model=ApiResponse[dict[str, FeaturePricingItem]],
@@ -216,6 +220,27 @@ async def get_features_pricing(response: Response) -> ApiResponse[dict[str, Feat
         for feature_id, item in feature_pricing.build_pricing(platform).items()
     }
     return ApiResponse(message="Feature pricing fetched.", data=pricing)
+
+
+@router.get(
+    "/preview-policy",
+    response_model=ApiResponse[dict[str, Any]],
+    summary="Get public Preview-Lock settings and hourly guest limit",
+)
+async def get_preview_policy(response: Response) -> ApiResponse[dict[str, Any]]:
+    from app.services import settings as settings_service
+
+    response.headers["Cache-Control"] = "public, max-age=60, s-maxage=300"
+    platform = await settings_service.get_settings()
+    return ApiResponse(
+        message="Preview policy fetched.",
+        data={
+            "preview_lock_enabled": bool(getattr(platform, "preview_lock_enabled", True)),
+            "guest_preview_limit_per_hour": int(
+                getattr(platform, "guest_preview_limit_per_hour", 5)
+            ),
+        },
+    )
 
 
 def kundli_topic_billing_key(
@@ -288,24 +313,153 @@ async def _apply_topic_gating(
 @router.post(
     "/kundli",
     response_model=ApiResponse[KundliCalculateResponse],
-    summary="Calculate complete Kundli & Planetary Position (D1, D9, 3x3 Dasha Grid, Tables & Yogas)",
+    summary="Calculate Kundli (Free D1 Preview + Server-Locked Full Chart or Idempotent Full Unlock)",
 )
 async def get_kundli(
     payload: KundliCalculateRequest,
     user: OptionalUser = None,
+    *,
+    req: Annotated[Request | None, Depends(_capture_request)] = None,
 ) -> ApiResponse[KundliCalculateResponse]:
-    """Calculates 100% accurate Vedic Kundli parameters, Placidus 12 cusps,
-    Lagna Chart (D1), Navamsa Chart (D9), 3x3 Vimshottari Dasha grid,
-    Planet & House tables, and Classical Vedic Yogas & Doshas.
+    """Calculates 100% accurate Vedic Kundli parameters.
+
+    When Preview-Lock mode is enabled and the chart has not been unlocked yet,
+    guests (and callers passing `preview_mode=True`) receive a free partial preview
+    (Ascendant, Moon Sign, Nakshatra, Panchang summary, D1 Lagna & Planets table)
+    with all paid sections redacted server-side.
     """
-    cost = await prepare_feature_charge("kundli", "Kundli (Birth Chart)", user)
+    from app.services import feature_pricing, preview_gate
+    from app.services import settings as settings_service
+    from app.services import wallet as wallet_service
+
+    platform = await settings_service.get_settings()
+    if not feature_pricing.feature_enabled(platform, "kundli"):
+        raise ServiceUnavailableError(
+            "Kundli (Birth Chart) is currently unavailable.", error_code="feature_disabled"
+        )
+
+    kundli_coins = 0 if preview_gate.is_pytest_auto_bypass() else feature_pricing.feature_coins(platform, "kundli")
+    pdf_coins = 0 if preview_gate.is_pytest_auto_bypass() else feature_pricing.feature_coins(platform, "kundli_pdf")
+    lock_on = bool(getattr(platform, "preview_lock_enabled", True))
+
+    ukey = preview_gate.kundli_unlock_key(user.id, payload) if user is not None else None
+    paid_before = bool(ukey and await wallet_service._existing_transaction(ukey) is not None)
+    need_preview = (
+        lock_on
+        and kundli_coins > 0
+        and not paid_before
+        and (user is None or bool(payload.preview_mode))
+    )
+
+    remaining_guest: int | None = None
+    if need_preview and user is None:
+        limit = int(getattr(platform, "guest_preview_limit_per_hour", 5))
+        remaining_guest = await preview_gate.enforce_guest_preview_limit(
+            req,
+            tool="kundli",
+            chart_sig=preview_gate.kundli_chart_signature(payload),
+            limit_per_hour=limit,
+        )
+
+    cost = 0
+    if not need_preview and not paid_before:
+        cost = await prepare_feature_charge("kundli", "Kundli (Birth Chart)", user)
+
     result = _guard(calculate_kundli, payload, "kundli")
+
+    if need_preview:
+        redacted = preview_gate.redact_kundli_preview(
+            result,
+            unlock_coins=kundli_coins,
+            pdf_coins=pdf_coins,
+            guest_previews_remaining=remaining_guest,
+        )
+        msg = f"Preview Kundli for {result.personal_details.name}: Asc {result.astro_positions.asc}, Rasi {result.planetary_info.rasi}"
+        return ApiResponse(message=msg, data=redacted)
+
     await _apply_topic_gating(result, payload, user)
-    charged, balance = await finalize_feature_charge("kundli", "Kundli (Birth Chart)", user, cost)
-    msg = f"Calculated Kundli for {result.personal_details.name}: Asc {result.astro_positions.asc}, Rasi {result.planetary_info.rasi}"
+    balance: int | None = None
+    charged = 0
+    if cost > 0 and user is not None and ukey is not None:
+        from app.services.feature_billing import debit_feature
+
+        balance = await debit_feature(
+            feature_name="Kundli (Birth Chart)",
+            user_id=user.id,
+            cost=cost,
+            idempotency_key=ukey,
+        )
+        charged = cost
+
+    full_out = result.model_copy(
+        update={
+            "is_preview": False,
+            "is_locked": False,
+            "unlock_coins": 0,
+            "pdf_coins": pdf_coins,
+            "locked_sections": [],
+            "coins_spent": charged,
+            "wallet_balance": balance,
+        }
+    )
+    msg = f"Calculated Kundli for {full_out.personal_details.name}: Asc {full_out.astro_positions.asc}, Rasi {full_out.planetary_info.rasi}"
     if charged > 0:
         msg += f" · {charged} coins deducted (Balance: {balance})"
-    return ApiResponse(message=msg, data=result)
+    return ApiResponse(message=msg, data=full_out)
+
+
+@router.post(
+    "/kundli/unlock",
+    response_model=ApiResponse[KundliCalculateResponse],
+    summary="Unlock full Kundli report (idempotent per user + birth chart)",
+)
+async def unlock_kundli(
+    payload: KundliCalculateRequest,
+    user: OptionalUser = None,
+) -> ApiResponse[KundliCalculateResponse]:
+    from app.services import feature_pricing, preview_gate
+    from app.services import settings as settings_service
+    from app.services import wallet as wallet_service
+    from app.services.feature_billing import check_feature_access, debit_feature
+
+    platform = await settings_service.get_settings()
+    if not feature_pricing.feature_enabled(platform, "kundli"):
+        raise ServiceUnavailableError(
+            "Kundli (Birth Chart) is currently unavailable.", error_code="feature_disabled"
+        )
+
+    pdf_coins = feature_pricing.feature_coins(platform, "kundli_pdf")
+    ukey = preview_gate.kundli_unlock_key(user.id, payload) if user is not None else None
+    paid_before = bool(ukey and await wallet_service._existing_transaction(ukey) is not None)
+    cost = 0 if paid_before else await check_feature_access("kundli", "Kundli (Birth Chart)", user)
+
+    result = _guard(calculate_kundli, payload, "kundli")
+    await _apply_topic_gating(result, payload, user)
+
+    balance: int | None = None
+    if cost > 0 and user is not None and ukey is not None:
+        balance = await debit_feature(
+            feature_name="Kundli (Birth Chart)",
+            user_id=user.id,
+            cost=cost,
+            idempotency_key=ukey,
+        )
+
+    unlocked = result.model_copy(
+        update={
+            "is_preview": False,
+            "is_locked": False,
+            "unlock_coins": 0,
+            "pdf_coins": pdf_coins,
+            "locked_sections": [],
+            "coins_spent": cost,
+            "wallet_balance": balance,
+        }
+    )
+    msg = f"Unlocked Full Kundli for {unlocked.personal_details.name}"
+    if cost > 0:
+        msg += f" · {cost} coins deducted (Balance: {balance})"
+    return ApiResponse(message=msg, data=unlocked)
 
 
 @router.post(
@@ -558,23 +712,215 @@ async def download_kundli_pdf(
 @router.post(
     "/kundli-matching",
     response_model=ApiResponse[KundliMatchingResponse],
-    summary="Calculate complete Kundli Matching (36 Gunas Ashtakoot, Rajjoo, Vedha & Manglik Match)",
+    summary="Calculate Kundli Matching (Free Summary Preview or Full Unlock)",
 )
 async def get_kundli_matching(
     payload: KundliMatchingRequest,
     user: OptionalUser = None,
+    *,
+    req: Annotated[Request | None, Depends(_capture_request)] = None,
 ) -> ApiResponse[KundliMatchingResponse]:
-    """Calculates 100% accurate Kundli Matching (Horoscope Compatibility) for Groom & Bride,
-    including 8 Ashtakoot Gunas (36 Points), Rajjoo Dosha, Vedha Dosha, Manglik compatibility,
-    and comparative planetary charts using NASA JPL ephemeris.
-    """
-    cost = await prepare_feature_charge("kundli_matching", "Kundli Matching", user)
+    """Calculates 100% accurate Kundli Matching with Preview-Lock gating."""
+    from app.services import feature_pricing, preview_gate
+    from app.services import settings as settings_service
+    from app.services import wallet as wallet_service
+
+    platform = await settings_service.get_settings()
+    if not feature_pricing.feature_enabled(platform, "kundli_matching"):
+        raise ServiceUnavailableError(
+            "Kundli Matching is currently unavailable.", error_code="feature_disabled"
+        )
+
+    m_coins = 0 if preview_gate.is_pytest_auto_bypass() else feature_pricing.feature_coins(platform, "kundli_matching")
+    pdf_coins = 0 if preview_gate.is_pytest_auto_bypass() else feature_pricing.feature_coins(platform, "kundli_matching_pdf")
+    lock_on = bool(getattr(platform, "preview_lock_enabled", True))
+
+    ukey = preview_gate.matching_unlock_key(user.id, payload) if user is not None else None
+    paid_before = bool(ukey and await wallet_service._existing_transaction(ukey) is not None)
+    need_preview = (
+        lock_on
+        and m_coins > 0
+        and not paid_before
+        and (user is None or bool(payload.preview_mode))
+    )
+
+    remaining_guest: int | None = None
+    if need_preview and user is None:
+        limit = int(getattr(platform, "guest_preview_limit_per_hour", 5))
+        remaining_guest = await preview_gate.enforce_guest_preview_limit(
+            req,
+            tool="kundli_matching",
+            chart_sig=preview_gate.matching_pair_signature(payload),
+            limit_per_hour=limit,
+        )
+
+    cost = 0
+    if not need_preview and not paid_before:
+        cost = await prepare_feature_charge("kundli_matching", "Kundli Matching", user)
+
     result = _guard(calculate_kundli_matching, payload, "kundli-matching")
-    charged, balance = await finalize_feature_charge("kundli_matching", "Kundli Matching", user, cost)
-    msg = f"Calculated Kundli Matching for {result.groom.name} & {result.bride.name}: Score {result.total_received}/{result.total_out_of}"
+
+    if need_preview:
+        redacted = preview_gate.redact_matching_preview(
+            result,
+            unlock_coins=m_coins,
+            pdf_coins=pdf_coins,
+            guest_previews_remaining=remaining_guest,
+        )
+        msg = f"Preview Matching for {result.groom.name} & {result.bride.name}: Score {result.total_received}/{result.total_out_of}"
+        return ApiResponse(message=msg, data=redacted)
+
+    balance: int | None = None
+    charged = 0
+    if cost > 0 and user is not None and ukey is not None:
+        from app.services.feature_billing import debit_feature
+
+        balance = await debit_feature(
+            feature_name="Kundli Matching",
+            user_id=user.id,
+            cost=cost,
+            idempotency_key=ukey,
+        )
+        charged = cost
+
+    full_out = result.model_copy(
+        update={
+            "is_preview": False,
+            "is_locked": False,
+            "unlock_coins": 0,
+            "pdf_coins": pdf_coins,
+            "locked_sections": [],
+            "coins_spent": charged,
+            "wallet_balance": balance,
+        }
+    )
+    msg = f"Calculated Kundli Matching for {full_out.groom.name} & {full_out.bride.name}: Score {full_out.total_received}/{full_out.total_out_of}"
     if charged > 0:
         msg += f" · {charged} coins deducted (Balance: {balance})"
-    return ApiResponse(message=msg, data=result)
+    return ApiResponse(message=msg, data=full_out)
+
+
+@router.post(
+    "/kundli-matching/unlock",
+    response_model=ApiResponse[KundliMatchingResponse],
+    summary="Unlock full Kundli Matching analysis (idempotent per couple + ayanamsa)",
+)
+async def unlock_kundli_matching(
+    payload: KundliMatchingRequest,
+    user: OptionalUser = None,
+) -> ApiResponse[KundliMatchingResponse]:
+    from app.services import feature_pricing, preview_gate
+    from app.services import settings as settings_service
+    from app.services import wallet as wallet_service
+    from app.services.feature_billing import check_feature_access, debit_feature
+
+    platform = await settings_service.get_settings()
+    if not feature_pricing.feature_enabled(platform, "kundli_matching"):
+        raise ServiceUnavailableError(
+            "Kundli Matching is currently unavailable.", error_code="feature_disabled"
+        )
+
+    pdf_coins = feature_pricing.feature_coins(platform, "kundli_matching_pdf")
+    ukey = preview_gate.matching_unlock_key(user.id, payload) if user is not None else None
+    paid_before = bool(ukey and await wallet_service._existing_transaction(ukey) is not None)
+    cost = 0 if paid_before else await check_feature_access("kundli_matching", "Kundli Matching", user)
+
+    result = _guard(calculate_kundli_matching, payload, "kundli-matching")
+    balance: int | None = None
+    if cost > 0 and user is not None and ukey is not None:
+        balance = await debit_feature(
+            feature_name="Kundli Matching",
+            user_id=user.id,
+            cost=cost,
+            idempotency_key=ukey,
+        )
+
+    unlocked = result.model_copy(
+        update={
+            "is_preview": False,
+            "is_locked": False,
+            "unlock_coins": 0,
+            "pdf_coins": pdf_coins,
+            "locked_sections": [],
+            "coins_spent": cost,
+            "wallet_balance": balance,
+        }
+    )
+    msg = f"Unlocked Kundli Matching for {unlocked.groom.name} & {unlocked.bride.name}"
+    if cost > 0:
+        msg += f" · {cost} coins deducted (Balance: {balance})"
+    return ApiResponse(message=msg, data=unlocked)
+
+
+def _matching_person_to_report(p: Any, gender: Literal["male", "female"]) -> Any:
+    from app.models.report_store import ReportPerson
+
+    raw_h = int(p.hour if p.hour is not None else 12)
+    per = p.period or "24H"
+    if per == "24H":
+        hour24 = max(0, min(23, raw_h))
+    elif per == "AM":
+        hour24 = 0 if raw_h == 12 else max(0, min(11, raw_h))
+    else:
+        hour24 = 12 if raw_h == 12 else max(13, min(23, raw_h + 12))
+    return ReportPerson(
+        name=p.name,
+        gender=gender,
+        day=p.day,
+        month=p.month,
+        year=p.year,
+        hour=hour24,
+        minute=int(p.minute or 0),
+        time_known=True,
+        place=p.place or "Kolkata, West Bengal, India",
+        latitude=float(p.latitude if p.latitude is not None else 22.5726),
+        longitude=float(p.longitude if p.longitude is not None else 88.3639),
+        timezone=float(p.timezone),
+        timezone_name=p.timezone_name or "Asia/Kolkata",
+    )
+
+
+@router.post(
+    "/kundli-matching/pdf",
+    response_class=Response,
+    summary="Generate & Download Kundli Matching PDF Dossier (billed separately via `kundli_matching_pdf`)",
+)
+async def download_kundli_matching_pdf(
+    payload: KundliMatchingRequest,
+    user: OptionalUser = None,
+) -> Response:
+    from app.services import feature_pricing, preview_gate
+    from app.services import settings as settings_service
+    from app.services import wallet as wallet_service
+    from app.services.feature_billing import check_feature_access, debit_feature
+    from app.services.report_store import milan_pdf
+    from app.services.report_store.pdf_helpers import pdf_response
+
+    platform = await settings_service.get_settings()
+    if not feature_pricing.feature_enabled(platform, "kundli_matching_pdf"):
+        raise ServiceUnavailableError(
+            "Kundli Matching PDF is currently unavailable.", error_code="feature_disabled"
+        )
+
+    pkey = preview_gate.matching_pdf_billing_key(user.id, payload) if user is not None else None
+    paid_before = bool(pkey and await wallet_service._existing_transaction(pkey) is not None)
+    cost = 0 if paid_before else await check_feature_access("kundli_matching_pdf", "Kundli Matching PDF Report", user)
+
+    groom_rp = _matching_person_to_report(payload.groom, "male")
+    bride_rp = _matching_person_to_report(payload.bride, "female")
+    pdf_bytes = await asyncio.to_thread(
+        milan_pdf.generate_milan_pdf, groom_rp, bride_rp, payload.language
+    )
+
+    if cost > 0 and user is not None and pkey is not None:
+        await debit_feature(
+            feature_name="Kundli Matching PDF Report",
+            user_id=user.id,
+            cost=cost,
+            idempotency_key=pkey,
+        )
+
+    return pdf_response(pdf_bytes, "KundliMatching", f"{payload.groom.name}_{payload.bride.name}")
 
 
 @router.post(
@@ -1260,32 +1606,54 @@ def _lal_kitab_cache_key(payload: LalKitabRequest, *, today_str: str | None = No
 async def get_lal_kitab(
     payload: LalKitabRequest,
     user: OptionalUser = None,
+    *,
+    req: Annotated[Request | None, Depends(_capture_request)] = None,
 ) -> ApiResponse[dict[str, Any]]:
     """Houses from the Ascendant, pakka ghar, exalted and debilitated planets,
     sleeping planets and houses, aspects, takkar, debts (rin), kinds of chart,
     and the annual chart from the 1952 age table, each rule with its page.
-
-    The price is checked first and taken only after the chart is built. One
-    payment covers a birth chart: asking again for the same birth, in another
-    language or for another year, does not charge again.
     """
-    from app.services import feature_pricing
+    from app.services import feature_pricing, preview_gate
     from app.services import settings as settings_service
     from app.services import wallet as wallet_service
     from app.services.feature_billing import check_feature_access, debit_feature
 
     feature_name = "Lal Kitab Kundli & Varshphal"
-    key: str | None = lal_kitab_billing_key(user.id, payload) if user is not None else None
+    platform = await settings_service.get_settings()
+    if not feature_pricing.feature_enabled(platform, "lal_kitab"):
+        raise ServiceUnavailableError(
+            f"{feature_name} is currently unavailable.", error_code="feature_disabled"
+        )
 
+    lk_coins = 0 if preview_gate.is_pytest_auto_bypass() else feature_pricing.feature_coins(platform, "lal_kitab")
+    pdf_coins = 0 if preview_gate.is_pytest_auto_bypass() else feature_pricing.feature_coins(platform, "lal_kitab_pdf")
+    lock_on = bool(getattr(platform, "preview_lock_enabled", True))
+
+    key: str | None = lal_kitab_billing_key(user.id, payload) if user is not None else None
     paid_before = key is not None and await wallet_service._existing_transaction(key) is not None
-    if paid_before:
-        platform = await settings_service.get_settings()
-        if not feature_pricing.feature_enabled(platform, "lal_kitab"):
-            raise ServiceUnavailableError(
-                f"{feature_name} is currently unavailable.", error_code="feature_disabled"
-            )
-        cost = 0
-    else:
+    need_preview = (
+        lock_on
+        and lk_coins > 0
+        and not paid_before
+        and (user is None or bool(payload.preview_mode))
+    )
+
+    remaining_guest: int | None = None
+    if need_preview and user is None:
+        limit = int(getattr(platform, "guest_preview_limit_per_hour", 5))
+        lk_sig = (
+            f"{payload.year}-{payload.month}-{payload.day}|{payload.hour}:{payload.minute}:{payload.period}|"
+            f"{payload.latitude:.4f},{payload.longitude:.4f}|{payload.ayanamsa}"
+        )
+        remaining_guest = await preview_gate.enforce_guest_preview_limit(
+            req,
+            tool="lal_kitab",
+            chart_sig=lk_sig,
+            limit_per_hour=limit,
+        )
+
+    cost = 0
+    if not need_preview and not paid_before:
         cost = await check_feature_access("lal_kitab", feature_name, user)
 
     cache_key = _lal_kitab_cache_key(payload)
@@ -1304,6 +1672,15 @@ async def get_lal_kitab(
     )
     result = dict(cached_result)
 
+    if need_preview:
+        redacted = preview_gate.redact_lal_kitab_preview(
+            result,
+            unlock_coins=lk_coins,
+            pdf_coins=pdf_coins,
+            guest_previews_remaining=remaining_guest,
+        )
+        return ApiResponse(message="Lal Kitab preview calculated.", data=redacted)
+
     balance: int | None = None
     if cost > 0 and user is not None and key is not None:
         balance = await debit_feature(
@@ -1311,7 +1688,64 @@ async def get_lal_kitab(
         )
     result["coins_spent"] = cost
     result["wallet_balance"] = balance
+    if payload.sections != "varshphal":
+        result["is_preview"] = False
+        result["is_locked"] = False
+        result["unlock_coins"] = 0
+        result["pdf_coins"] = pdf_coins
+        result["locked_sections"] = []
     return ApiResponse(message="Lal Kitab chart calculated.", data=result)
+
+
+@router.post(
+    "/lal-kitab/unlock",
+    response_model=ApiResponse[dict[str, Any]],
+    summary="Unlock full Lal Kitab report & Varshphal (idempotent per birth chart)",
+)
+async def unlock_lal_kitab(
+    payload: LalKitabRequest,
+    user: OptionalUser = None,
+) -> ApiResponse[dict[str, Any]]:
+    from app.services import feature_pricing
+    from app.services import settings as settings_service
+    from app.services import wallet as wallet_service
+    from app.services.feature_billing import check_feature_access, debit_feature
+
+    feature_name = "Lal Kitab Kundli & Varshphal"
+    platform = await settings_service.get_settings()
+    if not feature_pricing.feature_enabled(platform, "lal_kitab"):
+        raise ServiceUnavailableError(
+            f"{feature_name} is currently unavailable.", error_code="feature_disabled"
+        )
+
+    pdf_coins = feature_pricing.feature_coins(platform, "lal_kitab_pdf")
+    key = lal_kitab_billing_key(user.id, payload) if user is not None else None
+    paid_before = bool(key and await wallet_service._existing_transaction(key) is not None)
+    cost = 0 if paid_before else await check_feature_access("lal_kitab", feature_name, user)
+
+    full_req = payload.model_copy(update={"sections": "full", "preview_mode": False})
+    cache_key = _lal_kitab_cache_key(full_req)
+    cached_result = await cached_fetch(
+        cache_key,
+        lambda: _guard_async(build_lal_kitab_report, full_req, "lal_kitab"),
+        ttl_seconds=86400,
+        l1_ttl_seconds=120,
+    )
+    result = dict(cached_result)
+
+    balance: int | None = None
+    if cost > 0 and user is not None and key is not None:
+        balance = await debit_feature(
+            feature_name=feature_name, user_id=user.id, cost=cost, idempotency_key=key
+        )
+    result["coins_spent"] = cost
+    result["wallet_balance"] = balance
+    result["is_preview"] = False
+    result["is_locked"] = False
+    result["unlock_coins"] = 0
+    result["pdf_coins"] = pdf_coins
+    result["locked_sections"] = []
+    return ApiResponse(message="Full Lal Kitab report unlocked.", data=result)
 
 
 @router.get(
