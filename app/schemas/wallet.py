@@ -221,6 +221,9 @@ class PlatformSettingsOut(BaseModel):
     lal_kitab_coins: int = 20
     lal_kitab_enabled: bool = True
 
+    lal_kitab_pdf_coins: int = 50
+    lal_kitab_pdf_enabled: bool = True
+
     kundli_coins: int = 20
     kundli_enabled: bool = True
 
@@ -229,6 +232,9 @@ class PlatformSettingsOut(BaseModel):
 
     kundli_matching_coins: int = 20
     kundli_matching_enabled: bool = True
+
+    kundli_matching_pdf_coins: int = 50
+    kundli_matching_pdf_enabled: bool = True
 
     kp_calculator_coins: int = 20
     kp_calculator_enabled: bool = True
@@ -245,11 +251,17 @@ class PlatformSettingsOut(BaseModel):
     numerology_coins: int = 20
     numerology_enabled: bool = True
 
+    numerology_pdf_coins: int = 50
+    numerology_pdf_enabled: bool = True
+
     vastu_coins: int = 25
     vastu_enabled: bool = True
 
     tarot_coins: int = 0
     tarot_enabled: bool = True
+
+    preview_lock_enabled: bool = True
+    guest_preview_limit_per_hour: int = 5
 
     updated_at: datetime
 
@@ -279,6 +291,9 @@ class FeaturePricingUpdate(BaseModel):
     lal_kitab_coins: int | None = Field(default=None, ge=0, le=1_000_000)
     lal_kitab_enabled: bool | None = None
 
+    lal_kitab_pdf_coins: int | None = Field(default=None, ge=0, le=1_000_000)
+    lal_kitab_pdf_enabled: bool | None = None
+
     kundli_coins: int | None = Field(default=None, ge=0, le=1_000_000)
     kundli_enabled: bool | None = None
 
@@ -287,6 +302,9 @@ class FeaturePricingUpdate(BaseModel):
 
     kundli_matching_coins: int | None = Field(default=None, ge=0, le=1_000_000)
     kundli_matching_enabled: bool | None = None
+
+    kundli_matching_pdf_coins: int | None = Field(default=None, ge=0, le=1_000_000)
+    kundli_matching_pdf_enabled: bool | None = None
 
     kp_calculator_coins: int | None = Field(default=None, ge=0, le=1_000_000)
     kp_calculator_enabled: bool | None = None
@@ -309,11 +327,17 @@ class FeaturePricingUpdate(BaseModel):
     numerology_coins: int | None = Field(default=None, ge=0, le=1_000_000)
     numerology_enabled: bool | None = None
 
+    numerology_pdf_coins: int | None = Field(default=None, ge=0, le=1_000_000)
+    numerology_pdf_enabled: bool | None = None
+
     vastu_coins: int | None = Field(default=None, ge=0, le=1_000_000)
     vastu_enabled: bool | None = None
 
     tarot_coins: int | None = Field(default=None, ge=0, le=1_000_000)
     tarot_enabled: bool | None = None
+
+    preview_lock_enabled: bool | None = None
+    guest_preview_limit_per_hour: int | None = Field(default=None, ge=0, le=500)
 
 
 class ConsultationDefaultsUpdate(BaseModel):

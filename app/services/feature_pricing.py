@@ -27,6 +27,11 @@ FEATURE_CATALOG: tuple[tuple[str, str, str], ...] = (
         "Lal Kitab Kundli & Varshphal",
         "Lal Kitab Teva, Sleeping Planets, Rin, Takkar & Age-Table Varshphal with Remedies",
     ),
+    (
+        "lal_kitab_pdf",
+        "Lal Kitab PDF Report",
+        "Downloadable 1952 Lal Kitab Teva, Rin, Varshphal & Remedies PDF Dossier",
+    ),
     ("kundli", "Kundli (Birth Chart)", "Lagna D1, Navamsa D9, Vimshottari Dasha & Yogas"),
     (
         "kundli_pdf",
@@ -40,6 +45,11 @@ FEATURE_CATALOG: tuple[tuple[str, str, str], ...] = (
         "Melooha-Style Deep Career, Marriage, Wealth, Health, Home & Foreign Life Dossier Unlock",
     ),
     ("kundli_matching", "Kundli Matching", "36 Gunas Ashtakoot Milan & Dosha Check"),
+    (
+        "kundli_matching_pdf",
+        "Kundli Matching PDF Report",
+        "Detailed Couple Compatibility, Ashtakoot, Dashakoot, Manglik & Dosha Cancellations PDF",
+    ),
     ("kp_calculator", "KP Astrology", "Placidus Cusps, Ruling Planets & Sub-Lords"),
     ("dasha_calculator", "Dasha Calculator", "Complete Vimshottari Mahadasha/Antardasha Tree"),
     ("rashi_calculator", "Rashi Calculator", "Moon Sign, Traits, Remedies & Avakahada"),
@@ -54,6 +64,11 @@ FEATURE_CATALOG: tuple[tuple[str, str, str], ...] = (
         "numerology",
         "Numerology",
         "Vedic & Chaldean Numerology, Lo Shu Grid, Dasha & Mobile Audit",
+    ),
+    (
+        "numerology_pdf",
+        "Numerology PDF Report",
+        "Complete Vedic & Chaldean Numerology, Lo Shu Grid, Name/Mobile Correction & Remedies PDF",
     ),
     ("vastu", "Vastu Shastra", "16-Zone & 32-Pada Vastu Compass, Ayadi Shadvarga & Remedies"),
     (

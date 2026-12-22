@@ -227,6 +227,10 @@ class NumerologyCalculateRequest(BaseModel):
     calling_names_count: int = Field(default=1, ge=1, le=10, description="Number of pet/calling names native is addressed by")
     calling_names: list[str] = Field(default_factory=list, max_length=5, description="Optional list of actual calling names / nicknames")
     language: Literal["en", "bn", "hi"] = Field(default="bn", description="Output language: en, bn, or hi")
+    preview_mode: bool = Field(
+        default=False,
+        description="When true (or for guests), returns free core preview with server-redacted deep modules.",
+    )
 
 
 class VedicGridCell(BaseModel):
@@ -325,6 +329,15 @@ class NumerologyCalculateResponse(BaseModel):
     mobile_analysis: MobileAnalysisResponse | None = None
     vedic_numerology: VedicNumerologyReport | None = None
     active_dasha_insight: dict[str, Any] | None = None
+
+    is_preview: bool = False
+    is_locked: bool = False
+    unlock_coins: int = 0
+    pdf_coins: int = 0
+    locked_sections: list[str] = Field(default_factory=list)
+    guest_previews_remaining: int | None = None
+    coins_spent: int = 0
+    wallet_balance: int | None = None
 
 
 # ---------------------------------------------------------------------------

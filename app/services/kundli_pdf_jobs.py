@@ -40,8 +40,8 @@ from app.schemas.astrology import KundliCalculateRequest, LalKitabRequest
 
 FEATURE_ID = "kundli_pdf"
 FEATURE_NAME = "Kundli Full PDF Report (DivinLink Horosoft Edition)"
-LK_FEATURE_ID = "lal_kitab"
-LK_FEATURE_NAME = "Lal Kitab Kundli & Varshphal"
+LK_FEATURE_ID = "lal_kitab_pdf"
+LK_FEATURE_NAME = "Lal Kitab PDF Report"
 
 REPORT_KIND = "report"  # a paid Report Store order; see app/services/report_store
 
@@ -426,11 +426,8 @@ async def _charge(job: Job) -> tuple[int, int | None]:
 
     uid = PydanticObjectId(job.user_id)
     if job.kind == "lal_kitab":
-        from app.api.v1.astrology import lal_kitab_billing_key
-
-        lk_payload = LalKitabRequest.model_validate(job.payload)
         fname = LK_FEATURE_NAME
-        ikey = lal_kitab_billing_key(uid, lk_payload)
+        ikey = f"lal_kitab_pdf:job:{job.job_id}"
     else:
         fname = FEATURE_NAME
         ikey = f"kundli_pdf:job:{job.job_id}"
@@ -665,25 +662,12 @@ async def submit(payload: KundliCalculateRequest, user: Any | None) -> tuple[Job
 
 
 async def submit_lal_kitab(payload: LalKitabRequest, user: Any | None) -> tuple[Job, bool]:
-    """Queue or reuse a background Lal Kitab PDF job. Free if user already paid for this chart."""
-    from app.api.v1.astrology import lal_kitab_billing_key
-    from app.services import feature_pricing
-    from app.services import settings as settings_service
+    """Queue or reuse a background Lal Kitab PDF job. Billed separately via `lal_kitab_pdf`."""
     from app.services import wallet as wallet_service
     from app.services.feature_billing import check_feature_access
 
     user_id = str(user.id) if user is not None else None
-    bkey = lal_kitab_billing_key(user.id, payload) if user is not None else None
-    paid_before = bkey is not None and await wallet_service._existing_transaction(bkey) is not None
-    if paid_before:
-        platform = await settings_service.get_settings()
-        if not feature_pricing.feature_enabled(platform, LK_FEATURE_ID):
-            raise ServiceUnavailableError(
-                f"{LK_FEATURE_NAME} is currently unavailable.", error_code="feature_disabled"
-            )
-        cost = 0
-    else:
-        cost = await check_feature_access(LK_FEATURE_ID, LK_FEATURE_NAME, user)
+    cost = await check_feature_access(LK_FEATURE_ID, LK_FEATURE_NAME, user)
 
     key = lal_kitab_job_key(payload, user_id)
     now = _now()

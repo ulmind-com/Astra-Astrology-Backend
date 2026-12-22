@@ -617,7 +617,7 @@ def test_threaded_report_builds_restore_lahiri():
 
 @pytest.mark.asyncio
 async def test_lal_kitab_pdf_job_billing_font_and_rss():
-    """PDF job deduplicates, is free after chart payment, embeds Bengali fonts, and stays under 512MB RSS."""
+    """PDF job deduplicates, bills separately via lal_kitab_pdf_coins, embeds Bengali fonts, and stays under 512MB RSS."""
     import pymupdf
 
     from app.api.v1.astrology import (
@@ -632,9 +632,10 @@ async def test_lal_kitab_pdf_job_billing_font_and_rss():
     platform = settings_service._default_platform_settings()
     platform.lal_kitab_coins = 30
     platform.lal_kitab_enabled = True
+    platform.lal_kitab_pdf_coins = 45
+    platform.lal_kitab_pdf_enabled = True
 
     user_paid = _user()
-    # Mark chart as already paid for user_paid
     from app.api.v1.astrology import lal_kitab_billing_key
 
     req_bn = _req(language="bn", varshphal_year=25)
@@ -648,16 +649,18 @@ async def test_lal_kitab_pdf_job_billing_font_and_rss():
             patch("app.services.wallet._existing_transaction", wallet._existing_transaction),
             patch("app.services.wallet.debit", wallet.debit),
         ):
-            # Submit twice -> reused=True on second
+            # Chart paid earlier does NOT waive separate PDF download price; second submit reuses job cleanly
             resp1 = await create_lal_kitab_pdf_job(req_bn, user_paid)
             resp2 = await create_lal_kitab_pdf_job(req_bn, user_paid)
             assert resp1.data.job_id == resp2.data.job_id
+            assert resp1.data.coins_required == 45
             assert resp2.data.reused is True
 
             job = await pdf_jobs.wait(resp1.data.job_id, timeout=30)
             assert job is not None and job.status == "done", getattr(job, "error", None)
             status_resp = await get_lal_kitab_pdf_job(resp1.data.job_id, user_paid)
-            assert status_resp.data.coins_charged == 0
+            assert status_resp.data.coins_charged == 45
+            assert wallet._bal(user_paid.id) == 455
 
             dl = await download_lal_kitab_pdf_job(resp1.data.job_id, user_paid)
             pdf_bytes = dl.body
@@ -672,7 +675,7 @@ async def test_lal_kitab_pdf_job_billing_font_and_rss():
             assert "লগ্ন" in full_text or "লাল" in full_text
             doc.close()
 
-            # Measure true peak RSS in an isolated Python process (avoids ru_maxrss from earlier CV tests)
+            # Measure true peak RSS in an isolated Python process
             import subprocess
             import sys
 
@@ -698,18 +701,19 @@ async def test_lal_kitab_pdf_job_billing_font_and_rss():
             rss_mb = float(proc.stdout.strip().splitlines()[-1])
             assert rss_mb < 512.0, f"Peak RSS too high: {rss_mb:.1f} MB"
 
-            # Reverse flow: unpaid user pays once for PDF (charged only after done), then chart is free
+            # Reverse flow: user paying for PDF does NOT unlock full Lal Kitab chart view
             user_unpaid = _user()
             req_en = _req(language="en", varshphal_year=25)
             up_job_resp = await create_lal_kitab_pdf_job(req_en, user_unpaid)
-            assert up_job_resp.data.coins_required == 30
-            assert wallet._bal(user_unpaid.id) == 500  # not charged before ready
+            assert up_job_resp.data.coins_required == 45
+            assert wallet._bal(user_unpaid.id) == 500
             up_job = await pdf_jobs.wait(up_job_resp.data.job_id, timeout=30)
             assert up_job is not None and up_job.status == "done"
-            assert up_job.coins_charged == 30
-            assert wallet._bal(user_unpaid.id) == 470
+            assert up_job.coins_charged == 45
+            assert wallet._bal(user_unpaid.id) == 455
             chart_after = await get_lal_kitab(req_en, user_unpaid)
-            assert chart_after.data["coins_spent"] == 0
+            assert chart_after.data["coins_spent"] == 30
+            assert wallet._bal(user_unpaid.id) == 425
     finally:
         pdf_jobs.set_store(previous)
 

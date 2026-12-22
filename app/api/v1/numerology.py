@@ -1,12 +1,17 @@
 """FastAPI router for Vedic, Chaldean, Name, and Mobile Numerology endpoints."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from app.api.dependencies import OptionalUser
-from app.api.v1.astrology import finalize_feature_charge, prepare_feature_charge
+from app.api.v1.astrology import (
+    _capture_request,
+    finalize_feature_charge,
+    prepare_feature_charge,
+)
 from app.schemas.common import ApiResponse
 from app.schemas.numerology import (
     BusinessNumerologyRequest,
@@ -76,9 +81,48 @@ class MobileOnlyRequest(BaseModel):
 async def calculate_numerology_endpoint(
     payload: NumerologyCalculateRequest,
     user: OptionalUser = None,
+    *,
+    req: Annotated[Request | None, Depends(_capture_request)] = None,
 ) -> ApiResponse[NumerologyCalculateResponse]:
-    """Calculates end-to-end Numerology report based strictly on client's authoritative resource documents."""
-    cost = await prepare_feature_charge("numerology", "Numerology", user)
+    """Calculates end-to-end Numerology report with Preview-Lock gating for unpaid/guest views."""
+    from app.core.exceptions import ServiceUnavailableError
+    from app.services import feature_pricing, preview_gate
+    from app.services import settings as settings_service
+    from app.services import wallet as wallet_service
+
+    platform = await settings_service.get_settings()
+    if not feature_pricing.feature_enabled(platform, "numerology"):
+        raise ServiceUnavailableError(
+            "Numerology is currently unavailable.", error_code="feature_disabled"
+        )
+
+    num_coins = 0 if preview_gate.is_pytest_auto_bypass() else feature_pricing.feature_coins(platform, "numerology")
+    pdf_coins = 0 if preview_gate.is_pytest_auto_bypass() else feature_pricing.feature_coins(platform, "numerology_pdf")
+    lock_on = bool(getattr(platform, "preview_lock_enabled", True))
+
+    ukey = preview_gate.numerology_unlock_key(user.id, payload) if user is not None else None
+    paid_before = bool(ukey and await wallet_service._existing_transaction(ukey) is not None)
+    need_preview = (
+        lock_on
+        and num_coins > 0
+        and not paid_before
+        and (user is None or bool(payload.preview_mode))
+    )
+
+    remaining_guest: int | None = None
+    if need_preview and user is None:
+        limit = int(getattr(platform, "guest_preview_limit_per_hour", 5))
+        remaining_guest = await preview_gate.enforce_guest_preview_limit(
+            req,
+            tool="numerology",
+            chart_sig=preview_gate.numerology_chart_signature(payload),
+            limit_per_hour=limit,
+        )
+
+    cost = 0
+    if not need_preview and not paid_before:
+        cost = await prepare_feature_charge("numerology", "Numerology", user)
+
     try:
         data = calculate_full_numerology(
             full_name=payload.full_name,
@@ -90,11 +134,6 @@ async def calculate_numerology_endpoint(
             calling_names=payload.calling_names,
             language=payload.language,
         )
-        charged, balance = await finalize_feature_charge("numerology", "Numerology", user, cost)
-        msg = "Numerology analysis generated successfully."
-        if charged > 0:
-            msg += f" · {charged} coins deducted (Balance: {balance})"
-        return ApiResponse(success=True, data=data, message=msg)
     except HTTPException:
         raise
     except Exception as exc:
@@ -102,6 +141,185 @@ async def calculate_numerology_endpoint(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Numerology calculation failed: {str(exc)}",
         ) from exc
+
+    if need_preview:
+        redacted = preview_gate.redact_numerology_preview(
+            data,
+            unlock_coins=num_coins,
+            pdf_coins=pdf_coins,
+            guest_previews_remaining=remaining_guest,
+        )
+        return ApiResponse(success=True, data=redacted, message="Numerology preview generated.")
+
+    balance: int | None = None
+    charged = 0
+    if cost > 0 and user is not None and ukey is not None:
+        from app.services.feature_billing import debit_feature
+
+        balance = await debit_feature(
+            feature_name="Numerology",
+            user_id=user.id,
+            cost=cost,
+            idempotency_key=ukey,
+        )
+        charged = cost
+
+    full_out = data.model_copy(
+        update={
+            "is_preview": False,
+            "is_locked": False,
+            "unlock_coins": 0,
+            "pdf_coins": pdf_coins,
+            "locked_sections": [],
+            "coins_spent": charged,
+            "wallet_balance": balance,
+        }
+    )
+    msg = "Numerology analysis generated successfully."
+    if charged > 0:
+        msg += f" · {charged} coins deducted (Balance: {balance})"
+    return ApiResponse(success=True, data=full_out, message=msg)
+
+
+@router.post(
+    "/unlock",
+    response_model=ApiResponse[NumerologyCalculateResponse],
+    summary="Unlock full Numerology report (idempotent per native profile + options)",
+)
+async def unlock_numerology_endpoint(
+    payload: NumerologyCalculateRequest,
+    user: OptionalUser = None,
+) -> ApiResponse[NumerologyCalculateResponse]:
+    from app.core.exceptions import ServiceUnavailableError
+    from app.services import feature_pricing, preview_gate
+    from app.services import settings as settings_service
+    from app.services import wallet as wallet_service
+    from app.services.feature_billing import check_feature_access, debit_feature
+
+    platform = await settings_service.get_settings()
+    if not feature_pricing.feature_enabled(platform, "numerology"):
+        raise ServiceUnavailableError(
+            "Numerology is currently unavailable.", error_code="feature_disabled"
+        )
+
+    pdf_coins = feature_pricing.feature_coins(platform, "numerology_pdf")
+    ukey = preview_gate.numerology_unlock_key(user.id, payload) if user is not None else None
+    paid_before = bool(ukey and await wallet_service._existing_transaction(ukey) is not None)
+    cost = 0 if paid_before else await check_feature_access("numerology", "Numerology", user)
+
+    data = calculate_full_numerology(
+        full_name=payload.full_name,
+        birth_date_str=payload.birth_date,
+        gender=payload.gender,
+        mobile_number=payload.mobile_number,
+        prediction_year=payload.prediction_year,
+        calling_names_count=payload.calling_names_count,
+        calling_names=payload.calling_names,
+        language=payload.language,
+    )
+
+    balance: int | None = None
+    if cost > 0 and user is not None and ukey is not None:
+        balance = await debit_feature(
+            feature_name="Numerology",
+            user_id=user.id,
+            cost=cost,
+            idempotency_key=ukey,
+        )
+
+    full_out = data.model_copy(
+        update={
+            "is_preview": False,
+            "is_locked": False,
+            "unlock_coins": 0,
+            "pdf_coins": pdf_coins,
+            "locked_sections": [],
+            "coins_spent": cost,
+            "wallet_balance": balance,
+        }
+    )
+    msg = "Full Numerology report unlocked."
+    if cost > 0:
+        msg += f" · {cost} coins deducted (Balance: {balance})"
+    return ApiResponse(success=True, data=full_out, message=msg)
+
+
+@router.post(
+    "/pdf",
+    response_class=Response,
+    summary="Generate & Download Numerology PDF Dossier (billed separately via `numerology_pdf`)",
+)
+async def download_numerology_pdf_endpoint(
+    payload: NumerologyCalculateRequest,
+    user: OptionalUser = None,
+) -> Response:
+    import asyncio
+    from datetime import date as dt_date
+
+    from app.core.exceptions import ServiceUnavailableError
+    from app.models.report_store import ReportPerson
+    from app.services import feature_pricing, preview_gate
+    from app.services import settings as settings_service
+    from app.services import wallet as wallet_service
+    from app.services.feature_billing import check_feature_access, debit_feature
+    from app.services.report_store import numerology_pdf
+    from app.services.report_store.pdf_helpers import pdf_response
+
+    platform = await settings_service.get_settings()
+    if not feature_pricing.feature_enabled(platform, "numerology_pdf"):
+        raise ServiceUnavailableError(
+            "Numerology PDF is currently unavailable.", error_code="feature_disabled"
+        )
+
+    pkey = preview_gate.numerology_pdf_billing_key(user.id, payload) if user is not None else None
+    paid_before = bool(pkey and await wallet_service._existing_transaction(pkey) is not None)
+    cost = 0 if paid_before else await check_feature_access("numerology_pdf", "Numerology PDF Report", user)
+
+    try:
+        bd = dt_date.fromisoformat(payload.birth_date)
+    except ValueError:
+        bd = dt_date(1995, 1, 1)
+
+    person = ReportPerson(
+        name=payload.full_name,
+        gender=payload.gender,
+        day=bd.day,
+        month=bd.month,
+        year=bd.year,
+        hour=12,
+        minute=0,
+        time_known=False,
+        mobile=payload.mobile_number,
+    )
+    opts = {
+        "calling_names_count": payload.calling_names_count,
+        "calling_names": payload.calling_names,
+        "prediction_year": payload.prediction_year,
+    }
+    num_data = await asyncio.to_thread(
+        numerology_pdf.build_numerology_data,
+        person,
+        payload.mobile_number,
+        payload.language,
+        year=payload.prediction_year,
+        options=opts,
+    )
+    pdf_bytes = await asyncio.to_thread(
+        numerology_pdf.render_numerology_pdf_from_data,
+        person,
+        payload.language,
+        num_data,
+    )
+
+    if cost > 0 and user is not None and pkey is not None:
+        await debit_feature(
+            feature_name="Numerology PDF Report",
+            user_id=user.id,
+            cost=cost,
+            idempotency_key=pkey,
+        )
+
+    return pdf_response(pdf_bytes, "Numerology", payload.full_name)
 
 
 @router.post(

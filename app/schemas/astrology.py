@@ -271,6 +271,15 @@ class RashiCalculateResponse(BaseModel):
     selected_language: str = "en"
     translations: dict[str, Any] = Field(default_factory=dict)
 
+    is_preview: bool = False
+    is_locked: bool = False
+    unlock_coins: int = 0
+    pdf_coins: int = 0
+    locked_sections: list[str] = Field(default_factory=list)
+    guest_previews_remaining: int | None = None
+    coins_spent: int = 0
+    wallet_balance: int | None = None
+
     # Rules traceable to the client's own resource documents
     client_rules: ClientSignProfile | None = None
     ascendant_client_rules: ClientSignProfile | None = None
@@ -631,6 +640,15 @@ class NakshatraCalculateResponse(BaseModel):
 
     selected_language: str = "en"
     translations: dict[str, Any] = Field(default_factory=dict)
+
+    is_preview: bool = False
+    is_locked: bool = False
+    unlock_coins: int = 0
+    pdf_coins: int = 0
+    locked_sections: list[str] = Field(default_factory=list)
+    guest_previews_remaining: int | None = None
+    coins_spent: int = 0
+    wallet_balance: int | None = None
 
     # Panchang elements the client's reference report lists
     panchang: BirthPanchang | None = None
@@ -1129,6 +1147,15 @@ class KPCalculateResponse(BaseModel):
     selected_language: str = "en"
     translations: dict[str, Any] = Field(default_factory=dict)
 
+    is_preview: bool = False
+    is_locked: bool = False
+    unlock_coins: int = 0
+    pdf_coins: int = 0
+    locked_sections: list[str] = Field(default_factory=list)
+    guest_previews_remaining: int | None = None
+    coins_spent: int = 0
+    wallet_balance: int | None = None
+
 
 # =============================================================================
 # Kundli & Planetary Position Schemas
@@ -1169,6 +1196,10 @@ class KundliCalculateRequest(BaseModel):
         default="north_indian"
     )
     language: Literal["en", "bn", "hi"] = Field(default="en")
+    preview_mode: bool = Field(
+        default=False,
+        description="When true (or for guests), returns free preview with server-redacted locked sections instead of charging upfront.",
+    )
 
     @field_validator("timezone", mode="before")
     @classmethod
@@ -1762,6 +1793,15 @@ class KundliCalculateResponse(BaseModel):
     selected_language: str = "en"
     translations: dict[str, Any] = Field(default_factory=dict)
 
+    is_preview: bool = False
+    is_locked: bool = False
+    unlock_coins: int = 0
+    pdf_coins: int = 0
+    locked_sections: list[str] = Field(default_factory=list)
+    guest_previews_remaining: int | None = None
+    coins_spent: int = 0
+    wallet_balance: int | None = None
+
 
 # =============================================================================
 # Kundli Matching (Horoscope Compatibility / 36 Gun Milan) Schemas
@@ -1809,6 +1849,10 @@ class KundliMatchingRequest(BaseModel):
     groom: KundliMatchingPersonInput
     bride: KundliMatchingPersonInput
     language: Literal["en", "bn", "hi"] = Field(default="en")
+    preview_mode: bool = Field(
+        default=False,
+        description="When true (or for guests), returns free preview with server-redacted locked sections.",
+    )
 
 
 class KundliMatchingPersonProfile(BaseModel):
@@ -2005,6 +2049,15 @@ class KundliMatchingResponse(BaseModel):
     verdict: str
     selected_language: str = "en"
     translations: dict[str, Any] = Field(default_factory=dict)
+
+    is_preview: bool = False
+    is_locked: bool = False
+    unlock_coins: int = 0
+    pdf_coins: int = 0
+    locked_sections: list[str] = Field(default_factory=list)
+    guest_previews_remaining: int | None = None
+    coins_spent: int = 0
+    wallet_balance: int | None = None
     forecast: MarriageLifeForecast | None = None
     dashakoot: DashakootResult | None = None
     avakahada_comparison: list[AvakahadaAttributeItem] = Field(default_factory=list)
@@ -2019,6 +2072,15 @@ class KundliMatchingResponse(BaseModel):
     classical_recommendation: str = ""
     compatibility_grade: str = ""
     advanced_synastry: dict[str, Any] = Field(default_factory=dict)
+
+    is_preview: bool = False
+    is_locked: bool = False
+    unlock_coins: int = 0
+    pdf_coins: int = 0
+    locked_sections: list[str] = Field(default_factory=list)
+    guest_previews_remaining: int | None = None
+    coins_spent: int = 0
+    wallet_balance: int | None = None
 
 
 # -----------------------------------------------------------------------------
@@ -2996,6 +3058,10 @@ class LalKitabRequest(BaseModel):
         description="Year of life for the annual chart (1 = birth to first birthday). Defaults to the current one.",
     )
     sections: Literal["full", "varshphal"] = Field(default="full")
+    preview_mode: bool = Field(
+        default=False,
+        description="When true (or for guests), returns free Teva preview with server-redacted remedies/Varshphal.",
+    )
 
     @model_validator(mode="after")
     def _check(self) -> "LalKitabRequest":

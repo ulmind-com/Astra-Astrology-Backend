@@ -84,6 +84,9 @@ class PlatformSettings(TimestampedDocument):
     lal_kitab_coins: int = Field(default=20, ge=0, le=1_000_000)
     lal_kitab_enabled: bool = True
 
+    lal_kitab_pdf_coins: int = Field(default=50, ge=0, le=1_000_000)
+    lal_kitab_pdf_enabled: bool = True
+
     kundli_coins: int = Field(default=20, ge=0, le=1_000_000)
     kundli_enabled: bool = True
 
@@ -95,6 +98,9 @@ class PlatformSettings(TimestampedDocument):
 
     kundli_matching_coins: int = Field(default=20, ge=0, le=1_000_000)
     kundli_matching_enabled: bool = True
+
+    kundli_matching_pdf_coins: int = Field(default=50, ge=0, le=1_000_000)
+    kundli_matching_pdf_enabled: bool = True
 
     kp_calculator_coins: int = Field(default=20, ge=0, le=1_000_000)
     kp_calculator_enabled: bool = True
@@ -117,11 +123,18 @@ class PlatformSettings(TimestampedDocument):
     numerology_coins: int = Field(default=20, ge=0, le=1_000_000)
     numerology_enabled: bool = True
 
+    numerology_pdf_coins: int = Field(default=50, ge=0, le=1_000_000)
+    numerology_pdf_enabled: bool = True
+
     vastu_coins: int = Field(default=25, ge=0, le=1_000_000)
     vastu_enabled: bool = True
 
     tarot_coins: int = Field(default=0, ge=0, le=1_000_000)
     tarot_enabled: bool = True
+
+    # Freemium Preview-Lock & Guest Hourly Rate Limit
+    preview_lock_enabled: bool = True
+    guest_preview_limit_per_hour: int = Field(default=5, ge=0, le=500)
 
     updated_by: PydanticObjectId | None = None
 
