@@ -129,6 +129,11 @@ class PlatformSettings(TimestampedDocument):
     vastu_coins: int = Field(default=25, ge=0, le=1_000_000)
     vastu_enabled: bool = True
 
+    # Live compass: the compass, zones and best/avoid list are free; this unlocks the
+    # 16-zone reading of every category for the rest of the day (one charge per day).
+    vastu_compass_coins: int = Field(default=10, ge=0, le=1_000_000)
+    vastu_compass_enabled: bool = True
+
     tarot_coins: int = Field(default=0, ge=0, le=1_000_000)
     tarot_enabled: bool = True
 

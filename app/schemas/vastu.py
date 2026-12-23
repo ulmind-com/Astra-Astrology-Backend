@@ -360,7 +360,41 @@ class VastuGoalChecklist(BaseModel):
 
 class VastuPlotGuideItem(BaseModel):
     guide_id: str
-    category: Literal["slope_auspicious", "slope_inauspicious", "veedhi_shoola", "nadi_energy", "vedha"]
+    category: Literal[
+        "slope_auspicious", "slope_inauspicious", "veedhi_shoola", "nadi_energy", "vedha"
+    ]
     name: str
     status: Literal["auspicious", "inauspicious", "remedy"]
     description: str
+
+
+# ---------------------------------------------------------------------- live compass categories
+
+
+class CompassZoneReading(BaseModel):
+    zone: str
+    zone_name: str
+    verdict: Literal["best", "good", "neutral", "avoid"]
+    text: str
+
+
+class CompassCategory(BaseModel):
+    slug: str
+    name: str
+    name_en: str
+    name_bn: str
+    name_hi: str
+    category_group: Literal["architecture", "objects"]
+    icon: str
+    source: Literal["zone_table", "room_rule", "entrance_padas", "zone_meaning"]
+    best_directions: list[str]
+    good_directions: list[str]
+    avoid_directions: list[str]
+    benefit: str
+    remedy: str
+
+
+class CompassCategoryAnalysis(CompassCategory):
+    zones: list[CompassZoneReading]
+    unlock_coins: int = 0
+    coins_charged: int = 0

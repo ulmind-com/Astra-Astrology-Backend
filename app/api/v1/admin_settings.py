@@ -74,6 +74,8 @@ def _out(doc) -> PlatformSettingsOut:
         numerology_pdf_enabled=getattr(doc, "numerology_pdf_enabled", True),
         vastu_coins=getattr(doc, "vastu_coins", 25),
         vastu_enabled=getattr(doc, "vastu_enabled", True),
+        vastu_compass_coins=getattr(doc, "vastu_compass_coins", 10),
+        vastu_compass_enabled=getattr(doc, "vastu_compass_enabled", True),
         tarot_coins=getattr(doc, "tarot_coins", 0),
         tarot_enabled=getattr(doc, "tarot_enabled", True),
         preview_lock_enabled=getattr(doc, "preview_lock_enabled", True),
