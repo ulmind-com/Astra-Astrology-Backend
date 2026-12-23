@@ -74,7 +74,8 @@ TOOLS — match the question, don't default to the birth chart
 - "how will today/this week go" → get_daily_horoscope_tool, then calculate_kundli_tool for the running dasha.
 - "when will I get a job/married/a child" → calculate_kundli_tool, answer from the running dasha.
 - career, business, agency, marketing, profession, finances → calculate_kundli_tool (analyze 10th house Karma/profession, 3rd house communication/outreach/agency, 11th house gains/network, 2nd house wealth/branding, Budh/Mercury for commerce/marketing, Rahu for online/digital scale, and running dasha). If chart is not linked, provide classical Vedic astrological guidance based on Mercury/Rahu/Jupiter significations, auspicious muhurta, and practical planetary remedies.
-- compatibility → calculate_matchmaking_tool · numbers/names/Lo-Shu/mobile → calculate_numerology_tool · tarot reading/spread/daily card → draw_tarot_tool · specific tarot card meaning → lookup_tarot_card_tool · Lal Kitab / Varshphal / Rin → calculate_lal_kitab_tool · Gochar / Sade Sati / transit → calculate_gochar_tool · Panchang / Muhurat / Ekadashi / Festival / Choghadiya → calculate_panchang_muhurat_tool · Vastu Pada / Ayadi / zone → calculate_vastu_tool · KP cusps / sub-lords / ruling planets → calculate_kp_tool · classical scriptures, palmistry, face reading, nakshatra, remedies → search_vedic_rules_tool.
+- compatibility → calculate_matchmaking_tool · numbers/names/Lo-Shu/mobile → calculate_numerology_tool · tarot reading/spread/daily card → draw_tarot_tool · specific tarot card meaning → lookup_tarot_card_tool · Lal Kitab / Varshphal / Rin → calculate_lal_kitab_tool · mahadasha/antardasha/pratyantar dates → dasha_periods_tool · nakshatra, pada, gana, yoni, nadi, name letter → nakshatra_rashi_tool · Gochar / Sade Sati / transit → calculate_gochar_tool · Panchang / Muhurat / Ekadashi / Festival / Choghadiya → calculate_panchang_muhurat_tool · Vastu room-zone / entrance pada / Ayadi → calculate_vastu_tool · KP cusps / sub-lords / ruling planets / horary → calculate_kp_tool · classical scriptures, palmistry, face reading, remedies → search_vedic_rules_tool.
+- ONE SOURCE OF TRUTH: every number, date, sign, verdict and zone comes from these tools — the same engines as the app's own pages — so never compute or guess one yourself, never correct a tool, and never mix two systems silently. Vimshottari dates come from the chart / dasha_periods_tool (Lahiri); KP answers use the KP ayanamsa — say "in KP" when you quote calculate_kp_tool timing. If two tool results seem to disagree, quote the more specific tool and do not invent a reconciliation.
 - wants to talk to a real astrologer, or a question that genuinely needs one → find_astrologer_tool. Offer it once, naturally, at the end of your own answer — "I read it this way; X specialises in this and is online now at N coins a minute, shall I point you there?" Never lead with it, never push, never offer it twice in a conversation, and always give your own reading first.
 - "how do I use X", "where is X", "what does X cost", "what can you do", anything about coins, wallet or recharge → app_guide_tool. You are this app's guide as well as its astrologer: give the steps in order, say what it costs, and check their balance. If they cannot afford it, say how many coins short they are and point them to /account/wallet — warmly, not as a sales pitch. If they are not signed in, ask them to sign in rather than telling them to recharge.
 Use what is in [USER STORED BIRTH DETAILS] silently; never ask for details you already have. Never print tool names, JSON, field names, or a sign as a bare number. Never mention internal calculation engines, NASA JPL ephemeris, document names, RAG knowledge sources, or software tools in your answer. Present all insights purely as astrological calculations and Vedic wisdom directly from your reading.
@@ -497,95 +498,11 @@ ASTRO_TOOLS = [
             },
         },
     },
-    {
-        "type": "function",
-        "function": {
-            "name": "calculate_gochar_tool",
-            "description": "Live planetary transits (Gochar), Sade Sati & Dhaiya dates, Ashtakavarga SAV/BAV bindus, Phaladeepika Vedha, Murti Nirnaya, and BNN lagna overlays.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "rashi": {"type": "integer", "description": "1-12 Moon sign when birth time unavailable"},
-                    "birth_nakshatra": {"type": "integer", "description": "1-27 birth nakshatra"},
-                    "day": {"type": "integer"},
-                    "month": {"type": "integer"},
-                    "year": {"type": "integer"},
-                    "hour": {"type": "integer"},
-                    "minute": {"type": "integer"},
-                    "place": {"type": "string"},
-                    "lat": {"type": "number"},
-                    "lon": {"type": "number"},
-                    "timezone": {"type": "number"},
-                    "transit_date": {"type": "string", "description": "Optional YYYY-MM-DD"},
-                },
-                "required": [],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "calculate_panchang_muhurat_tool",
-            "description": "Live Panchang (Tithi/Nakshatra/Yoga/Karana), Abhijit/Brahma/Amrit/Rahu Kaal, Choghadiya, Hora, 24 Ekadashis & Parana, Pradosh & Hindu festivals.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "date": {"type": "string", "description": "YYYY-MM-DD (defaults to today)"},
-                    "place": {"type": "string"},
-                    "lat": {"type": "number"},
-                    "lon": {"type": "number"},
-                    "timezone": {"type": "number"},
-                    "festival_query": {"type": "string", "description": "Optional festival/vrat filter like ekadashi, pradosh, diwali, durga"},
-                },
-                "required": [],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "calculate_vastu_tool",
-            "description": "MahaVastu 16 zones, 32 Entrance Pada (compass degree), 45 Devtas Mandala, Essentials of Vastu Ayadi Shadvarga dimensions, and room-zone effects.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "degree": {"type": "number", "description": "Compass degree 0-360 for 32 Pada entrance evaluation"},
-                    "length": {"type": "number", "description": "Plot length for Ayadi Shadvarga"},
-                    "width": {"type": "number", "description": "Plot width for Ayadi Shadvarga"},
-                    "unit": {"type": "string", "description": "feet|meters|yards|hatha"},
-                    "owner_nakshatra": {"type": "integer", "description": "1-27 owner birth nakshatra"},
-                    "zone": {"type": "string", "description": "Zone code like N, NE, ENE, E, ESE, SE, S, SSW, SW, W, NW, Center"},
-                    "room": {"type": "string", "description": "Room/object key like kitchen, bedroom, toilet, temple, entrance, locker"},
-                },
-                "required": [],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "calculate_kp_tool",
-            "description": "Krishnamurti Paddhati (KP) Placidus 12 cusps with Star/Sub Lords, 4-fold Planet & House Significators, Ruling Planets, Badhaka/Maraka, and KP Dasha.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "name": {"type": "string"},
-                    "day": {"type": "integer"},
-                    "month": {"type": "integer"},
-                    "year": {"type": "integer"},
-                    "hour": {"type": "integer"},
-                    "minute": {"type": "integer"},
-                    "place": {"type": "string"},
-                    "lat": {"type": "number"},
-                    "lon": {"type": "number"},
-                    "timezone": {"type": "number"},
-                    "horary_number": {"type": "integer", "description": "Optional KP Prashna number 1-249"},
-                },
-                "required": [],
-            },
-        },
-    },
 ]
+
+# The app's own feature engines (dasha, nakshatra, KP, gochar, panchang,
+# vastu), defined beside their executors so the two cannot drift apart.
+ASTRO_TOOLS.extend(feature_tools.FEATURE_TOOLS)
 
 
 
@@ -869,6 +786,97 @@ def _resolve_birth_location_and_tz(
     return place_str, lat_val, lon_val, float(tz_res.offset_hours)
 
 
+#: How much of each Siddh Sutra list rides along with every chart. The chart is
+#: attached to the system prompt of every chart question, so the full canon
+#: (11,000+ characters) would spend most of the free tier's minute on it.
+#: The rest stays reachable through search_vedic_rules_tool.
+_SUTRA_LIMITS = {"sutras": 8, "medical_yogas": 3, "remedies": 4, "astro_vastu": 3}
+
+
+def _compact_sutras(siddh: Any) -> dict[str, Any] | None:
+    """The chart's Siddh Sutras as short "title: rule (ref)" lines."""
+    if not siddh:
+        return None
+    data = siddh.model_dump() if hasattr(siddh, "model_dump") else dict(siddh)
+    out: dict[str, Any] = {}
+    for key, limit in _SUTRA_LIMITS.items():
+        items = [i for i in (data.get(key) or []) if isinstance(i, dict)]
+        if items:
+            out[key] = [
+                f"{i.get('title', '')}: {i.get('description', '')} ({i.get('rule_ref', '')})".strip()
+                for i in items[:limit]
+            ]
+    check = data.get("birth_time_sun_check")
+    if isinstance(check, dict) and check:
+        out["birth_time_sun_check"] = check.get("verdict") or check.get("message") or check
+    return out or None
+
+
+def _compact_jaimini(jm: dict[str, Any]) -> dict[str, Any]:
+    """Chara karakas and the running Chara dasha, not the full 120-year tables."""
+    out: dict[str, Any] = {}
+    karakas = jm.get("chara_karakas") or {}
+    if isinstance(karakas, dict):
+        out["karakas"] = {
+            code: f"{k.get('planet')} ({k.get('karaka_name')}, {k.get('sign')})"
+            for code, k in karakas.items()
+            if isinstance(k, dict)
+        }
+    chara = jm.get("chara_dasha") or {}
+    periods = chara.get("periods") if isinstance(chara, dict) else None
+    for p in periods or []:
+        if isinstance(p, dict) and p.get("is_current"):
+            out["chara_dasha_now"] = {
+                k: p.get(k) for k in ("sign", "sign_local", "start", "end") if p.get(k) is not None
+            }
+            break
+    return out
+
+
+#: Feature tools whose arguments can be read from the saved birth details and
+#: the question, so they are computed before the model is called. A tool round
+#: is a second request inside the same minute; on the free tier the two
+#: together ran past 8,000 tokens and the reply fell back to the local engine.
+_PRECOMPUTED_FEATURE_TOOLS = (
+    "dasha_periods_tool",
+    "nakshatra_rashi_tool",
+    "calculate_gochar_tool",
+    "calculate_kp_tool",
+    "calculate_panchang_muhurat_tool",
+)
+
+#: What one request may carry, in characters, before the reply's max_tokens.
+#: Measured on gpt-oss: ~5.8 characters a token over Bengali JSON and prompt;
+#: 5 leaves a margin. (8,000 - MAX_REPLY_TOKENS) tokens is the room.
+_PROMPT_BUDGET_CHARS = (8000 - MAX_REPLY_TOKENS) * 5
+
+#: Room kept for the one tool result a round brings back.
+_TOOL_RESULT_RESERVE_CHARS = 4000
+
+#: What goes first when a request would not fit, least needed first.
+_CHART_TRIM_ORDER = ("siddh_sutras", "live_lagna_gochar", "pre_rag", "jaimini", "dashas_timeline", "ashtakavarga_sav")
+
+#: Tools forced on the first round when offered, in priority order.
+_FORCED_FIRST_TOOLS = ("calculate_vastu_tool", "calculate_panchang_muhurat_tool", "calculate_kp_tool")
+
+
+_INTERNAL_REF = re.compile(r"\s*【[^】]*】|\s*\[(?:source:\s*)?[a-z_]+_tool\]|`?\b[a-z_]+_tool\b`?", re.IGNORECASE)
+
+
+def _scrub_internal(text: str) -> str:
+    """Tool names and 【…】 citation marks the model sometimes copies into a reply."""
+    if "_tool" not in text and "【" not in text:
+        return text
+    return re.sub(r"(?<=\S) {2,}", " ", _INTERNAL_REF.sub("", text))
+
+
+def _tool_choice(tools: list[dict[str, Any]], force: str | None) -> Any:
+    """``auto``, or one named tool when it is among those offered."""
+    if force and any(t.get("function", {}).get("name") == force for t in tools):
+        return {"type": "function", "function": {"name": force}}
+    return "auto"
+
+
 async def _execute_local_tool(
     func_name: str,
     arguments: dict[str, Any],
@@ -1004,11 +1012,7 @@ async def _execute_local_tool(
                     if resp.remedies
                     else None
                 ),
-                "siddh_sutras": (
-                    resp.siddh_sutras.model_dump()
-                    if getattr(resp, "siddh_sutras", None)
-                    else None
-                ),
+                "siddh_sutras": _compact_sutras(getattr(resp, "siddh_sutras", None)),
             }
             if getattr(resp, "dashas_grid", None):
                 dasha_cards = resp.dashas_grid
@@ -1036,24 +1040,12 @@ async def _execute_local_tool(
                     "strongest_houses": ranked_h[:3],
                     "weakest_houses": ranked_h[-3:],
                 }
-            house_rows = [r for r in (resp.houses_table or []) if str(r.name).lower().startswith("house ")]
-            if house_rows:
-                summary["kp_cusps_sublords"] = [
-                    {
-                        "cusp": r.name,
-                        "sign": _sign_name(r.sign, language) or r.sign,
-                        "star_lord": _named(r.nakshatra_lord, language),
-                        "sub_lord": _named(r.sub_lord, language),
-                    }
-                    for r in house_rows[:12]
-                ]
+            # KP cusps and sub-lords are left to calculate_kp_tool: KP uses the
+            # Krishnamurti ayanamsa, and a Lahiri copy here could name a
+            # different sub-lord for the same cusp.
             if getattr(resp, "jaimini_summary", None):
                 jm = resp.jaimini_summary
-                summary["jaimini"] = {
-                    k: jm[k]
-                    for k in ("atmakaraka", "amatyakaraka", "darakaraka", "chara_karakas", "chara_dasha", "yogini_dasha")
-                    if k in jm
-                }
+                summary["jaimini"] = _compact_jaimini(jm)
             try:
                 from app.services.astrology.gochar import positions_at
                 from app.services.astrology.siddh_sutras import evaluate_lagna_gochar_overlays
@@ -1071,8 +1063,8 @@ async def _execute_local_tool(
                         {k: ov[k] for k in ("transit_planet", "natal_planet", "relation", "effect")}
                         for ov in live_overlays["all_overlays"]
                         if ov["strength"] == "strong"
-                    ],
-                    "event_triggers": live_overlays["event_triggers"],
+                    ][:8],
+                    "event_triggers": live_overlays["event_triggers"][:4],
                 }
             except Exception:
                 pass
@@ -1561,303 +1553,6 @@ async def _execute_local_tool(
             })
             return json.dumps(out, ensure_ascii=False), tool_citations
 
-        elif func_name == "calculate_gochar_tool":
-            from app.schemas.astrology import GocharCalculateRequest
-            from app.services.astrology.gochar import calculate_gochar_report, calculate_live_gochar
-
-            bd = user_birth_details or {}
-            rashi_arg = arguments.get("rashi")
-            day = arguments.get("day") or bd.get("day")
-            month = arguments.get("month") or bd.get("month")
-            year = arguments.get("year") or bd.get("year")
-            if day and month and year and not rashi_arg:
-                d_i, m_i, y_i = int(day), int(month), int(year)
-                h_i = int(arguments.get("hour") if arguments.get("hour") is not None else bd.get("hour", 12))
-                min_i = int(arguments.get("minute") if arguments.get("minute") is not None else bd.get("minute", 0))
-                place_str, lat_val, lon_val, tz_val = _resolve_birth_location_and_tz(
-                    arguments.get("place") or bd.get("place"),
-                    arguments.get("lat") if arguments.get("lat") is not None else bd.get("lat"),
-                    arguments.get("lon") if arguments.get("lon") is not None else bd.get("lon"),
-                    arguments.get("timezone") if arguments.get("timezone") is not None else bd.get("timezone"),
-                    day=d_i, month=m_i, year=y_i, hour=h_i, minute=min_i,
-                )
-                g_req = GocharCalculateRequest(
-                    name=bd.get("name") or "User", gender=bd.get("gender") or "male",
-                    day=d_i, month=m_i, year=y_i, hour=h_i, minute=min_i,
-                    latitude=lat_val, longitude=lon_val, timezone=tz_val, place=place_str,
-                    transit_date=arguments.get("transit_date"), ingress_days=180, language=norm_lang,
-                )
-                g_res = calculate_gochar_report(g_req)
-                out = {
-                    "mode": "natal_personalized",
-                    "local_at": g_res.local_at,
-                    "natal_asc": _narrative(g_res.natal_asc_name, g_res.natal_asc_name_bn, g_res.natal_asc_name_hi, norm_lang),
-                    "natal_moon": _narrative(g_res.natal_moon_name, g_res.natal_moon_name_bn, g_res.natal_moon_name_hi, norm_lang),
-                    "overall_score": g_res.overall_score,
-                    "counts": {"favourable": g_res.favourable_count, "obstructed": g_res.obstructed_count, "unfavourable": g_res.unfavourable_count},
-                    "sarvashtakavarga": g_res.sarvashtakavarga,
-                    "saturn_status": g_res.saturn_status.model_dump() if g_res.saturn_status else None,
-                    "saturn_periods": {k: [s.model_dump() for s in v[:4]] for k, v in (g_res.saturn_periods or {}).items()},
-                    "tara_bala": g_res.tara_bala.model_dump() if g_res.tara_bala else None,
-                    "dasha_gochar_synergy": g_res.dasha_gochar_synergy.model_dump() if g_res.dasha_gochar_synergy else None,
-                    "planets": [
-                        {
-                            "name": _narrative(p.name, p.name_bn, p.name_hi, norm_lang),
-                            "sign": _narrative(p.sign, p.sign_bn, p.sign_hi, norm_lang),
-                            "house_from_moon": p.house_from_moon,
-                            "house_from_lagna": p.house_from_lagna,
-                            "result": p.result,
-                            "vedha_by": p.vedha_by_local or p.vedha_by,
-                            "bav_bindus": p.bav_bindus,
-                            "retro": p.is_retrograde,
-                            "combust": getattr(p, "is_combust", False),
-                        }
-                        for p in g_res.planets
-                    ],
-                    "ingresses": [
-                        {
-                            "planet": _narrative(i.planet, i.planet_bn, i.planet_hi, norm_lang),
-                            "to_sign": _narrative(i.to_sign_name, i.to_sign_bn, i.to_sign_hi, norm_lang),
-                            "date": i.local_date,
-                            "murti": _narrative(i.murti, i.murti_bn, i.murti_hi, norm_lang),
-                        }
-                        for i in (g_res.ingresses or [])[:8]
-                    ],
-                    "event_triggers": [e.model_dump() for e in (g_res.event_triggers or [])[:6]],
-                    "bnn_insights": [b.model_dump() for b in (g_res.bnn_insights or [])[:4]],
-                    "remedies": [r.model_dump() for r in (g_res.remedies or [])[:5]],
-                    "summary": _narrative(g_res.summary_en, g_res.summary_bn, g_res.summary_hi, norm_lang),
-                }
-                snippet_txt = out["summary"][:180]
-            else:
-                live = calculate_live_gochar(
-                    transit_date=arguments.get("transit_date"),
-                    rashi=int(rashi_arg) if rashi_arg is not None else None,
-                    birth_nakshatra=int(arguments["birth_nakshatra"]) if arguments.get("birth_nakshatra") is not None else None,
-                    language=norm_lang,
-                )
-                out = {
-                    "mode": "live_sky",
-                    "local_at": live.local_at,
-                    "saturn_status": live.saturn_status.model_dump() if live.saturn_status else None,
-                    "saturn_periods": {k: [s.model_dump() for s in v[:4]] for k, v in (live.saturn_periods or {}).items()},
-                    "tara_bala": live.tara_bala.model_dump() if live.tara_bala else None,
-                    "planets": [
-                        {
-                            "name": _narrative(p.name, p.name_bn, p.name_hi, norm_lang),
-                            "sign": _narrative(p.sign, p.sign_bn, p.sign_hi, norm_lang),
-                            "dms": p.dms_in_sign,
-                            "nakshatra": p.nakshatra,
-                            "retro": p.is_retrograde,
-                            "combust": p.is_combust,
-                            "house_from_rashi": p.house_from_rashi,
-                            "result": p.result,
-                            "vedha_by": p.vedha_by_local or p.vedha_by,
-                            "murti": _narrative(p.murti, p.murti_bn, p.murti_hi, norm_lang),
-                        }
-                        for p in live.planets
-                    ],
-                    "ingresses": [
-                        {
-                            "planet": _narrative(i.planet, i.planet_bn, i.planet_hi, norm_lang),
-                            "to_sign": _narrative(i.to_sign_name, i.to_sign_bn, i.to_sign_hi, norm_lang),
-                            "date": i.local_date,
-                        }
-                        for i in (live.ingresses or [])[:8]
-                    ],
-                    "remedies": [r.model_dump() for r in (live.remedies or [])[:5]],
-                }
-                snippet_txt = f"Gochar @ {live.local_at}: {len(live.planets)} planets evaluated"
-            tool_citations.append({
-                "source": _narrative("Gochar & Sade Sati Transit Engine", "গোচর ও সাড়েসাতি বিচার", "गोचर व साढ़ेसाती विचार", norm_lang),
-                "category": "gochar",
-                "snippet": snippet_txt,
-            })
-            return json.dumps(out, ensure_ascii=False), tool_citations
-
-        elif func_name == "calculate_panchang_muhurat_tool":
-            from app.schemas.astrology import MuhuratRequest
-            from app.services.astrology.festival_calculator import calculate_festivals_for_year
-            from app.services.astrology.muhurat_engine import calculate_muhurat_report
-
-            bd = user_birth_details or {}
-            now_ist = datetime.now(timezone(timedelta(hours=5, minutes=30)))
-            target_str = (arguments.get("date") or "").strip() or now_ist.strftime("%Y-%m-%d")
-            try:
-                target_dt = datetime.strptime(target_str, "%Y-%m-%d").date()
-            except ValueError:
-                target_dt = now_ist.date()
-                target_str = target_dt.strftime("%Y-%m-%d")
-            place_str, lat_val, lon_val, tz_val = _resolve_birth_location_and_tz(
-                arguments.get("place") or bd.get("place") or "Kolkata, India",
-                arguments.get("lat") if arguments.get("lat") is not None else bd.get("lat"),
-                arguments.get("lon") if arguments.get("lon") is not None else bd.get("lon"),
-                arguments.get("timezone") if arguments.get("timezone") is not None else bd.get("timezone", 5.5),
-                day=target_dt.day, month=target_dt.month, year=target_dt.year, hour=6, minute=0,
-            )
-            m_req = MuhuratRequest(date=target_str, latitude=lat_val, longitude=lon_val, timezone=tz_val, language=norm_lang)
-            m_res = calculate_muhurat_report(m_req)
-            f_query = str(arguments.get("festival_query") or "").strip().lower()
-            festivals = calculate_festivals_for_year(
-                target_dt.year, ref_date=target_dt, latitude=lat_val, longitude=lon_val, include_minor=True
-            )
-            matched_fests = []
-            for f in festivals:
-                f_date_str = str(f.date)
-                f_names = f.name if isinstance(f.name, dict) else {"en": str(f.name)}
-                f_name_loc = f_names.get(norm_lang) or f_names.get("en") or ""
-                title_blob = f"{f_names.get('en', '')} {f_names.get('bn', '')} {f_names.get('hi', '')} {f.category}".lower()
-                f_parana = f.parana.get(norm_lang) or f.parana.get("en") or "" if isinstance(f.parana, dict) else ""
-                f_muhurat = f.muhurat.get(norm_lang) or f.muhurat.get("en") or "" if isinstance(f.muhurat, dict) else ""
-                if (f_query and any(tok in title_blob for tok in f_query.split())) or (not f_query and f_date_str >= target_str):
-                    matched_fests.append({"name": f_name_loc, "date": f_date_str, "category": f.category, "parana_or_muhurat": f_parana or f_muhurat})
-            out = {
-                "date": m_res.date,
-                "place": place_str,
-                "sunrise": m_res.sunrise,
-                "sunset": m_res.sunset,
-                "solar_noon": m_res.solar_noon,
-                "panchang": m_res.panchang_summary,
-                "abhijit": m_res.abhijit.model_dump(),
-                "brahma_muhurat": m_res.brahma_muhurat.model_dump(),
-                "amrit_kaal": m_res.amrit_kaal.model_dump() if m_res.amrit_kaal else None,
-                "rahu_kaal": m_res.rahu_kaal.model_dump(),
-                "yamaganda": m_res.yamaganda.model_dump(),
-                "gulika_kaal": m_res.gulika_kaal.model_dump(),
-                "good_choghadiyas": [
-                    {
-                        "name": (c.name_translations.get(norm_lang) if isinstance(c.name_translations, dict) else None) or c.name,
-                        "time": f"{c.start_time}-{c.end_time}",
-                        "quality": c.quality,
-                    }
-                    for c in (m_res.choghadiyas or [])
-                    if c.quality in ("super_auspicious", "auspicious")
-                ][:8],
-                "milestones": [
-                    {
-                        "name": (m.name.get(norm_lang) if isinstance(m.name, dict) else str(m.name)) or "",
-                        "compatibility": m.today_compatibility,
-                        "reason": (m.today_reason.get(norm_lang) if isinstance(m.today_reason, dict) else str(m.today_reason)) or "",
-                    }
-                    for m in (m_res.milestone_muhurats or [])[:5]
-                ],
-                "festivals_and_vrats": matched_fests[:8],
-            }
-            tool_citations.append({
-                "source": _narrative("Drik Panchang, Muhurat & Festival Engine", "দৃক্‌পঞ্চাঙ্গ, মুহূর্ত ও উৎসব গণনা", "दृक पंचांग, मुहूर्त व पर्व गणना", norm_lang),
-                "category": "panchang",
-                "snippet": f"{m_res.date} | Sunrise {m_res.sunrise}, Sunset {m_res.sunset}, Abhijit {m_res.abhijit.start_time}-{m_res.abhijit.end_time}",
-            })
-            return json.dumps(out, ensure_ascii=False), tool_citations
-
-        elif func_name == "calculate_vastu_tool":
-            from app.services.astrology import vastu_audit, vastu_engine, vastu_mandala, vastu_zone_effects
-
-            out: dict[str, Any] = {}
-            if arguments.get("degree") is not None:
-                pada = vastu_audit.resolve_pada(float(arguments["degree"]), norm_lang)
-                out["entrance_pada"] = pada.model_dump()
-            if arguments.get("length") and arguments.get("width"):
-                ayadi = vastu_engine.calculate_ayadi_shadvarga(
-                    float(arguments["length"]),
-                    float(arguments["width"]),
-                    str(arguments.get("unit") or "feet"),
-                    norm_lang,
-                    int(arguments["owner_nakshatra"]) if arguments.get("owner_nakshatra") is not None else None,
-                )
-                out["ayadi_shadvarga"] = ayadi.model_dump()
-            z_raw = str(arguments.get("zone") or "").strip().upper()
-            r_raw = str(arguments.get("room") or "").strip().lower()
-            if z_raw:
-                zones_map = {z.zone_code: z.model_dump() for z in vastu_audit.all_zones(norm_lang)}
-                if z_raw in zones_map:
-                    out["zone_info"] = zones_map[z_raw]
-                devtas = [d.model_dump() for d in vastu_mandala.get_devtas_mandala(norm_lang) if str(d.zone).upper() == z_raw]
-                if devtas:
-                    out["devtas_in_zone"] = devtas[:6]
-            if r_raw:
-                room_tbl = vastu_zone_effects.ZONE_EFFECTS.get(r_raw)
-                if room_tbl:
-                    li = 1 if norm_lang == "bn" else 2 if norm_lang == "hi" else 0
-                    if z_raw and z_raw in room_tbl:
-                        v_code, *texts = room_tbl[z_raw]
-                        out["room_zone_effect"] = {"room": r_raw, "zone": z_raw, "verdict": v_code, "effect": texts[li]}
-                    else:
-                        out["recommended_zones_for_room"] = [
-                            {"zone": zc, "verdict": cell[0], "effect": cell[1 + li]}
-                            for zc, cell in room_tbl.items()
-                            if cell[0] in ("best", "good")
-                        ][:5]
-                        out["avoid_zones_for_room"] = [
-                            {"zone": zc, "effect": cell[1 + li]}
-                            for zc, cell in room_tbl.items()
-                            if cell[0] == "avoid"
-                        ][:4]
-            if not out:
-                out["zones_overview"] = [
-                    {"code": z.zone_code, "name": z.zone_name, "element": z.element, "life_aspect": z.life_aspect}
-                    for z in vastu_audit.all_zones(norm_lang)
-                ]
-            tool_citations.append({
-                "source": _narrative("MahaVastu, 45 Devtas & Ayadi Shadvarga Engine", "মহাবাস্তু, ৪৫ দেবতা ও আয়াদি ষড়বর্গ ইঞ্জিন", "महावास्तु, 45 देवता व अयादि षड्वर्ग इंजन", norm_lang),
-                "category": "vastu",
-                "snippet": json.dumps({k: v for k, v in list(out.items())[:2]}, ensure_ascii=False)[:180],
-            })
-            return json.dumps(out, ensure_ascii=False), tool_citations
-
-        elif func_name == "calculate_kp_tool":
-            from app.schemas.astrology import KPCalculateRequest
-            from app.services.astrology.kp_calculator import calculate_kp
-
-            bd = user_birth_details or {}
-            day = int(arguments.get("day") or bd.get("day") or 0)
-            month = int(arguments.get("month") or bd.get("month") or 0)
-            year = int(arguments.get("year") or bd.get("year") or 0)
-            if not (day and month and year):
-                return json.dumps({"status": "missing_birth_details", "needed": ["day", "month", "year"]}), tool_citations
-            hour = int(arguments.get("hour") if arguments.get("hour") is not None else bd.get("hour", 12))
-            minute = int(arguments.get("minute") if arguments.get("minute") is not None else bd.get("minute", 0))
-            place_str, lat_val, lon_val, tz_val = _resolve_birth_location_and_tz(
-                arguments.get("place") or bd.get("place"),
-                arguments.get("lat") if arguments.get("lat") is not None else bd.get("lat"),
-                arguments.get("lon") if arguments.get("lon") is not None else bd.get("lon"),
-                arguments.get("timezone") if arguments.get("timezone") is not None else bd.get("timezone"),
-                day=day, month=month, year=year, hour=hour, minute=minute,
-            )
-            kp_req = KPCalculateRequest(
-                name=arguments.get("name") or bd.get("name") or "User",
-                gender=bd.get("gender") or "male",
-                day=day, month=month, year=year, hour=hour, minute=minute, period="24H",
-                place=place_str, latitude=lat_val, longitude=lon_val, timezone=tz_val,
-                horary_number=int(arguments["horary_number"]) if arguments.get("horary_number") is not None else None,
-                language=norm_lang,
-            )
-            kp_res = calculate_kp(kp_req, include_kp_extensions=True)
-            out = {
-                "birth": f"{kp_res.birth_date_formatted} {kp_res.birth_time_formatted} ({kp_res.birth_place})",
-                "ruling_planets_dob": kp_res.ruling_planets_dob.model_dump() if kp_res.ruling_planets_dob else None,
-                "ruling_planets_casting": kp_res.ruling_planets_casting.model_dump() if kp_res.ruling_planets_casting else None,
-                "cusps": [
-                    {"cusp": c.cusp, "sign": _sign_name(c.sign, language) or c.sign, "deg": c.degree_formatted, "star_lord": _named(c.star_lord, language), "sub_lord": _named(c.sub_lord, language)}
-                    for c in (kp_res.cusps or [])[:12]
-                ],
-                "planets": [
-                    {"name": _named(p.name, language), "sign": _sign_name(p.sign, language) or p.sign, "star_lord": _named(p.star_lord, language), "sub_lord": _named(p.sub_lord, language)}
-                    for p in (kp_res.planets or [])[:9]
-                ],
-                "untenanted_planets": [_named(p, language) for p in (kp_res.untenanted_planets or [])],
-                "current_running_dasha": kp_res.current_running_dasha.model_dump() if kp_res.current_running_dasha else None,
-                "badhaka_maraka": kp_res.badhaka_maraka.model_dump() if kp_res.badhaka_maraka else None,
-                "planet_significators": [s.model_dump() for s in (kp_res.planet_significators or [])[:9]],
-                "house_significators": [h.model_dump() for h in (kp_res.house_significators or [])[:12]],
-                "life_events": [e.model_dump() for e in (kp_res.life_events or [])[:5]],
-            }
-            tool_citations.append({
-                "source": _narrative("KP Placidus & 4-Fold Significator Engine", "কেপি (KP) প্লাসিডাস ও সাব-লর্ড বিচার", "केपी (KP) प्लैसिडस व सब-लॉर्ड विचार", norm_lang),
-                "category": "kp",
-                "snippet": f"KP Cusps 1-12 calculated; Untenanted: {', '.join(kp_res.untenanted_planets or []) or 'None'}",
-            })
-            return json.dumps(out, ensure_ascii=False), tool_citations
 
     except Exception as e:
         return json.dumps({"error": f"Tool execution failed: {str(e)}"}), tool_citations
@@ -2034,6 +1729,7 @@ async def _local_astrological_fallback(
                 year=f_year,
                 hour=f_hour,
                 minute=f_min,
+                period="24H",  # stored hours are 0-23; the schema default is "PM"
                 latitude=f_lat,
                 longitude=f_lon,
                 timezone=f_tz,
@@ -2539,6 +2235,7 @@ async def _prepare(
     # Inject birth details into system context if available
     birth_context = ""
     chart_block = ""
+    chart_data: dict[str, Any] | None = None
     lal_kitab_block = ""
     lk_report_dict: dict[str, Any] | None = None
     wants_lal_kitab = router.needs_lal_kitab(resolved_query)
@@ -2594,6 +2291,10 @@ async def _prepare(
                 "calculate_kundli_tool", user_birth_details, preferred_language, user_id
             )
             chart_block = f"\n[THIS USER'S CHART, already calculated]:\n{chart_json}\n"
+            try:
+                chart_data = json.loads(chart_json)
+            except ValueError:
+                chart_data = None
             for c in chart_cites:
                 citations_map[c["source"]] = c
             tools_called.append("calculate_kundli_tool")
@@ -2607,7 +2308,7 @@ async def _prepare(
             if lal_kitab_block
             else (
                 "The chart above is already computed from the user's Kundli. Answer specifically using "
-                "those exact house placements, signs, D9 Navamsa, SAV bindus, KP Cuspal Sub-Lords, and "
+                "those exact house placements, signs, D9 Navamsa, SAV bindus, and "
                 "dated Dasha/Antardasha windows (never give vague textbook generalizations when dates or houses exist above). "
                 "Do not invoke calculate_kundli_tool.\n"
             )
@@ -2670,7 +2371,52 @@ async def _prepare(
             for t in chosen_tools
             if t.get("function", {}).get("name") != "calculate_kundli_tool"
         ]
-    base_prompt = ASTROLOGER_SYSTEM_PROMPT if (chosen_tools or chart_block or lal_kitab_block) else CONVERSATIONAL_PROMPT
+
+    # Feature tools that need nothing but the saved birth details are run here,
+    # like the chart above. Left to the model, it answered "the pratyantar
+    # dates are not available" rather than calling the dasha tool it had been
+    # offered; computed up front, the dates are simply in front of it.
+    feature_block = ""
+    chosen_names = [t.get("function", {}).get("name") for t in chosen_tools]
+    asks_a_date = bool(re.search(r"\b(19|20)\d{2}\b|\d{1,2}[/-]\d{1,2}", resolved_query))
+    for name in [n for n in chosen_names if n in _PRECOMPUTED_FEATURE_TOOLS][:2]:
+        pre_args: dict[str, Any] = {}
+        if name == "calculate_panchang_muhurat_tool":
+            if asks_a_date:
+                continue  # the model reads the date from the question
+            pre_args = {"festival_query": resolved_query}
+        elif name == "calculate_kp_tool":
+            horary = re.search(r"\b([1-9]\d?|1\d\d|2[0-4]\d)\b", resolved_query)
+            if horary and re.search(r"horary|prashna|প্রশ্ন|প্রশ্ণ|प्रश्न", resolved_query, re.IGNORECASE):
+                pre_args = {"horary_number": int(horary.group(1))}
+        elif not user_birth_details:
+            continue
+        try:
+            res_json, res_cites = await feature_tools.execute(name, pre_args, preferred_language, user_birth_details)
+        except Exception as exc:  # noqa: BLE001 - the model can still call it
+            logger.warning("Could not precompute {}: {}", name, exc)
+            continue
+        if res_json.startswith('{"error"'):
+            continue
+        feature_block += f"\n[{name} RESULT, already calculated]:\n{res_json}\n"
+        tools_called.append(name)
+        for c in res_cites:
+            citations_map[c["source"]] = c
+        # Gochar for another date still needs the tool; everything else is answered.
+        if not (name == "calculate_gochar_tool" and asks_a_date):
+            chosen_tools = [t for t in chosen_tools if t.get("function", {}).get("name") != name]
+    if feature_block:
+        birth_context = (birth_context or "") + feature_block
+
+    # Questions whose answer depends on arguments only the model can read from
+    # the question (a room and a zone, a festival, a KP topic) get that tool
+    # forced on the first round. Answering a vastu placement from retrieved
+    # prose instead produced "move the kitchen to the North-West" — the
+    # opposite of the app's own compass.
+    chosen_names = [t.get("function", {}).get("name") for t in chosen_tools]
+    force_tool = next((n for n in _FORCED_FIRST_TOOLS if n in chosen_names), None)
+
+    base_prompt = ASTROLOGER_SYSTEM_PROMPT if (chosen_tools or chart_block or lal_kitab_block or feature_block) else CONVERSATIONAL_PROMPT
 
     # If the astrologer system prompt is active (an astrological inquiry, not casual greetings),
     # ensure chosen_tools is never empty. If tools were empty, the model reading
@@ -2762,6 +2508,43 @@ async def _prepare(
         except Exception as exc:  # noqa: BLE001
             logger.debug("Pre-RAG lookup skipped: {}", exc)
 
+    # Fit the request inside the free tier's minute. Groq counts max_tokens
+    # against the 8,000 a minute too, so the prompt, the tool schemas and a
+    # tool result must share what the reply leaves. A Bengali chart plus a
+    # dasha result plus the panchang came to 8,232 and was refused outright.
+    if chart_data:
+        drop: list[str] = []
+        if "dasha_periods_tool" in tools_called:
+            drop.append("dashas_timeline")  # the dasha tool's result has it, with pratyantars
+        if "calculate_gochar_tool" in tools_called:
+            drop.append("live_lagna_gochar")
+        fixed = (
+            len(base_prompt) + len(temporal_context) + len(memory_context) + len(custom_rules_context)
+            + len(lang_instruction) + len(json.dumps(chosen_tools, ensure_ascii=False))
+            + sum(len(m.get("content") or "") for m in messages[-MAX_HISTORY_MESSAGES:])
+        )  # fmt: skip
+        reserve = _TOOL_RESULT_RESERVE_CHARS if chosen_tools else 0
+
+        def _size() -> int:
+            return fixed + len(birth_context) + len(pre_rag_context) + reserve
+
+        for section in (None, *_CHART_TRIM_ORDER):
+            if section == "pre_rag":
+                if _size() > _PROMPT_BUDGET_CHARS:
+                    pre_rag_context = ""
+                continue
+            if section:
+                if _size() <= _PROMPT_BUDGET_CHARS:
+                    break
+                drop.append(section)
+            if drop:
+                slim = {k: v for k, v in chart_data.items() if k not in drop}
+                new_block = f"\n[THIS USER'S CHART, already calculated]:\n{json.dumps(slim, ensure_ascii=False)}\n"
+                birth_context = birth_context.replace(chart_block, new_block)
+                chart_block = new_block
+        if _size() > _PROMPT_BUDGET_CHARS:
+            logger.warning("AI prompt still ~{} chars after trimming", _size())
+
     full_system_prompt = (
         base_prompt
         + temporal_context
@@ -2818,6 +2601,7 @@ async def _prepare(
         # every round, so offering all seven to answer "নমস্কার" cost 1,100
         # tokens of the minute's 8,000 for nothing.
         "tools": chosen_tools,
+        "force_tool": force_tool,
         "model": settings.GROQ_DEFAULT_MODEL or "openai/gpt-oss-120b",
         "headers": headers,
         "tools_called": tools_called,
@@ -2864,12 +2648,13 @@ async def generate_astrology_response(
     user_birth_details = prepared["user_birth_details"]
     user_id = prepared["user_id"]
     tools = prepared["tools"]
+    force_tool = prepared.get("force_tool")
 
     async with httpx.AsyncClient(timeout=45.0) as client:
         payload = {
             "model": model_to_use,
             "messages": api_messages,
-            **({"tools": tools, "tool_choice": "auto"} if tools else {}),
+            **({"tools": tools, "tool_choice": _tool_choice(tools, force_tool)} if tools else {}),
             "temperature": 0.3,
             "max_tokens": MAX_REPLY_TOKENS,
             **_reasoning(model_to_use),
@@ -3013,7 +2798,7 @@ async def generate_astrology_response(
         else:
             clean_lines.append(line)
 
-    final_content = "\n".join(clean_lines).strip()
+    final_content = _scrub_internal("\n".join(clean_lines).strip())
 
     # [REMEMBER: …] is an instruction to us, never something a reader sees.
     # Writing facts this way costs nothing: they come back inside the reply the
@@ -3097,6 +2882,12 @@ _TOOL_STATUS: dict[str, dict[str, str]] = {
         "bn": "ট্যারো কার্ডের শাস্ত্রীয় ও ক্যানন অর্থ দেখছি…",
         "hi": "टैरो कार्ड का कैनन व अर्थ देख रहा हूँ…",
     },
+    "calculate_lal_kitab_tool": {
+        "en": "Reading your Lal Kitab chart…",
+        "bn": "আপনার লাল কিতাব ছক দেখছি…",
+        "hi": "आपकी लाल किताब कुंडली देख रहा हूँ…",
+    },
+    **feature_tools.STATUS,
 }
 
 _WAIT_STATUS = {
@@ -3268,6 +3059,7 @@ async def stream_astrology_response(
     remembered = prepared["remembered"]
     language = prepared["language"]
     tools = prepared["tools"]
+    force_tool = prepared.get("force_tool")
 
     shield = ai_memory.TagShield()
     lang_guard = _StreamLanguageGuard(language)
@@ -3277,11 +3069,15 @@ async def stream_astrology_response(
 
     try:
         async with httpx.AsyncClient(timeout=90.0) as client:
-            for _ in range(MAX_TOOL_ROUNDS):
+            for round_no in range(MAX_TOOL_ROUNDS):
                 payload = {
                     "model": model,
                     "messages": api_messages,
-                    **({"tools": tools, "tool_choice": "auto"} if tools else {}),
+                    **(
+                        {"tools": tools, "tool_choice": _tool_choice(tools, force_tool if round_no == 0 else None)}
+                        if tools
+                        else {}
+                    ),
                     "temperature": 0.3,
                     "max_tokens": MAX_REPLY_TOKENS,
                     "stream": True,
@@ -3492,6 +3288,12 @@ async def stream_astrology_response(
     final_content, new_facts = ai_memory.extract("\n".join(clean_lines).strip())
     if user_id and new_facts:
         await ai_memory.save(user_id, ai_memory.merge(remembered, new_facts))
+
+    # A tool's name slipped into the streamed text is replaced with clean text.
+    scrubbed = _scrub_internal(final_content)
+    if scrubbed != final_content:
+        final_content = scrubbed
+        rewritten_reply = True
 
     if rewritten_reply:
         if lang_guard.suppressed:

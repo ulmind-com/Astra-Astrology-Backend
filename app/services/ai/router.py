@@ -29,7 +29,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.services.ai import product_guide, retrieval
+from app.services.ai import feature_tools, product_guide, retrieval
 
 #: Tools that answer questions about the product rather than the sky.
 GUIDE_TOOLS = ("app_guide_tool",)
@@ -83,32 +83,6 @@ _TRIGGERS: dict[str, tuple[str, ...]] = {
         "লাল", "কিতাব", "বর্ষফল", "মসনুঈ", "পাকা", "ঋণ",
         "लाल", "किताब", "वर्षफल", "टेवा", "मसनूई", "पक्का", "ऋण",
     ),
-    "calculate_gochar_tool": (
-        "gochar", "transit", "transits", "sade", "sati", "sadesati", "dhaiya", "kantaka", "ashtama",
-        "saturn", "jupiter", "rahu", "ketu",
-        "গোচর", "সাড়ে", "সাতি", "ঢাইয়া", "শনি", "বৃহস্পতি",
-        "गोचर", "साढ़ेसाती", "ढैया", "शनि", "गुरु",
-    ),
-    "calculate_panchang_muhurat_tool": (
-        "panchang", "muhurat", "muhurta", "tithi", "ekadashi", "pradosh", "purnima", "amavasya",
-        "festival", "festivals", "vrat", "parana", "rahu", "abhijit", "brahma", "choghadiya",
-        "vivah", "griha", "pravesh", "vahan", "sankranti",
-        "পঞ্চাঙ্গ", "পঞ্জিকা", "মুহূর্ত", "তিথি", "একাদশী", "প্রদোষ", "পূর্ণিমা", "অমাবস্যা",
-        "উৎসব", "ব্রত", "পারণ", "চৌঘড়িয়া", "অভিজিৎ", "বিবাহ", "গৃহপ্রবেশ",
-        "पंचांग", "मुहूर्त", "तिथि", "एकादशी", "प्रदोष", "पूर्णिमा", "अमावस्या",
-        "त्योहार", "व्रत", "पारण", "चौघड़िया", "अभिजीत",
-    ),
-    "calculate_vastu_tool": (
-        "vastu", "vaastu", "mahavastu", "ayadi", "pada", "compass", "degree",
-        "kitchen", "bedroom", "toilet", "entrance", "brahmasthan", "zone", "direction",
-        "বাস্তু", "মহাবাস্তু", "আয়াদি", "পদ", "কম্পাস", "রান্নাঘর", "শয়নকক্ষ", "প্রবেশদ্বার", "দিক",
-        "वास्तु", "महावास्तु", "अयादि", "पद", "कंपास", "रसोई", "प्रवेशद्वार", "दिशा",
-    ),
-    "calculate_kp_tool": (
-        "kp", "krishnamurti", "cusp", "cusps", "cuspal", "sublord", "significator",
-        "significators", "ruling", "horary",
-        "কেপি", "কাস্প", "সাব-লর্ড", "केपी", "सब-लॉर्ड",
-    ),
 }
 
 
@@ -126,6 +100,13 @@ _CHARTLESS = (
     "vastu", "vaastu", "mahavastu", "ayadi", "direction", "disha", "compass", "kitchen", "entrance",
     "bedroom", "brahmasthan", "pada", "zone",
     "tarot", "arcana", "wands", "cups", "swords", "pentacles",
+    # The day's panchang and the festival calendar read the sky over a place,
+    # not anyone's birth chart.
+    "panchang", "panchangam", "ekadashi", "festival", "festivals", "tithi", "choghadiya",
+    "rahukaal", "parana", "vrat", "amavasya", "purnima",
+    "পঞ্জিকা", "পঞ্চাঙ্গ", "একাদশী", "উৎসব", "তিথি", "চৌঘড়িয়া", "রাহুকাল", "পারণ", "ব্রত",
+    "অমাবস্যা", "পূর্ণিমা", "অভিজিৎ",
+    "पंचांग", "एकादशी", "त्योहार", "तिथि", "चौघड़िया", "राहुकाल", "पारण", "व्रत", "अमावस्या", "पूर्णिमा",
     "হস্তরেখা", "হাতের", "রেখা", "মুখমণ্ডল", "মুখ", "সামুদ্রিক",
     "হৃদয়রেখা", "শিরোরেখা", "আয়ুরেখা", "ভাগ্যরেখা", "নখ", "লুনুলা", "আঙুল", "বলয়", "পর্বত",
     "বাস্তু", "দিক", "কম্পাস", "রান্নাঘর", "প্রবেশদ্বার", "শয়নকক্ষ",
@@ -214,7 +195,12 @@ def select_tool_names(question: str) -> tuple[str, ...]:
     if terms & set(_CHARTLESS) and not (terms & _CHART_WORDS):
         names = [n for n in names if n != "calculate_kundli_tool"]
 
-    for tool, triggers in _TRIGGERS.items():
+    chartless = bool(terms & set(_CHARTLESS)) and not (terms & _CHART_WORDS)
+    for tool, triggers in (*_TRIGGERS.items(), *feature_tools.TRIGGERS.items()):
+        # "pada" is an entrance slot in vastu and a quarter of a nakshatra in
+        # astrology; in a vastu question the birth-chart reading is not wanted.
+        if chartless and tool in feature_tools.CHART_TOOLS:
+            continue
         if terms & set(triggers):
             names.append(tool)
 

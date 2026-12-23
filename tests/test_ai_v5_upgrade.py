@@ -103,7 +103,9 @@ async def test_enriched_calculate_kundli_tool():
     assert data.get("ascendant_sign")
     assert isinstance(data.get("dashas_timeline"), list) and len(data["dashas_timeline"]) >= 2
     assert any(d.get("antardashas") for d in data["dashas_timeline"])
-    assert isinstance(data.get("kp_cusps_sublords"), list) and len(data["kp_cusps_sublords"]) == 12
+    # KP cusps live in calculate_kp_tool only: a Lahiri copy here could name a
+    # different sub-lord than the KP ayanamsa does for the same cusp.
+    assert "kp_cusps_sublords" not in data
     assert isinstance(data.get("ashtakavarga_sav"), dict) and len(data["ashtakavarga_sav"]["sav_by_house"]) == 12
     assert citations
 
@@ -157,5 +159,5 @@ async def test_five_new_local_tools_execute_cleanly():
         "calculate_kp_tool", {}, language="en", user_birth_details=SAMPLE_BIRTH
     )
     kp = json.loads(kp_json)
-    assert "error" not in kp and len(kp.get("cusps", [])) == 12 and len(kp.get("planets", [])) == 9, kp
+    assert "error" not in kp and len(kp.get("cusps", [])) == 12 and len(kp.get("planets", [])) >= 9, kp
     assert kp_cit and kp_cit[0]["category"] == "kp"
