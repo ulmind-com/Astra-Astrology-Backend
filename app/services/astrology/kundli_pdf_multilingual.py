@@ -26,6 +26,7 @@ from app.services.astrology.kundli_royal_theme import (
     compute_royal_cover_metadata,
     render_royal_cover_mupdf,
 )
+from app.services.astrology.north_chart_layout import fit_indic_labels, sign_position
 
 ASSET_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../assets/kundli_template")
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../assets/fonts")
@@ -400,39 +401,10 @@ def _draw_north_indian_chart_on_page(
         width=1.0,
     )
 
-    rashi_coords = {
-        1: (cx, top + ch * 0.43),
-        2: (left + cw * 0.25, top + ch * 0.19),
-        3: (left + cw * 0.17, top + ch * 0.26),
-        4: (left + cw * 0.43, cy),
-        5: (left + cw * 0.17, top + ch * 0.74),
-        6: (left + cw * 0.25, top + ch * 0.81),
-        7: (cx, top + ch * 0.57),
-        8: (left + cw * 0.75, top + ch * 0.81),
-        9: (left + cw * 0.83, top + ch * 0.74),
-        10: (left + cw * 0.57, cy),
-        11: (left + cw * 0.83, top + ch * 0.26),
-        12: (left + cw * 0.75, top + ch * 0.19),
-    }
-
-    planet_boxes = {
-        1: (cx - cw * 0.15, top + ch * 0.13, cw * 0.30, ch * 0.24),
-        2: (left + cw * 0.11, top + ch * 0.02, cw * 0.28, ch * 0.14),
-        3: (left + cw * 0.01, top + ch * 0.14, cw * 0.15, ch * 0.22),
-        4: (left + cw * 0.09, cy - ch * 0.12, cw * 0.28, ch * 0.24),
-        5: (left + cw * 0.01, top + ch * 0.64, cw * 0.15, ch * 0.22),
-        6: (left + cw * 0.11, top + ch * 0.84, cw * 0.28, ch * 0.14),
-        7: (cx - cw * 0.15, top + ch * 0.63, cw * 0.30, ch * 0.24),
-        8: (left + cw * 0.61, top + ch * 0.84, cw * 0.28, ch * 0.14),
-        9: (left + cw * 0.84, top + ch * 0.64, cw * 0.15, ch * 0.22),
-        10: (left + cw * 0.63, cy - ch * 0.12, cw * 0.28, ch * 0.24),
-        11: (left + cw * 0.84, top + ch * 0.14, cw * 0.15, ch * 0.22),
-        12: (left + cw * 0.61, top + ch * 0.02, cw * 0.28, ch * 0.14),
-    }
-
     for h_idx in range(1, 13):
         sign_num = ((asc_sign - 1 + (h_idx - 1)) % 12) + 1
-        rx, ry = rashi_coords[h_idx]
+        sx, sy = sign_position(h_idx, cw, ch)
+        rx, ry = left + sx, bot - sy
         labels.add(
             pymupdf.Rect(rx - 10, ry - 7, rx + 10, ry + 7),
             f"<div style='text-align:center;font-size:7pt;font-weight:700;color:#B45309;line-height:1;'>{sign_num}</div>",
@@ -443,17 +415,25 @@ def _draw_north_indian_chart_on_page(
         else:
             formatted = [_tr_planet(pl, lang, short=True) for pl in raw_plist]
         if formatted:
-            bx, by, bw, bh = planet_boxes[h_idx]
-            spans = []
-            for item in formatted[:4]:
-                is_retro = "(ব)" in item or "(व)" in item
-                clr = "#991B1B" if is_retro else "#2A1510"
-                spans.append(f"<span style='color:{clr};'>{_esc(item)}</span>")
-            joined = " ".join(spans)
-            labels.add(
-                pymupdf.Rect(bx, by, bx + bw, by + bh),
-                f"<div style='text-align:center;font-size:6.8pt;font-weight:700;line-height:1.15;'>{joined}</div>",
+            font, rows = fit_indic_labels(
+                h_idx,
+                pymupdf.Rect(left, top, right, bot),
+                formatted,
+                "hi" if lang == "hi" else "bn",
+                max_font=8.0,
+                sign_font=7.0,
             )
+            for row, rect in rows:
+                spans = []
+                for item in row:
+                    is_retro = "(ব)" in item or "(व)" in item
+                    clr = "#991B1B" if is_retro else "#2A1510"
+                    spans.append(f"<span style='color:{clr};'>{_esc(item)}</span>")
+                labels.add(
+                    rect,
+                    f"<div style='text-align:center;font-size:{font}pt;font-weight:700;"
+                    f"line-height:1.15;white-space:nowrap;'>{' '.join(spans)}</div>",
+                )
     labels.flush()
 
 
