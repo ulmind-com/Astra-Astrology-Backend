@@ -21,6 +21,7 @@ from app.services.astrology.vastu_engine import (
     ROOM_EVALUATION_RULES,
     ZONE_METADATA,
 )
+from app.services.astrology.vastu_entrance_padas import ENTRANCE_PADAS
 from app.services.astrology.vastu_i18n import tr
 from app.services.astrology.vastu_zone_effects import ZONE_EFFECTS
 
@@ -189,15 +190,23 @@ def _zones_for(slug: str, lang: Lang) -> dict[str, dict[str, str]]:
             out[zone] = {"verdict": _verdict_from_score(score), "text": text}
         elif route == "entrance_padas":
             centre, left, right = _PADA_PAIRS[zone]
-            edges_good = int(left["auspicious"]) + int(right["auspicious"])
-            if centre["auspicious"]:
+            rating = {
+                pid: ENTRANCE_PADAS[pid][0]
+                for pid in (centre["pada_id"], left["pada_id"], right["pada_id"])
+            }
+            edges_good = sum(rating[p["pada_id"]] == "positive" for p in (left, right))
+            if rating[centre["pada_id"]] == "positive":
                 verdict: Verdict = "best" if edges_good == 2 else "good"
+            elif rating[centre["pada_id"]] == "neutral":
+                verdict = "neutral"
             else:
                 verdict = "avoid" if edges_good == 0 else "neutral"
+            li = _LANG_INDEX[lang] - 1
+            eff = {p["pada_id"]: ENTRANCE_PADAS[p["pada_id"]][2][li] for p in (centre, left, right)}
             text = (
-                f"{_t('entrance_centre', lang)}{centre['pada_id']}: {tr(centre['effects'], lang)} "
-                f"{_t('entrance_edges', lang)}{left['pada_id']}: {tr(left['effects'], lang)} "
-                f"{right['pada_id']}: {tr(right['effects'], lang)}"
+                f"{_t('entrance_centre', lang)}{centre['pada_id']}: {eff[centre['pada_id']]} "
+                f"{_t('entrance_edges', lang)}{left['pada_id']}: {eff[left['pada_id']]} "
+                f"{right['pada_id']}: {eff[right['pada_id']]}"
             )
             out[zone] = {"verdict": verdict, "text": text}
         else:  # zone_meaning

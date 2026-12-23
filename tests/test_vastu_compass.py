@@ -14,6 +14,15 @@ BENGALI = re.compile(r"[\u0980-\u09FF]")
 DEVANAGARI = re.compile(r"[\u0900-\u0963\u0966-\u097F]")
 
 
+def _assert_lang(text: str, lang: str) -> None:
+    if lang == "en":
+        assert not BENGALI.search(text) and not DEVANAGARI.search(text), text
+    elif lang == "bn":
+        assert BENGALI.search(text) and not DEVANAGARI.search(text), text
+    else:
+        assert DEVANAGARI.search(text) and not BENGALI.search(text), text
+
+
 def test_every_zone_table_covers_all_16_zones_in_three_languages():
     for key, zones in ZONE_EFFECTS.items():
         assert set(zones) == set(vastu_compass.ZONES_16), key
@@ -39,9 +48,11 @@ def test_no_language_leaks_in_any_reading(lang):
     for slug in vastu_compass.CATEGORY_SLUGS:
         data = vastu_compass.category_analysis(slug, lang)
         assert data is not None and len(data["zones"]) == 16
-        texts = [data["name"], data["benefit"], data["remedy"]] + [
-            z["text"] for z in data["zones"]
-        ] + [z["zone_name"] for z in data["zones"]]
+        texts = (
+            [data["name"], data["benefit"], data["remedy"]]
+            + [z["text"] for z in data["zones"]]
+            + [z["zone_name"] for z in data["zones"]]
+        )
         for text in texts:
             for script in other:
                 assert not script.search(text), (lang, slug, text)
@@ -79,3 +90,33 @@ async def test_compass_endpoints(client):
 
     r = await client.get("/api/v1/vastu/compass/categories/spaceship")
     assert r.status_code == 404
+
+
+def test_entrance_padas_follow_the_client_books() -> None:
+    from app.services.astrology.vastu_engine import PADA_DEFINITIONS
+    from app.services.astrology.vastu_entrance_padas import ENTRANCE_PADAS, entrance_details
+
+    assert set(ENTRANCE_PADAS) == {p["pada_id"] for p in PADA_DEFINITIONS}
+    positive = {pid for pid, row in ENTRANCE_PADAS.items() if row[0] == "positive"}
+    # fdce entrance lists: N3 N4 N8, E3 E4, S2 S3 S4, W3 W4 positive; N5 neutral
+    assert positive == {"N3", "N4", "N8", "E3", "E4", "S2", "S3", "S4", "W3", "W4"}
+    assert ENTRANCE_PADAS["N5"][0] == "neutral"
+    # the engine's flag agrees, so the audit and the compass give one verdict
+    for p in PADA_DEFINITIONS:
+        assert p["auspicious"] == (p["pada_id"] in positive), p["pada_id"]
+    for lang in ("en", "bn", "hi"):
+        for pid in ENTRANCE_PADAS:
+            d = entrance_details(pid, lang)
+            assert d is not None
+            text = " ".join(
+                [
+                    str(d["entrance_effect"]),
+                    str(d["entrance_relationships"]),
+                    str(d["colour"]),
+                    *d["entrance_tips"],
+                ]
+            )  # type: ignore[misc]
+            _assert_lang(text, lang)
+    # a tip recommending the West side never lands on a bad West pada
+    assert not entrance_details("W1", "en")["entrance_tips"]  # type: ignore[index]
+    assert entrance_details("S7", "en")["entrance_tips"]  # type: ignore[index]

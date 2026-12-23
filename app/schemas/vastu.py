@@ -15,6 +15,15 @@ class PadaInfo(BaseModel):
     is_auspicious: bool
     life_effects: str
     challenge: str
+    # The client's entrance-pada books (fdce + a0df): verdict, result, relationship effect,
+    # the pada's element kit, and the 120-tips lines that name this entrance.
+    entrance_rating: Literal["positive", "neutral", "negative"] | None = None
+    entrance_effect: str | None = None
+    entrance_relationships: str | None = None
+    element: str | None = None
+    colour: str | None = None
+    metal: str | None = None
+    entrance_tips: list[str] = Field(default_factory=list)
 
 
 class VastuZoneInfo(BaseModel):
