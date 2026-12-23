@@ -18,6 +18,13 @@ from datetime import datetime
 from typing import Any
 
 import pymupdf
+
+from app.services.astrology.north_chart_layout import (
+    fit_indic_labels,
+    fit_labels,
+    sign_position,
+    stack_labels,
+)
 from reportlab.lib import colors
 from reportlab.platypus import Flowable
 
@@ -595,35 +602,6 @@ def _draw_ornate_kundli_mupdf(
         page.insert_image(wm_rect, stream=wm_bytes)
 
     # Render 12 house Rashi numbers & planet names in HarfBuzz layer
-    rashi_coords = {
-        1: (cx, it + ich * 0.42),
-        2: (il + icw * 0.25, it + ich * 0.19),
-        3: (il + icw * 0.17, it + ich * 0.26),
-        4: (il + icw * 0.42, cy),
-        5: (il + icw * 0.17, it + ich * 0.74),
-        6: (il + icw * 0.25, it + ich * 0.81),
-        7: (cx, it + ich * 0.58),
-        8: (il + icw * 0.75, it + ich * 0.81),
-        9: (il + icw * 0.83, it + ich * 0.74),
-        10: (il + icw * 0.58, cy),
-        11: (il + icw * 0.83, it + ich * 0.26),
-        12: (il + icw * 0.75, it + ich * 0.19),
-    }
-    planet_boxes = {
-        1: (cx - icw * 0.15, it + ich * 0.12, icw * 0.30, ich * 0.24),
-        2: (il + icw * 0.11, it + ich * 0.02, icw * 0.28, ich * 0.14),
-        3: (il + icw * 0.01, it + ich * 0.14, icw * 0.15, ich * 0.22),
-        4: (il + icw * 0.09, cy - ich * 0.12, icw * 0.28, ich * 0.24),
-        5: (il + icw * 0.01, it + ich * 0.64, icw * 0.15, ich * 0.22),
-        6: (il + icw * 0.11, it + ich * 0.84, icw * 0.28, ich * 0.14),
-        7: (cx - icw * 0.15, it + ich * 0.64, icw * 0.30, ich * 0.24),
-        8: (il + icw * 0.61, it + ich * 0.84, icw * 0.28, ich * 0.14),
-        9: (il + icw * 0.84, it + ich * 0.64, icw * 0.15, ich * 0.22),
-        10: (il + icw * 0.63, cy - ich * 0.12, icw * 0.28, ich * 0.24),
-        11: (il + icw * 0.84, it + ich * 0.14, icw * 0.15, ich * 0.22),
-        12: (il + icw * 0.61, it + ich * 0.02, icw * 0.28, ich * 0.14),
-    }
-
     short_map = _PLANET_SHORT_BN if lang == "bn" else _PLANET_SHORT_HI
     retro_sfx = "(ব)" if lang == "bn" else "(व)"
 
@@ -633,7 +611,8 @@ def _draw_ornate_kundli_mupdf(
 
     for h_idx in range(1, 13):
         sign_num = ((asc_sign - 1 + (h_idx - 1)) % 12) + 1
-        rx, ry = rashi_coords[h_idx]
+        sx, sy = sign_position(h_idx, icw, ich)
+        rx, ry = il + sx, ib - sy
         s_txt = loc_digits(sign_num, lang)
         st = pymupdf.Story(
             html=f"<div style='text-align:center;font-size:7.6pt;font-weight:700;color:#8B5A00;line-height:1;'>{s_txt}</div>",
@@ -646,21 +625,33 @@ def _draw_ornate_kundli_mupdf(
 
         raw_plist = house_planets.get(h_idx, [])
         if raw_plist:
-            spans = []
-            for pl in raw_plist[:5]:
+            names = []
+            for pl in raw_plist:
                 is_r = "(R)" in pl or "®" in pl
                 base = pl.replace("(R)", "").replace("®", "").split("(")[0].strip()
-                lbl = short_map.get(base, base) + (retro_sfx if is_r else "")
-                clr = "#991B1B" if is_r else "#2A1510"
-                spans.append(f"<span style='color:{clr};'>{html.escape(lbl)}</span>")
-            bx, by, bw, bh = planet_boxes[h_idx]
-            p_st = pymupdf.Story(
-                html=f"<div style='text-align:center;font-size:7.4pt;font-weight:700;line-height:1.18;'>{' '.join(spans)}</div>",
-                user_css=css,
-                archive=archive,
+                names.append(short_map.get(base, base) + (retro_sfx if is_r else ""))
+            font, rows = fit_indic_labels(
+                h_idx,
+                pymupdf.Rect(il, it, ir, ib),
+                names,
+                "hi" if lang == "hi" else "bn",
+                max_font=8.0,
+                sign_font=7.6,
             )
-            p_st.place(pymupdf.Rect(0, 0, bw, bh))
-            p_st.draw(device=dev, matrix=pymupdf.Matrix(1, 0, 0, 1, bx, by))
+            for row, rect in rows:
+                spans = [
+                    f"<span style='color:{'#991B1B' if retro_sfx in lbl else '#2A1510'};'>"
+                    f"{html.escape(lbl)}</span>"
+                    for lbl in row
+                ]
+                p_st = pymupdf.Story(
+                    html=f"<div style='text-align:center;font-size:{font}pt;font-weight:700;"
+                    f"line-height:1.15;white-space:nowrap;'>{' '.join(spans)}</div>",
+                    user_css=css,
+                    archive=archive,
+                )
+                p_st.place(pymupdf.Rect(0, 0, rect.width, rect.height + 6))
+                p_st.draw(device=dev, matrix=pymupdf.Matrix(1, 0, 0, 1, rect.x0, rect.y0))
 
     writer.end_page()
     writer.close()
@@ -1062,47 +1053,35 @@ class RoyalEnglishCoverFlowable(Flowable):
             )
 
         # 12 Houses Rashi Numbers & Planets
-        rashi_coords = {
-            1: (cx, it + ich * 0.42), 2: (il + icw * 0.25, it + ich * 0.19),
-            3: (il + icw * 0.17, it + ich * 0.26), 4: (il + icw * 0.42, ccy),
-            5: (il + icw * 0.17, it + ich * 0.74), 6: (il + icw * 0.25, it + ich * 0.81),
-            7: (cx, it + ich * 0.58), 8: (il + icw * 0.75, it + ich * 0.81),
-            9: (il + icw * 0.83, it + ich * 0.74), 10: (il + icw * 0.58, ccy),
-            11: (il + icw * 0.83, it + ich * 0.26), 12: (il + icw * 0.75, it + ich * 0.19),
-        }
-        planet_centers = {
-            1: (cx, it + ich * 0.24), 2: (il + icw * 0.25, it + ich * 0.09),
-            3: (il + icw * 0.085, it + ich * 0.25), 4: (il + icw * 0.23, ccy),
-            5: (il + icw * 0.085, it + ich * 0.75), 6: (il + icw * 0.25, it + ich * 0.91),
-            7: (cx, it + ich * 0.76), 8: (il + icw * 0.75, it + ich * 0.91),
-            9: (il + icw * 0.915, it + ich * 0.75), 10: (il + icw * 0.77, ccy),
-            11: (il + icw * 0.915, it + ich * 0.25), 12: (il + icw * 0.75, it + ich * 0.09),
-        }
+        def text_width(text: str, size: float) -> float:
+            return float(c.stringWidth(text, "Helvetica-Bold", size))
+
+        ox, oy = il, y_rl(ib)
         for h_idx in range(1, 13):
             sign_num = ((self.d1_asc_sign - 1 + (h_idx - 1)) % 12) + 1
-            rx, ry = rashi_coords[h_idx]
+            rx, ry = sign_position(h_idx, icw, ich)
             c.setFont("Helvetica-Bold", 7.6)
             c.setFillColor(gold_dark)
-            c.drawCentredString(rx, y_rl(ry + 2.5), str(sign_num))
+            c.drawCentredString(ox + rx, oy + ry - 2.7, str(sign_num))
 
             plist = self.d1_house_map.get(h_idx, [])
             if plist:
-                px, py = planet_centers[h_idx]
-                c.setFont("Helvetica-Bold", 7.5)
-                lines: list[str] = []
-                for idx_p in range(0, min(len(plist), 6), 2):
-                    chunk = []
-                    for p in plist[idx_p : idx_p + 2]:
-                        is_r = "(R)" in p or "®" in p
-                        base = p.replace("(R)", "").replace("®", "").split("(")[0].strip()
-                        abbr = _PLANET_SHORT_EN.get(base, base[:2])
-                        chunk.append(f"{abbr}(R)" if is_r else abbr)
-                    lines.append(" ".join(chunk))
-                line_h = 8.8
-                start_y = py - ((len(lines) - 1) * line_h) / 2.0
-                for li, l_txt in enumerate(lines):
-                    c.setFillColor(colors.HexColor("#991B1B") if "(R)" in l_txt else ink)
-                    c.drawCentredString(px, y_rl(start_y + li * line_h + 2.5), l_txt)
+                labels = []
+                for p in plist:
+                    is_r = "(R)" in p or "®" in p
+                    base = p.replace("(R)", "").replace("®", "").split("(")[0].strip()
+                    abbr = _PLANET_SHORT_EN.get(base, base[:2])
+                    labels.append(f"{abbr}(R)" if is_r else abbr)
+                font, lines = fit_labels(
+                    h_idx, icw, ich, labels, text_width, max_font=7.5, min_font=4.0, sign_font=7.6
+                ) or stack_labels(h_idx, icw, ich, labels, 4.0)
+                c.setFont("Helvetica-Bold", font)
+                for line in lines:
+                    x = ox + line.x - text_width(line.text, font) / 2
+                    for word in line.text.split(" "):
+                        c.setFillColor(colors.HexColor("#991B1B") if "(R)" in word else ink)
+                        c.drawString(x, oy + line.baseline, word)
+                        x += text_width(word + " ", font)
 
         # 5. Four Sacred Shloka Strip
         c.setFont("Helvetica-Bold", 7.4)

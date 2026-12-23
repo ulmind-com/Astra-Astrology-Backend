@@ -76,6 +76,7 @@ from app.services.astrology.annual_horoscope_engine import generate_annual_lal_k
 from app.services.astrology.graha_drishti import aspect_tables
 from app.services.astrology.tajika import calculate_varshaphala
 from app.services.astrology.jaimini import compute_jaimini_chara_karakas, jaimini_report
+from app.services.astrology.north_chart_layout import fit_labels, sign_position, stack_labels
 from app.services.astrology.numerology_engine import calculate_full_numerology
 
 
@@ -234,43 +235,14 @@ class NorthIndianChartFlowable(Flowable):
         canv.setLineWidth(1.0)
         canv.drawPath(p_mid, stroke=1, fill=0)
 
-        # House Rashi Numbers at 12 Inner Vertices (offset from diagonals to prevent collisions)
-        rashi_coords = {
-            1:  (w * 0.50, h * 0.54),
-            2:  (w * 0.30, h * 0.77),
-            3:  (w * 0.22, h * 0.70),
-            4:  (w * 0.46, h * 0.50),
-            5:  (w * 0.22, h * 0.30),
-            6:  (w * 0.30, h * 0.23),
-            7:  (w * 0.50, h * 0.46),
-            8:  (w * 0.70, h * 0.23),
-            9:  (w * 0.78, h * 0.30),
-            10: (w * 0.54, h * 0.50),
-            11: (w * 0.78, h * 0.70),
-            12: (w * 0.70, h * 0.77),
-        }
-
-        canv.setFont("Helvetica-Bold", 6.5 if not self.is_rect else 7.5)
+        # House Rashi numbers: inside each house, just off its inner corner
+        sign_font = 6.5 if not self.is_rect else 7.5
+        canv.setFont("Helvetica-Bold", sign_font)
         canv.setFillColor(colors.HexColor("#B45309"))
-        for house_idx, (rx, ry) in rashi_coords.items():
+        for house_idx in range(1, 13):
+            rx, ry = sign_position(house_idx, w, h)
             sign_num = ((self.asc_sign - 1 + (house_idx - 1)) % 12) + 1
-            canv.drawCentredString(rx, ry - 2, str(sign_num))
-
-        # House Planet Coordinates (Centers of house areas)
-        planet_centers = {
-            1:  (w * 0.50, h * 0.74),
-            2:  (w * 0.30, h * 0.90),
-            3:  (w * 0.12, h * 0.70),
-            4:  (w * 0.26, h * 0.50),
-            5:  (w * 0.12, h * 0.30),
-            6:  (w * 0.30, h * 0.10),
-            7:  (w * 0.50, h * 0.26),
-            8:  (w * 0.70, h * 0.10),
-            9:  (w * 0.88, h * 0.30),
-            10: (w * 0.74, h * 0.50),
-            11: (w * 0.88, h * 0.70),
-            12: (w * 0.70, h * 0.90),
-        }
+            canv.drawCentredString(rx, ry - 0.36 * sign_font, str(sign_num))
 
         ABBR_MAP = {
             "Sun": "Su", "Moon": "Mo", "Mars": "Ma", "Mercury": "Me",
@@ -279,42 +251,39 @@ class NorthIndianChartFlowable(Flowable):
         }
 
         font_size = 6.0 if not self.is_rect else 7.5
-        canv.setFont("Helvetica-Bold", font_size)
         canv.setFillColor(colors.HexColor("#1E293B"))
 
-        for house_idx, (px, py) in planet_centers.items():
+        def text_width(text: str, size: float) -> float:
+            return float(canv.stringWidth(text, "Helvetica-Bold", size))
+
+        for house_idx in range(1, 13):
             planets = self.house_planets.get(house_idx, [])
             if not planets:
                 continue
 
-            clean_list = []
+            full: list[str] = []
+            short: list[str] = []
             for p in planets:
-                is_r = "(R)" in p or "®" in p
+                suffix = "(R)" if "(R)" in p or "®" in p else ""
                 base = p.replace("(R)", "").replace("®", "").strip()
-                if not self.is_rect and len(planets) >= 2:
-                    abbr = ABBR_MAP.get(base, base[:2])
-                    clean_list.append(f"{abbr}(R)" if is_r else abbr)
-                else:
-                    abbr = ABBR_MAP.get(base, base) if not self.is_rect else base
-                    clean_list.append(f"{abbr}(R)" if is_r else abbr)
+                full.append((base if self.is_rect else ABBR_MAP.get(base, base)) + suffix)
+                short.append(ABBR_MAP.get(base, base[:2]) + suffix)
 
-            if not self.is_rect and len(clean_list) >= 4:
-                per_line = 3 if (house_idx in (2, 6, 8, 12) and len(clean_list) >= 5) else 2
-                paired_lines = [
-                    " ".join(clean_list[idx_p : idx_p + per_line])
-                    for idx_p in range(0, len(clean_list), per_line)
-                ]
-                line_height = 6.2
-                total_h = len(paired_lines) * line_height
-                start_y = py + (total_h / 2.0) - line_height + 2
-                for i, p_str in enumerate(paired_lines):
-                    canv.drawCentredString(px, start_y - (i * line_height), p_str)
+            # Full names where they fit, short ones in a crowded house.
+            crowded = not self.is_rect and len(planets) >= 2
+            tries = [(short, 4.0)] if crowded else [(full, 6.0), (short, 4.0)]
+            for labels, min_font in tries:
+                fitted = fit_labels(
+                    house_idx, w, h, labels, text_width,
+                    max_font=font_size, min_font=min_font, sign_font=sign_font,
+                )
+                if fitted:
+                    break
             else:
-                line_height = 7.0 if not self.is_rect else 9.0
-                total_h = len(clean_list) * line_height
-                start_y = py + (total_h / 2.0) - line_height + 2
-                for i, p_str in enumerate(clean_list):
-                    canv.drawCentredString(px, start_y - (i * line_height), p_str)
+                fitted = stack_labels(house_idx, w, h, short, 4.0)
+            canv.setFont("Helvetica-Bold", fitted[0])
+            for line in fitted[1]:
+                canv.drawCentredString(line.x, line.baseline, line.text)
 
         canv.restoreState()
 
