@@ -367,3 +367,22 @@ def test_devtas_mandala_45_and_gramarambha_book_example():
                         assert not _DEV.search(s), s
                     if lang == "bn":
                         assert not _DEV.search(s), s
+
+
+def test_gramarambha_matches_the_books_example():
+    """Essentials of Vastu p.1-2: Raman (Ra, varga 7) in Bangalore (Ba, varga 6)."""
+    from app.services.astrology.vastu_mandala import _detect_varga, calculate_gramarambha
+
+    r = calculate_gramarambha("Raman", "Bangalore", "en")
+    concat, kakini = r.methods[0], r.methods[1]
+    assert (concat.dhana, concat.rina) == (76 % 8, 67 % 8)
+    assert (kakini.dhana, kakini.rina) == (20 % 8, 19 % 8)
+    assert concat.result == kakini.result == "favorable"
+    assert _detect_varga("Neha")[0] == 5 and _detect_varga("নেহা")[0] == 5 and _detect_varga("नेहा")[0] == 5
+
+
+def test_kshetraphala_rounds_half_up():
+    from app.services.astrology.vastu_ayadi import kshetraphala_from
+
+    assert kshetraphala_from(27, 13.5, "feet")[1] == 41  # 40.5 sq yd
+    assert kshetraphala_from(11, 13, "yard")[1] == 143

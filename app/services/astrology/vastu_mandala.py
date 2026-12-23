@@ -303,7 +303,7 @@ def _detect_varga(text: str) -> tuple[int, str]:
         return 2, c0.upper()
     if c0 in "jz":
         return 3, c0.upper()
-    if c0 in "td":
+    if c0 in "tdn":
         return 5, c0.upper()
     if c0 in "pbfm":
         return 6, c0.upper()

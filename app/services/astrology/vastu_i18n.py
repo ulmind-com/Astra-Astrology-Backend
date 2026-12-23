@@ -503,7 +503,6 @@ T: dict[str, tuple[str, str]] = {
     "উত্তর দেওয়ালে একটি সমৃদ্ধ সবুজ বনের দৃশ্য বা পিতলের কুবের যন্ত্র স্থাপন করুন।": ("Put a lush green forest picture or a brass Kubera Yantra on the North wall.", "उत्तरी दीवार पर हरे-भरे जंगल का दृश्य या पीतल का कुबेर यंत्र लगाएँ।"),
     "বৃহস্পতি (Jupiter)": ("Jupiter", "बृहस्पति (Jupiter)"),
     "NE (উত্তর-পূর্ব / ঈশান)": ("NE (North-East / Ishanya)", "NE (उत्तर-पूर्व / ईशान)"),
-    "Water/Ether (জল ও আকাশ)": ("Water / space", "Water/Ether (जल और आकाश)"),
     "বৃহস্পতির মহাদশায় উচ্চশিক্ষা, আধ্যাত্মিক জ্ঞান, সুসন্তান ও দীর্ঘস্থায়ী ভাগ্যোন্নয়নে ঈশান কোণ ১০০% পবিত্র থাকতে হবে।": ("In the Jupiter Mahadasha, the North-East must stay completely pure for higher studies, spiritual knowledge, good children and lasting fortune.", "बृहस्पति की महादशा में उच्च शिक्षा, आध्यात्मिक ज्ञान, सुसंतान और स्थायी भाग्योदय के लिए ईशान कोण पूरी तरह पवित्र रहना चाहिए।"),
     "ঈশানে পূজা ঘর ও স্ফটিক মালা রাখুন": ("Keep the puja room and a crystal mala in the North-East", "ईशान में पूजा घर और स्फटिक माला रखें"),
     "হালকা হলুদ বা অফ-হোয়াইট রঙ রাখুন": ("Use light yellow or off-white", "हल्का पीला या ऑफ़-व्हाइट रंग रखें"),
