@@ -25,6 +25,7 @@ from app.schemas.vastu import (
     VastuZoneInfo,
 )
 from app.services.astrology import vastu_engine as ve
+from app.services.astrology.vastu_entrance_padas import entrance_details
 from app.services.astrology.vastu_i18n import tr, tr_list
 from app.services.astrology.vastu_tips_data import CATEGORY_LABEL, GROUP_LABEL, TIPS
 
@@ -398,12 +399,17 @@ def pada_info(p: dict[str, Any], lang: str) -> PadaInfo:
     )
 
 
+def _with_entrance(info: PadaInfo, lang: str) -> PadaInfo:
+    extra = entrance_details(info.pada_id, lang)
+    return info.model_copy(update=extra) if extra else info
+
+
 def resolve_pada(degree: float, lang: str = "bn") -> PadaInfo:
-    return _loc(ve.resolve_entrance_pada(degree), lang)
+    return _with_entrance(_loc(ve.resolve_entrance_pada(degree), lang), lang)
 
 
 def all_padas(lang: str = "bn") -> list[PadaInfo]:
-    return [pada_info(p, lang) for p in ve.PADA_DEFINITIONS]
+    return [_with_entrance(pada_info(p, lang), lang) for p in ve.PADA_DEFINITIONS]
 
 
 def all_zones(lang: str = "bn") -> list[VastuZoneInfo]:

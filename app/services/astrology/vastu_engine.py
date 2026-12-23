@@ -34,7 +34,7 @@ PADA_DEFINITIONS: list[dict[str, Any]] = [
     {"pada_id": "N5", "quadrant": "North", "deity": "Soma (সোম / কুবের)", "center": 0.0, "auspicious": False, "effects": "পারিবারিক টানাপোড়েন, সন্তানহীনতার চিন্তা ও আবেগীয় সংকট।", "challenge": "আবেগীয় বিচ্ছিন্নতা"},
     {"pada_id": "N6", "quadrant": "North", "deity": "Bhujanga (ভুজঙ্গ)", "center": 11.25, "auspicious": False, "effects": "পুত্রসন্তানের সাথে মনোমালিন্য, অহংকার ও আত্মঘাতী সিদ্ধান্ত।", "challenge": "পারিবারিক অসহযোগিতা"},
     {"pada_id": "N7", "quadrant": "North", "deity": "Aditi (অদিতি)", "center": 22.5, "auspicious": False, "effects": "গৃহের নারীদের মধ্যে অস্থিরতা ও অতিরিক্ত দুশ্চিন্তা।", "challenge": "নারীদের মানসিক চাপ"},
-    {"pada_id": "N8", "quadrant": "North", "deity": "Diti (দিতি)", "center": 33.75, "auspicious": False, "effects": "অতিরিক্ত ব্যয়, ঋণগ্রস্ততা ও আয়ের তুলনায় খরচের আধিক্য।", "challenge": "অর্থ অপচয়"},
+    {"pada_id": "N8", "quadrant": "North", "deity": "Diti (দিতি)", "center": 33.75, "auspicious": True, "effects": "ব্যবসার জন্য শুভ: কোম্পানি ও প্রতিষ্ঠানের ব্যাংক ব্যালান্স বাড়ে।", "challenge": "সম্পর্ক লালন"},
 
     # East Quadrant (E5 is anchored at 90.0° Due East)
     {"pada_id": "E1", "quadrant": "East", "deity": "Shikhi (শিখী / অগ্নি)", "center": 45.0, "auspicious": False, "effects": "অগ্নিকাণ্ড বা বৈদ্যুতিক বিপদের ঝুঁকি, আর্থিক ক্ষতি।", "challenge": "আকস্মিক দুর্যোগ"},
@@ -48,7 +48,7 @@ PADA_DEFINITIONS: list[dict[str, Any]] = [
 
     # South Quadrant (S5 is anchored at 180.0° Due South)
     {"pada_id": "S1", "quadrant": "South", "deity": "Anila (অনিল / বায়ু)", "center": 135.0, "auspicious": False, "effects": "সন্তান প্রসবের জটিলতা, ব্যবসায় মন্দা ও তীব্র হতাশা।", "challenge": "উদ্যমহীনতা"},
-    {"pada_id": "S2", "quadrant": "South", "deity": "Pusna (পূষা)", "center": 146.25, "auspicious": False, "effects": "পরাধীনতা, দাসত্বতুল্য চাকরি ও কর্মক্ষেত্রে অবমূল্যায়ন।", "challenge": "স্বাধীনতার অভাব"},
+    {"pada_id": "S2", "quadrant": "South", "deity": "Pusna (পূষা)", "center": 146.25, "auspicious": True, "effects": "চাকরিজীবীদের, বিশেষত বড় কোম্পানিতে কর্মরতদের জন্য শুভ: উন্নতি, পদোন্নতি ও বেতনবৃদ্ধি।", "challenge": "কর্মীদের যত্ন"},
     {"pada_id": "S3", "quadrant": "South", "deity": "Vitatha (বিতথ)", "center": 157.5, "auspicious": True, "effects": "উদ্যোক্তা হিসেবে বিপুল লাভ, নির্ভীক কর্মশক্তি ও প্রতিপত্তি।", "challenge": "অসাধু পথ পরিহার"},
     {"pada_id": "S4", "quadrant": "South", "deity": "Gruhakshat (গৃহক্ষত)", "center": 168.75, "auspicious": True, "effects": "সন্তানদের সার্বিক সমৃদ্ধি, পারিবারিক আনন্দ ও সামাজিক মর্যাদা।", "challenge": "পারিবারিক দায়িত্ব"},
     {"pada_id": "S5", "quadrant": "South", "deity": "Yama (যম)", "center": 180.0, "auspicious": False, "effects": "চরম সংকট — অকাল মৃত্যুভীতি, দীর্ঘস্থায়ী রোগ ও পুলিশি ঝামেলা।", "challenge": "মরণসম সংকট"},

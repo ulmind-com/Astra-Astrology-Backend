@@ -18,9 +18,10 @@ def test_pada_count_and_anchors():
 
 
 def test_auspicious_entrances():
-    # Test Golden Doors: N3, N4, E3, E4, S3, S4, W3, W4
+    # The client's entrance lists (vastu-fdceabd8c2a79bfd, vastu-a0df3a72402320df): the eight
+    # golden doors plus N8 (good for businesses) and S2 (growth in jobs).
     auspicious_ids = {p["pada_id"] for p in PADA_DEFINITIONS if p["auspicious"]}
-    expected = {"N3", "N4", "E3", "E4", "S3", "S4", "W3", "W4"}
+    expected = {"N3", "N4", "N8", "E3", "E4", "S2", "S3", "S4", "W3", "W4"}
     assert auspicious_ids == expected
 
 

@@ -72,6 +72,11 @@ FEATURE_CATALOG: tuple[tuple[str, str, str], ...] = (
     ),
     ("vastu", "Vastu Shastra", "16-Zone & 32-Pada Vastu Compass, Ayadi Shadvarga & Remedies"),
     (
+        "vastu_compass",
+        "Vastu Compass Zone Analysis",
+        "16-zone reading of every room and object on the live compass (unlocked for the day)",
+    ),
+    (
         "tarot",
         "Tarot Card Reading",
         "78-Card Chrono-Astrological Spreads, Time Events, Court Personas & Vedic Remedies",

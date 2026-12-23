@@ -257,6 +257,9 @@ class PlatformSettingsOut(BaseModel):
     vastu_coins: int = 25
     vastu_enabled: bool = True
 
+    vastu_compass_coins: int = 10
+    vastu_compass_enabled: bool = True
+
     tarot_coins: int = 0
     tarot_enabled: bool = True
 
@@ -332,6 +335,9 @@ class FeaturePricingUpdate(BaseModel):
 
     vastu_coins: int | None = Field(default=None, ge=0, le=1_000_000)
     vastu_enabled: bool | None = None
+
+    vastu_compass_coins: int | None = Field(default=None, ge=0, le=1_000_000)
+    vastu_compass_enabled: bool | None = None
 
     tarot_coins: int | None = Field(default=None, ge=0, le=1_000_000)
     tarot_enabled: bool | None = None

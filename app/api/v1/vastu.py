@@ -15,6 +15,8 @@ from app.schemas.vastu import (
     AstroVastuRule,
     AyadiCalculationRequest,
     AyadiCalculationResponse,
+    CompassCategory,
+    CompassCategoryAnalysis,
     DevtaInfo,
     GramarambhaRequest,
     GramarambhaResponse,
@@ -28,7 +30,7 @@ from app.schemas.vastu import (
     VastuTherapyItem,
     VastuZoneInfo,
 )
-from app.services.astrology import vastu_astro, vastu_audit, vastu_mandala
+from app.services.astrology import vastu_astro, vastu_audit, vastu_compass, vastu_mandala
 from app.services.astrology.vastu_engine import calculate_ayadi_shadvarga, perform_vastu_audit
 
 router = APIRouter(prefix="/vastu", tags=["Vastu Shastra"])
@@ -189,7 +191,9 @@ def astrovastu_chart_endpoint(
     try:
         data = vastu_astro.analyse(payload, language)
     except Exception as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"AstroVastu failed: {exc}") from exc
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=f"AstroVastu failed: {exc}"
+        ) from exc
     return ApiResponse(success=True, data=data, message="AstroVastu chart analysis completed.")
 
 
@@ -226,7 +230,9 @@ def calculate_gramarambha_endpoint(
     response_model=ApiResponse[list[VastuTherapyItem]],
     summary="Get 15 Deepak Rajput Vastu Remedy Therapies & 3 Nadis (Ida, Pingala, Sushumna)",
 )
-def get_vastu_therapies_endpoint(language: Lang = LANG_QUERY) -> ApiResponse[list[VastuTherapyItem]]:
+def get_vastu_therapies_endpoint(
+    language: Lang = LANG_QUERY,
+) -> ApiResponse[list[VastuTherapyItem]]:
     """Returns all 15 non-demolition therapy modes (Dhatu helix grid, Ratnadeep 9-gems, 3 Nadis, etc.)."""
     return ApiResponse(
         success=True,
@@ -254,7 +260,9 @@ def get_vastu_goals_endpoint(language: Lang = LANG_QUERY) -> ApiResponse[list[Va
     response_model=ApiResponse[list[VastuPlotGuideItem]],
     summary="Get Essentials of Vastu Plot Slope, Veedhi Shoola & Door Vedha Guide",
 )
-def get_vastu_plot_guide_endpoint(language: Lang = LANG_QUERY) -> ApiResponse[list[VastuPlotGuideItem]]:
+def get_vastu_plot_guide_endpoint(
+    language: Lang = LANG_QUERY,
+) -> ApiResponse[list[VastuPlotGuideItem]]:
     """Returns classical slope declivity, Gajaprishta/Kurmaprishta, Veedhi Shoola and 16 Vedha guidelines."""
     return ApiResponse(
         success=True,
@@ -329,11 +337,15 @@ async def generate_vastu_pdf_endpoint(
     if payload.medical:
         bundle["medical"] = payload.medical
     else:
-        bundle["medical"] = [m.model_dump(mode="json") for m in vastu_audit.medical_catalog(payload.language)]
+        bundle["medical"] = [
+            m.model_dump(mode="json") for m in vastu_audit.medical_catalog(payload.language)
+        ]
     if payload.devtas:
         bundle["devtas"] = payload.devtas
     else:
-        bundle["devtas"] = [d.model_dump(mode="json") for d in vastu_mandala.get_devtas_mandala(payload.language)]
+        bundle["devtas"] = [
+            d.model_dump(mode="json") for d in vastu_mandala.get_devtas_mandala(payload.language)
+        ]
     if payload.remedies:
         bundle["remedies"] = payload.remedies
 
@@ -347,3 +359,73 @@ async def generate_vastu_pdf_endpoint(
         generate_vastu_pdf, bundle, subject_name=payload.subject_name, lang=payload.language
     )
     return pdf_response(pdf_bytes, "Vastu", payload.subject_name)
+
+
+# ---------------------------------------------------------------------- live compass categories
+
+
+@router.get(
+    "/compass/categories",
+    response_model=ApiResponse[list[CompassCategory]],
+    summary="Live compass categories with their best, good and avoid zones (free)",
+)
+async def compass_categories_endpoint(
+    language: Lang = LANG_QUERY,
+) -> ApiResponse[list[CompassCategory]]:
+    data = [CompassCategory(**c) for c in vastu_compass.list_categories(language)]
+    return ApiResponse(success=True, data=data, message=f"{len(data)} compass categories.")
+
+
+def _compass_unlock_key(user_id: Any) -> str:
+    """One charge unlocks every category's zone reading until midnight IST."""
+    from datetime import UTC, datetime, timedelta
+
+    ist_day = (datetime.now(UTC) + timedelta(hours=5, minutes=30)).date().isoformat()
+    return f"feature:vastu_compass_unlock:{user_id}:{ist_day}"
+
+
+@router.get(
+    "/compass/categories/{slug}",
+    response_model=ApiResponse[CompassCategoryAnalysis],
+    summary="16-zone reading of one compass category (coins, once per day)",
+)
+async def compass_category_analysis_endpoint(
+    slug: str,
+    language: Lang = LANG_QUERY,
+    user: OptionalUser = None,
+) -> ApiResponse[CompassCategoryAnalysis]:
+    from app.core.exceptions import NotFoundError
+    from app.services import feature_billing
+    from app.services import wallet as wallet_service
+
+    data = vastu_compass.category_analysis(slug, language)
+    if data is None:
+        raise NotFoundError(
+            f"Unknown compass category: {slug}", error_code="compass_category_not_found"
+        )
+
+    feature_name = "Vastu Compass Zone Analysis"
+    paid_today = False
+    if user is not None:
+        paid_today = (
+            await wallet_service._existing_transaction(_compass_unlock_key(user.id)) is not None
+        )
+
+    cost = 0 if paid_today else await prepare_feature_charge("vastu_compass", feature_name, user)
+    charged = 0
+    msg = "Compass zone analysis."
+    if cost > 0:
+        assert user is not None
+        balance = await feature_billing.debit_feature(
+            feature_name=feature_name,
+            user_id=user.id,
+            cost=cost,
+            idempotency_key=_compass_unlock_key(user.id),
+        )
+        charged = cost
+        msg += f" · {cost} coins deducted, unlocked for today (Balance: {balance})"
+    return ApiResponse(
+        success=True,
+        data=CompassCategoryAnalysis(**data, unlock_coins=cost, coins_charged=charged),
+        message=msg,
+    )
