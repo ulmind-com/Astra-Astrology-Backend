@@ -77,6 +77,38 @@ _TRIGGERS: dict[str, tuple[str, ...]] = {
         "ট্যারো", "তারোট", "তারো",
         "टैरो",
     ),
+    "calculate_lal_kitab_tool": (
+        "lal", "kitab", "varshphal", "varshaphal", "teva", "masnui", "pakka",
+        "takkar", "rin", "pitri", "matri",
+        "লাল", "কিতাব", "বর্ষফল", "মসনুঈ", "পাকা", "ঋণ",
+        "लाल", "किताब", "वर्षफल", "टेवा", "मसनूई", "पक्का", "ऋण",
+    ),
+    "calculate_gochar_tool": (
+        "gochar", "transit", "transits", "sade", "sati", "sadesati", "dhaiya", "kantaka", "ashtama",
+        "saturn", "jupiter", "rahu", "ketu",
+        "গোচর", "সাড়ে", "সাতি", "ঢাইয়া", "শনি", "বৃহস্পতি",
+        "गोचर", "साढ़ेसाती", "ढैया", "शनि", "गुरु",
+    ),
+    "calculate_panchang_muhurat_tool": (
+        "panchang", "muhurat", "muhurta", "tithi", "ekadashi", "pradosh", "purnima", "amavasya",
+        "festival", "festivals", "vrat", "parana", "rahu", "abhijit", "brahma", "choghadiya",
+        "vivah", "griha", "pravesh", "vahan", "sankranti",
+        "পঞ্চাঙ্গ", "পঞ্জিকা", "মুহূর্ত", "তিথি", "একাদশী", "প্রদোষ", "পূর্ণিমা", "অমাবস্যা",
+        "উৎসব", "ব্রত", "পারণ", "চৌঘড়িয়া", "অভিজিৎ", "বিবাহ", "গৃহপ্রবেশ",
+        "पंचांग", "मुहूर्त", "तिथि", "एकादशी", "प्रदोष", "पूर्णिमा", "अमावस्या",
+        "त्योहार", "व्रत", "पारण", "चौघड़िया", "अभिजीत",
+    ),
+    "calculate_vastu_tool": (
+        "vastu", "vaastu", "mahavastu", "ayadi", "pada", "compass", "degree",
+        "kitchen", "bedroom", "toilet", "entrance", "brahmasthan", "zone", "direction",
+        "বাস্তু", "মহাবাস্তু", "আয়াদি", "পদ", "কম্পাস", "রান্নাঘর", "শয়নকক্ষ", "প্রবেশদ্বার", "দিক",
+        "वास्तु", "महावास्तु", "अयादि", "पद", "कंपास", "रसोई", "प्रवेशद्वार", "दिशा",
+    ),
+    "calculate_kp_tool": (
+        "kp", "krishnamurti", "cusp", "cusps", "cuspal", "sublord", "significator",
+        "significators", "ruling", "horary",
+        "কেপি", "কাস্প", "সাব-লর্ড", "केपी", "सब-लॉर्ड",
+    ),
 }
 
 

@@ -169,8 +169,21 @@ async def seed_initial_knowledge_from_resources(force_reseed: bool = False) -> i
     bnn_count = await AIKnowledgeDoc.find(
         AIKnowledgeDoc.category == "bnn_nadi", AIKnowledgeDoc.is_active == True
     ).count()
+    panchang_count = await AIKnowledgeDoc.find(
+        AIKnowledgeDoc.category == "panchang", AIKnowledgeDoc.is_active == True
+    ).count()
+    gochar_count = await AIKnowledgeDoc.find(
+        AIKnowledgeDoc.category == "gochar", AIKnowledgeDoc.is_active == True
+    ).count()
 
-    needs_upgrade = existing_count < 4000 or tarot_count == 0 or lal_kitab_count < 250 or bnn_count == 0
+    needs_upgrade = (
+        existing_count < 5500
+        or tarot_count == 0
+        or lal_kitab_count < 600
+        or bnn_count < 100
+        or panchang_count == 0
+        or gochar_count == 0
+    )
     if not force_reseed and not needs_upgrade:
         await _seed_default_custom_rules(force_reseed=False)
         return existing_count
@@ -1128,6 +1141,15 @@ _CATEGORY_ALIASES: dict[str, str] = {
     "mahavastu": "vastu",
     "milan": "matchmaking",
     "ashtakoot": "matchmaking",
+    "muhurat": "panchang",
+    "muhurta": "panchang",
+    "choghadiya": "panchang",
+    "hora": "panchang",
+    "ekadashi": "festival",
+    "vrat": "festival",
+    "festivals": "festival",
+    "transit": "gochar",
+    "sade_sati": "gochar",
 }
 
 
