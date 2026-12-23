@@ -218,6 +218,14 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
             await kundli_pdf_jobs.recover()
         except Exception as e:
             logger.warning("Could not resume Kundli PDF jobs: {}", e)
+
+        # Ensure bundled AI Knowledge Base upgrades are applied automatically on boot
+        try:
+            from app.services.ai.knowledge_service import seed_initial_knowledge_from_resources
+
+            asyncio.create_task(seed_initial_knowledge_from_resources())
+        except Exception as e:
+            logger.warning("Could not schedule AI knowledge bundle check: {}", e)
     else:
         logger.info(
             "RUN_BACKGROUND_JOBS is off: reminder, cleanup, puja and PDF-recovery loops idle."

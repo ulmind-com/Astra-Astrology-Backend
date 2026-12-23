@@ -50,7 +50,16 @@ from app.services.astrology.client_rules import (  # noqa: E402
     KP_BASIC_RULES,
     KP_HOUSE_SIGNIFICATIONS,
 )
+from app.services.astrology.daily_horoscope import _EKADASHI_NAMES  # noqa: E402
+from app.services.astrology.festival_calculator import (  # noqa: E402
+    FESTIVAL_DEFINITIONS,
+)
+from app.services.astrology.gochar import (  # noqa: E402
+    NO_VEDHA as GOCHAR_NO_VEDHA,
+    VEDHA as GOCHAR_VEDHA,
+)
 from app.services.astrology.jaimini import YOGINIS  # noqa: E402
+from app.services.astrology.kundli_matching_service import RAJJU_ANATOMY  # noqa: E402
 from app.services.astrology.lal_kitab_data import (  # noqa: E402
     LAL_KITAB_COMBINATIONS,
     SPECIAL_MAHAUPAY,
@@ -73,19 +82,21 @@ from app.services.astrology.lal_kitab_rules import (  # noqa: E402
     PLANET_ATTRIBUTES as LK_PLANET_ATTRS,
     RELATIONS as LK_RELATIONS,
 )
+from app.services.astrology.muhurat_engine import (  # noqa: E402
+    CHOGHADIYA_META,
+    DAY_CHOGHADIYA_ORDER,
+    NIGHT_CHOGHADIYA_ORDER,
+)
 from app.services.astrology.nakshatra_rules import (  # noqa: E402
     DISPOSITIONS_MASTER,
     NAKSHATRAS_MASTER,
     TARABALA_DEFINITIONS,
 )
-from app.services.astrology.numerology import (  # noqa: E402
-    COMPOUND_VIBRATIONS,
-    MOBILE_FRIENDSHIP_TABLE,
-)
 from app.services.astrology.numerology_engine import (  # noqa: E402
     AUSPICIOUS_SOUNDS,
     BHAGYANK_MASTER,
     COMPOUND_NAMES,
+    FRIENDSHIP_TABLE,
     INAUSPICIOUS_SOUNDS,
     LETTER_PROFILES,
     MISSING_REMEDIES,
@@ -123,13 +134,22 @@ from app.services.astrology.vastu_engine import (  # noqa: E402
     VASTU_REMEDIES_CATALOG,
     ZONE_METADATA,
 )
+from app.services.astrology.vastu_mandala import DEVTA_ENTRIES  # noqa: E402
+from app.services.astrology.vastu_tips_data import (  # noqa: E402
+    CATEGORY_LABEL as VASTU_TIP_CATS,
+    GROUP_LABEL as VASTU_TIP_GROUPS,
+    TIPS as VASTU_120_TIPS,
+)
+from app.services.astrology.vastu_zone_effects import (  # noqa: E402
+    ZONE_EFFECTS as VASTU_ZONE_EFFECTS,
+)
 from app.services.astrology.vedic_numerology import (  # noqa: E402
     VEDIC_CELL_META,
     VEDIC_YOGAS_DEF,
 )
 from app.services.tarot.cards_data import ALL_TAROT_CARDS  # noqa: E402
 
-BUNDLE_VERSION = 4
+BUNDLE_VERSION = 5
 BUNDLE_PATH = BACKEND_ROOT / "app" / "data" / "ai_knowledge_bundle.json.gz"
 VECTORS_PATH = BACKEND_ROOT / "app" / "data" / "ai_knowledge_vectors.npz"
 
@@ -137,7 +157,8 @@ MAX_CHUNK_CHARS = 900
 MIN_CHUNK_CHARS = 75
 
 # Files known to be non-astrological (vendor API research), PII reports,
-# broken legacy CMap / KrutiDev font extractions, empty scans, or strict duplicates.
+# broken legacy CMap / KrutiDev font extractions (superseded by OCR/decoded files),
+# empty scans, or strict duplicates.
 EXCLUDED_EXTRACTED_FILES: frozenset[str] = frozenset(
     {
         "astrology-api-research.txt",
@@ -152,23 +173,11 @@ EXCLUDED_EXTRACTED_FILES: frozenset[str] = frozenset(
         "rashi/Samudrik.txt",
         "kundli/Jyotish---Vedic-Astrology-Secret-Reveale.txt",
         "name-01.txt",
-        "lal-kitab-for-bopok.txt",
-        "palm/1673282034385_Heart-line.txt",
         "rashi/mobile-number-num.txt",
-        "mobile-number.txt",
         "kundli/Nakshatra-Predictive-Techniques-Part-2.txt",
         "kundli/Predictive-Techniques-of-Nakshatras.txt",
-        "bnn/BNN_Complete_Marriage_FAQ_Guide.txt",
-        "bnn/BNN_Jyotish_Love_Guide_Astro_Rahul.txt",
-        "bnn/BNN_Marriage_Disputes_And_Legal_Guide (1).txt",
-        "bnn/Bhrigu_Nandi_Nadi_Foreign_Travel_Guide.txt",
-        "bnn/MEDICAL ASTRO 1.txt",
-        "bnn/bnn_childbirth_notes.txt",
-        "bnn/bnn_property_astrology_guide_v2.txt",
     }
 )
-
-BUNDLE_VERSION = 4
 
 _PAGE_BANNER_RE = re.compile(r"=+\s*(?:PAGE|RIJF)\s*\d+\s*=+", re.IGNORECASE)
 _URL_RE = re.compile(r"https?://\S+")
@@ -187,6 +196,7 @@ _KRUTI_NOISE_RE = re.compile(r"(?:\b[a-z]*[@\[\]`^][a-z]*\b|[ljy]{2}\s+lkeq)", r
 def clean_source_text(text: str) -> str:
     """Normalizes raw extracted/markdown text and removes scanner/PDF artifacts."""
     text = text.replace("\xa0", " ").replace("\u200b", "")
+    text = re.sub(r"[\u0250-\u02af]", "", text)
     text = _CTRL_SPACE_RE.sub(" ", text)
     text = _PUA_RE.sub("", text)
     text = _PAGE_BANNER_RE.sub("\n", text)
@@ -341,6 +351,8 @@ def _infer_extracted_category(rel_str: str) -> str:
     low = rel_str.lower()
     category_map = [
         ("bnn", "bnn_nadi"),
+        ("lal-kitab", "lal_kitab"),
+        ("lal_kitab", "lal_kitab"),
         ("kp", "kundli"),
         ("kaal-purusha", "kundli"),
         ("nakshatra", "nakshatra"),
@@ -995,8 +1007,6 @@ def build_bundle() -> tuple[list[dict[str, Any]], dict[str, int]]:
         num_blocks.append(
             f"Chaldean Compound Number {n_val} — {c_data.get('name', '')} [{c_data.get('quality', '')}]: {c_data.get('meaning', '')}"
         )
-    for n_val, cv in COMPOUND_VIBRATIONS.items():
-        num_blocks.append(f"Compound Vibration {n_val}: {cv}")
     for m_k, m_d in sorted(MULANK_MASTER.items()):
         num_blocks.append(
             f"Mulank (Driver) {m_k} ({m_d.get('planet', '')} / {m_d.get('planet_hi', '')}): Deity={m_d.get('deity', '')}, "
@@ -1034,9 +1044,9 @@ def build_bundle() -> tuple[list[dict[str, Any]], dict[str, int]]:
         num_blocks.append(
             f"Vedic Grid Yoga {yog['name_en']} ({yog['name_bn']}): {yog['desc_en']} ({yog['desc_bn']})"
         )
-    for mob_k, mob_m in MOBILE_FRIENDSHIP_TABLE.items():
+    for mob_k, mob_m in FRIENDSHIP_TABLE.items():
         num_blocks.append(
-            f"Mobile King {mob_k} Compatibility: Friends={mob_m.get('friends')}, Neutrals={mob_m.get('neutrals')}, Enemies={mob_m.get('enemies')}."
+            f"Number {mob_k} friend/neutral/enemy table (names, mobiles, dates): Friends={mob_m.get('friends')}, Neutrals={mob_m.get('neutrals')}, Enemies={mob_m.get('enemies')}."
         )
     b.add_chunked(
         base_title="Numerology Engine Master Tables (Compounds 10-100, Letters, Vedic Grid & Mobile)",
@@ -1144,6 +1154,192 @@ def build_bundle() -> tuple[list[dict[str, Any]], dict[str, int]]:
         text="\n\n".join(extra_kundli_lines),
         tags=["kundli", "jaimini", "chara_karaka", "yogini_dasha", "kp_astrology", "sublord"],
         source_file="app/services/astrology/jaimini.py",
+        chunk_size=750,
+        overlap=80,
+    )
+
+    # 17. Client Face Infographics & Palmistry Voice Note Biometrics
+    b.add_chunked(
+        base_title="Face Reading Infographics: 9-Graha Map & 14 Facial Mole Locations",
+        category="face_reading",
+        text=(
+            "9 Graha Planet-Face Map (Basic of Face Reading chart): Ketu = Hair; Mercury = Forehead; "
+            "Mars = Eyebrow; Sun = Right Eye; Moon = Left Eye; Jupiter = Nose; Venus = Cheeks; "
+            "Rahu = Mouth; Saturn = Jaw.\n\n"
+            "14 Facial Mole Meanings: Center of Forehead = Ties with parents/ancestry, social reputation; "
+            "Above Eyebrow = Authority, leadership, influence; Inner Eyebrow Area = Siblings, social network support; "
+            "Upper Cheekbone = Power, competitiveness; Side of Nostril = Assets, savings luck; "
+            "Above Lips = Verbal talent, charm, luck through speech; Center of Chin = Later-life luck, family stability; "
+            "Philtrum = Children & descendants luck; Nose Tip = Wealth luck, financial fortune; "
+            "Center of Cheek = Relationships, social reputation; Under-Eye = Children luck, romantic affection; "
+            "Outer Eye Corner = Romance & marriage luck, partner issues; Nose Bridge = Social status, ambition/drive.\n\n"
+            "Lucky vs Unlucky Mole Summary: Forehead=Prosperity/career; Eyebrow=Career progress (lucky) or unstable bond (unlucky); "
+            "Eyelid=Good fortune or hardships; Ear=Wealth & romance; Cheek=Kindness & sincerity; Nose=Self-respect & impulsiveness; "
+            "Lip=Positive character & prosperity; Chin=Travel & adaptability (or unstable life)."
+        ),
+        tags=["face_reading", "moleology", "9_grahas", "til", "infographic"],
+        source_file="03-Face-Reading-Samudrika/infographics",
+        chunk_size=750,
+        overlap=80,
+    )
+    b.add_chunked(
+        base_title="Client Palmistry Audio Canon: Hand Length Biometric Height & Loop Rules",
+        category="palmistry",
+        text=(
+            "Client Audio Note 1 (Hand Length -> Stature Formula): Measuring total palm+finger length correlates directly "
+            "with native stature — e.g., a female hand length around 17 cm corresponds to 5 ft 0 in to 5 ft 5 in height, "
+            "and each incremental palm length band maps proportionally to male and female height brackets.\n\n"
+            "Client Audio Note 2 (Chirology Combination Priority): Heart Line formations, Mounts, Fingers/Thumb shape, "
+            "Earth Line, Mercury/Health Line traits, and Loops (fingerprint/dermatoglyphic ulnar/radial loops and palm loops) "
+            "must be synthesized together rather than judged in isolation."
+        ),
+        tags=["palmistry", "height_biometrics", "loops", "heart_line", "client_audio"],
+        source_file="02-Palmistry/client-notes-audio-images",
+        chunk_size=750,
+        overlap=80,
+    )
+
+    # 18. Vastu 45 Devtas (Vastu Purusha Mandala), 156 Miraculous Remedies & 29x16 Room Matrix
+    devta_lines = [
+        f"Vastu Devta {name[0]} ({name[1]} / {name[2]}) [{layer}, Zone={zone}, Pada={pada}]: "
+        f"{role[0]} ({role[1]}) — {eff[0]} ({eff[1]})"
+        for _id, layer, zone, pada, name, role, eff in DEVTA_ENTRIES
+    ]
+    b.add_chunked(
+        base_title="Vastu Purusha Mandala: All 45 Energy Fields / Devtas",
+        category="vastu",
+        text="\n\n".join(devta_lines),
+        tags=["vastu", "45_devtas", "vastu_purusha_mandala", "brahmasthan", "padas"],
+        source_file="app/services/astrology/vastu_mandala.py",
+        chunk_size=750,
+        overlap=80,
+    )
+
+    tips_lines = [
+        f"Vastu Tip {tid} [{VASTU_TIP_CATS.get(cat, (cat,))[0]} | {VASTU_TIP_GROUPS.get(grp, (grp,))[0]} | Zone={zones or 'General'} | {kind}]: "
+        f"{en} ({bn})"
+        for tid, grp, cat, zones, kind, en, bn, _hi in VASTU_120_TIPS
+    ]
+    b.add_chunked(
+        base_title="Vastu 120+ Miraculous Remedies & Problem Solutions (EN/BN)",
+        category="vastu",
+        text="\n\n".join(tips_lines),
+        tags=["vastu", "120_remedies", "mahavastu", "non_demolition", "vastu_tips"],
+        source_file="app/services/astrology/vastu_tips_data.py",
+        chunk_size=750,
+        overlap=80,
+    )
+
+    zone_eff_lines = []
+    for room_name, zmap in VASTU_ZONE_EFFECTS.items():
+        for zcode, (verdict, en, bn, _hi) in zmap.items():
+            zone_eff_lines.append(
+                f"Vastu Placement: {room_name.replace('_', ' ').title()} in Zone {zcode} [{verdict.upper()}]: {en} ({bn})"
+            )
+    b.add_chunked(
+        base_title="Vastu Room & Object Placement Effects Across All 16 Zones",
+        category="vastu",
+        text="\n\n".join(zone_eff_lines),
+        tags=["vastu", "room_placement", "16_zones", "toilet", "kitchen", "bedroom"],
+        source_file="app/services/astrology/vastu_zone_effects.py",
+        chunk_size=750,
+        overlap=80,
+    )
+
+    # 19. Matchmaking Deep Rules: Dashakoot (10 Poruthams), Rajju 5 Types, Papasamya & Client Manglik Grading
+    rajju_lines = [
+        f"Rajju Dosha ({rtype} — {info.get('bn', '')}): Body Part={info.get('part', '')}, Impact={info.get('impact', '')}"
+        for rtype, info in RAJJU_ANATOMY.items()
+    ]
+    match_deep_blocks = [
+        "Dashakoot (South Indian 10 Poruthams) Compatibility Rules: Evaluates Dina (health/prosperity, 27-count), "
+        "Gana (Deva/Manushya/Rakshasa temperament), Mahendra (progeny & wealth), Stree Deergha (girl's prosperity/longevity when boy star >= 13 ahead), "
+        "Yoni (intimacy harmony), Rashi (lunar sign relationship — 2/12, 6/8 unfavorable), Rashi Adhipati (sign lords friendship), "
+        "Vasya (mutual attraction), Rajju (sacred thread of Mangalya longevity — highest weight), and Vedha (opposing constellation affliction). "
+        "Dina, Gana, Yoni, Rashi, and Rajju are the 5 essential Poruthams; Rajju Dosha is the most critical taboo if both stars fall in the same Rajju group (Shiro, Kantha, Udara/Nabhi, Kati, Pada) unless Arohana/Avarohana differ.",
+        "Rajju Dosha 5 Groups & Remedies:\n" + "\n".join(rajju_lines),
+        "Papasamya (Malefic Balance) Comparison: Sums planetary malefic weights from Lagna, Moon, and Venus in houses 1, 2, 4, 7, 8, 12 for Mars, Saturn, Sun, Rahu, Ketu. "
+        "Ideally groom's Papa points should equal or slightly exceed bride's (tolerance <= 2 points); severe imbalance causes marital friction or health risk unless neutralized by Jupiter aspect or benefic Moon.",
+        "Client Strength-Graded Manglik Rule (matching-pdf-english.pdf): Checks Mars, Sun, Saturn, Rahu, Ketu across Lagna & Moon (houses 1, 4, 7, 8, 12 + 2nd) by occupation and aspect. "
+        "Mild percentage (< 18%, e.g. 10.5% or 16%) is graded non-afflicting ('very minor / not Manglik'); only higher uncancelled strength requires Manglik-to-Manglik match or Kumbh Vivah / Mangal Shanti.",
+        "Vedha Pairs in Nakshatra Matchmaking (Mutual Obstruction): Ashwini-Jyeshtha, Bharani-Anuradha, Krittika-Vishakha, Rohini-Swati, "
+        "Ardra-Shravana, Punarvasu-Uttarashadha, Pushya-Purvashadha, Ashlesha-Mula, Magha-Revati, Purvaphalguni-Uttarabhadrapada, "
+        "Uttaraphalguni-Purvabhadrapada, Hasta-Shatabhisha, Mrigashira-Chitra-Dhanishta (triple mutual Vedha).",
+    ]
+    b.add_chunked(
+        base_title="Matchmaking Canon: Dashakoot, Rajju, Vedha, Papasamya & Client Manglik Grading",
+        category="matchmaking",
+        text="\n\n".join(match_deep_blocks),
+        tags=["matchmaking", "dashakoot", "rajju_dosha", "vedha", "papasamya", "manglik"],
+        source_file="app/services/astrology/kundli_matching_service.py",
+        chunk_size=750,
+        overlap=80,
+    )
+
+    # 20. Panchang, Muhurat, Festivals/Ekadashi & Gochar Phaladeepika Rules
+    chog_lines = [
+        f"Choghadiya {m['en']} ({m['bn']} / {m['hi']}) [Lord={m['lord']}, Quality={m['quality']}]: {m['desc_en']} ({m['desc_bn']})"
+        for m in CHOGHADIYA_META.values()
+    ]
+    chog_lines.append(
+        "Daily Panchang 5 Limbs (Panchanga): Vara (sunrise-to-sunrise weekday), Tithi (12-deg lunar phase difference between Moon and Sun; Shukla 1-15, Krishna 16-30), "
+        "Nakshatra (13°20' Moon star & Pada 3°20'), Yoga (27 Sun+Moon sum yogas), and Karana (6-deg half-tithi; Vishti/Bhadra karana is avoided for auspicious beginnings except Shiva Puja/defense). "
+        "Key Auspicious Windows: Brahma Muhurat (~96m to 48m before sunrise, best for meditation/sadhana), Abhijit Muhurat (solar noon +/- 24m, universally auspicious except Wednesday travel), "
+        "Vijaya Muhurat (victory & legal success), Godhuli Muhurat (sunset twilight +/- 12m, great for marriage/auspicious deeds), Amrit Kaal. "
+        "Inauspicious Windows to Avoid: Rahu Kaal (1/8th of Dinamana sunset-sunrise), Yamaganda, Gulika Kaal, Durmuhurat, Panchak (Dhanishta half to Revati Moon transit), and Gandamoola Nakshatras (Ashwini, Ashlesha, Magha, Jyeshtha, Mula, Revati)."
+    )
+    chog_lines.append(
+        f"Choghadiya Order by Day (sunrise 8 slots Mon=0..Sun=6): {DAY_CHOGHADIYA_ORDER} | Night: {NIGHT_CHOGHADIYA_ORDER}"
+    )
+    b.add_chunked(
+        base_title="Vedic Panchang, Muhurat Windows & Choghadiya Reference",
+        category="panchang",
+        text="\n\n".join(chog_lines),
+        tags=["panchang", "muhurat", "choghadiya", "rahu_kaal", "abhijit", "brahma_muhurat", "hora"],
+        source_file="app/services/astrology/muhurat_engine.py",
+        chunk_size=750,
+        overlap=80,
+    )
+
+    ek_lines = [
+        f"Ekadashi (Month {m_idx}, {'Shukla' if is_shukla else 'Krishna'} Paksha): {tri[0]} ({tri[1]} / {tri[2]})"
+        for (m_idx, is_shukla), tri in sorted(_EKADASHI_NAMES.items())
+    ]
+    ek_lines.append(
+        "Ekadashi Parana & Vrat Rule: Fast observed on Ekadashi tithi (Smartha/Vaishnava sunrise dashami-vidha rule) and broken on Dwadashi next morning after Harivasara ends. "
+        "Amanta months end on Amavasya; Purnimanta months end on Purnima (Krishna Paksha shifts by 1 month name). Adhika Masa (Malamasa) occurs when two Amavasyas fall within one Solar Sankranti."
+    )
+    fest_lines = [
+        f"Festival: {f['name']['en']} ({f['name']['bn']} / {f['name']['hi']}) — {f['tithi_desc']['en']}: "
+        f"{f['desc']['en']} Mantra: {f.get('shloka', '')} Remedy: {f.get('remedy', {}).get('en', '')}"
+        for f in FESTIVAL_DEFINITIONS
+    ]
+    b.add_chunked(
+        base_title="Hindu Vrat, 24 Ekadashis & Major Vedic Festivals Calendar Canon",
+        category="festival",
+        text="\n\n".join(ek_lines + fest_lines),
+        tags=["festival", "ekadashi", "vrat", "parana", "panchang", "amanta", "purnimanta"],
+        source_file="app/services/astrology/festival_calculator.py",
+        chunk_size=750,
+        overlap=80,
+    )
+
+    gochar_lines = [
+        f"Phaladeepika Gochar Auspicious Houses from Natal Moon & Vedha Obstruction Pairs — {planet}: "
+        + ", ".join(f"Good House {h} (Vedha in {vh})" if vh else f"Good House {h} (No Vedha)" for h, vh in hmap.items())
+        for planet, hmap in GOCHAR_VEDHA.items()
+    ]
+    gochar_lines.append(
+        f"No-Vedha Classical Exceptions (Father-Son / mutual non-obstruction): {[sorted(list(pair)) for pair in GOCHAR_NO_VEDHA]} do not cause Vedha to each other. "
+        "Ashtakavarga Transit Rule: A planet transiting a house yields Strong favorable results with 5-8 BAV bindus, Average/Mixed with 4 bindus, and Weak/Challenging with 0-3 bindus. "
+        "Sade Sati occurs when Saturn transits 12th (Rising/Udaya), 1st (Peak/Madhya), and 2nd (Setting/Ast) from Natal Moon (+/- 45 deg exact orb); Kantaka Shani in 4th, Ashtama Shani in 8th from Moon."
+    )
+    b.add_chunked(
+        base_title="Gochar (Planetary Transit), Vedha Exceptions, Sade Sati & Ashtakavarga Grading",
+        category="gochar",
+        text="\n\n".join(gochar_lines),
+        tags=["gochar", "transit", "sade_sati", "dhaiya", "vedha", "ashtakavarga", "bav"],
+        source_file="app/services/astrology/gochar.py",
         chunk_size=750,
         overlap=80,
     )
