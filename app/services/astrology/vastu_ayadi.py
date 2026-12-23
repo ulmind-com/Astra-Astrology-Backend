@@ -32,6 +32,7 @@ Magha, Amsa 3 (wealth) and Rina above Dhana: "4 out of 6 vargas are good".
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from app.schemas.vastu import AyadiCalculationResponse, AyadiDimensionOption, AyadiVargaCheck
@@ -359,7 +360,8 @@ def kshetraphala_from(length: float, width: float, unit: str) -> tuple[float, in
     """Area in square yards, and the whole-number Kshetraphala the vargas use."""
     f = FEET_PER_UNIT.get(unit, 1.0)
     sq_yd = (length * f / 3.0) * (width * f / 3.0)
-    return sq_yd, max(int(round(sq_yd)), 1)
+    # Half-up rounding (40.5 -> 41), the same as the web and App fallback.
+    return sq_yd, max(math.floor(sq_yd + 0.5), 1)
 
 
 def vargas(kp: int, owner_nakshatra: int | None = None) -> dict[str, Any]:
