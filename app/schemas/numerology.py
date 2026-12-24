@@ -1,5 +1,6 @@
 """Pydantic schemas for Vedic, Chaldean, Name, and Mobile Numerology."""
 
+from datetime import date
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -348,8 +349,103 @@ class NameCorrectionRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     mulank: int = Field(default=1, ge=1, le=9)
     bhagyank: int = Field(default=1, ge=1, le=9)
-    target_compound: int | None = Field(default=None, description="Optional target compound like 19, 23, 37, 46, 55")
+    target_compound: int | None = Field(default=None, ge=1, le=108, description="Optional name number to aim for, like 23 or 32")
     language: Literal["en", "bn", "hi"] = Field(default="bn", description="Output language: en, bn, or hi")
+    birth_date: date | None = Field(default=None, description="YYYY-MM-DD. When given, it decides mulank and bhagyank and adds the date rules and missing numbers")
+    calling_names_count: int = Field(default=1, ge=1, le=20, description="How many different names people call this person by")
+    correction_mode: Literal["full_auto", "first_name", "surname", "initial_preserve"] = Field(
+        default="full_auto", description="Which part of the name may change"
+    )
+
+
+class NameLetterTile(BaseModel):
+    letter: str
+    value: int
+    planet: str
+    element: str
+    word: int = Field(default=0, description="Index of the word this letter belongs to")
+
+
+class NameLetterChange(BaseModel):
+    letter: str
+    sign: Literal["+", "-"]
+    value: int
+    planet: str
+    element: str
+
+
+class NameNumberCheck(BaseModel):
+    """Whether one name number suits this person, and why."""
+
+    compound: int
+    root: int
+    title: str
+    quality: str
+    status: Literal["best", "safe", "caution", "blocked"]
+    status_label: str
+    reasons: list[str]
+
+
+class NamePartCheck(BaseModel):
+    role_key: Literal["title", "initial", "first", "middle", "surname"]
+    role: str
+    text: str
+    compound: int
+    root: int
+    planet: str
+    relation_mulank: str
+    relation_bhagyank: str
+    tone: Literal["good", "mid", "bad"]
+    weakens: bool = False
+    notes: list[str] = Field(default_factory=list)
+
+
+class NameSoundItem(BaseModel):
+    cluster: str
+    category: str
+    meaning: str
+    remedy: str = ""
+
+
+class NameSutraItem(BaseModel):
+    id: int
+    title: str
+    text: str
+    guidance: str
+    tone: Literal["good", "caution"]
+    about_spelling: bool = False
+
+
+class NameMissingNumber(BaseModel):
+    """A number missing from the birth grid, and whether the present name supplies it."""
+
+    digit: int
+    planet: str
+    effect: str
+    letters: list[str]
+    supplied_by: list[str]
+    supplied: bool
+
+
+class NameAudit(BaseModel):
+    spelling: str
+    letters: list[NameLetterTile]
+    compound: int
+    root: int
+    planet: str
+    compound_title: str
+    compound_meaning: str
+    number_check: NameNumberCheck
+    relation_mulank: str
+    relation_bhagyank: str
+    parts: list[NamePartCheck]
+    sound_score: int
+    good_sounds: list[NameSoundItem]
+    bad_sounds: list[NameSoundItem]
+    notes: list[str] = Field(default_factory=list)
+    verdict_key: Literal["keep", "improve", "change"]
+    verdict: str
+    reasons: list[str]
 
 
 class NameCorrectionSuggestion(BaseModel):
@@ -361,6 +457,21 @@ class NameCorrectionSuggestion(BaseModel):
     compound_quality: str
     sound_harmony: str
     why_auspicious: str
+    is_current: bool = False
+    removed_letters: list[str] = Field(default_factory=list)
+    changes: list[NameLetterChange] = Field(default_factory=list)
+    letters: list[NameLetterTile] = Field(default_factory=list)
+    parts: list[NamePartCheck] = Field(default_factory=list)
+    number_check: NameNumberCheck | None = None
+    compound_meaning: str = ""
+    sound_score: int = 0
+    good_sounds: list[str] = Field(default_factory=list)
+    broken_syllables: list[str] = Field(default_factory=list)
+    remaining_syllables: list[str] = Field(default_factory=list)
+    fills_missing: list[int] = Field(default_factory=list)
+    same_pronunciation: bool = True
+    pronunciation_label: str = ""
+    warnings: list[str] = Field(default_factory=list)
 
 
 class NameCorrectionResponse(BaseModel):
@@ -370,6 +481,18 @@ class NameCorrectionResponse(BaseModel):
     negative_syllables: list[str]
     suggestions: list[NameCorrectionSuggestion]
     general_guidance: str
+    mulank: int = 0
+    bhagyank: int = 0
+    birth_date: str | None = None
+    correction_mode: str = "full_auto"
+    audit: NameAudit | None = None
+    sutras: list[NameSutraItem] = Field(default_factory=list)
+    missing_numbers: list[NameMissingNumber] = Field(default_factory=list)
+    number_guide: list[NameNumberCheck] = Field(default_factory=list)
+    target_notice: str | None = None
+    notice: str | None = None
+    activation_steps: list[str] = Field(default_factory=list)
+    first_letter: LetterSoundProfile | None = None
 
 
 # ---------------------------------------------------------------------------

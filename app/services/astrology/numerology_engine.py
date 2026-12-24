@@ -36,7 +36,6 @@ from app.schemas.numerology import (
     MulankProfile,
     NameAnalysisResponse,
     NameCorrectionResponse,
-    NameCorrectionSuggestion,
     NumerologyCalculateResponse,
     NumerologyDashaPeriod,
     RajYogaItem,
@@ -55,6 +54,7 @@ from app.services.astrology.numerology_advanced import (
     get_lang,
     t3,
 )
+from app.services.astrology.name_vibration_i18n import AVOID_SYLLABLES, SOUND_MEANINGS_I18N
 from app.services.report_store import numerology_text as nt
 
 # ---------------------------------------------------------------------------
@@ -533,6 +533,7 @@ COMPOUND_NAMES: dict[int, dict[str, Any]] = {
     97: {"name": "The Independent Pioneer", "quality": "Favorable", "meaning": "Flourishes away from birthplace, self-made authority, spiritual clarity."},
     98: {"name": "The Relentless Debater", "quality": "Mixed", "meaning": "Unyielding arguments, principle-driven, prone to chronic health complaints."},
     99: {"name": "The Fiery Sovereign", "quality": "Mixed", "meaning": "Colossal energy, quick temper, debt and blood alerts; requires calm channel."},
+    108: {"name": "Late Victory (Sun + Saturn)", "quality": "Favorable", "meaning": "Success after obstacles that clear at the last moment; strong in politics, professions and business when every part of the name is sound."},
     100: {"name": "Sun & The Infinite Void", "quality": "Extremely Favorable", "meaning": "Pure solar radiance, divine armor against enemies, cosmic fortune if righteous."},
 }
 
@@ -977,6 +978,18 @@ INAUSPICIOUS_SOUNDS: dict[str, dict[str, str]] = {
     "SUE": {"category": "Downfalls & Traps", "hazard": "Vulnerability to legal lawsuits, audits, and contentious disputes.", "remedy": "Eliminate litigation vibration immediately."}
 }
 
+# Syllables the name book (193 pp) lists as ones to avoid: pp. 38, 54, 64, 69, 72, 74, 76, 95.
+INAUSPICIOUS_SOUNDS.update(
+    {
+        syl: {
+            "category": SOUND_MEANINGS_I18N[syl]["en"]["category"],
+            "hazard": SOUND_MEANINGS_I18N[syl]["en"]["hazard"],
+            "remedy": SOUND_MEANINGS_I18N[syl]["en"]["remedy"],
+        }
+        for syl in AVOID_SYLLABLES
+    }
+)
+
 NEGATIVE_SYLLABLES: list[str] = list(INAUSPICIOUS_SOUNDS.keys())
 
 
@@ -1078,13 +1091,42 @@ def calculate_year_prediction(birth_date_str: str, target_year: int | None = Non
 # Evaluator: Phonetic Sound Vibrations (Good & Bad Sounds)
 # ---------------------------------------------------------------------------
 
-def evaluate_sound_vibrations(clean_name: str) -> tuple[list[AuspiciousSoundItem], list[InauspiciousSoundItem], int]:
+def find_negative_syllables(words: str | list[str]) -> list[str]:
+    """Harmful syllables in the name, longest first.
+
+    Each word is checked on its own, so the end of one word and the start of the next
+    never make a syllable nobody says. A syllable that only sits inside a longer
+    harmful one ("LO" in "LOSS") is not counted twice.
+    """
+    found: list[str] = []
+    covered: dict[int, list[tuple[int, int]]] = {}
+    word_list = [words] if isinstance(words, str) else list(words)
+    for syl in sorted(INAUSPICIOUS_SOUNDS, key=lambda k: (-len(k), k)):
+        hit = False
+        for wi, word in enumerate(word_list):
+            start = word.find(syl)
+            while start != -1:
+                span = (start, start + len(syl))
+                spans = covered.setdefault(wi, [])
+                if not any(a <= span[0] and span[1] <= b for a, b in spans):
+                    spans.append(span)
+                    hit = True
+                start = word.find(syl, start + 1)
+        if hit:
+            found.append(syl)
+    return found
+
+
+def evaluate_sound_vibrations(
+    clean_name: str | list[str],
+) -> tuple[list[AuspiciousSoundItem], list[InauspiciousSoundItem], int]:
     """Identifies auspicious victory sounds and inauspicious void sounds from name sound.docx."""
+    word_list = [clean_name] if isinstance(clean_name, str) else list(clean_name)
     auspicious: list[AuspiciousSoundItem] = []
     seen_ausp = set()
     # Check multi-char clusters first, longer first
     for cluster in sorted(AUSPICIOUS_SOUNDS.keys(), key=len, reverse=True):
-        if cluster in clean_name and cluster not in seen_ausp:
+        if any(cluster in w for w in word_list) and cluster not in seen_ausp:
             seen_ausp.add(cluster)
             info = AUSPICIOUS_SOUNDS[cluster]
             auspicious.append(AuspiciousSoundItem(
@@ -1095,17 +1137,14 @@ def evaluate_sound_vibrations(clean_name: str) -> tuple[list[AuspiciousSoundItem
             ))
 
     inauspicious: list[InauspiciousSoundItem] = []
-    seen_inausp = set()
-    for cluster in sorted(INAUSPICIOUS_SOUNDS.keys(), key=len, reverse=True):
-        if cluster in clean_name and cluster not in seen_inausp:
-            seen_inausp.add(cluster)
-            info = INAUSPICIOUS_SOUNDS[cluster]
-            inauspicious.append(InauspiciousSoundItem(
-                cluster=cluster,
-                category=info["category"],
-                hazard=info["hazard"],
-                remedy=info["remedy"]
-            ))
+    for cluster in find_negative_syllables(word_list):
+        info = INAUSPICIOUS_SOUNDS[cluster]
+        inauspicious.append(InauspiciousSoundItem(
+            cluster=cluster,
+            category=info["category"],
+            hazard=info["hazard"],
+            remedy=info["remedy"]
+        ))
 
     # Calculate vibrational balance score (base 75, auspicious +8, inauspicious -12)
     score = 75 + (len(auspicious) * 8) - (len(inauspicious) * 12)
@@ -1149,11 +1188,11 @@ def evaluate_master_sutras(
         active.append(ActiveMasterSutra(
             sutra_id=2,
             title="The Clairvoyance / 6th Sense Sutra",
-            title_bn="ষষ্ঠ ইন্দ্রি ও পূর্বাভাসের দৈব সূত্র",
+            title_bn="ষষ্ঠ ইন্দ্রিয় ও পূর্বাভাসের দৈব সূত্র",
             rule_category="Intuition & Mysticism",
             hindi_sutra="O या Z नाम वाले लोगों में आने वाले संकटों या अवसरों का पूर्वाभास (Premonition) सबसे पहले हो जाता है; इनकी छठी इंद्री बहुत तीखी होती है।",
             english_sutra="People with O or Z initials possess an acutely heightened sixth sense and sharp premonitions regarding upcoming dangers and windfall opportunities.",
-            bengali_sutra="যাদের নাম O বা Z দিয়ে শুরু, তাদের ষষ্ঠ ইন্দ্রি অত্যন্ত সক্রিয়; আসন্ন সংকট বা সুযোগের পূর্বাভাস তারা সবচেয়ে আগে পেয়ে থাকেন।",
+            bengali_sutra="যাদের নাম O বা Z দিয়ে শুরু, তাদের ষষ্ঠ ইন্দ্রিয় অত্যন্ত সক্রিয়; আসন্ন সংকট বা সুযোগের পূর্বাভাস তারা সবচেয়ে আগে পেয়ে থাকেন।",
             manifestation_severity="high_blessing",
             actionable_guidance="আপনার অভ্যন্তরীণ স্বজ্ঞাত অনুভূতি বা স্বপ্নের নির্দেশনায় আস্থা রাখুন; গুপ্তবিদ্যা, গবেষণা ও সংকট ব্যবস্থাপনায় অনন্য সাফল্য মেলে।"
         ))
@@ -1477,7 +1516,7 @@ def calculate_name_numerology(
         c_desc_out = m_hi
 
     # Sound vibrations engine (Auspicious vs Inauspicious) + localization
-    auspicious_sounds, inauspicious_sounds, sound_score = evaluate_sound_vibrations(clean_name)
+    auspicious_sounds, inauspicious_sounds, sound_score = evaluate_sound_vibrations(words or clean_name)
     if lang != "en":
         for a in auspicious_sounds:
             meta_s = get_sound_meaning_i18n(a.cluster, lang=lang)
@@ -2439,437 +2478,29 @@ def _localize_quality(raw_quality: str, lang: str) -> str:
     return _QUALITY_I18N.get(raw_quality, {}).get(lang, raw_quality)
 
 
-def _is_pronounceable(cand: str) -> bool:
-    """Rejects awkward consonant pileups and unnatural letter doubles."""
-    if not cand or len(cand) < 2:
-        return True
-    if cand[0] == cand[1] and cand[0] not in "AEIOU":
-        return False
-    if any(ch * 3 in cand for ch in set(cand)):
-        return False
-    # Disallow unnatural ending clusters or double consonants
-    bad_endings = ("KK", "TT", "PP", "DD", "BB", "GG", "VV", "WW", "ZZ", "JJ", "NR", "MR", "TR", "KR", "TM", "KN", "UO", "OU", "EO", "AEI")
-    if cand.endswith(bad_endings):
-        return False
-    for bad in ("UO", "KKS", "TTHH", "NR", "AEI", "EOH"):
-        if bad in cand:
-            return False
-    return True
-
-
-def _neutralize_word_negatives(word: str) -> list[tuple[str, list[str], str]]:
-    """Breaks negative Chaldean syllables inside a word using natural phonetic insertions."""
-    neg_hits = [syl for syl in NEGATIVE_SYLLABLES if syl in word]
-    if not neg_hits:
-        return []
-
-    variants: dict[str, list[str]] = {}
-    bridges = ("A", "H", "I", "Y", "E")
-    cur_pool: list[tuple[str, list[str]]] = [(word, [])]
-
-    for _pass in range(2):
-        next_pool: list[tuple[str, list[str]]] = []
-        for cur_word, cur_added in cur_pool:
-            hits = [syl for syl in NEGATIVE_SYLLABLES if syl in cur_word]
-            if not hits:
-                if cur_word != word and _is_pronounceable(cur_word) and cur_word not in variants:
-                    variants[cur_word] = cur_added
-                continue
-            target_syl = hits[0]
-            pos = cur_word.find(target_syl)
-            split_positions = [pos + 1]
-            if len(target_syl) >= 3:
-                split_positions.append(pos + 2)
-            for sp in split_positions:
-                for ins in bridges:
-                    left = cur_word[sp - 1] if sp > 0 else ""
-                    right = cur_word[sp] if sp < len(cur_word) else ""
-                    # Avoid awkward vowel clashes like I+E or E+A inside Indian names unless natural
-                    if ins == left == right:
-                        continue
-                    candidate = cur_word[:sp] + ins + cur_word[sp:]
-                    if not _is_pronounceable(candidate):
-                        continue
-                    next_pool.append((candidate, cur_added + [ins]))
-        cur_pool = next_pool[:48]
-        for cw, ca in cur_pool:
-            if not any(syl in cw for syl in NEGATIVE_SYLLABLES) and _is_pronounceable(cw) and cw not in variants:
-                variants[cw] = ca
-
-    return [(w, added, "syllable_neutralized") for w, added in variants.items()]
-
-
-def _generate_pronounceable_bases(word: str) -> list[tuple[str, list[str], str]]:
-    """Generates natural, pronounceable phonetic spelling variants of a single word."""
-    out: dict[str, tuple[list[str], str]] = {}
-
-    def _add(cand: str, added: list[str], reason_code: str) -> None:
-        if not cand or cand == word or len(cand) > len(word) + 6:
-            return
-        if not _is_pronounceable(cand):
-            return
-        if cand not in out:
-            out[cand] = (added, reason_code)
-
-    # 1. Neutralize any negative syllables inside the word
-    for nw, added, reason_code in _neutralize_word_negatives(word):
-        _add(nw, added, reason_code)
-
-    # Start expansions from both the raw word and top syllable-clean bases
-    seed_pool: list[tuple[str, list[str], str]] = [(word, [], "base")]
-    seed_pool.extend((w, a, rc) for w, (a, rc) in list(out.items())[:18])
-
-    PHONETIC_SWAPS = [
-        ("I", "EE", ["E"], "vowel_elongation"),
-        ("I", "II", ["I"], "vowel_elongation"),
-        ("U", "OO", ["O"], "vowel_elongation"),
-        ("A", "AA", ["A"], "vowel_elongation"),
-        ("E", "EE", ["E"], "vowel_elongation"),
-        ("O", "OO", ["O"], "vowel_elongation"),
-        ("T", "TH", ["H"], "consonant_aspiration"),
-        ("D", "DH", ["H"], "consonant_aspiration"),
-        ("K", "KH", ["H"], "consonant_aspiration"),
-        ("S", "SH", ["H"], "consonant_aspiration"),
-        ("R", "RH", ["H"], "consonant_aspiration"),
-        ("P", "PH", ["H"], "consonant_aspiration"),
-    ]
-
-    for base_w, base_added, base_rc in seed_pool:
-        for src, dst, delta_letters, rc in PHONETIC_SWAPS:
-            if src in base_w:
-                idx = base_w.find(src)
-                cand = base_w[:idx] + dst + base_w[idx + len(src):]
-                _add(cand, base_added + delta_letters, base_rc if base_rc == "syllable_neutralized" else rc)
-
-        # Medial & trailing soft letter doubling (only natural continuants / vowels)
-        for i, ch in enumerate(base_w):
-            if i == 0 and ch not in "AEIOU":
-                continue
-            if ch not in "AEIOULMNRS":
-                continue
-            cand = base_w[: i + 1] + ch + base_w[i + 1 :]
-            _add(cand, base_added + [ch], base_rc if base_rc == "syllable_neutralized" else "letter_expansion")
-
-    return [(w, a, rc) for w, (a, rc) in out.items()]
-
-
-_HONORIFIC_PREFIXES = {"MR", "MRS", "MS", "DR", "PROF", "SRI", "SHRI", "SHREE", "ER", "MD"}
-
-
 def correct_name_spelling(
     name: str,
     mulank: int,
     bhagyank: int,
     target_compound: int | None = None,
     language: str = "bn",
+    *,
+    birth_date: str | None = None,
+    calling_names_count: int = 1,
+    correction_mode: str = "full_auto",
 ) -> NameCorrectionResponse:
-    """Harmonizes name spelling to auspicious Chaldean royal compounds (19, 23, 37, 41, 46, 55)."""
-    lang = language if language in ("en", "bn", "hi") else "bn"
-    words = [w.upper() for w in re.findall(r"[A-Za-z]+", name)]
-    if not words:
-        words = [_indic_to_latin_phonetic(w) for w in name.split() if _indic_to_latin_phonetic(w)]
-    clean_joined = "".join(words)
-    orig_compound = sum(CHALDEAN_MAP.get(ch, 0) for ch in clean_joined)
-    orig_info = COMPOUND_NAMES.get(
-        orig_compound,
-        {"name": f"Compound {orig_compound}", "quality": "Neutral", "meaning": "Standard numerical vibration."},
-    )
+    """Full name audit and lucky spellings. See `name_correction.py`."""
+    from app.services.astrology.name_correction import build_name_correction
 
-    neg_syllables_found = [syl for syl in NEGATIVE_SYLLABLES if syl in clean_joined]
-
-    # Auspicious Royal Compound pool from `Name Numerology/01.pdf` (193 pp)
-    ROYAL_TARGETS = {10, 14, 15, 19, 21, 23, 24, 27, 32, 33, 37, 41, 42, 45, 46, 50, 51, 55, 59, 60, 64, 73}
-    PRIME_ROYALS = {19, 23, 37, 41, 46, 55}
-
-    m_friends = set(FRIENDSHIP_TABLE.get(mulank, {}).get("friends", []))
-    b_friends = set(FRIENDSHIP_TABLE.get(bhagyank, {}).get("friends", []))
-    m_enemies = set(FRIENDSHIP_TABLE.get(mulank, {}).get("enemies", []))
-    b_enemies = set(FRIENDSHIP_TABLE.get(bhagyank, {}).get("enemies", []))
-
-    suggestions: list[NameCorrectionSuggestion] = []
-    seen_spellings: set[str] = {clean_joined}
-
-    def _sound_harmony_text(reason_code: str, added: list[str], comp: int) -> str:
-        letters_str = ", ".join(added) if added else "-"
-        target_note = ""
-        if target_compound and comp != target_compound:
-            target_note = {
-                "en": f" (Closest harmonious royal compound to target {target_compound})",
-                "hi": f" (लक्ष्य {target_compound} के सबसे निकटतम राजसी अंक)",
-                "bn": f" (লক্ষ্য {target_compound}-এর নিকটতম শুভ রাজকীয় কম্পাউন্ড)",
-            }[lang]
-        if reason_code == "syllable_neutralized":
-            return {
-                "en": f"Breaks harsh internal sound using subtle adjustment (+{letters_str}) for smooth flow{target_note}.",
-                "hi": f"सूक्ष्म अक्षर (+{letters_str}) जोड़कर अशुभ ध्वनि को संतुलित व मधुर बनाया गया है{target_note}।",
-                "bn": f"নামের ভেতরের ক্ষতিকর ধ্বনি ভেঙে সূক্ষ্ম অক্ষর (+{letters_str}) সংযোজনে সুমধুর স্পন্দন{target_note}।",
-            }[lang]
-        if reason_code == "vowel_elongation":
-            return {
-                "en": f"Gentle vowel elongation (+{letters_str}) amplifies Solar-Mercurial resonance{target_note}.",
-                "hi": f"मृदु स्वर विस्तार (+{letters_str}) द्वारा सूर्य-बुध की शुभ तरंग का संवर्धन{target_note}।",
-                "bn": f"সুমধুর স্বরবর্ণ বিস্তার (+{letters_str}) দ্বারা রবি ও বুধের শুভ প্রবাহ বৃদ্ধি{target_note}।",
-            }[lang]
-        if reason_code == "consonant_aspiration":
-            return {
-                "en": f"Soft aspirated consonant (+{letters_str}) boosts executive magnetism without altering pronunciation{target_note}.",
-                "hi": f"उच्चारण बदले बिना कोमल महाप्राण ध्वनि (+{letters_str}) से आकर्षण व प्रभाव में वृद्धि{target_note}।",
-                "bn": f"উচ্চারণ অক্ষুণ্ণ রেখে সুষম ধ্বনি রূপান্তর (+{letters_str}) দ্বারা ব্যক্তিত্বের আকর্ষণ বৃদ্ধি{target_note}।",
-            }[lang]
-        return {
-            "en": f"Balanced Chaldean letter refinement (+{letters_str}) aligned to your birth numbers{target_note}.",
-            "hi": f"जन्मांक के अनुकूल संतुलित अक्षर संशोधन (+{letters_str}){target_note}।",
-            "bn": f"জন্মসংখ্যার সাথে সুসামঞ্জস্যপূর্ণ অক্ষর সংযোজন (+{letters_str}){target_note}।",
-        }[lang]
-
-    def _why_auspicious_text(comp: int, s_digit: int, tier: int, c_info: dict[str, Any]) -> str:
-        meaning = c_info.get("meaning", "Balanced royal Chaldean frequency.")
-        if lang == "en":
-            compat = (
-                f"harmonious with both Driver {mulank} and Destiny {bhagyank}"
-                if tier == 1
-                else f"aligned with Driver {mulank}"
-            )
-            return f"Compound {comp} (Root {s_digit}) is {compat}. {meaning}"
-        if lang == "hi":
-            compat = (
-                f"मूलांक {mulank} एवं भाग्यांक {bhagyank} दोनों के साथ मित्रवत है"
-                if tier == 1
-                else f"मूलांक {mulank} के अनुकूल व प्रभावी है"
-            )
-            return f"संयुक्त अंक {comp} (मूल {s_digit}) जातक के {compat}। {meaning}"
-        compat = (
-            f"জাতকের মূলাঙ্ক {mulank} ও ভাগ্যাঙ্ক {bhagyank}-এর সাথে পরম মিত্র সম্বন্ধযুক্ত"
-            if tier == 1
-            else f"জাতকের মূলাঙ্ক {mulank}-এর সাথে সামঞ্জস্যপূর্ণ ও ফলদায়ী"
-        )
-        return f"কম্পাউন্ড {comp} (মূল {s_digit}) {compat}। {meaning}"
-
-    orig_single = reduce_to_single_digit(orig_compound)
-    if (
-        orig_compound in ROYAL_TARGETS
-        and (target_compound is None or orig_compound == target_compound)
-        and orig_single not in m_enemies
-        and orig_single not in b_enemies
-        and not neg_syllables_found
-    ):
-        suggestions.append(
-            NameCorrectionSuggestion(
-                suggested_spelling=" ".join(words).title(),
-                added_letters=[],
-                new_compound=orig_compound,
-                new_single_digit=orig_single,
-                compound_title=orig_info.get("name", f"Compound {orig_compound}"),
-                compound_quality=_localize_quality(orig_info.get("quality", "Extremely Favorable"), lang),
-                sound_harmony={
-                    "en": "Original spelling already vibrates on a clean royal compound with zero harsh syllables.",
-                    "hi": "वर्तमान वर्तनी पहले से ही एक अत्यंत शुभ राजसी अंक पर है और इसमें कोई अशुभ ध्वनि नहीं है।",
-                    "bn": "বর্তমান নামটি ইতোমধ্যে একটি অত্যন্ত শুভ ও বিশুদ্ধ কম্পাউন্ডে রয়েছে।",
-                }[lang],
-                why_auspicious=_why_auspicious_text(orig_compound, orig_single, 1, orig_info),
-            )
-        )
-
-    if not words:
-        words = ["NAME"]
-
-    # Mutate the given name (skipping honorific prefixes like Dr./Mr./Sri when multi-word)
-    target_idx = 1 if (len(words) >= 2 and words[0] in _HONORIFIC_PREFIXES) else 0
-    primary = words[target_idx]
-    head_prefix = words[:target_idx]
-    tail = words[target_idx + 1 :]
-
-    candidate_entries: list[tuple[list[str], list[str], str]] = []
-    base_first_variants: list[tuple[str, list[str], str]] = [(primary, [], "base")]
-    base_first_variants.extend(_generate_pronounceable_bases(primary))
-
-    SUFFIXES = [
-        ("A", ["A"], "vowel_elongation"),
-        ("I", ["I"], "vowel_elongation"),
-        ("Y", ["Y"], "vowel_elongation"),
-        ("H", ["H"], "letter_expansion"),
-        ("N", ["N"], "letter_expansion"),
-        ("S", ["S"], "letter_expansion"),
-        ("TH", ["T", "H"], "consonant_aspiration"),
-        ("SH", ["S", "H"], "consonant_aspiration"),
-        ("AA", ["A", "A"], "vowel_elongation"),
-        ("EE", ["E", "E"], "vowel_elongation"),
-        ("AN", ["A", "N"], "letter_expansion"),
-        ("IN", ["I", "N"], "letter_expansion"),
-        ("RA", ["R", "A"], "letter_expansion"),
-        ("HA", ["H", "A"], "consonant_aspiration"),
-        ("NA", ["N", "A"], "letter_expansion"),
-        ("SHU", ["S", "H", "U"], "consonant_aspiration"),
-        ("ESH", ["E", "S", "H"], "letter_expansion"),
-    ]
-
-    for bw, b_added, b_rc in base_first_variants[:48]:
-        if bw != primary:
-            candidate_entries.append((head_prefix + [bw] + tail, b_added, b_rc))
-        for sfx, s_letters, s_rc in SUFFIXES:
-            combined = bw + sfx
-            if not _is_pronounceable(combined):
-                continue
-            rc = b_rc if b_rc == "syllable_neutralized" else s_rc
-            candidate_entries.append((head_prefix + [combined] + tail, b_added + s_letters, rc))
-
-    if len(words) >= 2:
-        last_w = words[-1]
-        prefix_w = words[:-1]
-        for lw, l_added, l_rc in _generate_pronounceable_bases(last_w)[:16]:
-            candidate_entries.append((prefix_w + [lw], l_added, l_rc))
-        for sfx, s_letters, s_rc in SUFFIXES[:10]:
-            if _is_pronounceable(last_w + sfx):
-                candidate_entries.append((prefix_w + [last_w + sfx], s_letters, s_rc))
-
-    # Target-delta bridge: synthesize pronounceable 1-2 char vowel/soft endings to hit exact compounds
-    CLEAN_UNITS = [("A", 1), ("I", 1), ("Y", 1), ("R", 2), ("L", 3), ("S", 3), ("N", 5), ("H", 5), ("E", 5), ("O", 7)]
-    effective_targets = [target_compound] if target_compound else sorted(PRIME_ROYALS | ROYAL_TARGETS)
-    clean_seeds = sorted(
-        base_first_variants,
-        key=lambda x: (
-            1 if any(neg in x[0] for neg in NEGATIVE_SYLLABLES) else 0,
-            len(x[1]),
-        ),
-    )[:14]
-
-    fixed_sum = sum(CHALDEAN_MAP.get(c, 0) for w in (head_prefix + tail) for c in w)
-    for bw, b_added, b_rc in clean_seeds:
-        b_sum = sum(CHALDEAN_MAP.get(c, 0) for c in bw) + fixed_sum
-        for tgt in effective_targets:
-            gap = tgt - b_sum
-            if gap <= 0 or gap > 14:
-                continue
-            for c1, v1 in CLEAN_UNITS:
-                if v1 == gap:
-                    cand = bw + c1
-                    if _is_pronounceable(cand):
-                        candidate_entries.append((head_prefix + [cand] + tail, b_added + [c1], b_rc if b_rc == "syllable_neutralized" else "letter_expansion"))
-                elif 1 <= gap - v1 <= 7:
-                    rem = gap - v1
-                    for c2, v2 in CLEAN_UNITS:
-                        if v2 == rem and c1 != c2:
-                            cand = bw + c1 + c2
-                            if _is_pronounceable(cand):
-                                candidate_entries.append((head_prefix + [cand] + tail, b_added + [c1, c2], b_rc if b_rc == "syllable_neutralized" else "letter_expansion"))
-
-    def _collect_pass(
-        *,
-        allow_bhagyank_tension: bool,
-        allow_any_harmonic_digit: bool,
-        allow_target_override: bool,
-        allow_neg_fallback: bool,
-        tier: int,
-    ) -> list[tuple[int, int, int, str, str, list[str], str, int]]:
-        scored: list[tuple[int, int, int, str, str, list[str], str, int]] = []
-        for cand_words, added_lets, rc in candidate_entries:
-            joined = "".join(cand_words)
-            if joined in seen_spellings:
-                continue
-            has_neg = any(neg in w for w in cand_words for neg in NEGATIVE_SYLLABLES)
-            if has_neg and not allow_neg_fallback:
-                continue
-
-            comp = sum(CHALDEAN_MAP.get(c, 0) for c in joined)
-            s_digit = reduce_to_single_digit(comp)
-
-            if target_compound:
-                if comp != target_compound and not (allow_target_override and comp in ROYAL_TARGETS):
-                    continue
-            elif allow_any_harmonic_digit:
-                if s_digit not in (1, 2, 3, 5, 6, 7, 9):
-                    continue
-                if comp in (11, 12, 16, 18, 26, 28, 29, 35, 44, 48, 54, 61, 62, 68, 72):
-                    continue
-            elif comp not in ROYAL_TARGETS:
-                continue
-
-            if not allow_target_override:
-                if s_digit in m_enemies:
-                    continue
-                if not allow_bhagyank_tension and s_digit in b_enemies:
-                    continue
-
-            prio = 100
-            if target_compound and comp == target_compound:
-                prio += 120
-            if not has_neg:
-                prio += 60
-            if comp in PRIME_ROYALS:
-                prio += 40
-            if s_digit in m_friends:
-                prio += 25
-            if s_digit in b_friends:
-                prio += 15
-            if s_digit in b_enemies:
-                prio -= 25
-            if s_digit in m_enemies:
-                prio -= 40
-            # Penalize extra length and prefer clean single-vowel/aspirate suffixes
-            prio -= len(added_lets) * 6
-
-            formatted = " ".join(cand_words).title()
-            scored.append((prio, comp, s_digit, joined, formatted, added_lets, rc, tier))
-
-        scored.sort(key=lambda x: x[0], reverse=True)
-        return scored
-
-    passes = [
-        {"allow_bhagyank_tension": False, "allow_any_harmonic_digit": False, "allow_target_override": False, "allow_neg_fallback": False, "tier": 1},
-        {"allow_bhagyank_tension": True, "allow_any_harmonic_digit": False, "allow_target_override": False, "allow_neg_fallback": False, "tier": 2},
-        {"allow_bhagyank_tension": True, "allow_any_harmonic_digit": False, "allow_target_override": True, "allow_neg_fallback": False, "tier": 2},
-        {"allow_bhagyank_tension": True, "allow_any_harmonic_digit": True, "allow_target_override": True, "allow_neg_fallback": False, "tier": 3},
-        {"allow_bhagyank_tension": True, "allow_any_harmonic_digit": True, "allow_target_override": True, "allow_neg_fallback": True, "tier": 3},
-    ]
-
-    for p_cfg in passes:
-        if len(suggestions) >= 5:
-            break
-        for _, comp, s_digit, joined, formatted, added_lets, rc, tier in _collect_pass(**p_cfg):
-            if joined in seen_spellings:
-                continue
-            seen_spellings.add(joined)
-            c_info = COMPOUND_NAMES.get(comp, {})
-            suggestions.append(
-                NameCorrectionSuggestion(
-                    suggested_spelling=formatted,
-                    added_letters=added_lets,
-                    new_compound=comp,
-                    new_single_digit=s_digit,
-                    compound_title=c_info.get("name", f"Royal Compound {comp}"),
-                    compound_quality=_localize_quality(c_info.get("quality", "Extremely Favorable"), lang),
-                    sound_harmony=_sound_harmony_text(rc, added_lets, comp),
-                    why_auspicious=_why_auspicious_text(comp, s_digit, tier, c_info),
-                )
-            )
-            if len(suggestions) >= 5:
-                break
-
-    guidance = {
-        "en": (
-            "Per Chaldean numerology practice, write the selected harmonized spelling 21 times daily in red ink "
-            "on plain white paper for 43 consecutive mornings to imprint the subtle resonance. Before updating "
-            "official legal documents, adopt the new spelling on social handles, email signatures, and business cards."
-        ),
-        "hi": (
-            "कैल्डियन अंक ज्योतिष के अनुसार चुनी गई शुभ वर्तनी को प्रतिदिन प्रातः सादे सफेद कागज पर लाल स्याही से 21 बार "
-            "लगातार 43 दिनों तक लिखने से सकारात्मक ऊर्जा अवचेतन मन में जाग्रत होती है। आधिकारिक दस्तावेज़ों से पहले "
-            "विज़िटिंग कार्ड, ईमेल सिग्नेचर व सोशल मीडिया प्रोफाइल में इसका उपयोग शुरू करें।"
-        ),
-        "bn": (
-            "ক্যালডিয়ান নিউমারোলজি নিয়ম অনুযায়ী নতুন নামের বানানটি প্রতিদিন সকালে সাদা কাগজে লাল কালিতে ২১ বার করে "
-            "টানা ৪৩ দিন লিখলে শুভ স্পন্দন অবচেতন মনে সুদৃঢ়ভাবে সক্রিয় হয়। অফিসিয়াল ডকুমেন্টে অবিলম্বে বদল না করলেও "
-            "ভিজিটিং কার্ড, ইমেইল সিগনেচার ও সোশ্যাল মিডিয়া প্রোফাইলে এই বানান ব্যবহার করা যায়।"
-        ),
-    }[lang]
-
-    return NameCorrectionResponse(
-        original_name=name,
-        original_compound=orig_compound,
-        original_quality=_localize_quality(orig_info.get("quality", "Neutral"), lang),
-        negative_syllables=neg_syllables_found,
-        suggestions=suggestions,
-        general_guidance=guidance,
+    return build_name_correction(
+        name,
+        mulank,
+        bhagyank,
+        target_compound=target_compound,
+        language=language,
+        birth_date=birth_date,
+        calling_names_count=calling_names_count,
+        correction_mode=correction_mode,
     )
 
 
@@ -3826,6 +3457,9 @@ _INDIC_PHONETIC_MAP: dict[str, str] = {
 def _indic_to_latin_phonetic(text: str) -> str:
     import unicodedata
     norm = unicodedata.normalize("NFC", text)
+    # NFC keeps these letters split into a base letter and a dot below.
+    for split, latin in (("\u09af\u09bc", "Y"), ("\u09a1\u09bc", "R"), ("\u09a2\u09bc", "RH"), ("\u0921\u093c", "R"), ("\u0922\u093c", "RH")):
+        norm = norm.replace(split, latin)
     out: list[str] = []
     for ch in norm:
         if ch in _INDIC_PHONETIC_MAP:

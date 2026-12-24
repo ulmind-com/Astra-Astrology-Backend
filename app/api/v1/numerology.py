@@ -394,10 +394,10 @@ def get_mulank_profile_endpoint(
 @router.post(
     "/name/correct",
     response_model=ApiResponse[NameCorrectionResponse],
-    summary="Harmonize and correct name spelling to royal Chaldean compounds (19, 23, 37, 41, 46, 55)",
+    summary="Audit a name and suggest spellings on name numbers that suit the person",
 )
 def correct_name_endpoint(payload: NameCorrectionRequest) -> ApiResponse[NameCorrectionResponse]:
-    """Generates 1-click auspicious spelling alternatives and filters negative syllables."""
+    """Audits the present spelling and suggests spellings that suit the birth numbers."""
     try:
         data = correct_name_spelling(
             payload.name,
@@ -405,15 +405,16 @@ def correct_name_endpoint(payload: NameCorrectionRequest) -> ApiResponse[NameCor
             payload.bhagyank,
             payload.target_compound,
             payload.language,
+            birth_date=payload.birth_date.isoformat() if payload.birth_date else None,
+            calling_names_count=payload.calling_names_count,
+            correction_mode=payload.correction_mode,
         )
         return ApiResponse(
             success=True, data=data, message="Name spelling harmonized successfully."
         )
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Name correction failed: {str(exc)}",
-        ) from exc
+    except ValueError as exc:
+        # Raised with a message in the caller's own language.
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.post(

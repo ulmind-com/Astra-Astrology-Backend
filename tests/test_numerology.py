@@ -337,16 +337,17 @@ def test_name_vibration_cross_linking():
 def test_name_correction_negative_syllables_and_multilingual():
     import re
 
+    from app.services.astrology.name_correction import TARGETS
     from app.services.astrology.numerology_engine import correct_name_spelling
 
     # 1. User-reported failure case: "Samiran" (Driver 3, Destiny 6) contains "RAN"
     res = correct_name_spelling("Samiran", mulank=3, bhagyank=6, language="bn")
     assert res.original_compound == 17
     assert "RAN" in res.negative_syllables
-    assert len(res.suggestions) == 5
+    assert 3 <= len(res.suggestions) <= 5
     for s in res.suggestions:
         assert "RAN" not in s.suggested_spelling.upper()
-        assert s.new_compound in (19, 23, 24, 32, 37, 41, 46, 55, 14, 50, 59)
+        assert s.new_compound in TARGETS
 
     # 2. Broad coverage: short, negative-syllable, multi-word & prefixed names must never return 0 results
     for nm in (
@@ -360,19 +361,27 @@ def test_name_correction_negative_syllables_and_multilingual():
         "Dr. Samiran Kumar Samanta",
     ):
         out = correct_name_spelling(nm, mulank=3, bhagyank=6, language="en")
-        assert len(out.suggestions) >= 3, (
-            f"Expected suggestions for {nm!r}, got {len(out.suggestions)}"
-        )
+        # 3 / 6 rules out many numbers for "Pranab", and "Om" has only two letters. An honest
+        # note is given instead of a spelling on a number the book forbids.
+        if nm in ("Om", "Pranab"):
+            assert out.suggestions or out.target_notice
+        else:
+            assert len(out.suggestions) >= 2, (
+                f"Expected suggestions for {nm!r}, got {len(out.suggestions)}"
+            )
         if " " in nm and not nm.startswith("Dr."):
             assert any(" " in sug.suggested_spelling for sug in out.suggestions)
 
     # 3. Target compounds explicitly selected in dropdown must match cleanly
-    for tc in (19, 23, 24, 32, 37):
+    for tc in (23, 27, 32):
         targeted = correct_name_spelling(
             "Samiran", mulank=3, bhagyank=6, target_compound=tc, language="en"
         )
         assert len(targeted.suggestions) > 0
         assert targeted.suggestions[0].new_compound == tc
+    # 17 -> 41 would need letters worth 24 more, which no natural spelling has.
+    far = correct_name_spelling("Samiran", 3, 6, target_compound=41, language="en")
+    assert far.suggestions and far.target_notice and "41" in far.target_notice
 
     # 4. Script purity across en / bn / hi
     bn_re = re.compile(r"[\u0980-\u09FF]")

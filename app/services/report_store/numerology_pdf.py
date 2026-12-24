@@ -200,7 +200,13 @@ def build_numerology_data(
     b_no = result.bhagyank.number
     data = result.model_dump(mode="json")
     correction = correct_name_spelling(
-        person.name, m_no, b_no, None, lang
+        person.name,
+        m_no,
+        b_no,
+        None,
+        lang,
+        birth_date=birth,
+        calling_names_count=calling_count,
     ).model_dump(mode="json")
 
     calling_analyses: list[dict[str, Any]] = []
@@ -1063,6 +1069,73 @@ def _name(nd: dict[str, Any], corr: dict[str, Any], lang: str) -> str:
                 + "</div>"
             )
 
+    out.append(_name_correction(corr, lang))
+    return "".join(out)
+
+
+_STATUS_CLASS = {"best": "good", "safe": "good", "caution": "mid", "blocked": "bad"}
+
+
+def _name_correction(corr: dict[str, Any], lang: str) -> str:
+    """Name correction. Orders saved before the full audit existed have only the basic fields."""
+
+    def say(text: Any) -> str:
+        return esc(num(_ok(text, lang), lang))
+
+    out: list[str] = []
+    audit = corr.get("audit") or {}
+    if audit:
+        cls = {"keep": "box", "improve": "box", "change": "warn"}.get(audit["verdict_key"], "box")
+        out.append(
+            f"<h3>{esc(_t(lang, 'Name correction', 'নাম সংশোধন', 'नाम संशोधन'))}</h3>"
+            f"<div class='{cls}'><p><b>{esc(audit['spelling'])} "
+            f"({esc(num(audit['compound'], lang))}/{esc(num(audit['root'], lang))}): "
+            f"{say(audit['verdict'])}</b></p>"
+            + "".join(f"<p class='small'>• {say(r)}</p>" for r in audit["reasons"])
+            + "".join(f"<p class='small'>• {say(r)}</p>" for r in audit.get("notes") or [])
+            + "</div>"
+        )
+
+    missing = corr.get("missing_numbers") or []
+    if missing:
+        out.append(
+            f"<h3>{esc(_t(lang, 'Missing numbers and your name', 'অনুপস্থিত সংখ্যা ও আপনার নাম', 'अनुपस्थित अंक और आपका नाम'))}</h3>"
+        )
+        rows = []
+        for m in missing:
+            supplied = m["supplied"]
+            by = ", ".join(m["supplied_by"])
+            state = (
+                _t(lang, "Name supplies it", "নাম পূরণ করছে", "नाम पूरा करता है")
+                if supplied
+                else _t(lang, "Still missing", "এখনও অনুপস্থিত", "अब भी अनुपस्थित")
+            ) + (f" ({by})" if by else "")
+            letters = ", ".join(m["letters"]) or _t(
+                lang,
+                "Only through name number 9",
+                "শুধু নাম-সংখ্যা ৯ হলে",
+                "केवल नामांक 9 होने पर",
+            )
+            rows.append(
+                [
+                    esc(f"{num(m['digit'], lang)} ({m['planet']})"),
+                    say(m["effect"]),
+                    esc(letters),
+                    f"<span class='{'good' if supplied else 'bad'}'>{esc(state)}</span>",
+                ]
+            )
+        out.append(
+            table(
+                [
+                    _t(lang, "Number", "সংখ্যা", "अंक"),
+                    _t(lang, "When it is missing", "না থাকলে", "न होने पर"),
+                    _t(lang, "Letters that carry it", "যে অক্ষরে আছে", "जिन अक्षरों में है"),
+                    _t(lang, "Your name", "আপনার নাম", "आपका नाम"),
+                ],
+                rows,
+            )
+        )
+
     suggestions = corr.get("suggestions") or []
     if suggestions:
         out.append(
@@ -1071,14 +1144,56 @@ def _name(nd: dict[str, Any], corr: dict[str, Any], lang: str) -> str:
         crows = []
         for sg in suggestions:
             c_title, c_meaning, c_quality = _compound(int(sg["new_compound"]), lang)
+            check = sg.get("number_check") or {}
+            letters = sg.get("letters") or []
+            working = ""
+            if letters:
+                sums = " + ".join(f"{x['letter']}{num(x['value'], lang)}" for x in letters)
+                working = f"<br/><span class='small'>{esc(sums)}</span>"
+            status = (
+                f"<span class='{_STATUS_CLASS.get(check.get('status'), 'mid')}'>{say(check.get('status_label'))}</span>"
+                if check
+                else f"<span class='{_quality_class(c_quality)}'>{esc(pick(nt.QUALITY.get(c_quality), lang))}</span>"
+            )
+            sound = say(sg.get("sound_harmony"))
+            if audit and sg.get("sound_score"):
+                label = _t(lang, "Sound score", "ধ্বনি স্কোর", "ध्वनि स्कोर")
+                sound += f"<br/><span class='small'>{esc(label)}: {esc(num(audit['sound_score'], lang))} → {esc(num(sg['sound_score'], lang))}</span>"
+            notes = [p["text"] for p in sg.get("parts") or [] if p.get("weakens")]
+            extra = [say(r) for r in check.get("reasons") or []]
+            if notes:
+                extra.append(
+                    esc(
+                        _t(
+                            lang,
+                            f"Weaker part: {', '.join(notes)}",
+                            f"দুর্বল অংশ: {', '.join(notes)}",
+                            f"कमजोर भाग: {', '.join(notes)}",
+                        )
+                    )
+                )
+            if sg.get("fills_missing"):
+                filled = ", ".join(num(d, lang) for d in sg["fills_missing"])
+                extra.append(
+                    esc(
+                        _t(
+                            lang,
+                            f"Fills missing number {filled}",
+                            f"অনুপস্থিত সংখ্যা {filled} পূরণ করে",
+                            f"अनुपस्थित अंक {filled} पूरा करता है",
+                        )
+                    )
+                )
+            extra += [say(w) for w in sg.get("warnings") or []]
             crows.append(
                 [
-                    f"<b>{esc(sg['suggested_spelling'])}</b>",
-                    esc(f"{num(sg['new_compound'], lang)} / {num(sg['new_single_digit'], lang)}"),
-                    f"<span class='{_quality_class(c_quality)}'>{esc(pick(nt.QUALITY.get(c_quality), lang))}</span>",
+                    f"<b>{esc(sg['suggested_spelling'])}</b>{working}",
+                    esc(f"{num(sg['new_compound'], lang)} / {num(sg['new_single_digit'], lang)}")
+                    + f"<br/>{status}",
                     esc(c_title)
-                    + (f"<br/><span class='small'>{esc(c_meaning)}</span>" if c_meaning else ""),
-                    esc(_ok(sg.get("sound_harmony"), lang)),
+                    + (f"<br/><span class='small'>{esc(c_meaning)}</span>" if c_meaning else "")
+                    + "".join(f"<br/><span class='small'>• {x}</span>" for x in extra if x),
+                    sound,
                 ]
             )
         out.append(
@@ -1086,13 +1201,48 @@ def _name(nd: dict[str, Any], corr: dict[str, Any], lang: str) -> str:
                 [
                     _t(lang, "Spelling", "বানান", "वर्तनी"),
                     _t(lang, "Number", "সংখ্যা", "अंक"),
-                    _t(lang, "Quality", "মান", "गुण"),
                     _t(lang, "Compound meaning", "যৌগিক অর্থ", "संयुक्त अंक का अर्थ"),
                     _t(lang, "Sound", "ধ্বনি", "ध्वनि"),
                 ],
                 crows,
             )
         )
+    if corr.get("target_notice"):
+        out.append(f"<p class='small'>{say(corr['target_notice'])}</p>")
+
+    guide = corr.get("number_guide") or []
+    if guide:
+        out.append(
+            f"<h3>{esc(_t(lang, 'Which name numbers suit you', 'কোন নাম-সংখ্যা আপনার জন্য', 'कौन से नामांक आपके लिए'))}</h3>"
+        )
+        order = {"best": 0, "safe": 1, "caution": 2, "blocked": 3}
+        out.append(
+            table(
+                [
+                    _t(lang, "Number", "সংখ্যা", "अंक"),
+                    _t(lang, "For you", "আপনার জন্য", "आपके लिए"),
+                    _t(lang, "Why", "কেন", "क्यों"),
+                ],
+                [
+                    [
+                        esc(num(g["compound"], lang)),
+                        f"<span class='{_STATUS_CLASS[g['status']]}'>{say(g['status_label'])}</span>",
+                        " ".join(say(r) for r in g["reasons"]),
+                    ]
+                    for g in sorted(guide, key=lambda g: (order[g["status"]], g["compound"]))
+                ],
+            )
+        )
+
+    steps = corr.get("activation_steps") or []
+    if steps and suggestions:
+        out.append(
+            f"<h3>{esc(_t(lang, 'How to start using the new spelling', 'নতুন বানান কীভাবে শুরু করবেন', 'नई वर्तनी कैसे शुरू करें'))}</h3>"
+            + "<div class='box'>"
+            + "".join(f"<p>{esc(num(i, lang))}. {say(st)}</p>" for i, st in enumerate(steps, 1))
+            + "</div>"
+        )
+    elif suggestions:
         guidance = _ok(corr.get("general_guidance"), lang)
         if guidance:
             out.append(f"<p class='small'>{esc(guidance)}</p>")

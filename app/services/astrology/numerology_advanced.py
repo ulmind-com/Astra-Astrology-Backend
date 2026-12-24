@@ -741,7 +741,7 @@ def compute_name_components(
             "harmony": h_txt,
         })
 
-    # Name 10 + 'D' rule (`name-01.txt` p.2-3), Name 10 component 2/4/8 check, & Name 19 Day/Destiny 1 rule
+    # Name 10 + 'D' rule (`name-01.txt` p.2-3), Name 10 component 2/7/8 check, & Name 19 Day/Destiny 1 rule
     full_joined = "".join(words)
     full_sum = sum(chaldean_map.get(c, 0) for c in full_joined)
     full_root = ((full_sum - 1) % 9) + 1 if full_sum > 0 else 0
@@ -749,25 +749,25 @@ def compute_name_components(
     if full_sum == 10 and full_joined.startswith("D"):
         eligibility += " · " + t3(
             lang,
-            "Caution (01.pdf p.3): Name Number 10 starting with letter 'D' faces avoidable friction.",
-            "সতর্কতা (০১.পিডিএফ পৃ.৩): ১০ কম্পাউন্ডের নাম 'D' দিয়ে শুরু হলে অহেতুক বাধা আসতে পারে।",
-            "सावधानी (01.pdf पृ.3): 'D' अक्षर से प्रारंभ होने पर अंक 10 में अवरोध संभव।",
+            "Caution: Name Number 10 starting with letter 'D' faces avoidable friction.",
+            "সতর্কতা: ১০ কম্পাউন্ডের নাম 'D' দিয়ে শুরু হলে অহেতুক বাধা আসতে পারে।",
+            "सावधानी: 'D' अक्षर से प्रारंभ होने पर अंक 10 में अवरोध संभव।",
         )
     if full_sum == 10:
-        afflicted_parts = [c["text"] for c in components[1:] if c.get("root") in (2, 4, 8)]
+        afflicted_parts = [c["text"] for c in components[1:] if c.get("root") in (2, 7, 8)]
         if afflicted_parts:
             eligibility += " · " + t3(
                 lang,
-                f"01.pdf p.2: Name 10 weakened by sub-component(s) in root 2/4/8 ({', '.join(afflicted_parts)}).",
-                f"০১.পিডিএফ পৃ.২: নামের অংশ ({', '.join(afflicted_parts)}) ২/৪/৮ মূলে থাকায় ১০ কম্পাউন্ডের বল কিছুটা ক্ষুণ্ণ হয়।",
-                f"01.pdf पृ.2: नाम के उप-भाग ({', '.join(afflicted_parts)}) 2/4/8 मूल में होने से अंक 10 कमजोर होता है।",
+                f"Name number 10 is weakened by name parts in 2, 7 or 8 ({', '.join(afflicted_parts)}).",
+                f"নামের অংশ ({', '.join(afflicted_parts)}) ২, ৭ বা ৮ মূলে থাকায় ১০ কম্পাউন্ডের বল কিছুটা ক্ষুণ্ণ হয়।",
+                f"नाम के उप-भाग ({', '.join(afflicted_parts)}) 2, 7 या 8 मूल में होने से अंक 10 कमजोर होता है।",
             )
     if full_sum == 19 and mulank != 1 and bhagyank != 1:
         eligibility += " · " + t3(
             lang,
-            "01.pdf p.3: Compound 19 manifests highest grace when Mulank or Bhagyank is 1.",
-            "০১.পিডিএফ পৃ.৩: মূলাঙ্ক বা ভাগ্যাঙ্ক ১ হলে ১৯ কম্পাউন্ডের রাজকীয় ফল সর্বাধিক প্রকাশ পায়।",
-            "01.pdf पृ.3: मूलांक या भाग्यांक 1 होने पर कम्पाउंड 19 सर्वोत्तम फल देता है।",
+            "Compound 19 manifests highest grace when Mulank or Bhagyank is 1.",
+            "মূলাঙ্ক বা ভাগ্যাঙ্ক ১ হলে ১৯ কম্পাউন্ডের রাজকীয় ফল সর্বাধিক প্রকাশ পায়।",
+            "मूलांक या भाग्यांक 1 होने पर कम्पाउंड 19 सर्वोत्तम फल देता है।",
         )
     return components, eligibility
 
