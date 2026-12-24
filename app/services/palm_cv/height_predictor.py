@@ -41,6 +41,15 @@ FEMALE_CHART_MAX_CM = 20.5
 MALE_CHART_MIN_CM = 18.0
 MALE_CHART_MAX_CM = 22.5
 
+#: One camera cannot tell a small hand held near from a large one held far. The same
+#: palm re-photographed moves the 3D estimate by up to about a centimetre, which the
+#: chart turns into four inches of height.
+ESTIMATE_MARGIN_CM = 1.0
+#: Estimates outside this are a badly framed hand, not a very small or large person:
+#: one margin beyond either end of the chart.
+ESTIMATE_MIN_CM = 16.0
+ESTIMATE_MAX_CM = 23.5
+
 SAFE_MIN_CM = 12.0
 SAFE_MAX_CM = 26.0
 CM_PER_INCH = 2.54
@@ -435,6 +444,36 @@ def predict_height_for_gender(
     }
 
 
+def _hand_fully_in_photo(
+    image_rgb: np.ndarray | None,
+    landmarks_px: Sequence[Sequence[float]] | None,
+) -> bool:
+    """False when the wrist or the middle fingertip lies outside the photo.
+
+    The landmarks then guess where they would be, so the length is a guess too.
+    """
+    if image_rgb is None or image_rgb.size == 0 or not landmarks_px or len(landmarks_px) < 21:
+        return True
+    h, w = image_rgb.shape[:2]
+    try:
+        ends = [landmarks_px[i] for i in (L.WRIST, L.MIDDLE_TIP)]
+        return all(0 <= float(p[0]) < w and 0 <= float(p[1]) < h for p in ends)
+    except (TypeError, ValueError, IndexError):
+        return False
+
+
+def _with_likely_range(prediction: dict[str, Any]) -> dict[str, Any]:
+    """Add the span of heights an estimated hand length really allows."""
+    spread = int(round(ESTIMATE_MARGIN_CM * INCHES_PER_CM))
+    low = prediction["height_min_total_in"] - spread
+    high = prediction["height_max_total_in"] + spread
+    return {
+        **prediction,
+        "likely_range_ft_in": f"{_format_ft_in(low)[2]} – {_format_ft_in(high)[2]}",
+        "likely_range_cm": f"{round(low * CM_PER_INCH)} – {round(high * CM_PER_INCH)} cm",
+    }
+
+
 def build_reference_chart() -> dict[str, list[dict[str, Any]]]:
     """Return the complete canonical whiteboard chart rows for both genders."""
     female_steps = [17.0, 17.5, 18.0, 18.5, 19.0, 19.5, 20.0, 20.5]
@@ -459,6 +498,49 @@ def build_reference_chart() -> dict[str, list[dict[str, Any]]]:
     }
 
 
+_MEASURE_EN = (
+    "Measure from the wrist crease to the tip of the middle finger and enter it in cm."
+)
+_MEASURE_BN = "কব্জির ভাঁজ থেকে মধ্যমার ডগা পর্যন্ত মেপে সেমি-তে লিখুন।"
+_MEASURE_HI = "कलाई की रेखा से मध्यमा की नोक तक नापकर सेमी में लिखें।"
+
+_UNAVAILABLE_NOTES: dict[str, dict[str, str]] = {
+    "not_measured": {
+        "calibration_note_en": f"The hand length is not known yet. {_MEASURE_EN}",
+        "calibration_note_bn": f"হাতের দৈর্ঘ্য এখনও জানা নেই। {_MEASURE_BN}",
+        "calibration_note_hi": f"हाथ की लंबाई अभी पता नहीं है। {_MEASURE_HI}",
+    },
+    "hand_cut_off": {
+        "calibration_note_en": (
+            "The wrist or the fingertip is outside this photo, so the hand cannot be "
+            f"measured from it. {_MEASURE_EN}"
+        ),
+        "calibration_note_bn": (
+            "এই ছবিতে কব্জি বা আঙুলের ডগা বাইরে রয়ে গেছে, তাই হাত মাপা যায়নি। "
+            f"{_MEASURE_BN}"
+        ),
+        "calibration_note_hi": (
+            "इस फोटो में कलाई या उंगली की नोक बाहर रह गई है, इसलिए हाथ नापा नहीं जा सका। "
+            f"{_MEASURE_HI}"
+        ),
+    },
+    "unclear_size": {
+        "calibration_note_en": (
+            "The size of the hand could not be judged from this photo, so no height is "
+            f"shown. {_MEASURE_EN}"
+        ),
+        "calibration_note_bn": (
+            "এই ছবি থেকে হাতের আসল মাপ বোঝা যায়নি, তাই উচ্চতা দেখানো হয়নি। "
+            f"{_MEASURE_BN}"
+        ),
+        "calibration_note_hi": (
+            "इस फोटो से हाथ का असली आकार समझ नहीं आया, इसलिए कद नहीं दिखाया गया। "
+            f"{_MEASURE_HI}"
+        ),
+    },
+}
+
+
 def predict_height_from_hand(
     hand_length_cm: float | None = None,
     gender: str | None = None,
@@ -479,12 +561,16 @@ def predict_height_from_hand(
       3. Multi-frame temporal burst median (`burst_hand_length_cm`, when >= 3 frames)
          refined with sub-pixel skin-boundary detection
       4. Single-frame straight-line 3D chord from `world_landmarks_mm` + boundary refinement
+
+    3 and 4 are estimates and say so (`is_estimate`, `likely_range_ft_in`). When the hand
+    runs out of the photo, or the estimate is not a believable hand, there is no height.
     """
     manual_cm = parse_safe_hand_length_cm(hand_length_cm)
     burst_cm_raw = parse_safe_hand_length_cm(burst_hand_length_cm)
     sample_count = parse_safe_sample_count(burst_sample_count)
     cv_cm_raw = estimate_hand_length_cm_from_landmarks(world_landmarks_mm)
     norm_gender = normalize_gender(gender)
+    hand_in_photo = _hand_fully_in_photo(image_rgb, landmarks_px)
 
     refinement = refine_anatomical_hand_span(image_rgb, landmarks_px)
     boundary_factor = float(refinement["boundary_refinement_factor"])
@@ -497,12 +583,13 @@ def predict_height_from_hand(
             landmarks_px=landmarks_px,
             reference_mode=reference_mode,
             refined_span_px=refinement.get("refined_span_px"),
+            expected_hand_cm=cv_cm_raw,
         )
     else:
         ref_payload = {"detected": False, "type": "none"}
     ref_cm = (
         parse_safe_hand_length_cm(ref_payload.get("calibrated_hand_length_cm"))
-        if ref_payload.get("detected")
+        if ref_payload.get("detected") and hand_in_photo
         else None
     )
     ref_type = str(ref_payload.get("type") or "none")
@@ -517,6 +604,18 @@ def predict_height_from_hand(
         if burst_cm_raw is not None
         else None
     )
+
+    unavailable_reason = "not_measured"
+    if not hand_in_photo:
+        unavailable_reason = "hand_cut_off"
+        burst_usable, cv_usable = False, False
+    else:
+        burst_usable, cv_usable = (
+            cm is not None and ESTIMATE_MIN_CM <= cm <= ESTIMATE_MAX_CM
+            for cm in (burst_refined_cm, cv_refined_cm)
+        )
+        if cv_refined_cm is not None or burst_refined_cm is not None:
+            unavailable_reason = "unclear_size"
 
     effective_cm: float | None = None
     measurement_source = "unavailable"
@@ -534,10 +633,10 @@ def predict_height_from_hand(
             if ref_type.startswith("coin")
             else "reference_card_calibrated"
         )
-    elif burst_refined_cm is not None and (sample_count or 0) >= 3:
+    elif burst_usable and (sample_count or 0) >= 3:
         effective_cm = burst_refined_cm
         measurement_source = "cv_burst_3d"
-    elif cv_refined_cm is not None:
+    elif cv_usable:
         effective_cm = cv_refined_cm
         measurement_source = "cv_estimated_3d"
 
@@ -562,23 +661,17 @@ def predict_height_from_hand(
             "primary_prediction": None,
             "predictions_by_gender": {},
             "chart_reference": chart_ref,
-            "calibration_note_en": (
-                "Enter your exact hand length (wrist crease to middle finger tip in cm) "
-                "or measure directly on-screen to compute height."
-            ),
-            "calibration_note_bn": (
-                "সঠিক উচ্চতা নির্ণয়ের জন্য কব্জির ভাঁজ থেকে মধ্যমা আঙুলের ডগা পর্যন্ত হাতের দৈর্ঘ্য "
-                "(সেমি) লিখুন অথবা স্ক্রিন-রুলারে মাপুন।"
-            ),
-            "calibration_note_hi": (
-                "सटीक कद जानने के लिए कलाई की रेखा से मध्यमा उंगली की नोक तक हथेली की लंबाई "
-                "(सेमी) दर्ज करें या स्क्रीन-रूलर से मापें।"
-            ),
+            "is_estimate": False,
+            "unavailable_reason": unavailable_reason,
+            **_UNAVAILABLE_NOTES[unavailable_reason],
         }
 
     snapped = snap_half_cm(effective_cm)
     female_pred = predict_height_for_gender(effective_cm, "female")
     male_pred = predict_height_for_gender(effective_cm, "male")
+    is_estimate = measurement_source in {"cv_burst_3d", "cv_estimated_3d"}
+    if is_estimate:
+        female_pred, male_pred = _with_likely_range(female_pred), _with_likely_range(male_pred)
     by_gender = {"female": female_pred, "male": male_pred}
     primary_pred = by_gender[norm_gender] if norm_gender else None
 
@@ -594,31 +687,32 @@ def predict_height_from_hand(
             "कार्ड-कैलिब्रेटेड ट्रू-DPI स्क्रीन रूलर द्वारा प्रत्यक्ष मापित (100% सटीक चार्ट मिलान)।"
         )
     elif measurement_source in {"reference_card_calibrated", "reference_coin_calibrated"}:
-        px_per_cm = ref_payload.get("px_per_cm")
         is_card = measurement_source == "reference_card_calibrated"
-        ref_label_en = "ISO Reference Card (8.56 × 5.40 cm)" if is_card else "Reference Coin Scale"
-        ref_label_bn = "ATM/ID কার্ড রেফারেন্স (8.56 × 5.40 সেমি)" if is_card else "কয়েন রেফারেন্স স্কেল"
-        ref_label_hi = "ATM/ID कार्ड संदर्भ (8.56 × 5.40 सेमी)" if is_card else "सिक्का संदर्भ स्केल"
+        margin, margin_bn = ("0.3", "০.৩") if is_card else ("0.5", "০.৫")
         cal_en = (
-            f"Precision calibrated (~±0.2 cm) via {ref_label_en} at {px_per_cm} px/cm."
+            f"Measured against the {'ATM/ID card' if is_card else 'coin'} in the photo, "
+            f"to about ±{margin} cm."
         )
         cal_bn = (
-            f"{ref_label_bn} থেকে বাস্তব স্কেল ({px_per_cm} px/cm) নির্ণয় করে "
-            "~±০.২ সেমি নির্ভুলতায় মাপা হয়েছে।"
+            f"ছবিতে থাকা {'ATM/ID কার্ড' if is_card else 'কয়েন'} দিয়ে মাপা হয়েছে, "
+            f"প্রায় ±{margin_bn} সেমি পর্যন্ত সঠিক।"
         )
         cal_hi = (
-            f"{ref_label_hi} से वास्तविक स्केल ({px_per_cm} px/cm) निकालकर ~±0.2 सेमी सटीकता से मापा गया।"
+            f"फोटो में रखे {'ATM/ID कार्ड' if is_card else 'सिक्के'} से नापा गया, "
+            f"लगभग ±{margin} सेमी तक सही।"
         )
     elif measurement_source == "personal_scale_locked":
         cal_en = (
-            "Automatically adjusted using your saved Personal Phone Scale Calibration "
-            "(locked to your true physical height)."
+            "The photo estimate, corrected with the measurement you saved. "
+            "It can still vary a little from photo to photo."
         )
         cal_bn = (
-            "আপনার সেভ করা পার্সোনাল ফোন স্কেল ক্যালিব্রেশন অনুযায়ী স্বয়ংক্রিয়ভাবে ১০০% নির্ভুল করা হয়েছে।"
+            "ছবির অনুমান আপনার সেভ করা মাপ দিয়ে শুধরে নেওয়া হয়েছে। "
+            "প্রতিটি ছবিতে সামান্য কম-বেশি হতে পারে।"
         )
         cal_hi = (
-            "आपके सहेजे गए पर्सनल फोन स्केल कैलिब्रेशन के अनुसार स्वचालित रूप से 100% सटीक किया गया।"
+            "फोटो का अनुमान आपके सहेजे गए माप से सुधारा गया है। "
+            "हर फोटो में थोड़ा कम-ज़्यादा हो सकता है।"
         )
     elif measurement_source in {"manual_calibrated", "pin_calibrated"}:
         cal_en = (
@@ -630,35 +724,27 @@ def predict_height_from_hand(
         cal_hi = (
             "आपके द्वारा दिए गए सटीक हाथ के माप के आधार पर कैलिब्रेटेड (100% चार्ट सटीकता)।"
         )
-    elif measurement_source == "cv_burst_3d":
-        cal_en = (
-            f"Stabilized via {sample_count}-frame 3D temporal burst averaging + boundary edge "
-            "refinement. You can fine-tune with the Screen Ruler or Reverse Check below."
-        )
-        cal_bn = (
-            f"{sample_count}টি ফ্রেমের ৩ডি টেম্পোরাল বার্স্ট এভারেজিং এবং আঙুলের ডগার এজ রিফাইনমেন্টে "
-            "নির্ণীত। চাইলে নিচে স্ক্রিন-রুলার দিয়ে মিলিয়ে নিতে পারেন।"
-        )
-        cal_hi = (
-            f"{sample_count} फ्रेम के 3D टेम्पोरल बर्स्ट औसत व स्किन-एज रिफाइनमेंट द्वारा गणना। "
-            "चाहें तो नीचे स्क्रीन-रूलर से मिलान कर सकते हैं।"
-        )
     else:
         cal_en = (
-            "Estimated from 3D skeletal landmarks with boundary edge refinement. "
-            "Use the True-DPI Screen Ruler or Slider below for exact physical verification."
+            "This is an estimate. A photo alone cannot show a hand's true size, so the real "
+            "height may be up to 4 inches more or less. For an exact result, enter the measured "
+            "hand length, or scan with any ATM-size card held flat beside the palm, its "
+            "number covered."
         )
         cal_bn = (
-            "৩ডি বায়োমেট্রিক ল্যান্ডমার্ক ও স্কিন-এজ রিফাইনমেন্ট থেকে অনুমিত। ১০০% নিশ্চিত হতে "
-            "নিচের True-DPI স্ক্রিন রুলার বা স্লাইডার ব্যবহার করুন।"
+            "এটি একটি অনুমান। শুধু ছবি দেখে হাতের আসল মাপ জানা যায় না, তাই প্রকৃত উচ্চতা "
+            "৪ ইঞ্চি পর্যন্ত কম-বেশি হতে পারে। সঠিক ফলের জন্য হাত মেপে দৈর্ঘ্য লিখুন, অথবা "
+            "তালুর পাশে ATM মাপের যেকোনো কার্ড সমান করে রেখে, নম্বর ঢেকে, স্ক্যান করুন।"
         )
         cal_hi = (
-            "3D बायोमेट्रिक लैंडमार्क व स्किन-एज रिफाइनमेंट से अनुमानित। 100% सटीकता के लिए "
-            "नीचे True-DPI स्क्रीन रूलर या स्लाइडर का उपयोग करें।"
+            "यह एक अनुमान है। केवल फोटो से हाथ का असली आकार पता नहीं चलता, इसलिए वास्तविक कद "
+            "4 इंच तक कम या ज़्यादा हो सकता है। सही परिणाम के लिए हाथ नापकर लंबाई लिखें, या "
+            "हथेली के पास ATM आकार का कोई भी कार्ड सीधा रखकर, नंबर ढककर, स्कैन करें।"
         )
 
     return {
         "available": True,
+        "is_estimate": is_estimate,
         "measurement_source": measurement_source,
         "hand_length_cm": round(effective_cm, 2),
         "snapped_chart_cm": snapped,

@@ -44,6 +44,54 @@ def _make_synthetic_landmarks(
     return lm
 
 
+def _draw_ten_rupee_coin(img: np.ndarray, center: tuple[int, int], r: int) -> None:
+    """A brass ring round a steel centre, as the real two-metal coin."""
+    cv2.circle(img, center, r, (196, 164, 98), -1)
+    cv2.circle(img, center, int(r * 0.66), (186, 186, 184), -1)
+
+
+def _photo_with_hand() -> tuple[np.ndarray, list[list[float]]]:
+    img = np.full((900, 960, 3), (40, 105, 100), dtype=np.uint8)
+    lm = _make_synthetic_landmarks((280.0, 740.0), (280.0, 132.0))
+    cv2.rectangle(img, (220, 132), (340, 740), (190, 140, 115), -1)
+    return img, lm
+
+
+def test_round_things_that_are_not_coins_are_refused() -> None:
+    """A wall stain once became a coin, and a grown man was given 4 ft 0 in."""
+    base, lm = _photo_with_hand()
+    r = 43
+    rng = np.random.default_rng(3)
+
+    stain = base.copy()
+    cv2.circle(stain, (720, 480), r, (110, 190, 170), -1)
+    ring = base.copy()
+    cv2.circle(ring, (720, 480), r, (20, 60, 60), 3)
+    ball = base.copy()
+    cv2.circle(ball, (720, 480), r, (190, 30, 35), -1)
+    curtain = base.copy()
+    curtain[300:700, 560:940] = rng.integers(20, 160, (400, 380, 3), dtype=np.uint8)
+    curtain = cv2.GaussianBlur(curtain, (0, 0), 3)
+
+    for img in (stain, ring, ball, curtain):
+        for mode in ("auto", "coin_inr_10", "coin_inr_5"):
+            assert detect_reference_object_calibration(img, lm, mode)["detected"] is False
+
+
+def test_scale_that_contradicts_the_hand_is_refused() -> None:
+    img, lm = _photo_with_hand()
+    _draw_ten_rupee_coin(img, (720, 480), 43)  # makes the hand 19 cm
+
+    def found(expected: float | None) -> bool:
+        return detect_reference_object_calibration(
+            img, lm, "coin_inr_10", expected_hand_cm=expected
+        )["detected"]
+
+    assert found(None) and found(18.0) and found(21.0)
+    assert not found(24.5)
+    assert not found(15.0)
+
+
 def test_normalize_reference_mode_aliases() -> None:
     assert normalize_reference_mode(None) == "auto"
     assert normalize_reference_mode("card") == "iso_card"
@@ -101,9 +149,7 @@ def test_inr10_coin_calibration_recovers_exact_19cm_female() -> None:
 
     # INR Rs 10 coin diameter = 2.70 cm => r = 1.35 * 32 = 43.2 px
     coin_r = int(round(1.35 * px_per_cm))
-    cv2.circle(img, (720, 480), coin_r, (205, 198, 170), -1)
-    cv2.circle(img, (720, 480), coin_r, (120, 110, 85), 2)
-    cv2.circle(img, (720, 480), int(coin_r * 0.68), (175, 165, 130), 2)
+    _draw_ten_rupee_coin(img, (720, 480), coin_r)
 
     ref = detect_reference_object_calibration(img, lm, reference_mode="coin_inr_10")
     assert ref["detected"] is True
@@ -111,10 +157,8 @@ def test_inr10_coin_calibration_recovers_exact_19cm_female() -> None:
     assert abs(ref["calibrated_hand_length_cm"] - 19.0) <= 0.35
     assert ref["center_norm"] is not None
 
-    # Auto mode also auto-detects the strict bimetallic INR Rs 10 coin without button click
-    ref_auto = detect_reference_object_calibration(img, lm, reference_mode="auto")
-    assert ref_auto["detected"] is True
-    assert ref_auto["type"] == "coin_inr_10"
+    # Nobody said a coin was there: round shapes are left alone.
+    assert detect_reference_object_calibration(img, lm, reference_mode="auto")["detected"] is False
 
     pred = predict_height_from_hand(
         gender="female",

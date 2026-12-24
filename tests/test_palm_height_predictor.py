@@ -328,3 +328,34 @@ async def test_height_reverse_check_endpoint_and_pipeline_pins() -> None:
     assert 1.0 <= hp["boundary_refinement_factor"] <= 1.025
     assert len(hp["wrist_pin_norm"]) == 2
     assert len(hp["middle_tip_pin_norm"]) == 2
+
+
+def test_camera_estimate_admits_its_margin() -> None:
+    est = predict_height_from_hand(gender="male", burst_hand_length_cm=19.5, burst_sample_count=9)
+    assert est["is_estimate"] is True
+    pred = est["primary_prediction"]
+    assert pred["height_range_ft_in"] == '5ft 6" – 5ft 7"'
+    assert pred["likely_range_ft_in"] == '5ft 2" – 5ft 11"'
+
+    measured = predict_height_from_hand(gender="male", hand_length_cm=19.5)
+    assert measured["is_estimate"] is False
+    assert "likely_range_ft_in" not in measured["primary_prediction"]
+
+
+def test_no_height_from_an_unbelievable_or_cropped_hand() -> None:
+    tiny = predict_height_from_hand(gender="male", burst_hand_length_cm=14.4, burst_sample_count=9)
+    assert tiny["available"] is False
+    assert tiny["unavailable_reason"] == "unclear_size"
+    assert tiny["primary_prediction"] is None
+
+    img = np.zeros((240, 240, 3), dtype=np.uint8)
+    lm = [[120.0, 180.0]] * 21
+    lm[12] = [120.0, -20.0]
+    cropped = {"landmarks_px": lm, "image_rgb": img, "gender": "male"}
+    cut = predict_height_from_hand(burst_hand_length_cm=19.5, burst_sample_count=9, **cropped)
+    assert cut["available"] is False
+    assert cut["unavailable_reason"] == "hand_cut_off"
+    # A length the person measured does not depend on the photo.
+    assert predict_height_from_hand(hand_length_cm=19.5, **cropped)["available"] is True
+    for lang in ("en", "bn", "hi"):
+        assert cut[f"calibration_note_{lang}"]
