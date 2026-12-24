@@ -43,7 +43,7 @@ PALM_SIGNS: dict[str, tuple[T3, T3, str]] = {
     ),
     "double_life_line": (
         ("Second line beside the life line", "জীবনরেখার পাশে দ্বিতীয় রেখা", "जीवन रेखा के साथ दूसरी रेखा"),
-        ("A second line runs beside the life line. The client's texts connect it with repeated foreign journeys, or with living between two cultures.",
+        ("A second line runs beside the life line. Classical palmistry connects it with repeated foreign journeys, or with living between two cultures.",
          "জীবনরেখার পাশে আরেকটি রেখা চলেছে। শাস্ত্রে একে একাধিকবার বিদেশ যাত্রা বা দুই সংস্কৃতির মধ্যে জীবনের সঙ্গে যুক্ত করা হয়।",
          "जीवन रेखा के साथ एक और रेखा चलती है। शास्त्र इसे बार-बार विदेश यात्रा या दो संस्कृतियों के बीच जीवन से जोड़ता है।"),
         "Arun Pandit e-book p.60; Earth line.docx",

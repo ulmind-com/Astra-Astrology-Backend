@@ -25,6 +25,8 @@ class QualityCheckOut(BaseModel):
     value: float
     threshold: float
     message: str
+    message_bn: str | None = None
+    message_hi: str | None = None
 
 
 class CreaseOut(BaseModel):
@@ -41,6 +43,12 @@ class CreaseOut(BaseModel):
     termination_zone: str | None = None
     path: list[list[float]] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
+    elemental_name_bn: str | None = None
+    elemental_name_hi: str | None = None
+    termination_zone_bn: str | None = None
+    termination_zone_hi: str | None = None
+    notes_bn: list[str] = Field(default_factory=list)
+    notes_hi: list[str] = Field(default_factory=list)
 
 
 class ReadingSectionOut(BaseModel):
@@ -61,6 +69,10 @@ class SkippedFeatureOut(BaseModel):
     feature_label: str
     requirement: str
     reason: str
+    feature_label_bn: str | None = None
+    feature_label_hi: str | None = None
+    reason_bn: str | None = None
+    reason_hi: str | None = None
 
 
 class PalmScanResponse(BaseModel):
@@ -69,6 +81,8 @@ class PalmScanResponse(BaseModel):
     scan_id: str
     status: str
     message: str | None = None
+    message_bn: str | None = None
+    message_hi: str | None = None
 
     hand_detected: bool = False
     handedness: str | None = None
@@ -78,6 +92,8 @@ class PalmScanResponse(BaseModel):
     hand_type: dict[str, Any] = Field(default_factory=dict)
     measurements: dict[str, Any] = Field(default_factory=dict)
     measurement_details: dict[str, Any] = Field(default_factory=dict)
+    #: What to call each measurement, keyed like `measurements`: {"en", "bn", "hi"}.
+    measurement_labels: dict[str, dict[str, str]] = Field(default_factory=dict)
 
     creases: list[CreaseOut] = Field(default_factory=list)
     crease_relationships: dict[str, Any] = Field(default_factory=dict)
@@ -121,6 +137,8 @@ class PalmScanResponse(BaseModel):
     wallet_balance: int = 0
     processing_ms: float = 0.0
     warnings: list[str] = Field(default_factory=list)
+    warnings_bn: list[str] = Field(default_factory=list)
+    warnings_hi: list[str] = Field(default_factory=list)
     reading_id: str | None = None
 
 
@@ -160,6 +178,8 @@ class PalmReadingOut(BaseModel):
     coins_charged: int = 0
     quality_score: float = 1.0
     warnings: list[str] = Field(default_factory=list)
+    warnings_bn: list[str] = Field(default_factory=list)
+    warnings_hi: list[str] = Field(default_factory=list)
     created_at: datetime
 
 

@@ -203,16 +203,29 @@ def _draw_cover(pdf: ReportPdf, reading: dict[str, Any], subject_name: str) -> N
         try:
             _draw_ornate_box_mupdf(page, img_rect, fill=CREAM_FILL_RGB)
             page.insert_image(
-                pymupdf.Rect(img_rect.x0 + 5, img_rect.y0 + 5, img_rect.x1 - 5, img_rect.y1 - 20),
+                pymupdf.Rect(img_rect.x0 + 5, img_rect.y0 + 5, img_rect.x1 - 5, img_rect.y1 - 30),
                 stream=img_bytes,
                 keep_proportion=True,
             )
+            legend_items = [
+                ("#F43F5E", _t(lang, "Heart", "হৃদয়", "हृदय")),
+                ("#06B6D4", _t(lang, "Head", "মস্তিষ্ক", "मस्तिष्क")),
+                ("#10B981", _t(lang, "Life", "জীবন", "जीवन")),
+                ("#F59E0B", _t(lang, "Fate", "ভাগ্য", "भाग्य")),
+                ("#14B8A6", _t(lang, "Travel", "বিদেশ", "विदेश")),
+            ]
+            legend_html = " ".join(
+                f"<span style='color:{c};'>●</span><span>{esc(lbl)}</span>"
+                for c, lbl in legend_items
+            )
             pdf.html_box(
                 batch,
-                pymupdf.Rect(img_rect.x0 + 5, img_rect.y1 - 18, img_rect.x1 - 5, img_rect.y1 - 3),
-                "<div class='small' style='text-align:center;font-weight:700;'>"
-                + esc(_t(lang, "AI Traced Palm Mesh", "এআই কররেখা ও পর্বত ম্যাপ", "AI हस्तरेखा एवं पर्वत मानचित्र"))
-                + "</div>",
+                pymupdf.Rect(img_rect.x0 + 4, img_rect.y1 - 29, img_rect.x1 - 4, img_rect.y1 - 3),
+                "<div style='text-align:center;font-size:6.6pt;line-height:1.15;'>"
+                f"<div style='font-weight:700;'>{esc(_t(lang, 'AI Traced Palm Mesh', 'এআই কররেখা ও পর্বত ম্যাপ', 'AI हस्तरेखा एवं पर्वत मानचित्र'))}</div>"
+                f"<div style='margin-top:1pt;'>{legend_html}</div>"
+                "</div>",
+                fit=True,
             )
         except Exception:
             pass
@@ -518,7 +531,7 @@ def _chapter_sacred_marks_valayas_loops(reading: dict[str, Any], lang: str) -> s
                 lrows.append([f"<b>{esc(title)}</b>", esc(zone), esc(eff)])
         if lrows:
             parts.append(
-                f"<h3>{esc(_t(lang, 'Palmar Dermatoglyphic Loops & Energy Flows (Loops.docx)', 'করতল কুণ্ডল ও সূক্ষ্ম প্রবাহ (লুপ শাস্ত্র)', 'हथेली के लूप एवं ऊर्जा प्रवाह'))}</h3>"
+                f"<h3>{esc(_t(lang, 'Palmar Dermatoglyphic Loops & Energy Flows', 'করতল কুণ্ডল ও সূক্ষ্ম প্রবাহ (লুপ শাস্ত্র)', 'हथेली के लूप एवं ऊर्जा प्रवाह'))}</h3>"
                 + table([_t(lang, "Loop / Whorl", "কুণ্ডল / চক্র", "लूप / चक्र"), _t(lang, "Location", "অবস্থান", "स्थान"), _t(lang, "Traits", "বৈশিষ্ট্য", "विशेषता")], lrows)
             )
 
@@ -703,7 +716,7 @@ def _chapter_health_medical_archetype(reading: dict[str, Any], lang: str) -> str
             ]
             if o_rows:
                 parts.append(
-                    f"<h3>{esc(_t(lang, 'Organ & Meridian Screening (Health palmistry.docx)', 'অঙ্গ-প্রত্যঙ্গ ও মেরিডিয়ান স্ক্রিনিং (রক্তচাপ, থাইরয়েড, ইএনটি, পরিপাক)', 'अंग एवं मेरिडियन जांच (रक्तचाप, थायराइड, ENT, पाचन)'))}</h3>"
+                    f"<h3>{esc(_t(lang, 'Organ & Meridian Screening', 'অঙ্গ-প্রত্যঙ্গ ও মেরিডিয়ান স্ক্রিনিং (রক্তচাপ, থাইরয়েড, ইএনটি, পরিপাক)', 'अंग एवं मेरिडियन जांच (रक्तचाप, थायराइड, कान-नाक-गला, पाचन)'))}</h3>"
                     + table([_t(lang, "Organ System", "অঙ্গ ও তন্ত্র", "अंग तंत्र"), _t(lang, "Status", "অবস্থা", "स्थिति"), _t(lang, "Preventive Care", "সতর্কতা ও পরামর্শ", "सुझाव")], o_rows)
                 )
     return "".join(parts)

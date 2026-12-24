@@ -7,7 +7,10 @@ onto a skin fold, the picture says so immediately, where a page of confident pro
 would not.
 
 Rendered with high-fidelity bioluminescent energy nadis, subpixel anti-aliasing,
-Gaussian glow passes, and elegant non-intrusive micro-tags.
+and Gaussian glow passes.
+
+No words are drawn on the picture: it is kept with the reading and shown in any of the
+three languages, so each screen names the lines beside it by colour.
 """
 
 from __future__ import annotations
@@ -29,23 +32,10 @@ CREASE_COLOURS: dict[str, tuple[int, int, int]] = {
     "fate": (245, 158, 11),     # Divine Solar Gold
 }
 
-CREASE_LABELS: dict[str, str] = {
-    "heart": "Heart Line",
-    "head": "Head Line",
-    "life": "Life Line",
-    "fate": "Fate Line",
-}
-
 SECONDARY_COLOURS: dict[str, tuple[int, int, int]] = {
     "sun": (234, 179, 8),       # Warm Solar Amber
     "mercury": (20, 184, 166),  # Aquamarine / Turquoise
     "mars": (249, 115, 22),     # Coral Flame
-}
-
-SECONDARY_LABELS: dict[str, str] = {
-    "sun": "Sun Line",
-    "mercury": "Mercury Line",
-    "mars": "Mars Line",
 }
 
 
@@ -86,49 +76,6 @@ def _draw_luminous_crease(
     for pt in (pts_smooth[0], pts_smooth[-1]):
         cv2.circle(canvas, (int(pt[0]), int(pt[1])), 4 if is_primary else 3, colour, -1, cv2.LINE_AA)
         cv2.circle(canvas, (int(pt[0]), int(pt[1])), 2, (255, 255, 255), -1, cv2.LINE_AA)
-
-
-def _draw_minimalist_badge(
-    canvas: np.ndarray,
-    text: str,
-    anchor_pt: tuple[int, int],
-    target_pt: tuple[int, int],
-    colour: tuple[int, int, int],
-) -> tuple[int, int, int, int]:
-    """Draw a modern translucent glassmorphic micro-badge with a thin leader line."""
-    h, w = canvas.shape[:2]
-    font = cv2.FONT_HERSHEY_SIMPLEX
-    scale = 0.33
-    thickness = 1
-    (tw, th), baseline = cv2.getTextSize(text, font, scale, thickness)
-
-    pad_x = 7
-    pad_y = 4
-    bx = int(np.clip(target_pt[0], pad_x + 4, w - tw - pad_x - 16))
-    by = int(np.clip(target_pt[1], th + pad_y + 4, h - pad_y - 6))
-
-    x1, y1 = bx - pad_x, by - th - pad_y
-    x2, y2 = bx + tw + pad_x + 10, by + baseline + pad_y - 1
-
-    x1_c, y1_c = max(0, x1), max(0, y1)
-    x2_c, y2_c = min(w, x2), min(h, y2)
-
-    # Thin leader line directly to badge center
-    cv2.line(canvas, anchor_pt, ((x1 + x2) // 2, (y1 + y2) // 2), colour, 1, cv2.LINE_AA)
-
-    # Dark badge backdrop (solid, crisp, zero canvas bleaching)
-    if x2_c > x1_c and y2_c > y1_c:
-        canvas[y1_c:y2_c, x1_c:x2_c] = (15, 23, 42)
-        cv2.rectangle(canvas, (x1_c, y1_c), (x2_c, y2_c), colour, 1, cv2.LINE_AA)
-
-    dot_x = x1 + 6
-    dot_y = (y1 + y2) // 2
-    cv2.circle(canvas, (dot_x, dot_y), 3, colour, -1, cv2.LINE_AA)
-    cv2.circle(canvas, (dot_x, dot_y), 1, (255, 255, 255), -1, cv2.LINE_AA)
-    cv2.putText(
-        canvas, text, (dot_x + 6, by), font, scale, (255, 255, 255), thickness, cv2.LINE_AA
-    )
-    return (x1, y1, x2, y2)
 
 
 #: Teal: none of the principal or secondary creases use it.
@@ -172,7 +119,7 @@ def draw_overlay(
 
     When original_image is provided, creases are inversely transformed via
     palm.matrix and rendered directly onto the user's photograph with
-    subpixel anti-aliasing, multi-pass bioluminescent glow, and clean edge badges.
+    subpixel anti-aliasing, and multi-pass bioluminescent glow.
     """
     if original_image is not None:
         canvas = original_image.copy()
@@ -187,8 +134,6 @@ def draw_overlay(
                 pb = (int(round(landmarks_px[b][0])), int(round(landmarks_px[b][1])))
                 cv2.line(skel_layer, pa, pb, (220, 240, 255), 1, cv2.LINE_AA)
             cv2.addWeighted(canvas, 1.0, skel_layer, 0.40, 0, canvas)
-
-        placed_boxes: list[tuple[int, int, int, int]] = []
 
         # 1. Render Secondary Creases (Sun, Mercury, Mars) only when authenticated with high confidence
         if secondary_creases:
@@ -211,7 +156,6 @@ def draw_overlay(
             if not crease.found or len(crease.path) < 2:
                 continue
             colour = CREASE_COLOURS.get(name, (255, 255, 255))
-            label_text = CREASE_LABELS.get(name, name)
 
             can_pts = []
             for x, y in crease.path:
@@ -223,38 +167,6 @@ def draw_overlay(
             pts_int = np.round(orig_pts).astype(np.int32)
 
             _draw_luminous_crease(canvas, pts_int, colour, is_primary=True)
-
-            # Elegant terminal placement for labels at outer margins
-            if name == "heart":
-                term_pt = pts_int[-1]
-                # Offset toward outer percussion
-                badge_x = int(np.clip(term_pt[0] + 35, 15, w - 90))
-                badge_y = int(np.clip(term_pt[1] - 12, 20, h - 20))
-            elif name == "head":
-                term_pt = pts_int[-1]
-                badge_x = int(np.clip(term_pt[0] + 30, 15, w - 90))
-                badge_y = int(np.clip(term_pt[1] + 18, 20, h - 20))
-            elif name == "life":
-                term_pt = pts_int[-1]
-                badge_x = int(np.clip(term_pt[0] - 25, 15, w - 90))
-                badge_y = int(np.clip(term_pt[1] + 30, 20, h - 20))
-            else:  # fate
-                term_pt = pts_int[0]
-                badge_x = int(np.clip(term_pt[0] + 20, 15, w - 90))
-                badge_y = int(np.clip(term_pt[1] + 25, 20, h - 20))
-
-            anchor = (int(term_pt[0]), int(term_pt[1]))
-            # Avoid badge collisions
-            for _ in range(6):
-                if any(not (badge_x + 85 < ox1 or badge_x > ox2 or badge_y < oy1 or badge_y - 18 > oy2) for ox1, oy1, ox2, oy2 in placed_boxes):
-                    badge_y += 20
-                    if badge_y > h - 16:
-                        badge_y = 20
-                else:
-                    break
-
-            box = _draw_minimalist_badge(canvas, label_text, anchor, (badge_x, badge_y), colour)
-            placed_boxes.append(box)
 
         # Foreign-travel signs, already in photo pixels, dashed so that they are not
         # mistaken for the four principal creases.
@@ -304,7 +216,6 @@ def draw_overlay(
                 cv2.LINE_AA,
             )
 
-    placed_boxes_can: list[tuple[int, int, int, int]] = []
     for name, crease in creases.items():
         if not crease.found or len(crease.path) < 2:
             continue
@@ -314,18 +225,6 @@ def draw_overlay(
             dtype=np.int32,
         )
         _draw_luminous_crease(canvas, points, colour, is_primary=True)
-
-        head = points[0]
-        bx = int(np.clip(head[0] + 8, 4, size - 120))
-        by = int(np.clip(head[1] - 8, 18, size - 8))
-        box = _draw_minimalist_badge(
-            canvas,
-            CREASE_LABELS.get(name, name),
-            (int(head[0]), int(head[1])),
-            (bx, by),
-            colour,
-        )
-        placed_boxes_can.append(box)
 
     return canvas
 

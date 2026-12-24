@@ -22,7 +22,7 @@ from typing import Annotated
 from app.api.dependencies import AdminUser, CurrentUser, OptionalUser
 from app.core.exceptions import BadRequestError, NotFoundError, ServiceUnavailableError
 from app.core.pagination import Keyset, PageQuery, keyset_page
-from app.data.palm_i18n import localize_section
+from app.data.palm_i18n import add_palm_translations, localize_section
 from app.models.palm_reading import (
     Condition,
     FEATURE_LABELS,
@@ -81,11 +81,17 @@ def _section_out(section: Any) -> ReadingSectionOut:
     out = ReadingSectionOut(**section.model_dump())
     for lang in ("bn", "hi"):
         out.translations[lang] = localize_section(out.model_dump(exclude={"translations"}), lang)
+    out.source = localize_section(out.model_dump(exclude={"translations"}), "en")["source"]
     return out
 
 
+def _translated[Shape: (PalmScanResponse, PalmReadingOut)](shape: Shape) -> Shape:
+    """The same response with Bengali and Hindi beside every English text."""
+    return type(shape)(**add_palm_translations(shape.model_dump()))
+
+
 def _reading_out(reading: PalmReading) -> PalmReadingOut:
-    return PalmReadingOut(
+    out = PalmReadingOut(
         id=str(reading.id),
         hand=reading.hand,
         hand_type=reading.hand_type,
@@ -119,6 +125,7 @@ def _reading_out(reading: PalmReading) -> PalmReadingOut:
         warnings=reading.warnings,
         created_at=reading.created_at,
     )
+    return _translated(out)
 
 
 def _safe_float(raw: Any, default: float) -> float:
@@ -382,7 +389,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[PalmScanRespo
     if result.status != "ok":
         return ApiResponse(
             message=result.message or "That photo could not be read.",
-            data=PalmScanResponse(
+            data=_translated(PalmScanResponse(
                 scan_id=result.scan_id,
                 status=result.status,
                 message=result.message,
@@ -395,7 +402,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[PalmScanRespo
                 processing_ms=result.processing_ms,
                 warnings=result.warnings,
                 wallet_balance=wallet.balance_coins,
-            ),
+            )),
         )
 
     scan_dict = result.as_dict()
@@ -433,7 +440,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[PalmScanRespo
                 "The photo was readable but no reading could be produced from it. "
                 "You have not been charged."
             ),
-            data=PalmScanResponse(
+            data=_translated(PalmScanResponse(
                 scan_id=result.scan_id,
                 status="rejected",
                 message="No rule matched this hand.",
@@ -444,7 +451,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[PalmScanRespo
                 processing_ms=result.processing_ms,
                 wallet_balance=wallet.balance_coins,
                 warnings=result.warnings,
-            ),
+            )),
         )
 
     charged = 0
@@ -503,7 +510,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[PalmScanRespo
 
     return ApiResponse(
         message=f"Palm read: {len(sections)} findings from your {result.handedness or ''} hand.",
-        data=PalmScanResponse(
+        data=_translated(PalmScanResponse(
             scan_id=result.scan_id,
             status="ok",
             hand_detected=True,
@@ -546,7 +553,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[PalmScanRespo
             processing_ms=result.processing_ms,
             warnings=result.warnings,
             reading_id=str(reading.id),
-        ),
+        )),
     )
 
 
@@ -770,7 +777,8 @@ async def timeline_age(
     age: int = 28,
     gender: str = "male",
 ) -> ApiResponse[dict[str, Any]]:
-    forecast = get_palm_timeline_for_age(age=age, gender=gender)
+    year = get_palm_timeline_for_age(age=age, gender=gender)
+    forecast = add_palm_translations({"timeline_1year_summary": year})["timeline_1year_summary"]
     return ApiResponse(
         message=f"Ayur Nirnay 1-Year Timeline forecast for age {age}",
         data=forecast,
