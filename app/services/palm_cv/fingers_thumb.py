@@ -117,9 +117,9 @@ def analyze_fingers_thumb_and_nails(
     if thumb_ratio >= 0.70:
         thumb_class_en = "Long Leader Thumb (2000cc Engine / Executive Leadership)"
         thumb_class_bn = "দীর্ঘ নেতৃত্বশীল বৃদ্ধাঙ্গুষ্ঠ (২০০০ সিসি ইঞ্জিন / আইএএস সমমানের ইচ্ছাশক্তি)"
-        thumb_class_hi = "लंबा नेतृत्वकारी अंगूठा (2000cc इंजन / उच्च नेतृत्व)"
+        thumb_class_hi = "लंबा नेतृत्वकारी अंगूठा (2000 सीसी इंजन / उच्च नेतृत्व)"
         thumb_meaning_en = (
-            "Astro Rahul Sharma notes classify this as a natural leader's launching pad (like a 2000cc car). "
+            "A natural leader's launching pad, like a car with a 2000cc engine. "
             "Indicates formidable willpower, resilience to rise after failures, and independent decision-making."
         )
         thumb_meaning_bn = (
@@ -127,15 +127,15 @@ def analyze_fingers_thumb_and_nails(
             "বিশাল ইচ্ছাশক্তি, প্রতিকূলতায় ভেঙে না পড়ে ঘুরে দাঁড়ানোর ক্ষমতা এবং উচ্চ মর্যাদায় পৌঁছানোর সংকেত দেয়।"
         )
         thumb_meaning_hi = (
-            "एस्ट्रो राहुल शर्मा के अनुसार यह 2000cc इंजन की तरह शक्तिशाली अंगूठा है। "
+            "एस्ट्रो राहुल शर्मा के अनुसार यह 2000 सीसी इंजन की तरह शक्तिशाली अंगूठा है। "
             "अटूट इच्छाशक्ति, चुनौतियों का डटकर सामना करने की क्षमता और उच्च पद का प्रतीक है।"
         )
     elif thumb_ratio <= 0.58:
         thumb_class_en = "Modest Follower Thumb (800cc Engine / Needs Partnership)"
         thumb_class_bn = "সংবেদনশীল সহযোগী বৃদ্ধাঙ্গুষ্ঠ (৮০০ সিসি ইঞ্জিন / দলগত শক্তির প্রয়োজন)"
-        thumb_class_hi = "सहयोगी अंगूठा (800cc इंजन / समर्थन की आवश्यकता)"
+        thumb_class_hi = "सहयोगी अंगूठा (800 सीसी इंजन / समर्थन की आवश्यकता)"
         thumb_meaning_en = (
-            "Classified as an 800cc engine in client notes: highly sensitive, thrives with supportive partners, "
+            "Like a car with an 800cc engine: highly sensitive, thrives with supportive partners, "
             "caution against self-doubt during high-stakes competition."
         )
         thumb_meaning_bn = (
@@ -179,7 +179,7 @@ def analyze_fingers_thumb_and_nails(
     spread_en = (
         "Spread Fingers (Bold & Generous): Outspoken, unafraid of obstacles, open-hearted."
         if is_wide_spread
-        else "Close Fingers (Caution & Sankoch): Modest, discreet, highly careful in financial and personal disclosures."
+        else "Close Fingers (Caution & Reserve): Modest, discreet, highly careful in financial and personal disclosures."
     )
     spread_bn = (
         "প্রসারিত আঙুল (সাহসী ও মুক্তহস্ত): স্পষ্টভাষী, যেকোনো বাধার বিরুদ্ধে নিঃসংকোচে এগিয়ে যান।"
@@ -216,7 +216,7 @@ def analyze_fingers_thumb_and_nails(
         )
         nail_desc_bn = (
             f"নখের অংশে সাদা ছোপ/লিউকোনিচিয়া বা খনিজ তারতম্য সনাক্ত (অর্ধচন্দ্র স্কোর: {lunula_score}%)। "
-            "স্বাস্থ্য শাস্ত্রে এটি জিঙ্ক/ক্যালসিয়ামের ঘাটতি বা হজম-বিপাক (Triglycerides/Lipids) যত্নের ইঙ্গিত দেয়।"
+            "স্বাস্থ্য শাস্ত্রে এটি জিঙ্ক/ক্যালসিয়ামের ঘাটতি বা হজম-বিপাক যত্নের ইঙ্গিত দেয়।"
         )
         nail_desc_hi = (
             f"नाखून क्षेत्र में सफेद धब्बे/ल्यूकोनीकिया या खनिज कमी के संकेत (अर्धचंद्र सूचकांक: {lunula_score}%)। "
@@ -228,11 +228,11 @@ def analyze_fingers_thumb_and_nails(
             "Indicates active cellular metabolism, steady lipid transport, and balanced Zinc/Calcium assimilation."
         )
         nail_desc_bn = (
-            f"গোলাপি উজ্জ্বল নখ ও দৃশ্যমান অর্ধচন্দ্র (Lunula) জীবনীশক্তি স্কোর: {lunula_score}%। "
+            f"গোলাপি উজ্জ্বল নখ ও দৃশ্যমান অর্ধচন্দ্র  জীবনীশক্তি স্কোর: {lunula_score}%। "
             "স্বাস্থ্য হস্তরেখা অনুসারে এটি নিখুঁত হজমক্ষমতা, লিপিড ভারসাম্য ও শারীরিক তেজ নির্দেশ করে।"
         )
         nail_desc_hi = (
-            f"गुलाबी चमकदार नाखून व स्पष्ट अर्धचंद्र (Lunula सूचकांक: {lunula_score}%)। "
+            f"गुलाबी चमकदार नाखून व स्पष्ट अर्धचंद्र (सूचकांक: {lunula_score}%)। "
             "उत्तम पाचन शक्ति, जिंक संतुलन और शारीरिक स्फूर्ति का परिचायक।"
         )
 
@@ -258,7 +258,7 @@ def analyze_fingers_thumb_and_nails(
         phal_shape_hi = "गोलाकार पोर (वायु तत्व — तार्किक व विश्लेषणात्मक)"
 
     pace_en = (
-        "Long Investigative Fingers (Shaq / Methodical Researcher — verifies before trusting)"
+        "Long Investigative Fingers (Methodical Researcher — verifies before trusting)"
         if finger_palm_ratio >= 0.96
         else "Short Swift Fingers (First-Responder Instinct — rapid execution & intuitive speed)"
     )
