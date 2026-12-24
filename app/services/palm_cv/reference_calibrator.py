@@ -10,7 +10,14 @@ Safety guarantees:
      palm creases, or watches from ever triggering false detections.
   2. Multi-invariant checks (aspect ratio, solidity, rectangularity, Sobel edge
      support, and human hand span bounds 13.5-25.0 cm) block patterned tables/tiles.
-  3. Zero-crash guarantee: invalid inputs return structured `detected=False`.
+  3. A circle only counts as a coin when it looks like one: a single clean rim all
+     the way round, a metal-coloured face, and a visible edge against what is
+     behind it. Curtain folds, wall stains and rings on a poster are round too.
+  4. The scale must agree with the hand size the 3D landmarks suggest; an object
+     that would make the hand a fifth longer or shorter was not beside the hand.
+  5. Coins are only looked for when the person says one is there. A coin is a third
+     of a card's width, so the same slip of a pixel costs three times the error.
+  6. Zero-crash guarantee: invalid inputs return structured `detected=False`.
 """
 
 from __future__ import annotations
@@ -30,6 +37,16 @@ ISO_CARD_ASPECT = ISO_CARD_WIDTH_CM / ISO_CARD_HEIGHT_CM  # ~1.5858
 
 HAND_MIN_PLAUSIBLE_CM = 13.5
 HAND_MAX_PLAUSIBLE_CM = 25.0
+
+#: Below this the outline is usually a card's shadow or its printed frame, which put
+#: the hand 0.7 to 1.3 cm out; above it, within about 0.3 cm.
+MIN_CARD_CONFIDENCE = 0.82
+
+#: Hand length, in pixels, of the reduced photo searched for coins.
+COIN_SEARCH_HAND_PX = 420.0
+
+#: How far a reference scale may put the hand from its 3D landmark size.
+MAX_SCALE_DISAGREEMENT = 0.20
 
 COIN_DIAMETERS_CM: dict[str, float] = {
     "coin_inr_10": 2.70,
@@ -411,12 +428,80 @@ def _detect_iso_card(
     return best
 
 
+def _is_coin_face(
+    image_rgb: np.ndarray,
+    cx: float,
+    cy: float,
+    r: float,
+    require_two_metals: bool,
+) -> bool:
+    """Whether the disc at (cx, cy, r) looks like a coin and not just something round."""
+    h, w = image_rgb.shape[:2]
+    pad = int(round(r * 1.35)) + 3
+    x0, x1 = max(0, int(cx) - pad), min(w, int(cx) + pad + 1)
+    y0, y1 = max(0, int(cy) - pad), min(h, int(cy) + pad + 1)
+    patch = cv2.GaussianBlur(image_rgb[y0:y1, x0:x1], (3, 3), 0.8)
+    lab = cv2.cvtColor(patch, cv2.COLOR_RGB2LAB).astype(np.float32)
+    lum = lab[:, :, 0]
+    gx = cv2.Sobel(lum, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(lum, cv2.CV_32F, 0, 1, ksize=3)
+    ph, pw = lum.shape
+
+    def at(frac: float, cos_t: float, sin_t: float) -> tuple[int, int] | None:
+        px = int(round(cx - x0 + r * frac * cos_t))
+        py = int(round(cy - y0 + r * frac * sin_t))
+        return (py, px) if 0 <= px < pw and 0 <= py < ph else None
+
+    angles = 48
+    radial = 0
+    stands_out = 0
+    for k in range(angles):
+        theta = 2.0 * math.pi * k / angles
+        cos_t, sin_t = math.cos(theta), math.sin(theta)
+        # The strongest edge near the rim must point at the centre, as only a true
+        # circle's edge does all the way round.
+        peak, along = 0.0, 0.0
+        for frac in (0.92, 0.96, 1.0, 1.04, 1.08):
+            pos = at(frac, cos_t, sin_t)
+            if pos is None:
+                continue
+            vx, vy = float(gx[pos]), float(gy[pos])
+            mag = math.hypot(vx, vy)
+            if mag > peak:
+                peak, along = mag, abs(vx * cos_t + vy * sin_t) / mag
+        if peak >= 24.0 and along >= 0.88:
+            radial += 1
+        inside, outside = at(0.84, cos_t, sin_t), at(1.2, cos_t, sin_t)
+        if inside and outside and float(np.linalg.norm(lab[inside] - lab[outside])) >= 12.0:
+            stands_out += 1
+    if radial / angles < 0.80 or stands_out / angles < 0.80:
+        return False
+
+    yy, xx = np.mgrid[0:ph, 0:pw]
+    dist = np.hypot(xx - (cx - x0), yy - (cy - y0)) / r
+    ring = lab[(dist > 0.74) & (dist < 0.90)]
+    core = lab[dist < 0.55]
+    if len(ring) < 20 or len(core) < 20:
+        return False
+    ring_mid, core_mid = np.median(ring, axis=0), np.median(core, axis=0)
+
+    for zone, mid in ((ring, ring_mid), (core, core_mid)):
+        # Steel is neutral, brass is yellow. Neither is green, blue, red or black.
+        a, b = float(mid[1]) - 128.0, float(mid[2]) - 128.0
+        if float(mid[0]) < 60.0 or not (-9.0 <= a <= 16.0 and -8.0 <= b <= 52.0):
+            return False
+        # One metal per zone; the design is relief on it, not another colour.
+        if float(np.mean(np.linalg.norm(zone - mid, axis=1) <= 34.0)) < 0.72:
+            return False
+
+    return not require_two_metals or float(ring_mid[2] - core_mid[2]) >= 5.0
+
+
 def _detect_coin(
     image_rgb: np.ndarray,
     non_hand_mask: np.ndarray,
     hand_span_px: float,
     coin_type: str,
-    strict_auto: bool = False,
 ) -> dict[str, Any] | None:
     """Detect a standard circular coin (INR Rs 10/5 or Quarter) outside the hand mask."""
     coin_diam_cm = COIN_DIAMETERS_CM.get(coin_type)
@@ -442,15 +527,23 @@ def _detect_coin(
     min_r = max(14, int(round(hand_span_px * 0.032)))
     max_r = max(min_r + 8, int(round(hand_span_px * 0.145)))
 
+    # The circle search slows down sharply on large, busy photos, so it runs on a
+    # reduced copy; the rim itself is then measured on the full-size photo.
+    shrink = min(1.0, COIN_SEARCH_HAND_PX / hand_span_px)
+    search = (
+        cv2.resize(blurred, None, fx=shrink, fy=shrink, interpolation=cv2.INTER_AREA)
+        if shrink < 1.0
+        else blurred
+    )
     circles = cv2.HoughCircles(
-        blurred,
+        search,
         cv2.HOUGH_GRADIENT,
         dp=1.2,
-        minDist=max(24, min_r * 2),
+        minDist=max(24, min_r * 2) * shrink,
         param1=95,
         param2=28,
-        minRadius=min_r,
-        maxRadius=max_r,
+        minRadius=max(8, int(min_r * shrink)),
+        maxRadius=max(16, int(math.ceil(max_r * shrink))),
     )
     if circles is None or len(circles[0]) == 0:
         return None
@@ -458,8 +551,8 @@ def _detect_coin(
     best: dict[str, Any] | None = None
     best_conf = 0.0
 
-    for cx, cy, r in circles[0][:8]:
-        cx_f, cy_f, r_f = float(cx), float(cy), float(r)
+    for cx, cy, r in circles[0][:24]:
+        cx_f, cy_f, r_f = float(cx) / shrink, float(cy) / shrink, float(r) / shrink
         if not (math.isfinite(cx_f) and math.isfinite(cy_f) and math.isfinite(r_f)):
             continue
         r_f = _refine_circle_radius_subpixel(grad_mag, cx_f, cy_f, r_f)
@@ -485,26 +578,11 @@ def _detect_coin(
 
         strong_rim_ratio = sum(1 for g in rim_grads if g >= 16.0) / sample_angles
         median_rim = float(np.median(rim_grads))
-        min_strong = 0.72 if strict_auto else 0.58
-        min_med = 22.0 if strict_auto else 15.0
-        if strong_rim_ratio < min_strong or median_rim < min_med:
+        if strong_rim_ratio < 0.72 or median_rim < 22.0:
             continue
 
-        if strict_auto:
-            # Verify INR Rs 10 bimetallic concentric inner ring (0.58..0.78 * r)
-            inner_hits = 0
-            for k in range(18):
-                theta = (2.0 * math.pi * k) / 18
-                cos_t, sin_t = math.cos(theta), math.sin(theta)
-                ring_peak = 0.0
-                for frac in (0.60, 0.65, 0.70, 0.75):
-                    px_i = int(np.clip(round(cx_f + r_f * frac * cos_t), 0, w - 1))
-                    py_i = int(np.clip(round(cy_f + r_f * frac * sin_t), 0, h - 1))
-                    ring_peak = max(ring_peak, float(grad_mag[py_i, px_i]))
-                if ring_peak >= 14.0:
-                    inner_hits += 1
-            if inner_hits / 18 < 0.50:
-                continue
+        if not _is_coin_face(image_rgb, cx_f, cy_f, r_f, coin_type == "coin_inr_10"):
+            continue
 
         px_per_cm = (2.0 * r_f) / coin_diam_cm
         if px_per_cm <= 2.0:
@@ -514,8 +592,7 @@ def _detect_coin(
             continue
 
         conf = round(0.55 * strong_rim_ratio + 0.45 * min(1.0, median_rim / 45.0), 3)
-        min_conf = 0.72 if strict_auto else 0.60
-        if conf >= min_conf and conf > best_conf:
+        if conf >= 0.72 and conf > best_conf:
             best_conf = conf
             bx = (cx_f - r_f) / w
             by = (cy_f - r_f) / h
@@ -550,8 +627,12 @@ def detect_reference_object_calibration(
     landmarks_px: Sequence[Sequence[float]] | None,
     reference_mode: str | None = "auto",
     refined_span_px: float | None = None,
+    expected_hand_cm: float | None = None,
 ) -> dict[str, Any]:
     """Detect an ISO ID card or standard coin beside the palm and calibrate px/cm.
+
+    `expected_hand_cm` is the hand length the 3D landmarks suggest. It is too rough
+    to measure with, but good enough to refuse a scale taken from the wrong object.
 
     Never raises: returns `detected=False` with a diagnostic reason on fallback.
     """
@@ -597,27 +678,27 @@ def detect_reference_object_calibration(
         base_miss["reason"] = "palm_too_small"
         return base_miss
 
+    def agrees(hit: dict[str, Any]) -> bool:
+        if not expected_hand_cm:
+            return True
+        ratio = float(hit["calibrated_hand_length_cm"]) / expected_hand_cm
+        return abs(ratio - 1.0) <= MAX_SCALE_DISAGREEMENT
+
     try:
         non_hand_mask = _build_non_hand_mask((h, w), landmarks_px, hand_span_px)
 
         if mode in {"auto", "iso_card"}:
-            # Slightly stricter bar in `auto` mode to guarantee zero background false positives
-            strict = 0.68 if mode == "auto" else 0.60
-            card_hit = _detect_iso_card(image_rgb, non_hand_mask, hand_span_px, strict)
-            if card_hit is not None:
+            card_hit = _detect_iso_card(
+                image_rgb, non_hand_mask, hand_span_px, MIN_CARD_CONFIDENCE
+            )
+            if card_hit is not None and agrees(card_hit):
                 return card_hit
-            if mode == "auto":
-                coin_hit = _detect_coin(
-                    image_rgb, non_hand_mask, hand_span_px, "coin_inr_10", strict_auto=True
-                )
-                if coin_hit is not None:
-                    return coin_hit
             if mode == "iso_card":
                 return {**base_miss, "reason": "card_not_found"}
 
         if mode in COIN_DIAMETERS_CM:
             coin_hit = _detect_coin(image_rgb, non_hand_mask, hand_span_px, mode)
-            if coin_hit is not None:
+            if coin_hit is not None and agrees(coin_hit):
                 return coin_hit
             return {**base_miss, "reason": "coin_not_found"}
 

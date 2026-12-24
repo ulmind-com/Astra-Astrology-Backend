@@ -153,6 +153,9 @@ def _draw_cover(pdf: ReportPdf, reading: dict[str, Any], subject_name: str) -> N
         elif hlen:
             height_txt = f"{num(hlen, lang)} {_t(lang, 'cm', 'সেমি', 'सेमी')}"
 
+        if height_txt and hp.get("is_estimate"):
+            height_txt = f"≈ {height_txt}"
+
     cup_mm = reading.get("palm_cup_depth_mm")
     nvi = reading.get("name_vibration_insight") or {}
     name_planet = nvi.get("ruling_graha")
@@ -334,7 +337,12 @@ def _chapter_hand_shape_height_and_name(reading: dict[str, Any], lang: str) -> s
         parts.append(f"<h3>{esc(_t(lang, 'Biometric Hand-Length to Physical Height Analysis', 'করতলের দৈর্ঘ্য থেকে জৈবিক উচ্চতা পূর্বাভাস (হোয়াইটবোর্ড সূত্র)', 'हथेली की लंबाई से शारीरिक ऊँचाई विश्लेषण'))}</h3>")
         hp_rows: list[list[str]] = []
         if hlen:
-            hp_rows.append([_t(lang, "Measured Hand Length", "পরিমাপকৃত হাতের দৈর্ঘ্য", "मापी गई लंबाई"), f"<b>{num(hlen, lang)} {_t(lang, 'cm', 'সেমি', 'सेमी')}</b>"])
+            hand_label = (
+                _t(lang, "Estimated Hand Length", "আনুমানিক হাতের দৈর্ঘ্য", "अनुमानित लंबाई")
+                if hp.get("is_estimate")
+                else _t(lang, "Measured Hand Length", "পরিমাপকৃত হাতের দৈর্ঘ্য", "मापी गई लंबाई")
+            )
+            hp_rows.append([hand_label, f"<b>{num(hlen, lang)} {_t(lang, 'cm', 'সেমি', 'सेमी')}</b>"])
         if isinstance(by_g, dict):
             if isinstance(by_g.get("male"), dict):
                 m_d = by_g["male"]
