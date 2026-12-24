@@ -42,6 +42,7 @@ from app.services.palm_cv.creases import (
 from app.services.palm_cv.detector import get_landmarker
 from app.services.palm_cv.dual_hand import calculate_dual_hand_synastry
 from app.services.palm_cv.fingers_thumb import analyze_fingers_thumb_and_nails
+from app.services.palm_cv.foreign_travel import apply_to_relationships, assess_foreign_travel
 from app.services.palm_cv.height_predictor import normalize_gender, predict_height_from_hand
 from app.services.palm_cv.measurements import extract, extract_3d_metrics, hand_type
 from app.services.palm_cv.quality import QualityStatus, assess, decode_image, hand_pose
@@ -95,6 +96,7 @@ class PalmScanResult:
     timeline_1year_summary: dict[str, Any] = field(default_factory=dict)
     dual_hand_synastry: dict[str, Any] = field(default_factory=dict)
     height_prediction: dict[str, Any] = field(default_factory=dict)
+    foreign_travel: dict[str, Any] = field(default_factory=dict)
 
     processing_ms: float = 0.0
     warnings: list[str] = field(default_factory=list)
@@ -140,6 +142,7 @@ class PalmScanResult:
             "timeline_1year_summary": self.timeline_1year_summary,
             "dual_hand_synastry": self.dual_hand_synastry,
             "height_prediction": self.height_prediction,
+            "foreign_travel": self.foreign_travel,
             "overlay_image": self.overlay_image,
             "response_image": self.response_image,
             "processing_ms": round(self.processing_ms, 1),
@@ -259,6 +262,25 @@ def execute_scan(
         ):
             if rel_k in cre_rel:
                 result.measurements[rel_k] = float(cre_rel[rel_k])
+
+        # --- foreign travel and settlement ---------------------------------
+        travel_drawings: list[dict[str, Any]] = []
+        try:
+            result.foreign_travel, travel_signs = assess_foreign_travel(
+                image,
+                detection.landmarks_px,
+                birth_details if isinstance(birth_details, dict) else None,
+            )
+            travel_drawings = travel_signs.drawings
+            apply_to_relationships(cre_rel, travel_signs, result.foreign_travel)
+            for sign, seen in travel_signs.signs.items():
+                if seen is not None:
+                    result.measurements[f"travel_{sign}"] = 1.0 if seen else 0.0
+            if result.foreign_travel.get("index") is not None:
+                result.measurements["foreign_travel_index"] = float(result.foreign_travel["index"])
+        except Exception as exc:
+            logger.warning(f"foreign travel section skipped: {type(exc).__name__}: {exc}")
+
         if "earth_variation" in cre_rel:
             result.measurements["earth_variation_str"] = cre_rel["earth_variation"]  # type: ignore[assignment]
 
@@ -455,6 +477,7 @@ def execute_scan(
                         original_image=image,
                         secondary_creases=sec_lines if isinstance(sec_lines, dict) else None,
                         sacred_marks=marks,
+                        travel_lines=travel_drawings,
                     )
                 )
                 result.response_image = to_data_url(draw_response_map(palm), quality=70)

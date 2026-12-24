@@ -1,7 +1,7 @@
 """Complete Bengali (`bn`) & Hindi (`hi`) translations for all seeded PalmRules, Feature Labels,
 Skipped Reasons, and Evidence (`because`) explanations.
 
-Covers all 129 rules in `app/data/palm_rules_seed.py` plus extended client canon rules, ensuring
+Covers every rule in `app/data/palm_rules_seed.py` plus extended client canon rules, ensuring
 zero English leaks when rendering readings or PDFs in `bn` or `hi` (including legacy MongoDB records).
 """
 
@@ -10,11 +10,18 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from app.data import palm_rules_extra
+
 # ==============================================================================
 # 1. FEATURE LABELS (All 29 PalmFeature values + common aliases)
 # ==============================================================================
 
 FEATURE_LABELS_I18N: dict[str, tuple[str, str, str]] = {
+    "foreign_travel": (
+        "Foreign Travel, Visa & Global Settlement",
+        "বিদেশ যাত্রা, ভিসা ও প্রবাস যোগ",
+        "विदेश यात्रा, वीज़ा और प्रवास योग",
+    ),
     "hand_type": ("Hand Element & Constitution", "হাতের তত্ত্ব ও মূল প্রকৃতি", "हाथ का तत्व एवं मूल प्रकृति"),
     "palm_shape": ("Palm Geometry & Proportion", "করতলের আকার ও জ্যামিতি", "हथेली का आकार एवं ज्यामिति"),
     "fingers": ("Finger Proportion", "অঙ্গুলি অনুপাত", "उंगलियों का अनुपात"),
@@ -242,9 +249,9 @@ RULE_BN_HI: dict[str, tuple[str, str, str, str]] = {
     # --- 6. jupiter_finger ---
     "long_jupiter": (
         "দীর্ঘ বৃহস্পতি তর্জনী (উচ্চ নেতৃত্ব ও নৈতিক কর্তৃত্ব)",
-        "তর্জনী অনামিকার সমান বা দীর্ঘ হলে স্বাভাবিক নেতৃত্ব, দায়িত্ববোধ, উচ্চ নৈতিক মানদণ্ড ও প্রশাসনিক গৌরব অর্জিত হয়।",
+        "তর্জনী অনামিকার সমান বা দীর্ঘ হলে স্বাভাবিক নেতৃত্ব, দায়িত্ববোধ, উচ্চ নৈতিক মানদণ্ড ও প্রশাসনিক গৌরব অর্জিত হয়। বৃহস্পতির আঙুল অভিবাসন ও দূরযাত্রারও কারক, তাই বিদেশে পড়া বা কাজের পরিকল্পনায় এটি সহায়ক।",
         "लंबी गुरु तर्जनी (नेतृत्व एवं नैतिक अधिकार)",
-        "लंबी तर्जनी स्वाभाविक नेतृत्व, उत्तरदायित्व, उच्च नैतिक आदर्श और प्रशासनिक सम्मान दिलाती है।",
+        "लंबी तर्जनी स्वाभाविक नेतृत्व, उत्तरदायित्व, उच्च नैतिक आदर्श और प्रशासनिक सम्मान दिलाती है। गुरु की उंगली प्रवास और लंबी यात्रा की भी कारक है, इसलिए विदेश में पढ़ाई या काम की योजना में यह सहायक है।",
     ),
     "short_jupiter": (
         "সূর্য-প্রধান অনামিকা (ঝুঁকি-সাহসী ও বাণিজ্যিক আকর্ষণ)",
@@ -957,6 +964,8 @@ def translate_unavailable_reason(requirement: str, fallback: str = "", lang: str
     return fallback
 
 
+RULE_BN_HI.update(palm_rules_extra.BN_HI)
+
 _INDIC_RE = re.compile("[\u0980-\u09ff\u0900-\u097f]")
 
 
@@ -1062,6 +1071,9 @@ _VALUE_WORDS_I18N: dict[str, tuple[str, str, str]] = {
     "moon": ("Moon Mount", "চন্দ্র পর্বত", "चंद्र पर्वत"),
 }
 
+_METRIC_NAMES_I18N.update(palm_rules_extra.METRIC_NAMES)
+_VALUE_WORDS_I18N.update(palm_rules_extra.VALUE_WORDS)
+
 _MEASURED_RE = re.compile(r"^(.+?)\s+measured\s+([-+]?\d+(?:\.\d+)?)$", re.IGNORECASE)
 _IS_RE = re.compile(r"^(.+?)\s+is\s+(.+)$", re.IGNORECASE)
 
@@ -1076,7 +1088,10 @@ def translate_because(items: list[Any], lang: str = "en") -> list[str]:
         if not s:
             continue
         if lang == "en":
-            out.append(s)
+            m = _IS_RE.match(s)
+            named = _METRIC_NAMES_I18N.get(m.group(1).strip().lower()) if m else None
+            worded = palm_rules_extra.VALUE_WORDS.get(m.group(2).strip()) if m else None
+            out.append(f"{named[0]}: {worded[0]}" if named and worded else s)
             continue
         m1 = _MEASURED_RE.match(s)
         if m1:

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.data.palm_rules_extra import SEED as EXTRA_RULES
 from app.models.palm_reading import PalmFeature, Requirement
 
 GEOMETRY = [Requirement.GEOMETRY.value]
@@ -295,7 +296,8 @@ PALM_RULES_SEED: list[dict[str, Any]] = [
         "area": "Authority", "source": "Jupiter finger", "priority": 9,
         "meaning": (
             "Index finger exceeding the ring finger signifies natural authority, dignified self-respect, and strict adherence "
-            "to ethical principles. Exercises leadership without compromising personal values."
+            "to ethical principles. Exercises leadership without compromising personal values. The Jupiter finger also governs "
+            "immigration and long journeys, so a strong one supports plans to study or work abroad."
         ),
     },
     {
@@ -1401,6 +1403,9 @@ PALM_RULES_SEED: list[dict[str, Any]] = [
         ),
     },
 ]
+
+
+PALM_RULES_SEED.extend(EXTRA_RULES)
 
 
 def rule_count_by_feature() -> dict[str, int]:

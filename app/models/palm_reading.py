@@ -57,6 +57,7 @@ class PalmFeature(str, Enum):
     TEMPERAMENT_ARCHETYPE = "temperament_archetype"
     MEDICAL_CONSTITUTION = "medical_constitution"
     KUNDLI_PALM_SYNC = "kundli_palm_sync"
+    FOREIGN_TRAVEL = "foreign_travel"
 
 
 #: Human labels, used in the reading and in the admin list.
@@ -90,6 +91,7 @@ FEATURE_LABELS: dict[str, str] = {
     PalmFeature.TEMPERAMENT_ARCHETYPE: "Vedic Temperament Archetype (Nature Analysis)",
     PalmFeature.MEDICAL_CONSTITUTION: "Medical Chirology & Ayurvedic Constitution",
     PalmFeature.KUNDLI_PALM_SYNC: "Kundli-Palm Planetary Synchronization (Graha-Mount Alignment)",
+    PalmFeature.FOREIGN_TRAVEL: "Foreign Travel, Visa & Global Settlement",
 }
 
 
@@ -282,6 +284,7 @@ class PalmReading(TimestampedDocument):
     dual_hand_synastry: dict = Field(default_factory=dict)
     name_vibration_insight: dict = Field(default_factory=dict)
     height_prediction: dict = Field(default_factory=dict)
+    foreign_travel: dict = Field(default_factory=dict)
 
     sections: list[ReadingSection] = Field(default_factory=list)
     skipped: list[SkippedFeature] = Field(default_factory=list)

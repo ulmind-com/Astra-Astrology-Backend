@@ -252,6 +252,14 @@ SOURCE_I18N: dict[str, tuple[str, str, str]] = {
     "health palmistry": ("Health Palmistry Notes", "মেডিক্যাল স্বাস্থ্য হস্তরেখা নোট", "स्वास्थ्य हस्तरेखा नोट्स"),
     "loops": ("Palmar Loops Canon", "করতল কুণ্ডল (লুপ) শাস্ত্র", "हथेली लूप शास्त्र"),
     "vedic hasta samudrika & jyotish": ("Vedic Hasta Samudrika & Jyotish", "বৈদিক হস্ত সামুদ্রিক ও জ্যোতিষ", "वैदिक हस्त सामुद्रिक व ज्योतिष"),
+    "arun pandit": ("Arun Pandit e-book", "অরুণ পণ্ডিতের হস্তরেখা গ্রন্থ", "अरुण पंडित हस्तरेखा ग्रंथ"),
+    "rahul sharma": ("Rahul Sharma notes", "রাহুল শর্মার হস্তরেখা নোট", "राहुल शर्मा हस्तरेखा नोट्स"),
+    "img_2727": ("Vivaha Card 2", "বিবাহ কার্ড ২", "विवाह कार्ड 2"),
+    "img_2726": ("Vivaha Card 3", "বিবাহ কার্ড ৩", "विवाह कार्ड 3"),
+    "img_2725": ("Vivaha Card 4", "বিবাহ কার্ড ৪", "विवाह कार्ड 4"),
+    "img_2724": ("Vivaha Card 5", "বিবাহ কার্ড ৫", "विवाह कार्ड 5"),
+    "img_2720": ("Vivaha Card 9", "বিবাহ কার্ড ৯", "विवाह कार्ड 9"),
+    "img_2719": ("Vivaha Card 10", "বিবাহ কার্ড ১০", "विवाह कार्ड 10"),
     "img_2722.jpg (card 7)": ("Vivaha Card 7 (Guardian Line)", "বিবাহ কার্ড ৭ (রক্ষারেখা)", "विवाह कार्ड 7 (रक्षा रेखा)"),
     "img_2723.jpg (card 6)": ("Vivaha Card 6 (Moon-Fate Alliance)", "বিবাহ কার্ড ৬ (চন্দ্র-ভাগ্য যোগ)", "विवाह कार्ड 6 (चंद्र-भाग्य योग)"),
     "img_2721.jpg (card 8)": ("Vivaha Card 8 (Jupiter Union)", "বিবাহ কার্ড ৮ (বৃহস্পতি শাখা)", "विवाह कार्ड 8 (गुरु शाखा)"),
@@ -427,6 +435,27 @@ NAIL_AND_FINGER_CANON_I18N: list[tuple[str, str, str]] = [
 # ==============================================================================
 # 4. UNIVERSAL READING LOCALIZER (Fixes 100% of Legacy DB & Live Scans!)
 # ==============================================================================
+
+def localize_section(section: dict[str, Any], lang: str) -> dict[str, Any]:
+    """The words of one finding in `lang`; anything untranslated stays as it was."""
+    feature = str(section.get("feature") or "")
+    label, meaning = translate_rule(
+        feature,
+        str(section.get("option") or ""),
+        str(section.get("label") or ""),
+        str(section.get("meaning") or ""),
+        lang,
+    )
+    return {
+        "feature_label": translate_feature_label(
+            feature, str(section.get("feature_label") or ""), lang
+        ),
+        "label": label,
+        "meaning": meaning,
+        "because": translate_because(section.get("because") or [], lang),
+        "source": _tr_source(str(section["source"]), lang) if section.get("source") else None,
+    }
+
 
 def localize_palm_reading(reading: dict[str, Any], lang: str = "en") -> dict[str, Any]:
     """Return a clean copy of `reading` with EVERY field localized into `lang` ('en'|'bn'|'hi').

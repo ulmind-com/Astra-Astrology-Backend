@@ -131,6 +131,33 @@ def _draw_minimalist_badge(
     return (x1, y1, x2, y2)
 
 
+#: Teal: none of the principal or secondary creases use it.
+TRAVEL_COLOUR = (20, 184, 166)
+
+
+def _draw_dashed(
+    canvas: np.ndarray, path: np.ndarray, colour: tuple[int, int, int], thickness: int
+) -> None:
+    dash = thickness * 4.0
+    travelled = 0.0
+    for a, b in zip(path[:-1], path[1:], strict=True):
+        length = float(np.hypot(*(b - a)))
+        steps = max(1, int(length / 2))
+        for i in range(steps):
+            if (travelled + length * i / steps) % (2 * dash) < dash:
+                p = a + (b - a) * i / steps
+                q = a + (b - a) * (i + 1) / steps
+                cv2.line(
+                    canvas,
+                    (int(round(float(p[0]))), int(round(float(p[1])))),
+                    (int(round(float(q[0]))), int(round(float(q[1])))),
+                    colour,
+                    thickness,
+                    cv2.LINE_AA,
+                )
+        travelled += length
+
+
 def draw_overlay(
     palm: CanonicalPalm,
     creases: dict[str, TracedCrease],
@@ -139,6 +166,7 @@ def draw_overlay(
     original_image: np.ndarray | None = None,
     secondary_creases: dict[str, TracedCrease] | None = None,
     sacred_marks: list[dict[str, Any]] | None = None,
+    travel_lines: list[dict[str, Any]] | None = None,
 ) -> np.ndarray:
     """The palm with every traced crease drawn on it.
 
@@ -227,6 +255,13 @@ def draw_overlay(
 
             box = _draw_minimalist_badge(canvas, label_text, anchor, (badge_x, badge_y), colour)
             placed_boxes.append(box)
+
+        # Foreign-travel signs, already in photo pixels, dashed so that they are not
+        # mistaken for the four principal creases.
+        for item in travel_lines or []:
+            path = np.asarray(item.get("path") or [], dtype=np.float32)
+            if len(path) >= 2:
+                _draw_dashed(canvas, path, TRAVEL_COLOUR, max(2, round(min(h, w) / 320)))
 
         # 3. Render Detected Sacred Marks (Golden Starburst glyphs)
         if sacred_marks:

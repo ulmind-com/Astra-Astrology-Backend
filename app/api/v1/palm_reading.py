@@ -22,6 +22,7 @@ from typing import Annotated
 from app.api.dependencies import AdminUser, CurrentUser, OptionalUser
 from app.core.exceptions import BadRequestError, NotFoundError, ServiceUnavailableError
 from app.core.pagination import Keyset, PageQuery, keyset_page
+from app.data.palm_i18n import localize_section
 from app.models.palm_reading import (
     Condition,
     FEATURE_LABELS,
@@ -75,12 +76,20 @@ PHOTO_GUIDANCE = [
 ]
 
 
+def _section_out(section: Any) -> ReadingSectionOut:
+    """One finding with its Bengali and Hindi wording beside the English."""
+    out = ReadingSectionOut(**section.model_dump())
+    for lang in ("bn", "hi"):
+        out.translations[lang] = localize_section(out.model_dump(exclude={"translations"}), lang)
+    return out
+
+
 def _reading_out(reading: PalmReading) -> PalmReadingOut:
     return PalmReadingOut(
         id=str(reading.id),
         hand=reading.hand,
         hand_type=reading.hand_type,
-        sections=[ReadingSectionOut(**s.model_dump()) for s in reading.sections],
+        sections=[_section_out(s) for s in reading.sections],
         skipped=[SkippedFeatureOut(**s.model_dump()) for s in reading.skipped],
         landmarks_3d=reading.landmarks_3d,
         world_landmarks_mm=reading.world_landmarks_mm,
@@ -103,6 +112,7 @@ def _reading_out(reading: PalmReading) -> PalmReadingOut:
         dual_hand_synastry=getattr(reading, "dual_hand_synastry", {}),
         name_vibration_insight=getattr(reading, "name_vibration_insight", {}) or {},
         height_prediction=getattr(reading, "height_prediction", {}) or {},
+        foreign_travel=getattr(reading, "foreign_travel", {}) or {},
         overlay_image=reading.overlay_image,
         coins_charged=reading.coins_charged,
         quality_score=reading.quality_score,
@@ -117,6 +127,25 @@ def _safe_float(raw: Any, default: float) -> float:
         return val if val == val and abs(val) != float("inf") else default
     except (TypeError, ValueError):
         return default
+
+
+def _birth_certainty(sent: Any) -> dict[str, bool]:
+    """Whether the birth time and place came from the user or are our defaults.
+
+    The rising sign depends on both, so results that need it are withheld rather
+    than worked out for noon in Kolkata.
+    """
+
+    def said_no(key: str) -> bool:
+        value = sent.get(key)
+        return value is False or str(value).strip().lower() in ("false", "0", "no")
+
+    return {
+        "birth_time_known": bool(sent.get("birth_time")) and not said_no("birth_time_known"),
+        "birth_place_known": sent.get("latitude") not in (None, "")
+        and sent.get("longitude") not in (None, "")
+        and not said_no("birth_place_known"),
+    }
 
 
 async def _read_image_payload(request: Request) -> tuple[bytes, dict | None]:
@@ -134,6 +163,7 @@ async def _read_image_payload(request: Request) -> tuple[bytes, dict | None]:
                 "latitude": _safe_float(form.get("latitude"), 22.5726),
                 "longitude": _safe_float(form.get("longitude"), 88.3639),
                 "timezone_offset": _safe_float(form.get("timezone_offset"), 5.5),
+                **_birth_certainty(form),
             }
         if form.get("name"):
             cleaned_name = str(form.get("name")).strip()
@@ -196,13 +226,22 @@ async def _read_image_payload(request: Request) -> tuple[bytes, dict | None]:
         value = body.get("image") or body.get("image_base64")
         if body.get("birth_details") and isinstance(body.get("birth_details"), dict):
             birth_details = dict(body.get("birth_details"))
+            if birth_details.get("birth_date"):
+                birth_details |= {
+                    "birth_time": str(birth_details.get("birth_time") or "12:00"),
+                    "latitude": _safe_float(birth_details.get("latitude"), 22.5726),
+                    "longitude": _safe_float(birth_details.get("longitude"), 88.3639),
+                    "timezone_offset": _safe_float(birth_details.get("timezone_offset"), 5.5),
+                    **_birth_certainty(birth_details),
+                }
         elif body.get("birth_date"):
             birth_details = {
                 "birth_date": str(body.get("birth_date")),
-                "birth_time": str(body.get("birth_time", "12:00")),
+                "birth_time": str(body.get("birth_time") or "12:00"),
                 "latitude": _safe_float(body.get("latitude"), 22.5726),
                 "longitude": _safe_float(body.get("longitude"), 88.3639),
                 "timezone_offset": _safe_float(body.get("timezone_offset"), 5.5),
+                **_birth_certainty(body),
             }
         has_meta = (
             body.get("name")
@@ -451,6 +490,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[PalmScanRespo
         dual_hand_synastry=result.dual_hand_synastry,
         name_vibration_insight=name_vibration,
         height_prediction=result.height_prediction,
+        foreign_travel=result.foreign_travel,
         sections=sections,
         skipped=skipped,
         overlay_image=result.overlay_image,
@@ -475,7 +515,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[PalmScanRespo
             measurement_details=result.measurement_details,
             creases=[CreaseOut(**c) for c in result.creases.values()],
             crease_relationships=result.crease_relationships,
-            sections=[ReadingSectionOut(**s.model_dump()) for s in sections],
+            sections=[_section_out(s) for s in sections],
             skipped=[SkippedFeatureOut(**s.model_dump()) for s in skipped],
             landmarks_3d=result.landmarks_3d,
             world_landmarks_mm=result.world_landmarks_mm,
@@ -498,6 +538,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[PalmScanRespo
             dual_hand_synastry=result.dual_hand_synastry,
             name_vibration_insight=name_vibration,
             height_prediction=result.height_prediction,
+            foreign_travel=result.foreign_travel,
             overlay_image=result.overlay_image,
             response_image=result.response_image,
             coins_charged=charged,

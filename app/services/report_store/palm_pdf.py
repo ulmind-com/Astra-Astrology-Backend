@@ -786,6 +786,130 @@ def _chapter_timeline_and_kundli_sync(reading: dict[str, Any], lang: str) -> str
     return "".join(parts)
 
 
+def _chapter_foreign_travel(reading: dict[str, Any], lang: str) -> str:
+    ft = reading.get("foreign_travel") or {}
+    if not isinstance(ft, dict) or not ft.get("verdict"):
+        return ""  # a reading made before this section existed
+
+    def h3(en: str, bn: str, hi: str) -> str:
+        return f"<h3>{esc(_t(lang, en, bn, hi))}</h3>"
+
+    index = ft.get("index")
+    head = _pick(ft, "verdict_title", lang)
+    level = _pick(ft, "level_label", lang)
+    parts: list[str] = [
+        f"<h2>{esc(_t(lang, 'Chapter 11: Foreign Travel, Visa & Global Settlement', 'অধ্যায় ১১: বিদেশ যাত্রা, ভিসা ও প্রবাস যোগ', 'अध्याय 11: विदेश यात्रा, वीज़ा और प्रवास योग'))}</h2>",
+        "<div class='box'>"
+        + f"<p><b>{esc(head)}</b>"
+        + (
+            f" | {esc(_t(lang, 'Travel sign index', 'ভ্রমণ চিহ্ন সূচক', 'यात्रा चिह्न सूचकांक'))}: <b>{esc(num(index, lang))}/{esc(num(100, lang))}</b> ({esc(level)})"
+            if index is not None
+            else ""
+        )
+        + f"</p><p>{esc(_pick(ft, 'verdict_text', lang))}</p>"
+        + f"<p class='small'>{esc(_pick(ft, 'disclaimer', lang))}</p></div>",
+    ]
+    if _pick(ft, "agreement_text", lang):
+        parts.append(f"<div class='ok'><p>{esc(_pick(ft, 'agreement_text', lang))}</p></div>")
+
+    if ft.get("purposes"):
+        parts.append(
+            f"<p><b>{esc(_t(lang, 'Likely purpose', 'সম্ভাব্য উদ্দেশ্য', 'संभावित उद्देश्य'))}:</b> "
+            f"{esc(', '.join(_pick(x, 'label', lang) for x in ft['purposes']))}</p>"
+        )
+
+    by_state: dict[str, list[dict[str, Any]]] = {}
+    for sign in ft.get("signs") or []:
+        by_state.setdefault(str(sign.get("state")), []).append(sign)
+    if by_state:
+        parts.append(h3("Palm signs checked", "হাতে যেসব চিহ্ন দেখা হয়েছে", "हाथ में जाँचे गए चिह्न"))
+    if by_state.get("found"):
+        parts.append(
+            table(
+                [
+                    _t(lang, "Sign found", "পাওয়া চিহ্ন", "मिला चिह्न"),
+                    _t(lang, "Points", "পয়েন্ট", "अंक"),
+                    _t(lang, "What it suggests", "কী ইঙ্গিত দেয়", "क्या संकेत है"),
+                ],
+                [
+                    [
+                        f"<b>{esc(_pick(x, 'title', lang))}</b>",
+                        esc(f"+{num(x['points'], lang)}") if x.get("points") else "—",
+                        esc(_pick(x, "meaning", lang)),
+                    ]
+                    for x in by_state["found"]
+                ],
+            )
+        )
+    for state, label in (
+        ("absent", _t(lang, "Looked for, not present", "খোঁজা হয়েছে, নেই", "खोजा गया, नहीं है")),
+        ("not_visible", _t(lang, "Not visible in this photo", "এই ছবিতে দেখা যায়নি", "इस फ़ोटो में नहीं दिखा")),
+    ):
+        if by_state.get(state):
+            names = "; ".join(_pick(x, "title", lang) for x in by_state[state])
+            parts.append(f"<p class='small'><b>{esc(label)}:</b> {esc(names)}</p>")
+    lines = ft.get("travel_lines") or []
+    if lines:
+        parts.append(
+            h3("Travel lines and likely age", "ভ্রমণ রেখা ও সম্ভাব্য বয়স", "यात्रा रेखाएँ और संभावित आयु")
+            + bullets([f"{_pick(x, 'period_label', lang)}: {_pick(x, 'direction_label', lang)}" for x in lines])
+        )
+    kundli = ft.get("kundli") or {}
+    parts.append(h3("What the birth chart says", "জন্মকুণ্ডলী কী বলে", "जन्म कुंडली क्या कहती है"))
+    if kundli.get("status") == "ok":
+        parts.append(
+            f"<p>{esc(_t(lang, 'Rising sign', 'লগ্ন', 'लग्न'))}: <b>{esc(_pick(kundli, 'lagna', lang))}</b> | "
+            f"{esc(_t(lang, 'Moon sign', 'চন্দ্র রাশি', 'चंद्र राशि'))}: <b>{esc(_pick(kundli, 'moon_sign', lang))}</b> | "
+            f"{esc(_t(lang, 'Chart index', 'কুণ্ডলী সূচক', 'कुंडली सूचकांक'))}: <b>{esc(num(kundli.get('index') or 0, lang))}/{esc(num(100, lang))}</b> ({esc(_pick(kundli, 'level_label', lang))})</p>"
+        )
+        yogas = kundli.get("yogas") or []
+        if yogas:
+            parts.append(
+                table(
+                    [_t(lang, "Yoga in the chart", "কুণ্ডলীর যোগ", "कुंडली का योग"), _t(lang, "Meaning", "অর্থ", "अर्थ")],
+                    [[f"<b>{esc(_pick(y, 'title', lang))}</b>", esc(_pick(y, "meaning", lang))] for y in yogas],
+                )
+            )
+        windows = kundli.get("windows") or []
+        if windows:
+            support = _t(lang, "Saturn and Jupiter also support", "শনি ও বৃহস্পতির গোচরও সহায়ক", "शनि और गुरु का गोचर भी सहायक")
+            parts.append(
+                h3("Supportive periods", "সহায়ক সময়", "सहायक समय")
+                + table(
+                    [_t(lang, "Period", "সময়", "समय"), _t(lang, "Dasha", "দশা", "दशा")],
+                    [
+                        [
+                            f"<b>{esc(_pick(w, 'label', lang))}</b>",
+                            esc(_pick(w, "dasha", lang)) + (f"<br/><span class='small'>{esc(support)}</span>" if w.get("transit_support") else ""),
+                        ]
+                        for w in windows
+                    ],
+                )
+            )
+    if _pick(kundli, "message", lang):
+        parts.append(f"<p>{esc(_pick(kundli, 'message', lang))}</p>")
+
+    if ft.get("cautions"):
+        parts.append(
+            h3("Take care", "সতর্কতা", "सावधानी") + bullets([_pick(x, "text", lang) for x in ft["cautions"]])
+        )
+    if ft.get("remedies"):
+        parts.append(
+            h3("Remedy and next step", "প্রতিকার ও পরের পদক্ষেপ", "उपाय और अगला क़दम")
+            + bullets([_pick(x, "text", lang) for x in ft["remedies"]])
+        )
+    if ft.get("check_by_eye"):
+        parts.append(
+            h3("Check these on your own hand", "নিজের হাতে মিলিয়ে দেখুন", "अपने हाथ में स्वयं देखें")
+            + f"<p class='small'>{esc(_t(lang, 'A phone photo cannot settle these fine signs, so they are not part of the index.', 'ফোনের ছবিতে এই সূক্ষ্ম চিহ্ন নিশ্চিত করা যায় না, তাই সূচকে ধরা হয়নি।', 'फ़ोन की फ़ोटो से ये सूक्ष्म चिह्न पक्के नहीं होते, इसलिए सूचकांक में नहीं जोड़े गए।'))}</p>"
+            + table(
+                [_t(lang, "Sign", "চিহ্ন", "चिह्न"), _t(lang, "Meaning", "অর্থ", "अर्थ")],
+                [[f"<b>{esc(_pick(x, 'title', lang))}</b>", esc(_pick(x, "meaning", lang))] for x in ft["check_by_eye"]],
+            )
+        )
+    return "".join(parts)
+
+
 def _chapter_rules_and_honesty(reading: dict[str, Any], lang: str) -> str:
     parts: list[str] = []
     sections = reading.get("sections") or []
@@ -803,7 +927,7 @@ def _chapter_rules_and_honesty(reading: dict[str, Any], lang: str) -> str:
             extra = f"<br/><span class='small'>{' | '.join(esc(p) for p in ev_parts)}</span>" if ev_parts else ""
             sec_rows.append([f"<b>{esc(flbl)}</b><br/><span class='small'>{esc(opt)}</span>", f"{esc(meaning)}{extra}"])
         parts.append(
-            f"<h2>{esc(_t(lang, 'Chapter 11: Complete Samudrika Rule Findings & Evidence', 'অধ্যায় ১১: বিস্তারিত সামুদ্রিক সিদ্ধান্ত ও জ্যামিতিক প্রমাণ', 'अध्याय 11: सम्पूर्ण सामुद्रिक निर्णय एवं प्रमाण'))}</h2>"
+            f"<h2>{esc(_t(lang, 'Chapter 12: Complete Samudrika Rule Findings & Evidence', 'অধ্যায় ১২: বিস্তারিত সামুদ্রিক সিদ্ধান্ত ও জ্যামিতিক প্রমাণ', 'अध्याय 12: सम्पूर्ण सामुद्रिक निर्णय एवं प्रमाण'))}</h2>"
             + table([_t(lang, "Feature & Finding", "বিষয় ও সিদ্ধান্ত", "विषय व निर्णय"), _t(lang, "Detailed Interpretation & Measured Basis", "বিস্তারিত ব্যাখ্যা ও প্রমাণ", "विस्तृत व्याख्या एवं प्रमाण")], sec_rows)
         )
 
@@ -849,6 +973,7 @@ def generate_palmistry_pdf(
         + _chapter_fingers_thumb_nails(loc_reading, norm_lang)
         + _chapter_health_medical_archetype(loc_reading, norm_lang)
         + _chapter_timeline_and_kundli_sync(loc_reading, norm_lang)
+        + _chapter_foreign_travel(loc_reading, norm_lang)
         + _chapter_rules_and_honesty(loc_reading, norm_lang)
     )
     if html_body.strip():

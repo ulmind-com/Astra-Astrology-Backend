@@ -52,6 +52,8 @@ class ReadingSectionOut(BaseModel):
     area: str | None = None
     source: str | None = None
     because: list[str] = Field(default_factory=list)
+    #: The same finding in "bn" and "hi" (feature_label, label, meaning, because, source).
+    translations: dict[str, dict[str, Any]] = Field(default_factory=dict)
 
 
 class SkippedFeatureOut(BaseModel):
@@ -109,6 +111,7 @@ class PalmScanResponse(BaseModel):
     dual_hand_synastry: dict[str, Any] = Field(default_factory=dict)
     name_vibration_insight: dict[str, Any] = Field(default_factory=dict)
     height_prediction: dict[str, Any] = Field(default_factory=dict)
+    foreign_travel: dict[str, Any] = Field(default_factory=dict)
 
     #: The traced overlay, so the reading can be checked against what was read.
     overlay_image: str | None = None
@@ -151,6 +154,7 @@ class PalmReadingOut(BaseModel):
     dual_hand_synastry: dict[str, Any] = Field(default_factory=dict)
     name_vibration_insight: dict[str, Any] = Field(default_factory=dict)
     height_prediction: dict[str, Any] = Field(default_factory=dict)
+    foreign_travel: dict[str, Any] = Field(default_factory=dict)
 
     overlay_image: str | None = None
     coins_charged: int = 0

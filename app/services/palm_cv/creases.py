@@ -991,8 +991,10 @@ def crease_relationships(
         out["fate_contrast"] = round(fate.contrast, 4)
         out["fate_length"] = round(fate.length, 4)
         out["fate_found"] = "True"
-        if fate.start:
-            out["fate_origin"] = "moon" if fate.start[0] > 0.52 else "base"
+        # The line rises from the wrist, so its origin is the lower end of the path
+        # (y grows downwards). The upper end lies under Saturn on every hand.
+        origin_x = max(fate.path, key=lambda point: point[1])[0] if fate.path else 0.0
+        out["fate_origin"] = "moon" if origin_x > 0.62 else "base"
     else:
         out["fate_found"] = "False"
         out["fate_origin"] = "none"
