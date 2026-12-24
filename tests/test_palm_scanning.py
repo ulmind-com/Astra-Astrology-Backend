@@ -359,6 +359,27 @@ def test_handedness_is_normalised_so_both_hands_use_one_frame():
     assert right_palm.mirrored != left_palm.mirrored
 
 
+def test_non_skin_background_never_produces_edge_creases():
+    """Dark/high-contrast background or hair near the hand must be excluded by the skin mask."""
+    from app.services.palm_cv.astrology_insights import trace_secondary_lines
+
+    image = np.full((900, 900, 3), 18, dtype=np.uint8)  # dark background / hair / beard
+    landmarks = [(x + 450, y + 600, z) for x, y, z in synthetic_landmarks(palm_length=280, palm_width=240)]
+    import cv2
+    hull = cv2.convexHull(np.array([[p[0], p[1]] for p in landmarks], dtype=np.float32)).reshape(-1, 2)
+    centroid = hull.mean(axis=0)
+    palm_poly = (centroid + (hull - centroid) * 1.15).astype(np.int32)
+    cv2.fillConvexPoly(image, palm_poly, (168, 120, 94))
+
+    palm = build_canonical_palm(image, landmarks)
+    creases = trace_creases(palm)
+    secondary = trace_secondary_lines(palm, creases, DEFAULT_CONFIG)
+
+    for name, crease in creases.items():
+        assert not crease.found, f"{name} fired on clean skin against dark background"
+    assert not secondary["mars"].found, "mars line traced outside palm onto dark background"
+
+
 # ----------------------------------------------------------------------------------
 # A reading is never produced from something that was not measured
 # ----------------------------------------------------------------------------------

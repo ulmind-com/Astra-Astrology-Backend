@@ -169,8 +169,11 @@ def draw_overlay(
             _draw_luminous_crease(canvas, pts_int, colour, is_primary=True)
 
         # Foreign-travel signs, already in photo pixels, dashed so that they are not
-        # mistaken for the four principal creases.
+        # mistaken for the four principal creases (skip duplicate life_line which is
+        # already drawn solidly in green from principal creases).
         for item in travel_lines or []:
+            if item.get("kind") == "life_line":
+                continue
             path = np.asarray(item.get("path") or [], dtype=np.float32)
             if len(path) >= 2:
                 _draw_dashed(canvas, path, TRAVEL_COLOUR, max(2, round(min(h, w) / 320)))

@@ -25,7 +25,7 @@ import cv2
 import numpy as np
 
 from app.services.palm_cv.config import PalmScanConfig
-from app.services.palm_cv.creases import CanonicalPalm, TracedCrease, _score_path, _trace_vertical, smooth_path, trim_path
+from app.services.palm_cv.creases import CanonicalPalm, TracedCrease, _score_path, _trace_polar, _trace_vertical, smooth_path, trim_path
 
 
 def trace_secondary_lines(
@@ -69,8 +69,15 @@ def trace_secondary_lines(
             end=smooth_norm[-1] if found else None,
         )
 
-    # Suppress primary creases so secondary traces never latch onto primary furrows
+    # Suppress non-skin outer pixels and primary creases so secondary traces never latch
+    # onto the hand rim or primary furrows
     resp_secondary = response.copy()
+    if palm.mask is not None:
+        resp_secondary[palm.mask == 0] = 0.0
+    inside_vals = response[palm.mask > 0] if palm.mask is not None else response[response > 0]
+    palm_noise = float(np.median(inside_vals)) if inside_vals.size else 0.0
+    tau = max(config.min_line_response, min(0.22, 1.35 * palm_noise))
+
     for prim_name in ("heart", "head", "life", "fate"):
         prim = creases.get(prim_name)
         if prim and prim.found and prim.path:
@@ -85,7 +92,16 @@ def trace_secondary_lines(
     sun_col_lo = int(max(0.55, ring_x - 0.06) * size)
     sun_col_hi = int(min(0.85, ring_x + 0.06) * size)
     sun_band = (int(0.25 * size), int(0.75 * size), sun_col_lo, sun_col_hi)
-    sun_path, _ = _trace_vertical(resp_secondary, sun_band[2], sun_band[3], sun_band[0], sun_band[1], config)
+    sun_path, _ = _trace_vertical(
+        resp_secondary, sun_band[2], sun_band[3], sun_band[0], sun_band[1], config, baseline=tau, slope_friendly=True
+    )
+    if len(sun_path) >= 2:
+        dx_s = abs(sun_path[-1][0] - sun_path[0][0])
+        dy_s = abs(sun_path[-1][1] - sun_path[0][1])
+        # Surya Rekha ascends roughly vertically under the Ring mount; reject
+        # oblique downward Head-line branches cutting diagonally across mid-palm.
+        if dx_s > 0.50 * max(dy_s, 1):
+            sun_path = []
     secondary["sun"] = finish_secondary("sun", sun_path, min_contrast=2.20, min_str=0.20, min_cont=0.35)
 
     # 2. Mercury Line (Budha Rekha / Health / Hepatica) - under Pinky finger (Mercury mount)
@@ -94,15 +110,43 @@ def trace_secondary_lines(
     merc_col_lo = int(max(0.75, pinky_x - 0.09) * size)
     merc_col_hi = int(min(0.98, pinky_x + 0.04) * size)
     merc_band = (int(0.35 * size), int(0.85 * size), merc_col_lo, merc_col_hi)
-    merc_path, _ = _trace_vertical(resp_secondary, merc_band[2], merc_band[3], merc_band[0], merc_band[1], config)
+    merc_path, _ = _trace_vertical(
+        resp_secondary, merc_band[2], merc_band[3], merc_band[0], merc_band[1], config, baseline=tau, slope_friendly=True
+    )
     secondary["mercury"] = finish_secondary("mercury", merc_path, min_contrast=2.20, min_str=0.18, min_cont=0.30)
 
     # 3. Mars Line (Mangal Rekha / Sanjeevani Rekha / Sister Life Line) - inner Venus mount
-    # Parallel to Life line on the radial side; denotes divine protection, resilient constitution, and defense against accidents.
+    # Strictly inside the Venus mount parallel inside the Life line (never on thumb outer edge).
     thenar_x = palm.thumb_canonical[0] * 0.40 + palm.thumb_base_canonical[0] * 0.60
-    mars_col_hi = int(min(0.25 * size, max(0.12 * size, thenar_x * 0.85 * size)))
-    mars_band = (int(0.40 * size), int(0.85 * size), int(0.06 * size), mars_col_hi)
-    mars_path, _ = _trace_vertical(resp_secondary, mars_band[2], mars_band[3], mars_band[0], mars_band[1], config)
+    thenar_y = palm.thumb_canonical[1] * 0.30 + palm.thumb_base_canonical[1] * 0.70
+    life_prim = creases.get("life")
+    if life_prim and life_prim.found and life_prim.path:
+        cx_px, cy_px = float(thenar_x * size), float(thenar_y * size)
+        life_radii = [
+            float(np.hypot(px * size - cx_px, py * size - cy_px))
+            for px, py in life_prim.path
+        ]
+        mean_life_r = float(np.median(life_radii))
+        mars_r_hi = max(float(0.14 * size), mean_life_r - float(0.025 * size))
+        mars_r_lo = max(float(0.10 * size), mean_life_r - float(0.11 * size))
+        mars_path = _trace_polar(
+            resp_secondary,
+            (cx_px, cy_px),
+            -np.pi * 0.35,
+            np.pi * 0.28,
+            mars_r_lo,
+            mars_r_hi,
+            config,
+            baseline=tau,
+            slope_friendly=True,
+        )
+    else:
+        mars_col_lo = int(max(0.18 * size, (thenar_x + 0.02) * size))
+        mars_col_hi = int(min(0.42 * size, max(mars_col_lo + 16, (thenar_x + 0.14) * size)))
+        mars_band = (int(0.40 * size), int(0.84 * size), mars_col_lo, mars_col_hi)
+        mars_path, _ = _trace_vertical(
+            resp_secondary, mars_band[2], mars_band[3], mars_band[0], mars_band[1], config, baseline=tau, slope_friendly=True
+        )
     secondary["mars"] = finish_secondary("mars", mars_path, min_contrast=2.40, min_str=0.22, min_cont=0.35)
 
     # 4. Rahu Rekha (Horizontal Effort / Timing Barriers cutting lower Mars -> Life quadrant) [Arun Pandit Ch 10]

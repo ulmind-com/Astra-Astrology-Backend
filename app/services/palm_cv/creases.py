@@ -136,6 +136,57 @@ class CanonicalPalm:
     thumb_base_canonical: tuple[float, float] = (0.1, 0.9)
 
 
+def _canonical_skin_mask(
+    canonical_rgb: np.ndarray,
+    hull_mask: np.ndarray,
+    outline_canonical: np.ndarray,
+) -> np.ndarray:
+    """Restrict the canonical canvas to the user's actual palm skin colour.
+
+    An expanded convex hull of landmarks spills over hair, beard, clothing or
+    wall around the hand silhouette, creating high-contrast false edges that a
+    Gabor filter will happily trace as secondary or radial creases. Learning the
+    skin LAB distribution from the inner palm landmarks keeps only real skin.
+    """
+    fallback = cv2.erode(hull_mask, np.ones((11, 11), np.uint8), iterations=1)
+    if float(canonical_rgb.std()) < 6.0:
+        return fallback
+
+    h, w = canonical_rgb.shape[:2]
+    core = np.zeros((h, w), dtype=np.uint8)
+    core_hull = cv2.convexHull(outline_canonical.astype(np.float32)).astype(np.int32)
+    cv2.fillConvexPoly(core, core_hull, 255)
+    core = cv2.erode(core, np.ones((13, 13), np.uint8), iterations=1) & hull_mask
+    if int(np.count_nonzero(core)) < 400:
+        return fallback
+
+    lab = cv2.cvtColor(cv2.GaussianBlur(canonical_rgb, (0, 0), 3.0), cv2.COLOR_RGB2LAB).astype(
+        np.float32
+    )
+    sample = lab[core > 0]
+    centre = np.median(sample, axis=0)
+    cov = np.cov((sample - centre).T) + np.diag([85.0, 12.0, 12.0])
+    delta = lab - centre
+    distance = np.einsum("...i,ij,...j->...", delta, np.linalg.inv(cov), delta)
+
+    skin = ((distance < 18.0) & (hull_mask > 0)).astype(np.uint8) * 255
+    skin = cv2.morphologyEx(skin, cv2.MORPH_CLOSE, np.ones((21, 21), np.uint8))
+    skin = cv2.morphologyEx(skin, cv2.MORPH_OPEN, np.ones((15, 15), np.uint8)) & hull_mask
+
+    count, labels = cv2.connectedComponents(skin)
+    if count < 2:
+        return fallback
+    overlap = np.bincount(labels[core > 0], minlength=count)
+    overlap[0] = 0
+    if overlap.max() == 0:
+        return fallback
+
+    palm_skin = (labels == int(overlap.argmax())).astype(np.uint8) * 255
+    if int(np.count_nonzero(palm_skin)) < int(0.75 * np.count_nonzero(core)):
+        return fallback
+    return cv2.erode(palm_skin, np.ones((7, 7), np.uint8), iterations=1)
+
+
 def build_canonical_palm(
     image_rgb: np.ndarray,
     landmarks_px: list[tuple[float, float, float]],
@@ -233,17 +284,15 @@ def build_canonical_palm(
     outline_canonical = cv2.perspectiveTransform(outline, matrix).reshape(-1, 2)
     # The hull of the knuckles and wrist sits well inside the real palm - those
     # landmarks mark joint centres, not the edge of the hand - so it is expanded
-    # about its own centroid to cover the reading surface. Without this the mask
-    # blanks out most of the palm and the traces have nothing to follow.
+    # about its own centroid to cover the reading surface including Moon edge,
+    # then intersected with a palm-learned skin mask so background/beard/collar
+    # never enter the reading canvas.
     hull = cv2.convexHull(outline_canonical.astype(np.float32)).reshape(-1, 2)
     centroid = hull.mean(axis=0)
-    expanded = centroid + (hull - centroid) * 1.5
-    mask = np.zeros((size, size), dtype=np.uint8)
-    cv2.fillConvexPoly(mask, expanded.astype(np.int32), 255)
-    # Keep the mask inside the frame, then pull the edge in a little: the palm
-    # outline is itself a strong intensity step and would read as a crease running
-    # around the rim.
-    mask = cv2.erode(mask, np.ones((11, 11), np.uint8), iterations=1)
+    expanded = centroid + (hull - centroid) * 1.65
+    hull_mask = np.zeros((size, size), dtype=np.uint8)
+    cv2.fillConvexPoly(hull_mask, expanded.astype(np.int32), 255)
+    mask = _canonical_skin_mask(canonical, hull_mask, outline_canonical)
 
     # Zeroing outside the palm *after* filtering leaves the mask boundary as a hard
     # step, and a Gabor bank fires harder on that step than on any real crease - so
@@ -365,15 +414,16 @@ def _trace_horizontal(
     col_lo: int,
     col_hi: int,
     config: PalmScanConfig,
+    baseline: float = 0.0,
+    slope_friendly: bool = False,
+    up_penalty_scale: float = 1.0,
 ) -> tuple[list[tuple[int, int]], float]:
     """Best left-to-right path through a band, by dynamic programming.
 
     At each column the path may move at most `trace_max_step` rows, paying a
-    `trace_smoothness` penalty per row moved. That keeps it on one crease instead
-    of hopping between neighbouring ones whenever the next is marginally brighter.
-
-    Supports both fixed rectangular bands (scalar int row bounds) and anatomically
-    curved corridors (column-wise int arrays for row bounds).
+    `trace_smoothness` penalty per row moved. When `baseline > 0`, prize-collecting
+    DP is used so paths start and stop cleanly at real crease endpoints instead of
+    being dragged across flat skin or hopping onto unrelated border folds.
     """
     col_lo = max(0, col_lo)
     col_hi = min(response.shape[1], col_hi)
@@ -381,102 +431,117 @@ def _trace_horizontal(
     if cols < 8:
         return [], 0.0
 
-    h, w = response.shape
-    is_dynamic = isinstance(row_lo, (list, tuple, np.ndarray)) or isinstance(row_hi, (list, tuple, np.ndarray))
+    h, _ = response.shape
+    is_dynamic = isinstance(row_lo, (list, tuple, np.ndarray)) or isinstance(
+        row_hi, (list, tuple, np.ndarray)
+    )
+    if is_dynamic:
+        lo_arr = np.array(
+            [max(0, int(row_lo[c])) for c in range(col_lo, col_hi)], dtype=np.int32  # type: ignore[index]
+        )
+        hi_arr = np.array(
+            [min(h, int(row_hi[c])) for c in range(col_lo, col_hi)], dtype=np.int32  # type: ignore[index]
+        )
+    else:
+        lo_arr = np.full(cols, max(0, int(row_lo)), dtype=np.int32)  # type: ignore[arg-type]
+        hi_arr = np.full(cols, min(h, int(row_hi)), dtype=np.int32)  # type: ignore[arg-type]
 
-    if not is_dynamic:
-        r_lo = max(0, int(row_lo))  # type: ignore[call-overload]
-        r_hi = min(h, int(row_hi))  # type: ignore[call-overload]
-        if r_hi - r_lo < 3:
-            return [], 0.0
-
-        band = response[r_lo:r_hi, col_lo:col_hi]
-        rows, _ = band.shape
-
-        cost = np.full((rows, cols), -np.inf, dtype=np.float32)
-        back = np.zeros((rows, cols), dtype=np.int32)
-        cost[:, 0] = band[:, 0]
-
-        step = config.trace_max_step
-        penalty = config.trace_smoothness
-
-        for col in range(1, cols):
-            for offset in range(-step, step + 1):
-                shifted = np.roll(cost[:, col - 1], offset)
-                if offset > 0:
-                    shifted[:offset] = -np.inf
-                elif offset < 0:
-                    shifted[offset:] = -np.inf
-                candidate = shifted - penalty * abs(offset)
-                better = candidate > cost[:, col]
-                cost[better, col] = candidate[better]
-                back[better, col] = offset
-            cost[:, col] += band[:, col]
-
-        end_row = int(np.argmax(cost[:, cols - 1]))
-        path: list[tuple[int, int]] = []
-        row = end_row
-        for col in range(cols - 1, -1, -1):
-            path.append((col + col_lo, row + r_lo))
-            row = int(np.clip(row - back[row, col], 0, rows - 1))
-        path.reverse()
-
-        total = float(np.mean([band[min(rows - 1, max(0, y - r_lo)), x - col_lo] for x, y in path]))
-        return path, total
-
-    # Column-dependent row bounds for anatomically curved crease corridors
-    lo_arr = [int(row_lo[c]) if hasattr(row_lo, "__getitem__") else int(row_lo) for c in range(col_lo, col_hi)]  # type: ignore[index]
-    hi_arr = [int(row_hi[c]) if hasattr(row_hi, "__getitem__") else int(row_hi) for c in range(col_lo, col_hi)]  # type: ignore[index]
-
-    cost_dict: dict[int, dict[int, float]] = {}
-    back_dict: dict[int, dict[int, int]] = {}
-
-    r0_lo = max(0, lo_arr[0])
-    r0_hi = min(h, hi_arr[0])
-    if r0_hi <= r0_lo:
+    r_min = int(lo_arr.min())
+    r_max = int(hi_arr.max())
+    rows = r_max - r_min
+    if rows < 3 or np.all(hi_arr - lo_arr < 3):
         return [], 0.0
-    cost_dict[0] = {r: float(response[r, col_lo]) for r in range(r0_lo, r0_hi)}
+
+    band = response[r_min:r_max, col_lo:col_hi]
+    row_idx = np.arange(r_min, r_max, dtype=np.int32)[:, None]
+    valid = (row_idx >= lo_arr[None, :]) & (row_idx < hi_arr[None, :])
 
     step = config.trace_max_step
     penalty = config.trace_smoothness
+    back_start = 9999
+    free_ends = baseline > 0.0
+    gain = (band - baseline) if free_ends else band
+
+    cost = np.full((rows, cols), -np.inf, dtype=np.float32)
+    back = np.full((rows, cols), back_start if free_ends else 0, dtype=np.int32)
+    cost[:, 0] = np.where(valid[:, 0], gain[:, 0], -np.inf)
+
+    best_score = float(cost[:, 0].max()) if free_ends else -np.inf
+    best_r = int(np.argmax(cost[:, 0])) if free_ends else -1
+    best_c = 0 if (free_ends and best_score > 0.0) else -1
+
+    offsets = list(range(-step, step + 1))
+    step_penalties = []
+    for off in offsets:
+        if off == 0:
+            step_penalties.append(0.0)
+        elif off < 0 and up_penalty_scale != 1.0:
+            step_penalties.append(penalty * up_penalty_scale * abs(off))
+        elif slope_friendly and abs(off) == 1:
+            step_penalties.append(penalty * 0.40)
+        else:
+            step_penalties.append(penalty * abs(off))
 
     for c_idx in range(1, cols):
-        curr_col = col_lo + c_idx
-        rc_lo = max(0, lo_arr[c_idx])
-        rc_hi = min(h, hi_arr[c_idx])
-        prev_costs = cost_dict[c_idx - 1]
-        c_cost: dict[int, float] = {}
-        c_back: dict[int, int] = {}
-        for r in range(rc_lo, rc_hi):
-            best_val = -1e9
-            best_off = 0
-            for offset in range(-step, step + 1):
-                prev_r = r - offset
-                if prev_r in prev_costs:
-                    cand = prev_costs[prev_r] - penalty * abs(offset)
-                    if cand > best_val:
-                        best_val = cand
-                        best_off = offset
-            if best_val > -1e8:
-                c_cost[r] = best_val + float(response[r, curr_col])
-                c_back[r] = best_off
-        cost_dict[c_idx] = c_cost
-        back_dict[c_idx] = c_back
+        prev_col = cost[:, c_idx - 1]
+        best_cand = np.full(rows, -np.inf, dtype=np.float32)
+        best_off = np.zeros(rows, dtype=np.int32)
+        for off, pen in zip(offsets, step_penalties):
+            shifted = np.roll(prev_col, off)
+            if off > 0:
+                shifted[:off] = -np.inf
+            elif off < 0:
+                shifted[off:] = -np.inf
+            cand = shifted - pen
+            better = cand > best_cand
+            best_cand[better] = cand[better]
+            best_off[better] = off
 
-    last_idx = cols - 1
-    if not cost_dict.get(last_idx):
+        col_gain = gain[:, c_idx]
+        v_col = valid[:, c_idx]
+        if free_ends:
+            extended = best_cand + col_gain
+            start_fresh = col_gain
+            use_ext = extended > start_fresh
+            col_cost = np.where(v_col, np.where(use_ext, extended, start_fresh), -np.inf)
+            cost[:, c_idx] = col_cost
+            back[:, c_idx] = np.where(use_ext, best_off, back_start)
+            col_max_r = int(np.argmax(col_cost))
+            col_max = float(col_cost[col_max_r])
+            if col_max > best_score:
+                best_score = col_max
+                best_r = col_max_r
+                best_c = c_idx
+        else:
+            cost[:, c_idx] = np.where(v_col, best_cand + col_gain, -np.inf)
+            back[:, c_idx] = best_off
+
+    if free_ends:
+        if best_c < 0 or best_score <= 0.0:
+            return [], 0.0
+        end_c, row = best_c, best_r
+    else:
+        if not np.any(np.isfinite(cost[:, cols - 1])):
+            return [], 0.0
+        end_c = cols - 1
+        row = int(np.argmax(cost[:, end_c]))
+
+    path: list[tuple[int, int]] = []
+    c = end_c
+    while c >= 0:
+        if valid[row, c]:
+            path.append((c + col_lo, row + r_min))
+        off = int(back[row, c])
+        if free_ends and off == back_start:
+            break
+        row = int(np.clip(row - off, 0, rows - 1))
+        c -= 1
+    path.reverse()
+
+    if len(path) < 12:
         return [], 0.0
-
-    best_end_r = max(cost_dict[last_idx].items(), key=lambda kv: kv[1])[0]
-    dyn_path: list[tuple[int, int]] = []
-    curr_r = best_end_r
-    for c_idx in range(last_idx, -1, -1):
-        dyn_path.append((col_lo + c_idx, curr_r))
-        if c_idx in back_dict and curr_r in back_dict[c_idx]:
-            curr_r = curr_r - back_dict[c_idx][curr_r]
-    dyn_path.reverse()
-    total_score = float(np.mean([response[y, x] for x, y in dyn_path]))
-    return dyn_path, total_score
+    total = float(np.mean([response[y, x] for x, y in path]))
+    return path, total
 
 
 def _trace_vertical(
@@ -486,10 +551,21 @@ def _trace_vertical(
     row_lo: int,
     row_hi: int,
     config: PalmScanConfig,
+    baseline: float = 0.0,
+    slope_friendly: bool = False,
 ) -> tuple[list[tuple[int, int]], float]:
     """The same search run bottom-to-top, for creases that run that way."""
     transposed = np.ascontiguousarray(response.T)
-    path, score = _trace_horizontal(transposed, col_lo, col_hi, row_lo, row_hi, config)
+    path, score = _trace_horizontal(
+        transposed,
+        col_lo,
+        col_hi,
+        row_lo,
+        row_hi,
+        config,
+        baseline=baseline,
+        slope_friendly=slope_friendly,
+    )
     return [(y, x) for x, y in path], score
 
 
@@ -503,6 +579,8 @@ def _trace_polar(
     config: PalmScanConfig,
     steps: int = 180,
     radius_bins: int = 96,
+    baseline: float = 0.0,
+    slope_friendly: bool = False,
 ) -> list[tuple[int, int]]:
     """Trace an arc by searching in polar coordinates about a centre.
 
@@ -532,7 +610,16 @@ def _trace_polar(
             column.append((x, y))
         coords.append(column)
 
-    path_polar, _ = _trace_horizontal(polar, 0, radius_bins, 0, steps, config)
+    path_polar, _ = _trace_horizontal(
+        polar,
+        0,
+        radius_bins,
+        0,
+        steps,
+        config,
+        baseline=baseline,
+        slope_friendly=slope_friendly,
+    )
     if not path_polar:
         return []
 
@@ -748,89 +835,163 @@ def trace_creases(
         for f in ("index", "middle", "ring", "pinky")
         if f in palm.knuckles_canonical
     ]
+    cols_all = np.arange(size)
     if knuckle_list:
         kx = [k[0] * size for k in knuckle_list]
         ky = [k[1] * size for k in knuckle_list]
-        cols_all = np.arange(size)
         knuckle_y = np.interp(cols_all, kx, ky, left=ky[0], right=ky[-1])
     else:
         knuckle_y = np.full(size, 0.20 * size, dtype=np.float32)
 
+    inside_vals = response[palm.mask > 0] if palm.mask is not None else response[response > 0]
+    palm_noise = float(np.median(inside_vals)) if inside_vals.size else 0.0
+    tau = max(config.min_line_response, min(0.22, 1.35 * palm_noise))
+    index_x = palm.knuckles_canonical.get("index", (0.35, 0.14))[0]
+
     # --- 1. heart (water) line: sub-knuckle furrow from index to percussion ---
     heart_lo = knuckle_y + int(0.04 * size)
-    heart_hi = knuckle_y + int(0.20 * size)
-    heart_col_start = int(0.22 * size)
+    heart_hi = knuckle_y + int(0.21 * size)
+    heart_col_start = max(int(0.26 * size), int((index_x - 0.09) * size))
     heart_col_end = int(0.95 * size)
-    heart_path, _ = _trace_horizontal(response, heart_lo, heart_hi, heart_col_start, heart_col_end, config)
+    heart_path, _ = _trace_horizontal(
+        response,
+        heart_lo,
+        heart_hi,
+        heart_col_start,
+        heart_col_end,
+        config,
+        baseline=tau,
+        slope_friendly=True,
+    )
     results["heart"] = finish("heart", heart_path)
 
-    # --- 2. head (air) line: mid palm, transverse corridor ------------------
-    # Suppress the heart line furrow so head trace never hops onto heart.
+    # --- 2. head (air) line: mid palm, transverse/sloping corridor ----------
+    # Suppress the heart line furrow and keep head_lo strictly below heart under
+    # Middle/Ring/Pinky so Head never rides Heart's lower shoulder, while widening
+    # head_hi to 0.72 on the ulnar side to follow steeply sloping Water/Air Head lines.
     resp_no_heart = response.copy()
+    heart_y_by_col: dict[int, int] = {}
     if heart_path:
         heart_mask = np.zeros_like(response, dtype=np.uint8)
-        cv2.polylines(heart_mask, [np.array(heart_path, dtype=np.int32)], False, 255, 22)
+        cv2.polylines(heart_mask, [np.array(heart_path, dtype=np.int32)], False, 255, 16)
         resp_no_heart[heart_mask > 0] = 0.0
+        for hx, hy in heart_path:
+            heart_y_by_col[int(hx)] = int(hy)
 
-    # Dynamic transverse corridor from radial junction across to percussion
-    head_lo = np.interp(cols_all, [int(0.22 * size), int(0.86 * size)], [int(0.20 * size), int(0.38 * size)])
-    head_hi = np.interp(cols_all, [int(0.22 * size), int(0.86 * size)], [int(0.34 * size), int(0.55 * size)])
-    head_col_start = int(0.24 * size)
-    head_col_end = int(0.86 * size)
+    head_col_start = max(int(0.26 * size), int((index_x - 0.09) * size))
+    head_col_end = int(0.90 * size)
+    head_lo = np.interp(
+        cols_all,
+        [head_col_start, int(0.88 * size)],
+        [int(0.24 * size), int(0.42 * size)],
+    )
+    if heart_y_by_col:
+        index_px = int((index_x + 0.01) * size)
+        for c in range(index_px, size):
+            if c in heart_y_by_col:
+                head_lo[c] = max(head_lo[c], heart_y_by_col[c] + int(0.055 * size))
+    head_hi = np.interp(
+        cols_all,
+        [head_col_start, int(0.88 * size)],
+        [int(0.36 * size), int(0.72 * size)],
+    )
+    head_lo = np.minimum(head_lo, head_hi - 4)
     head_path, _ = _trace_horizontal(
-        resp_no_heart, head_lo, head_hi, head_col_start, head_col_end, config
+        resp_no_heart,
+        head_lo,
+        head_hi,
+        head_col_start,
+        head_col_end,
+        config,
+        baseline=tau,
+        slope_friendly=True,
+        up_penalty_scale=3.8,
     )
     results["head"] = finish("head", head_path)
 
     # --- 3. life (earth) line: physiological polar thenar arc ----------------
-    # Sweeps from the radial index-thumb junction smoothly around the thenar
-    # eminence (ball of thumb) all the way down to the wrist base.
+    # Only suppress Head & Heart AFTER the radial Index-thumb web (x >= index_x + 0.08),
+    # because Head and Life commonly share the exact same commencement furrow.
     resp_life = response.copy()
+    radial_cutoff = int((index_x + 0.08) * size)
     if head_path:
-        head_mask = np.zeros_like(response, dtype=np.uint8)
-        cv2.polylines(head_mask, [np.array(head_path, dtype=np.int32)], False, 255, 16)
-        resp_life[head_mask > 0] = 0.0
+        head_tail = [(x, y) for x, y in head_path if x >= radial_cutoff]
+        if len(head_tail) >= 2:
+            head_mask = np.zeros_like(response, dtype=np.uint8)
+            cv2.polylines(head_mask, [np.array(head_tail, dtype=np.int32)], False, 255, 14)
+            resp_life[head_mask > 0] = 0.0
+    if heart_path:
+        heart_mask_l = np.zeros_like(response, dtype=np.uint8)
+        cv2.polylines(heart_mask_l, [np.array(heart_path, dtype=np.int32)], False, 255, 14)
+        resp_life[heart_mask_l > 0] = 0.0
 
     thenar_x = palm.thumb_canonical[0] * 0.40 + palm.thumb_base_canonical[0] * 0.60
     thenar_y = palm.thumb_canonical[1] * 0.30 + palm.thumb_base_canonical[1] * 0.70
+    mid_knuckle = palm.knuckles_canonical.get("middle", (0.52, 0.14))
+    mx = mid_knuckle[0]
     centre = (float(thenar_x * size), float(thenar_y * size))
-    angle_from = -np.pi * 0.45
-    angle_to = np.pi * 0.35
-    radius_from = float(0.12 * size)
-    radius_to = float(0.42 * size)
+    angle_from = -np.pi * 0.46
+    angle_to = np.pi * 0.32
+    min_life_r_norm = max(0.23, min(0.265, 0.685 * max(0.25, mx - thenar_x)))
+    radius_from = float(min_life_r_norm * size)
+    radius_to = float(0.44 * size)
     life_path = _trace_polar(
-        resp_life, centre, angle_from, angle_to, radius_from, radius_to, config
+        resp_life,
+        centre,
+        angle_from,
+        angle_to,
+        radius_from,
+        radius_to,
+        config,
+        baseline=tau,
+        slope_friendly=False,
     )
     if not life_path:
-        # Resilient fallback if polar center was off-frame
         ix = palm.knuckles_canonical.get("index", (0.35, 0.11))[0]
         tx = palm.thumb_canonical[0]
-        life_col_lo = int(max(0.12, tx * 0.9) * size)
-        life_col_hi = int(min(0.38, max(0.32, ix * 1.05)) * size)
+        life_col_lo = int(max(0.14, tx * 0.9) * size)
+        life_col_hi = int(min(0.42, max(0.32, ix * 1.05)) * size)
         life_row_lo = int(0.26 * size)
         life_row_hi = int(0.86 * size)
         life_path, _ = _trace_vertical(
-            resp_life, life_col_lo, life_col_hi, life_row_lo, life_row_hi, config
+            resp_life,
+            life_col_lo,
+            life_col_hi,
+            life_row_lo,
+            life_row_hi,
+            config,
+            baseline=tau,
+            slope_friendly=True,
         )
     results["life"] = finish("life", life_path)
 
-    # --- 4. fate (fire) line: central Saturn axis ---------------------------
-    # Mask out heart, head, and life lines so fate search never steals another crease.
+    # --- 4. fate (fire) line: central Saturn axis (incl. Moon origin) --------
+    # Suppress Life & Heart, and softly attenuate Head so Fate crosses Head
+    # cleanly without being severed at the intersection or turning onto Head.
     resp_saturn = response.copy()
-    for p in (heart_path, head_path, life_path):
+    for p, width in ((heart_path, 12), (life_path, 16)):
         if p:
             mask_p = np.zeros_like(response, dtype=np.uint8)
-            cv2.polylines(mask_p, [np.array(p, dtype=np.int32)], False, 255, 22)
+            cv2.polylines(mask_p, [np.array(p, dtype=np.int32)], False, 255, width)
             resp_saturn[mask_p > 0] = 0.0
+    if head_path:
+        mask_hd = np.zeros_like(response, dtype=np.uint8)
+        cv2.polylines(mask_hd, [np.array(head_path, dtype=np.int32)], False, 255, 10)
+        resp_saturn[mask_hd > 0] *= 0.25
 
-    mid_knuckle = palm.knuckles_canonical.get("middle", (0.52, 0.14))
-    mx = mid_knuckle[0]
-    fate_col_lo = int(max(0.40, mx - 0.08) * size)
-    fate_col_hi = int(min(0.68, mx + 0.08) * size)
-    fate_row_lo = int(0.25 * size)
+    fate_col_lo = int(max(0.38, mx - 0.14) * size)
+    fate_col_hi = int(min(0.76, mx + 0.16) * size)
+    fate_row_lo = int(0.24 * size)
     fate_row_hi = int(0.90 * size)
     fate_path, _ = _trace_vertical(
-        resp_saturn, fate_col_lo, fate_col_hi, fate_row_lo, fate_row_hi, config
+        resp_saturn,
+        fate_col_lo,
+        fate_col_hi,
+        fate_row_lo,
+        fate_row_hi,
+        config,
+        baseline=tau,
+        slope_friendly=True,
     )
     results["fate"] = finish(
         "fate",
