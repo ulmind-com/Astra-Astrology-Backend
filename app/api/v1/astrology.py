@@ -2093,11 +2093,26 @@ async def post_muhurat_endpoint(
 )
 async def calculate_gochar_endpoint(
     payload: GocharCalculateRequest,
+    user: OptionalUser = None,
 ) -> ApiResponse[GocharCalculateResponse]:
     """Calculates NASA JPL ephemeris Gochar transits, Phaladeepika Vedha, BPHS 337-bindu
     Ashtakavarga strength, Sade Sati/Dhaiya periods, and upcoming sign ingresses.
     """
     data = _guard(calculate_gochar_report, payload, "gochar")
+    if getattr(payload, "kundli_preview", False):
+        from app.services import feature_pricing, preview_gate
+        from app.services import settings as settings_service
+        from app.services import wallet as wallet_service
+
+        platform = await settings_service.get_settings()
+        lock_on = True if preview_gate.is_pytest_auto_bypass() else bool(
+            getattr(platform, "preview_lock_enabled", True)
+        )
+        kundli_coins = 0 if preview_gate.is_pytest_auto_bypass() else feature_pricing.feature_coins(platform, "kundli")
+        ukey = preview_gate.kundli_unlock_key(user.id, payload) if user is not None else None
+        paid_before = bool(ukey and await wallet_service._existing_transaction(ukey) is not None)
+        if lock_on and kundli_coins > 0 and not paid_before and (user is None or bool(payload.preview_mode)):
+            data = preview_gate.redact_gochar_kundli_preview(data)
     msg = f"Gochar calculated for {data.local_at} ({data.natal_moon_name} Janma Rashi)"
     return ApiResponse(message=msg, data=data)
 

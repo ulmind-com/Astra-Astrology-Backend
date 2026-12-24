@@ -203,9 +203,11 @@ def redact_kundli_preview(
     pdf_coins: int,
     guest_previews_remaining: int | None = None,
 ) -> Any:
-    """Keep ONLY basic panchang/astro summary, D1 Lagna Chart & planetary positions; strip all locked tabs."""
+    """Keep D1 & D9 charts, Panchang summary & planetary longitudes; strip BNN 5-yr timeline & all locked sections below."""
     locked = [
-        "divisional_charts",
+        "bnn_5yr_timeline",
+        "shodashvarga_d10_d7",
+        "houses_table",
         "dashas",
         "yogas",
         "doshas",
@@ -218,7 +220,6 @@ def redact_kundli_preview(
     ]
     return result.model_copy(
         update={
-            "d9_planets": [],
             "d10_planets": [],
             "d7_planets": [],
             "chalit_planets": [],
@@ -271,6 +272,18 @@ def redact_kundli_preview(
     )
 
 
+def redact_gochar_kundli_preview(result: Any) -> Any:
+    """Keep live transit tables, Sade Sati, Ashtakavarga & BNN overlays; strip 5-Year BNN Double-Transit Timeline."""
+    return result.model_copy(
+        update={
+            "bnn_event_windows": [],
+            "bnn_yearly_timeline": [],
+            "is_preview": True,
+            "is_locked": True,
+        }
+    )
+
+
 def redact_matching_preview(
     result: Any,
     *,
@@ -311,6 +324,18 @@ def redact_matching_preview(
             "locked_sections": locked,
             "guest_previews_remaining": guest_previews_remaining,
             "coins_spent": 0,
+        }
+    )
+
+
+def redact_gochar_kundli_preview(result: Any) -> Any:
+    """Keep live transit tables, Sade Sati, Ashtakavarga & BNN overlays; strip 5-Year BNN Double-Transit Timeline."""
+    return result.model_copy(
+        update={
+            "bnn_event_windows": [],
+            "bnn_yearly_timeline": [],
+            "is_preview": True,
+            "is_locked": True,
         }
     )
 

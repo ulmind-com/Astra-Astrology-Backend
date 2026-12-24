@@ -153,7 +153,7 @@ async def test_kundli_guest_preview_redaction_and_idempotent_unlock():
             patch("app.services.wallet._existing_transaction", wallet._existing_transaction),
             patch("app.services.wallet.debit", wallet.debit),
         ):
-            # 1. Guest receives D1 & Planets clear, all paid modules redacted
+            # 1. Guest receives D1, D9 & Planets + top Gochar clear, 5-Yr BNN & paid modules redacted
             prev = await get_kundli(_kundli_req(), None, req=_req())
             d = prev.data
             assert d.is_preview is True
@@ -161,14 +161,31 @@ async def test_kundli_guest_preview_redaction_and_idempotent_unlock():
             assert d.unlock_coins == 25
             assert d.pdf_coins == 50
             assert len(d.d1_planets) >= 9
+            assert len(d.d9_planets) >= 9
             assert len(d.planets_table) >= 9
-            assert d.d9_planets == []
             assert d.dashas_grid == []
+            assert d.houses_table == []
             assert d.yogas_status == []
             assert d.ashtakavarga is None
             assert d.shadbala is None
             assert d.remedies is None
             assert d.guest_previews_remaining == 4
+
+            from app.api.v1.astrology import calculate_gochar_endpoint
+            from app.schemas.astrology import GocharCalculateRequest
+
+            gochar_prev = await calculate_gochar_endpoint(
+                GocharCalculateRequest(
+                    day=14, month=5, year=1998, hour=9, minute=30,
+                    latitude=22.5726, longitude=88.3639, timezone=5.5,
+                    place="Kolkata, India", kundli_preview=True,
+                ),
+                None,
+            )
+            assert gochar_prev.data.is_locked is True
+            assert len(gochar_prev.data.planets) >= 9
+            assert gochar_prev.data.bnn_event_windows == []
+            assert gochar_prev.data.bnn_yearly_timeline == []
 
             # 2. Language switch for same chart does not consume another guest slot
             prev_bn = await get_kundli(_kundli_req(language="bn"), None, req=_req())

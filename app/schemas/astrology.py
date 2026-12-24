@@ -2639,6 +2639,10 @@ class GocharCalculateRequest(KundliCalculateRequest):
         default=None, description="Optional IANA timezone for target transit date/time"
     )
     ingress_days: int = Field(default=180, ge=30, le=365)
+    kundli_preview: bool = Field(
+        default=False,
+        description="When true from /kundli preview, redact 5-Year BNN Double-Transit Timeline until unlocked",
+    )
 
 
 class GocharPlanetItem(BaseModel):
@@ -2915,6 +2919,8 @@ class GocharCalculateResponse(BaseModel):
     summary_en: str
     summary_bn: str
     summary_hi: str
+    is_preview: bool = False
+    is_locked: bool = False
 
 
 class LiveGocharPlanetItem(BaseModel):
