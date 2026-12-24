@@ -153,7 +153,8 @@ async def test_kundli_guest_preview_redaction_and_idempotent_unlock():
             patch("app.services.wallet._existing_transaction", wallet._existing_transaction),
             patch("app.services.wallet.debit", wallet.debit),
         ):
-            # 1. Guest receives D1, D9 & Planets + top Gochar clear, 5-Yr BNN & paid modules redacted
+            # 1. Guest receives D1, D9, Planets, Vimshottari Dasha, Doshas & top Gochar clear;
+            #    5-Yr BNN & remaining paid modules are redacted
             prev = await get_kundli(_kundli_req(), None, req=_req())
             d = prev.data
             assert d.is_preview is True
@@ -163,7 +164,11 @@ async def test_kundli_guest_preview_redaction_and_idempotent_unlock():
             assert len(d.d1_planets) >= 9
             assert len(d.d9_planets) >= 9
             assert len(d.planets_table) >= 9
-            assert d.dashas_grid == []
+            assert len(d.dashas_grid) >= 1
+            assert d.current_dasha is not None
+            assert len(d.doshas_analysis) >= 1
+            assert "dashas" not in d.locked_sections
+            assert "doshas" not in d.locked_sections
             assert d.houses_table == []
             assert d.yogas_status == []
             assert d.ashtakavarga is None

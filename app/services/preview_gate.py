@@ -203,14 +203,12 @@ def redact_kundli_preview(
     pdf_coins: int,
     guest_previews_remaining: int | None = None,
 ) -> Any:
-    """Keep D1 & D9 charts, Panchang summary & planetary longitudes; strip BNN 5-yr timeline & all locked sections below."""
+    """Keep D1 & D9 charts, Panchang summary, planetary longitudes, Vimshottari Dasha & Vedic Doshas; strip BNN 5-yr timeline & all other locked sections."""
     locked = [
         "bnn_5yr_timeline",
         "shodashvarga_d10_d7",
         "houses_table",
-        "dashas",
         "yogas",
-        "doshas",
         "ashtakavarga_shadbala",
         "kp_system",
         "remedies",
@@ -225,15 +223,12 @@ def redact_kundli_preview(
             "chalit_planets": [],
             "moon_chart_planets": [],
             "houses_table": [],
-            "dashas_grid": [],
             "yogas_status": [],
             "active_yogas_details": [],
             "planetary_dignities": [],
             "house_predictions": [],
             "extended_yogas": [],
-            "doshas_analysis": [],
             "remedies": None,
-            "current_dasha": None,
             "ashtakavarga": None,
             "kaal_purusha_insights": [],
             "nakshatra_predictive_insights": [],
