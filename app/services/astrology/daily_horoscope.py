@@ -385,21 +385,21 @@ HOUSE_GOCHAR_TEMPLATES: dict[int, dict[str, dict[str, str]]] = {
             "health": "Optimistic mental outlook promotes restorative healing and physical vitality.",
         },
         "bn": {
-            "name": "৯ম ভাব (ভাগ্য ও ধর্ম ভাব - পরম শুভ গোচর)",
+            "name": "৯ম ভাব (ভাগ্য ও ধর্ম ভাব)",
             "verdict": "ভাগ্যোন্নতি, গুরুকৃপা ও আধ্যাত্মিক শুভফল",
-            "summary": "চন্দ্র আজ নবম ভাগ্য ভাবে অবস্থান করছে। এটি পরম শুভ গোচর। ভাগ্য আপনার সহায় হবে, গুরুজনদের আশীর্বাদ লাভ করবেন এবং দীর্ঘমেয়াদী পরিকল্পনায় সাফল্য আসবে।",
+            "summary": "চন্দ্র আজ নবম ভাগ্য ভাবে অবস্থান করছে। ভাগ্য আপনার সহায় হতে পারে, গুরুজনদের আশীর্বাদ লাভ করবেন এবং দীর্ঘমেয়াদী পরিকল্পনায় সাফল্য আসবে।",
             "career": "উচ্চপদস্থ কর্মকর্তাদের সমর্থন পাবেন। নতুন সুযোগের দ্বার উন্মুক্ত হবে।",
             "love": "সম্পর্কে আধ্যাত্মিক প্রশান্তি ও পারস্পরিক শ্রদ্ধা বৃদ্ধি পাবে। শুভ ভ্রমণ হতে পারে।",
             "finance": "ভাগ্যের অনুকূলতায় আর্থিক সমৃদ্ধি ঘটবে। পূর্বে আটকে থাকা অর্থ পেতে পারেন।",
             "health": "মন শান্ত ও আনন্দিত থাকবে; স্বাস্থ্য সবল ও ইতিবাচক থাকবে।",
         },
         "hi": {
-            "name": "नवम भाव (भाग्य एवं धर्म - अत्यंत शुभ गोचर)",
+            "name": "नवम भाव (भाग्य एवं धर्म)",
             "verdict": "भाग्योदय और आध्यात्मिक उन्नति",
-            "summary": "चंद्रमा नवम भाव में गोचर कर रहा है, जिससे भाग्य का पूरा साथ मिलेगा। धार्मिक और मांगलिक कार्यों में रुचि बढ़ेगी। वरिष्ठों का आशीर्वाद प्राप्त होगा।",
+            "summary": "चंद्रमा नवम भाव में गोचर कर रहा है, जिससे भाग्य का साथ मिल सकता है। धार्मिक और मांगलिक कार्यों में रुचि बढ़ेगी। वरिष्ठों का आशीर्वाद प्राप्त होगा।",
             "career": "कार्यक्षेत्र में प्रतिष्ठा और प्रभाव बढ़ेगा। नई उपलब्धियों के योग बन रहे हैं।",
             "love": "पारस्परिक विश्वास और आत्मीयता में वृद्धि होगी। तीर्थ यात्रा का योग बन सकता है।",
-            "finance": "आर्थिक दृष्टि से दिन अत्यंत लाभकारी है। रुके हुए कार्य भाग्यवश पूर्ण होंगे।",
+            "finance": "आर्थिक दृष्टि से दिन लाभकारी है। रुके हुए कार्य भाग्यवश पूर्ण होंगे।",
             "health": "स्वास्थ्य उत्तम रहेगा; मन में शांति और संतोष का अनुभव होगा।",
         },
     },
@@ -495,17 +495,25 @@ HOUSE_GOCHAR_TEMPLATES: dict[int, dict[str, dict[str, str]]] = {
 # Base Scores by Transit House (1 to 12)
 HOUSE_BASE_SCORES: dict[int, dict[str, int]] = {
     1: {"overall": 76, "career": 78, "love": 72, "finance": 70, "health": 82},
-    2: {"overall": 78, "career": 75, "love": 74, "finance": 88, "health": 72},
+    2: {"overall": 72, "career": 70, "love": 70, "finance": 80, "health": 70},
     3: {"overall": 88, "career": 90, "love": 82, "finance": 86, "health": 88},
     4: {"overall": 66, "career": 68, "love": 70, "finance": 65, "health": 64},
-    5: {"overall": 84, "career": 85, "love": 90, "finance": 80, "health": 82},
+    5: {"overall": 72, "career": 74, "love": 80, "finance": 70, "health": 72},
     6: {"overall": 86, "career": 88, "love": 76, "finance": 85, "health": 86},
     7: {"overall": 85, "career": 82, "love": 92, "finance": 80, "health": 84},
     8: {"overall": 58, "career": 60, "love": 56, "finance": 52, "health": 55},
-    9: {"overall": 90, "career": 88, "love": 86, "finance": 92, "health": 88},
+    9: {"overall": 73, "career": 74, "love": 74, "finance": 76, "health": 74},
     10: {"overall": 92, "career": 96, "love": 82, "finance": 90, "health": 88},
     11: {"overall": 96, "career": 94, "love": 90, "finance": 98, "health": 92},
     12: {"overall": 62, "career": 66, "love": 62, "finance": 54, "health": 60},
+}
+
+# The Moon is neither strong nor weak here (Chandra Bala: 1, 3, 6, 7, 10 and 11 are good, 4, 8 and 12 are not).
+MODERATE_MOON_HOUSES = (2, 5, 9)
+MODERATE_MOON_NOTE: dict[str, str] = {
+    "en": " The Moon's strength is moderate in this house, so weigh big decisions with care.",
+    "bn": " এই ঘরে চন্দ্রবল মধ্যম, তাই বড় সিদ্ধান্ত ভেবেচিন্তে নিন।",
+    "hi": " इस भाव में चंद्रबल मध्यम रहता है, इसलिए बड़े फ़ैसले सोच-समझकर लें।",
 }
 
 
@@ -2000,7 +2008,7 @@ def _compute_transit_nakshatra_and_sutra_insights(
     vara_prec = (vara_lk.get("precautions") or [""])[0]
     day_loc = GOCHAR_PLANET_NAMES.get(vara_lord, (vara_lord, vara_lord, vara_lord))[1 if lang == "bn" else 2 if lang == "hi" else 0]
     if vara_rem:
-        hdr = f"{day_loc} ({_nth(vara_lord_house, 'bn')} ভাব)" if lang == "bn" else f"{day_loc} ({_nth(vara_lord_house, 'hi')} भाव)" if lang == "hi" else f"{vara_lord} (H{vara_lord_house})"
+        hdr = f"{day_loc} ({_nth(vara_lord_house, 'bn')} ভাব)" if lang == "bn" else f"{day_loc} (भाव {vara_lord_house})" if lang == "hi" else f"{vara_lord} (H{vara_lord_house})"
         upay_parts.append(f"[{hdr}] {vara_rem}")
 
     moon_lk = get_lal_kitab_combination("moon", transit_house, lang)
@@ -2242,7 +2250,7 @@ def _calculate_jupiter_gochar(sign_idx: int, jupiter_sign_idx: int, lang: Lang) 
     if diff in (2, 5, 7, 9, 11):
         return f"বৃহস্পতি অনুকূল গোচর ({_nth(diff, 'bn')} ভাব - গুরুকৃপা)" if lang == "bn" else f"बृहस्पति शुभ गोचर ({_nth(diff, 'hi')} भाव - कृपा)" if lang == "hi" else f"Jupiter Auspicious Transit ({_nth(diff, 'en')} House)"
     else:
-        return f"বৃহস্পতি সাধারণ গোচর ({_nth(diff, 'bn')} ভাব)" if lang == "bn" else f"बृहस्पति सामान्य गोचर ({_nth(diff, 'hi')} भाव)" if lang == "hi" else f"Jupiter Neutral Transit ({_nth(diff, 'en')} House)"
+        return f"বৃহস্পতি সাধারণ গোচর ({_nth(diff, 'bn')} ভাব)" if lang == "bn" else f"बृहस्पति सामान्य गोचर (भाव {diff})" if lang == "hi" else f"Jupiter Neutral Transit ({_nth(diff, 'en')} House)"
 
 
 def _calculate_tara_bala(transit_nak_idx: int, birth_nak_idx: int) -> TaraBalaSummary:
@@ -3702,6 +3710,7 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
 
             # Base scores
             base_scores = HOUSE_BASE_SCORES.get(transit_house, HOUSE_BASE_SCORES[1])
+            moon_note = MODERATE_MOON_NOTE[lang] if transit_house in MODERATE_MOON_HOUSES else ""
 
             # Minor harmonic variance based on day's lord vs sign lord
             is_favorable_day = (vara_data["lord"] == sign_meta["lord"])
@@ -3909,7 +3918,7 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
                     love_score=love_sc,
                     finance_score=finance_sc,
                     health_score=health_sc,
-                    summary=f"{lang_template['summary']}{nak_today_tag}{gochar_highlight}",
+                    summary=f"{lang_template['summary']}{moon_note}{nak_today_tag}{gochar_highlight}",
                     career_prediction=f"{lang_template['career']}{gochar_highlight}",
                     love_prediction=f"{lang_template['love']}{love_dyn}",
                     finance_prediction=f"{lang_template['finance']}{fin_dyn}",

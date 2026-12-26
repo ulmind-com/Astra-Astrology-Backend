@@ -581,3 +581,18 @@ async def test_a_sign_paid_for_today_opens_again_without_coins(monkeypatch):
     assert again.data == {"charged": 0, "balance": 2}
     with pytest.raises(BadRequestError):
         await route.unlock_daily_sign(sign_index=4, user=user)
+
+
+def test_moon_house_scores_follow_chandra_bala():
+    """The day's reading, its score and Chandra Bala must agree on which Moon houses are good."""
+    from app.services.astrology.daily_horoscope import HOUSE_BASE_SCORES, MODERATE_MOON_HOUSES, MODERATE_MOON_NOTE
+    from app.services.astrology.rashi_rules import calculate_chandra_bala
+
+    overall = {h: v["overall"] for h, v in HOUSE_BASE_SCORES.items()}
+    good = {h for h in range(1, 13) if calculate_chandra_bala(0, h - 1)["is_auspicious"]}
+    weak = set(range(1, 13)) - good - set(MODERATE_MOON_HOUSES)
+    assert max(overall[h] for h in weak) < min(overall[h] for h in MODERATE_MOON_HOUSES)
+    assert max(overall[h] for h in MODERATE_MOON_HOUSES) < min(overall[h] for h in good)
+    for lang in ("en", "bn", "hi"):
+        for s in calculate_daily_horoscope(DailyHoroscopeRequest(date="2026-12-26", language=lang)).signs:
+            assert (MODERATE_MOON_NOTE[lang] in s.summary) == (s.transit_house in MODERATE_MOON_HOUSES), (lang, s.sign_name)
