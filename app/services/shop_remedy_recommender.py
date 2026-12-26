@@ -359,7 +359,7 @@ def build_varshphal_store_recommendations(
             "store_url": "/shop?planet=rahu",
         },
         "mars": {
-            "title_bn": "ন্যাচারাল রক্তপ্রবাল (Red Coral) ও ৩-মুখী রুদ্রাক্ষ কবচ",
+            "title_bn": "প্রাকৃতিক রক্তপ্রবাল ও ৩-মুখী রুদ্রাক্ষ কবচ",
             "title_hi": "प्राकृतिक लाल मूंगा व 3-मुखी रुद्राक्ष कवच",
             "title_en": "Natural Certified Red Coral & 3-Mukhi Rudraksha Kavach",
             "category": "gemstones",

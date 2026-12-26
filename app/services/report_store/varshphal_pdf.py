@@ -1064,6 +1064,7 @@ def _months(
             {
                 "month": month,
                 "band": _band(score),
+                "score": round(score, 4),
                 "lords": lords,
                 "house": house,
                 "ingresses": month_ing,

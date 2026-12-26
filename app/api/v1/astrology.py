@@ -1490,7 +1490,7 @@ async def get_annual_horoscope_report_post(
     if not c_name and user:
         c_name = getattr(user, "full_name", None) or getattr(user, "name", None)
 
-    result_dict = _guard(
+    result_dict = await _guard_async(
         lambda p: generate_annual_lal_kitab_report(
             date_of_birth=p.date_of_birth,
             time_of_birth=p.time_of_birth,
@@ -1502,6 +1502,7 @@ async def get_annual_horoscope_report_post(
             target_year=p.target_year,
             language=p.language,
             primary_focus=p.primary_focus,
+            timezone_name=p.timezone_name,
         ),
         payload,
         "annual-horoscope",

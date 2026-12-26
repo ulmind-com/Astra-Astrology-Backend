@@ -2426,6 +2426,7 @@ class AnnualHoroscopeRequest(BaseModel):
     latitude: float = Field(default=22.5726, ge=-90.0, le=90.0)
     longitude: float = Field(default=88.3639, ge=-180.0, le=180.0)
     timezone: float = Field(default=5.5, ge=-12.0, le=14.0)
+    timezone_name: str | None = Field(default=None, max_length=64)
     city_name: str | None = None
     client_name: str | None = None
     target_year: int | None = Field(default=None, ge=1900, le=2100)
@@ -2443,6 +2444,8 @@ class AnnualHoroscopeResponse(BaseModel):
     personal_details: dict[str, Any]
     overall_score: int
     annual_summary: str
+    # Year Lord, Muntha, periods, months and days worked out for this person
+    year_ahead: dict[str, Any] = Field(default_factory=dict)
     pillars: list[dict[str, Any]]
     quarters: list[dict[str, Any]]
     shubh_phal: list[str]
