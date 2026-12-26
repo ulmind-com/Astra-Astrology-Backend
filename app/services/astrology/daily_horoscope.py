@@ -55,6 +55,7 @@ from app.services.astrology.gochar import (
 from app.services.astrology.lal_kitab_data import (
     get_combination as get_lal_kitab_combination,
 )
+from app.services.astrology.muhurat_rules import MERCURY_COMBUST_DEG
 from app.services.astrology.muhurat_engine import (
     GULIKA_PARTS,
     MILESTONES_CANON,
@@ -2737,6 +2738,7 @@ def _build_milestone_compatibility(
     is_gandamoola: bool,
     guru_asta: bool,
     shukra_asta: bool,
+    budha_asta: bool,
     lang: Lang,
     sun_lon: float,
     moon_lon: float,
@@ -2760,6 +2762,7 @@ def _build_milestone_compatibility(
             is_gandamoola=is_gandamoola,
             guru_asta=guru_asta,
             shukra_asta=shukra_asta,
+            budha_asta=budha_asta,
             season=ceremony_block(str(m["id"]), sun_lon, moon_lon),
             bhadra_kaal=bhadra_kaal,
             lang=lang,
@@ -3307,6 +3310,8 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
 
         jup_lon_today = planet_longitudes.get("Jupiter", 0.0)
         ven_lon_today = planet_longitudes.get("Venus", 0.0)
+        mer_lon_today = planet_longitudes.get("Mercury", 0.0)
+        budha_asta_today = abs(((mer_lon_today - sun_lon) + 180.0) % 360.0 - 180.0) < MERCURY_COMBUST_DEG
         guru_asta_today = abs(((jup_lon_today - sun_lon) + 180.0) % 360.0 - 180.0) < 11.0
         shukra_asta_today = abs(((ven_lon_today - sun_lon) + 180.0) % 360.0 - 180.0) < 9.0
 
@@ -3323,6 +3328,7 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
             is_gandamoola=is_gandamoola,
             guru_asta=guru_asta_today,
             shukra_asta=shukra_asta_today,
+            budha_asta=budha_asta_today,
             lang=lang,
             sun_lon=sun_lon,
             moon_lon=moon_lon,

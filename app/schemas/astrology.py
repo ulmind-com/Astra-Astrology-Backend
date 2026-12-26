@@ -2580,6 +2580,27 @@ class MuhuratHoraSlot(BaseModel):
     activities: str
 
 
+class MuhuratCheck(BaseModel):
+    """One thing a ceremony looks at in the day."""
+
+    id: str
+    label: str
+    value: str
+    state: Literal["good", "plain", "bad"]
+
+
+class MuhuratBestTime(BaseModel):
+    """A stretch of the day fit for a ceremony; minutes count from the local midnight of the date."""
+
+    id: str
+    name: str
+    start_min: int
+    end_min: int
+    start_time: str
+    end_time: str
+    star_fits: bool = False
+
+
 class MuhuratMilestoneItem(BaseModel):
     id: str
     name: dict[str, str]
@@ -2595,6 +2616,9 @@ class MuhuratMilestoneItem(BaseModel):
     scripture_ref: str
     today_compatibility: str  # "Favorable", "Moderate", "Avoid"
     today_reason: dict[str, str]
+    checks: list[MuhuratCheck] = Field(default_factory=list)
+    best_times: list[MuhuratBestTime] = Field(default_factory=list)
+    note: str = ""
 
 
 class MuhuratRequest(BaseModel):
@@ -2628,6 +2652,8 @@ class MuhuratResponse(BaseModel):
     horas: list[MuhuratHoraSlot]
     milestone_muhurats: list[MuhuratMilestoneItem]
     panchang_summary: dict[str, Any]
+    disha_shoola: dict[str, str] = Field(default_factory=dict)
+    limb_timeline: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
     engine: str = "NASA JPL DE440"
     calculated_at: str
 

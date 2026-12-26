@@ -243,6 +243,9 @@ def kv_box(title: str, rows: list[tuple[str, str]], lang: str = "en") -> str:
 
 def tone_class(status: str) -> str:
     s = (status or "").lower()
+    # "inauspicious" and "unfavourable" carry the good word inside them
+    if any(k in s for k in ("inauspicious", "unfavour", "unfavor")):
+        return "bad"
     if any(k in s for k in ("good", "auspicious", "favour", "favor", "yes", "strong", "super", "harmon", "a+")):
         return "good"
     if any(k in s for k in ("bad", "avoid", "unfavour", "unfavor", "no", "weak", "warning", "inauspicious", "critical")):

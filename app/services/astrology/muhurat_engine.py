@@ -20,12 +20,22 @@ Calculates:
 from __future__ import annotations
 
 import math
-from datetime import date, datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
+
 from loguru import logger
 
+from app.schemas.astrology import (
+    MuhuratBestTime,
+    MuhuratChoghadiyaSlot,
+    MuhuratHoraSlot,
+    MuhuratMilestoneItem,
+    MuhuratRequest,
+    MuhuratResponse,
+    MuhuratTimingWindow,
+)
+from app.services.astrology import muhurat_rules as rules
 from app.services.astrology.calculator import (
-    HAS_SWISSEPH,
     _require_swisseph,
     swe,
 )
@@ -38,14 +48,6 @@ from app.services.astrology.panchang_day import (
     PanchangDay,
     ceremony_block,
     durmuhurta_windows,
-)
-from app.schemas.astrology import (
-    MuhuratChoghadiyaSlot,
-    MuhuratHoraSlot,
-    MuhuratMilestoneItem,
-    MuhuratRequest,
-    MuhuratResponse,
-    MuhuratTimingWindow,
 )
 
 Lang = Literal["en", "bn", "hi"]
@@ -172,48 +174,46 @@ CHOGHADIYA_META: dict[str, dict[str, Any]] = {
     },
 }
 
+_WINDOW_NAMES: dict[str, dict[str, str]] = {
+    "abhijit": {"en": "Abhijit", "bn": "অভিজিৎ", "hi": "अभिजित"},
+    "godhuli": {"en": "Godhuli", "bn": "গোধূলি", "hi": "गोधूलि"},
+}
+
 # Chaldean planetary hora sequence
 CHALDEAN_ORDER = ["Saturn", "Jupiter", "Mars", "Sun", "Venus", "Mercury", "Moon"]
 
 HORA_DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "Sun": {
-        "nature": "Shubh for authority, government, leadership",
         "activities_en": "Meeting officials, leadership roles, gold dealings, administrative tasks.",
         "activities_bn": "প্রশাসনিক কাজ, উচ্চপদস্থ ব্যক্তির সাক্ষাৎ, স্বর্ণ ক্রয় ও নেতৃত্বের সূচনা।",
         "activities_hi": "सरकारी कार्य, उच्चाधिकारियों से भेंट, पदभार ग्रहण।",
     },
     "Moon": {
-        "nature": "Shubh for emotional, watery, domestic matters",
         "activities_en": "Starting journeys, public relations, gardening, food, silver purchases.",
         "activities_bn": "জলীয় কাজ, রৌপ্য ক্রয়, খাদ্যসামগ্রী বাণিজ্য, গৃহস্থালি ও ভ্রমণ।",
         "activities_hi": "यात्रा, जनसंपर्क, जल सम्बन्धी कार्य एवं गृहस्थी की शुरुआत।",
     },
     "Mars": {
-        "nature": "Ashubh for peace; Shubh for courage, sports, surgery",
         "activities_en": "Physical competition, surgery, real estate litigation, technical repairs.",
         "activities_bn": "অস্ত্রোপচার, প্রযুক্তিগত কাজ, শারীরিক ব্যায়াম ও আইনি প্রতিরক্ষা।",
         "activities_hi": "शस्त्र, चिकित्सा, तकनीकी कार्य एवं प्रतिस्पर्धा।",
     },
     "Mercury": {
-        "nature": "Super Shubh for commerce, writing, education",
         "activities_en": "Signing contracts, publishing, accounts, trade, learning new skills.",
         "activities_bn": "চুক্তি স্বাক্ষর, নতুন ব্যবসা, হিসাবনিকাশ, লেখালেখি ও বিদ্যাচর্চা।",
         "activities_hi": "व्यापार, लेखा-जोखा, विद्यारम्भ, लेखन एवं नवीन अनुबंध।",
     },
     "Jupiter": {
-        "nature": "Supreme Shubh for wisdom, wealth, spirituality",
         "activities_en": "Religious ceremonies, investing, approaching mentors, wedding prep.",
         "activities_bn": "ধর্মীয় আচার, গুরুদর্শন, দীক্ষা গ্রহণ, অর্থ বিনিয়োগ ও বিদ্যালাভ।",
         "activities_hi": "यज्ञ, पूजन, गुरु कृपा, धार्मिक कार्य एवं बड़े निवेश।",
     },
     "Venus": {
-        "nature": "Super Shubh for romance, arts, luxury, jewels",
         "activities_en": "Artistic work, buying luxury items, jewellery, music, romantic meetings.",
         "activities_bn": "শিল্পকলা, অলংকার ক্রয়, সংগীত, গৃহসজ্জা ও রোমান্টিক মিলন।",
         "activities_hi": "कला, सौंदर्य प्रसाधन, आभूषण क्रय एवं प्रेम संबंध।",
     },
     "Saturn": {
-        "nature": "Slow, heavy; Shubh only for oil, iron, meditation",
         "activities_en": "Iron/oil deals, deep meditation, labor management, laying foundations.",
         "activities_bn": "ভিত্তিস্থাপন, লোহার কাজ, তেল বাণিজ্য, সাধনা ও কঠোর শ্রম।",
         "activities_hi": "नींव डालना, तेल व लोहे का कार्य, गहन साधना।",
@@ -471,12 +471,6 @@ SEASON_BLOCKS: dict[str, dict[str, str]] = {
     },
 }
 
-# Weekdays each ceremony's own caution rules out
-CAUTION_VARAS: dict[str, tuple[str, ...]] = {
-    "griha": ("Tuesday", "Sunday"),
-    "vehicle": ("Saturday", "Tuesday"),
-}
-
 _CHOGHADIYA_WORDS: dict[str, tuple[tuple[str, str], ...]] = {
     "bn": (
         ("Day & Godhuli Kaal", "দিনে ও গোধূলিতে"), ("Morning to Midday", "সকাল থেকে দুপুর"),
@@ -517,6 +511,7 @@ def evaluate_milestone_compatibility(
     is_gandamoola: bool = False,
     guru_asta: bool = False,
     shukra_asta: bool = False,
+    budha_asta: bool = False,
     season: str = "",
     bhadra_kaal: str = "",
     lang: Lang = "en",
@@ -527,11 +522,13 @@ def evaluate_milestone_compatibility(
     is_rikta = tithi_within in (4, 9, 14)
     is_amavasya = tithi_idx == 30
     when = f" {bhadra_kaal}" if bhadra_kaal else ""
-    is_vara_fav = weekday_en in str(milestone.get("best_vara", ""))
-    is_nak_fav = bool(nak_name_en and nak_name_en in str(milestone.get("best_nakshatras", "")))
+    weekday_idx = next(i for i, d in enumerate(WEEKDAY_NAMES) if d["en"] == weekday_en)
+    is_vara_fav = weekday_idx in rules.BEST_VARAS[m_id]
+    is_nak_fav = rules.nakshatra_fits(m_id, rules.nakshatra_index(nak_name_en))
+    is_tithi_fav = rules.tithi_fits(m_id, tithi_idx)
 
     # Classical Guru/Shukra Combustion (Tara-Asta) blocks major Samskaras & Vivah/Griha
-    if (guru_asta or shukra_asta) and m_id in ("vivah", "griha", "namakaran", "mundan"):
+    if (guru_asta or shukra_asta) and m_id in rules.ASTA_AVOID:
         asta_en = "Jupiter" if guru_asta else "Venus"
         asta_bn = "বৃহস্পতি" if guru_asta else "শুক্র"
         asta_hi = "गुरु" if guru_asta else "शुक्र"
@@ -549,59 +546,88 @@ def evaluate_milestone_compatibility(
             "hi": f"सावधानी: {why['hi']}। इसके समाप्त होने तक {m_names.get('hi', m_id)} टालें।",
         }
 
-    if (is_amavasya or is_bhadra) and m_id in ("vivah", "griha", "business", "namakaran", "mundan"):
+    is_amavasya = is_amavasya and m_id in rules.AMAVASYA_AVOID
+    if is_amavasya or (is_bhadra and m_id in rules.BHADRA_AVOID):
         return "Avoid", {
             "en": f"Caution: Today has {'Amavasya' if is_amavasya else 'Bhadra (Vishti Karana)' + when}. Postpone {m_names.get('en', m_id)} ceremonies.",
             "bn": f"সতর্কতা: আজ {'অমাবস্যা' if is_amavasya else 'ভদ্রা (বিষ্টি করণ)' + when} চলমান। {m_names.get('bn', m_id)} স্থগিত রাখা শ্রেয়।",
             "hi": f"सावधानी: आज {'अमावस्या' if is_amavasya else 'भद्रा (विष्टि करण)' + when} होने से {m_names.get('hi', m_id)} टालना श्रेयस्कर है।",
         }
 
-    if is_panchak and m_id in ("griha", "yatra"):
+    if is_panchak and m_id in rules.PANCHAK_AVOID:
         return "Avoid", {
             "en": f"Caution: Active Panchak ({nak_name_en}) advises postponing {m_names.get('en', m_id)} / South-ward construction.",
             "bn": f"সতর্কতা: আজ পঞ্চক দোষ ({nak_name}) চলায় {m_names.get('bn', m_id)} ও নির্মাণ/যাত্রা এড়িয়ে চলাই শ্রেয়।",
             "hi": f"सावधानी: आज पंचक दोष ({nak_name}) प्रभावी होने से {m_names.get('hi', m_id)} टालना श्रेयस्कर है।",
         }
 
-    if is_gandamoola and m_id in ("vivah", "griha", "namakaran", "mundan"):
+    if is_gandamoola and m_id in rules.GANDAMOOLA_CARE:
         return "Moderate", {
             "en": f"Gandamoola Nakshatra ({nak_name_en}): consult peaceful Muhurat / perform Shanti before {m_names.get('en', m_id)}.",
             "bn": f"গণ্ডমূল নক্ষত্র ({nak_name}): {m_names.get('bn', m_id)}-এর আগে নক্ষত্র শান্তি ও শুভক্ষণ যাচাই আবশ্যক।",
             "hi": f"गंडमूल नक्षत्र ({nak_name}): {m_names.get('hi', m_id)} से पूर्व गंडमूल शांति एवं मुहूर्त विचार आवश्यक है।",
         }
 
-    if is_rikta and m_id in ("vivah", "griha", "business", "mundan"):
+    if is_rikta and m_id in rules.RIKTA_CARE:
         return "Moderate", {
             "en": f"Today falls on a Rikta Tithi ({tithi_name}). Proceed only in Abhijit or Amrit/Shubh window with prayer.",
             "bn": f"আজ রিক্তা তিথি ({tithi_name})। জরুরি হলে কেবল অভিজিৎ বা অমৃত/শুভ মুহূর্তে সম্পন্ন করুন।",
             "hi": f"आज रिक्ता तिथि ({tithi_name}) है। अति आवश्यक होने पर केवल अभिजित या अमृत चौघड़िया में करें।",
         }
 
-    if weekday_en in CAUTION_VARAS.get(m_id, ()):
+    if tithi_within == 8 and m_id == "education":
+        return "Moderate", {
+            "en": f"Today is Ashtami ({tithi_name}), which its canon sets aside for beginning studies. Another day is better.",
+            "bn": f"আজ অষ্টমী ({tithi_name}), শাস্ত্রে এই তিথিতে বিদ্যারম্ভ বারণ। অন্য দিন বেছে নেওয়া ভালো।",
+            "hi": f"आज अष्टमी ({tithi_name}) है, शास्त्र में इस तिथि पर विद्यारंभ वर्जित है। दूसरा दिन चुनना अच्छा है।",
+        }
+
+    dim = "Jupiter" if guru_asta and m_id in rules.GURU_ASTA_CARE else "Mercury" if budha_asta and m_id in rules.BUDHA_ASTA_CARE else ""
+    if dim:
+        planet = rules.PLANETS[dim]
+        return "Moderate", {
+            "en": f"{planet['en']} is combust, close to the Sun. {m_names.get('en', m_id)} is stronger once it rises again.",
+            "bn": f"{planet['bn']} এখন সূর্যের কাছে অস্ত। {planet['bn']} উদিত হওয়ার পর {m_names.get('bn', m_id)} বেশি শুভ।",
+            "hi": f"{planet['hi']} अभी सूर्य के निकट अस्त है। {planet['hi']} के उदय के बाद {m_names.get('hi', m_id)} अधिक शुभ है।",
+        }
+
+    if weekday_idx in rules.CAUTION_VARAS.get(m_id, ()):
         return "Moderate", {
             "en": f"{weekday_en} is not advised for {m_names.get('en', m_id)}. If it cannot wait, use an Amrit or Shubh Choghadiya.",
             "bn": f"{m_names.get('bn', m_id)}-এর জন্য {weekday_local} প্রশস্ত নয়। অপেক্ষা করা না গেলে অমৃত বা শুভ চোঘড়িয়ায় করুন।",
             "hi": f"{m_names.get('hi', m_id)} के लिए {weekday_local} उचित नहीं है। रुकना संभव न हो तो अमृत या शुभ चौघड़िया में करें।",
         }
 
-    if is_vara_fav and is_nak_fav:
+    # The star comes first: without it a good weekday or tithi alone does not make the day
+    if is_nak_fav and is_vara_fav and is_tithi_fav:
         return "Favorable", {
-            "en": f"Highly auspicious: both {weekday_en} and {nak_name_en} Nakshatra align classically for {m_names.get('en', m_id)}.",
-            "bn": f"অতি শুভ সংযোগ: আজকের {weekday_local} ও {nak_name} নক্ষত্র উভয়ই {m_names.get('bn', m_id)}-এর জন্য পরম অনুকূল।",
-            "hi": f"अति शुभ संयोग: आज का {weekday_local} एवं {nak_name} नक्षत्र दोनों {m_names.get('hi', m_id)} हेतु श्रेष्ठ हैं।",
+            "en": f"Highly auspicious: {weekday_en}, {tithi_name} and {nak_name_en} Nakshatra all suit {m_names.get('en', m_id)}.",
+            "bn": f"অতি শুভ সংযোগ: {weekday_local}, {tithi_name} ও {nak_name} নক্ষত্র, তিনটিই {m_names.get('bn', m_id)}-এর অনুকূল।",
+            "hi": f"अति शुभ संयोग: {weekday_local}, {tithi_name} और {nak_name} नक्षत्र, तीनों {m_names.get('hi', m_id)} के अनुकूल हैं।",
         }
 
-    if is_vara_fav or is_nak_fav:
+    if is_nak_fav and (is_vara_fav or is_tithi_fav):
+        second = (
+            (weekday_en, weekday_local, weekday_local) if is_vara_fav
+            else (tithi_name, tithi_name, tithi_name)
+        )
         return "Favorable", {
-            "en": f"Today is {weekday_en} ({tithi_name} · {nak_name}), favorable by scriptural canons for {m_names.get('en', m_id)}.",
-            "bn": f"আজ {weekday_local} ({tithi_name} · {nak_name}), যা {m_names.get('bn', m_id)}-এর জন্য শাস্ত্রীয়ভাবে অনুকূল।",
-            "hi": f"आज {weekday_local} ({tithi_name} · {nak_name}) है जो {m_names.get('hi', m_id)} के लिए शास्त्रसम्मत शुभ है।",
+            "en": f"{nak_name_en} Nakshatra and {second[0]} both suit {m_names.get('en', m_id)}.",
+            "bn": f"{nak_name} নক্ষত্র ও {second[1]} দুটিই {m_names.get('bn', m_id)}-এর অনুকূল।",
+            "hi": f"{nak_name} नक्षत्र और {second[2]} दोनों {m_names.get('hi', m_id)} के अनुकूल हैं।",
+        }
+
+    if is_nak_fav:
+        return "Moderate", {
+            "en": f"{nak_name_en} Nakshatra suits {m_names.get('en', m_id)}, but neither {weekday_en} nor {tithi_name} is among its best. Use an auspicious Choghadiya.",
+            "bn": f"{nak_name} নক্ষত্র {m_names.get('bn', m_id)}-এর অনুকূল, তবে {weekday_local} বা {tithi_name} সেরা দিনের তালিকায় নেই। শুভ চোঘড়িয়া বেছে নিন।",
+            "hi": f"{nak_name} नक्षत्र {m_names.get('hi', m_id)} के अनुकूल है, पर {weekday_local} या {tithi_name} श्रेष्ठ सूची में नहीं हैं। शुभ चौघड़िया चुनें।",
         }
 
     return "Moderate", {
-        "en": f"Today is {weekday_en}. Proceed only during auspicious Choghadiya (Amrit/Shubh), Amrit Kaal, or Abhijit.",
-        "bn": f"আজ {weekday_local}। নিতান্ত আবশ্যক হলে কেবল অমৃত/শুভ চোঘড়িয়া বা অভিজিৎ মুহূর্তে সম্পাদন করুন।",
-        "hi": f"आज {weekday_local} है। केवल अमृत या शुभ चौघड़िया अथवा अभिजित मुहूर्त में ही कार्य करें।",
+        "en": f"{nak_name_en} is not among the best Nakshatras for {m_names.get('en', m_id)}. If it cannot wait, use an auspicious Choghadiya or Abhijit.",
+        "bn": f"{nak_name} নক্ষত্র {m_names.get('bn', m_id)}-এর সেরা নক্ষত্রের মধ্যে নেই। অপেক্ষা করা না গেলে শুভ চোঘড়িয়া বা অভিজিৎ মুহূর্ত বেছে নিন।",
+        "hi": f"{nak_name} नक्षत्र {m_names.get('hi', m_id)} के श्रेष्ठ नक्षत्रों में नहीं है। रुकना संभव न हो तो शुभ चौघड़िया या अभिजित मुहूर्त चुनें।",
     }
 
 
@@ -623,32 +649,28 @@ def _is_active_window(start_dec: float, end_dec: float, now_dec: float) -> bool:
     start_dec = start_dec % 24.0
     end_dec = end_dec % 24.0
     if start_dec < end_dec:
-        return start_dec <= now_dec <= end_dec
+        return start_dec <= now_dec < end_dec
     else:  # Spans across midnight
-        return now_dec >= start_dec or now_dec <= end_dec
+        return now_dec >= start_dec or now_dec < end_dec
 
 
 def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
     """Calculates comprehensive Vedic Muhurat report with astronomical precision."""
     _require_swisseph()
 
-    # Parse target date
+    # The reader's own today: in India the date turns five and a half hours before UTC's
+    tz_offset = payload.timezone
+    local_now = datetime.now(timezone.utc) + timedelta(hours=tz_offset)
+    target_date = local_now.date()
     if payload.date:
         try:
             target_date = datetime.strptime(payload.date.strip(), "%Y-%m-%d").date()
         except ValueError:
-            target_date = datetime.now(timezone.utc).date()
-    else:
-        target_date = datetime.now(timezone.utc).date()
+            pass
 
-    tz_offset = payload.timezone
     lat = payload.latitude
     lon = payload.longitude
     lang: Lang = payload.language if payload.language in ("en", "bn", "hi") else "en"
-
-    # Current time in user timezone
-    now_utc = datetime.now(timezone.utc)
-    current_user_hour_dec = (now_utc.hour + now_utc.minute / 60.0 + tz_offset) % 24.0
 
     # Julian day for local midnight converted to UT (consistent with daily_horoscope & panchang)
     geopos = (lon, lat, 0.0)
@@ -685,6 +707,13 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
     night_duration = (next_sunrise_h + 24.0 - sunset_h) % 24.0
     if night_duration <= 0.0:
         night_duration = 24.0 - day_duration
+
+    # Hours since the local midnight of the date asked for. A window is running only inside that
+    # day, from its sunrise to the next; on any other date nothing is (nan compares false).
+    clock_h = (local_now.replace(tzinfo=None) - datetime.combine(target_date, datetime.min.time())).total_seconds() / 3600.0
+    in_day = sunrise_h <= clock_h < 24.0 + next_sunrise_h
+    current_user_hour_dec = clock_h % 24.0 if in_day else math.nan
+    before_dawn_h = clock_h if 0.0 <= clock_h < sunrise_h else math.nan
 
     # Midday (Solar Noon)
     midday_h = (sunrise_h + day_duration / 2.0) % 24.0
@@ -723,8 +752,7 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
         quality="super_auspicious",
         is_active=is_abhijit_active,
         description=abhijit_desc,
-        activities_recommended=["Starting businesses", "Signing contracts", "Interviews", "Important purchases"],
-        activities_prohibited=[],
+        **rules.window_works("abhijit", lang),
     )
 
     # B. Brahma Muhurat (approx 96m to 48m before sunrise)
@@ -738,14 +766,13 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
         end_time=_fmt_time(brahma_end),
         formatted=f"{_fmt_time(brahma_start)} – {_fmt_time(brahma_end)}",
         quality="super_auspicious",
-        is_active=_is_active_window(brahma_start, brahma_end, current_user_hour_dec),
+        is_active=_is_active_window(brahma_start, brahma_end, before_dawn_h),
         description={
             "en": "Sacred pre-dawn window of maximum spiritual sattva. Best for meditation, yoga, and deep study.",
             "bn": "সর্বোচ্চ সত্ত্বগুণসম্পন্ন সময়। ঈশ্বর আরাধনা, ধ্যান, বিদ্যাভ্যাস ও যোগাসনের জন্য শ্রেষ্ঠ।",
             "hi": "अमृत वेला, ध्यान, योग, साधना एवं आत्मचिंतन हेतु सर्वाधिक पवित्र समय।",
         },
-        activities_recommended=["Meditation", "Japa", "Pranayama", "Studying complex scriptures"],
-        activities_prohibited=["Sleeping", "Sensual indulgence", "Heavy meals"],
+        **rules.window_works("brahma", lang),
     )
 
     # C. Rahu Kaal (1/8th daytime)
@@ -765,8 +792,7 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
             "bn": "রাহুর তীব্র দৃষ্টির সময়। নতুন চুক্তি, যাত্রা, কেনাকাটা ও শুভ সংস্কার বর্জন করুন।",
             "hi": "राहु की कुदृष्टि का समय। कोई भी नया अनुबंध, खरीद या यात्रा टालें।",
         },
-        activities_recommended=["Routine chores", "Rahu Shanti japa", "Charity to needy"],
-        activities_prohibited=["Commencing new ventures", "Signing agreements", "Purchasing vehicles or gold"],
+        **rules.window_works("rahu_kaal", lang),
     )
 
     # D. Yamaganda / Yamaghanta (1/8th daytime)
@@ -786,8 +812,7 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
             "bn": "মৃত্যুঞ্জয় ও যমদেব সম্পর্কিত ক্ষণ; নতুন যাত্রা ও চিকিৎসা আরম্ভে বর্জনীয়।",
             "hi": "विघ्न एवं विलंबकारी समय, महत्वपूर्ण मांगलिक कार्य आरंभ न करें।",
         },
-        activities_recommended=["Spiritual contemplation", "Ancestor prayers"],
-        activities_prohibited=["Travel departure", "Medical operations", "New business"],
+        **rules.window_works("yamaganda", lang),
     )
 
     # E. Gulika Kaal (1/8th daytime)
@@ -807,8 +832,7 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
             "bn": "স্থায়ী সম্পদ ক্রয়ের জন্য প্রশমিত শুভ। তবে ঋণ গ্রহণ করবেন না, কারণ তা বারবার হতে পারে।",
             "hi": "स्थायी संपत्ति क्रय हेतु सामान्य, परंतु ऋण लेने से बचें।",
         },
-        activities_recommended=["Buying land/property", "Long-term savings"],
-        activities_prohibited=["Taking loans", "Medical discharge"],
+        **rules.window_works("gulika", lang),
     )
 
     # F. Vijaya Muhurat (11th muhurat of daytime)
@@ -827,8 +851,7 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
             "bn": "বিকেল বেলার বিজয় ক্ষণ। মামলা-মোকদ্দমা নিষ্পত্তি, সমঝোতা ও প্রতিযোগিতার জন্য শুভ।",
             "hi": "अपराह्न का विजय काल, विवाद सुलझाने एवं प्रतियोगिता हेतु फलदायी।",
         },
-        activities_recommended=["Legal meetings", "Sports competitions", "Filing applications"],
-        activities_prohibited=[],
+        **rules.window_works("vijaya", lang),
     )
 
     # G. Godhuli Muhurat (twilight around sunset: 24 mins before to 24 mins after)
@@ -847,8 +870,7 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
             "bn": "সূর্যাস্তকালীন পবিত্র ক্ষণ। সন্ধ্যা আরতি, প্রদীপ প্রজ্জ্বলন ও বিবাহের জন্য শাস্ত্রীয়ভাবে প্রশস্ত।",
             "hi": "सायंकालीन पावन समय, संध्या आरती, विवाह एवं मांगलिक कार्यों हेतु शुभ।",
         },
-        activities_recommended=["Evening prayers", "Lighting sacred lamps", "Marriage rites"],
-        activities_prohibited=["Travel departure", "Cutting hair/nails"],
+        **rules.window_works("godhuli", lang),
     )
 
     # H. Durmuhurat: the inauspicious muhurtas of the weekday
@@ -868,8 +890,7 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
                     "bn": "অশুভ সময়খণ্ড; এই সময়ে শুভ কার্য আরম্ভ শাস্ত্রানুসারে বর্জনীয়।",
                     "hi": "अशुभ मुहूर्त, इस समय नए मांगलिक कार्यों से बचें।",
                 },
-                activities_recommended=[],
-                activities_prohibited=["All auspicious commencements"],
+                **rules.window_works("durmuhurat", lang),
             )
         )
 
@@ -942,7 +963,7 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
                 start_time=_fmt_time(h_start),
                 end_time=_fmt_time(h_end),
                 lord=p_lord,
-                nature=h_meta["nature"],
+                nature=rules.HORA_NATURES[p_lord][lang],
                 is_active=_is_active_window(h_start, h_end, current_user_hour_dec),
                 activities=h_meta[f"activities_{lang}"] if f"activities_{lang}" in h_meta else h_meta["activities_en"],
             )
@@ -960,7 +981,7 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
                 start_time=_fmt_time(h_start),
                 end_time=_fmt_time(h_end),
                 lord=p_lord,
-                nature=h_meta["nature"],
+                nature=rules.HORA_NATURES[p_lord][lang],
                 is_active=_is_active_window(h_start, h_end, current_user_hour_dec),
                 activities=h_meta[f"activities_{lang}"] if f"activities_{lang}" in h_meta else h_meta["activities_en"],
             )
@@ -976,6 +997,7 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
         sun_res, _ = swe.calc_ut(udaya_jd, swe.SUN, swe.FLG_SIDEREAL | swe.FLG_SPEED)
         jup_res, _ = swe.calc_ut(udaya_jd, swe.JUPITER, swe.FLG_SIDEREAL)
         ven_res, _ = swe.calc_ut(udaya_jd, swe.VENUS, swe.FLG_SIDEREAL)
+        mer_res, _ = swe.calc_ut(udaya_jd, swe.MERCURY, swe.FLG_SIDEREAL)
         moon_lon = float(moon_res[0]) % 360.0
         sun_lon = float(sun_res[0]) % 360.0
         jup_lon = float(jup_res[0]) % 360.0
@@ -986,6 +1008,7 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
 
         guru_asta_today = _ang_dist(jup_lon, sun_lon) < 11.0
         shukra_asta_today = _ang_dist(ven_lon, sun_lon) < 9.0
+        budha_asta_today = _ang_dist(float(mer_res[0]) % 360.0, sun_lon) < rules.MERCURY_COMBUST_DEG
         is_panchak_today = moon_lon >= 293.333333  # Dhanishta 3rd pada .. Revati
 
         tithi_info = calculate_tithi(sun_lon, moon_lon, lang)
@@ -1001,6 +1024,7 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
 
         day = PanchangDay(udaya_jd, next_rise_ut_jd or udaya_jd + 1.0, jd_day_start)
         bhadra_spans = day.bhadra()
+        limb_timeline = day.limbs(lang)
         amrit_spans = day.amrit_kaal()
         amrit_hours = [
             tuple(swe.revjul(jd + tz_offset / 24.0)[3] for jd in span_jd) for span_jd in amrit_spans
@@ -1018,8 +1042,7 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
                 "bn": f"{nak_master['name_bn']} নক্ষত্রের শাস্ত্রীয় অমৃত কাল — সর্ববিধ শুভ কার্যের পরম প্রশস্ত ক্ষণ।",
                 "hi": f"{nak_master['name_hi']} नक्षत्र का शास्त्रीय अमृत काल — शुभ कार्यों हेतु अत्यंत फलदायी।",
             },
-            activities_recommended=["Initiating sacred ceremonies", "Long-term agreements", "Important travel"],
-            activities_prohibited=[],
+            **rules.window_works("amrit_kaal", lang),
         ) for n, (am_s_h, am_e_h) in enumerate(amrit_hours)]
     finally:
         swe.set_sid_mode(swe.SIDM_LAHIRI)
@@ -1039,7 +1062,55 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
     weekday_name_en = weekday_meta["en"]
     weekday_local_name = weekday_meta.get(lang, weekday_name_en)
 
+    def hours_of(jd: float) -> float:
+        return (jd - jd_day_start) * 24.0
+
+    # The day's slots the canon praises, less everything the day itself forbids
+    day_choghadiyas = [
+        (key, sunrise_h + n * day_part, sunrise_h + (n + 1) * day_part)
+        for n, key in enumerate(DAY_CHOGHADIYA_ORDER[weekday_idx])
+    ]
+    noon = [("abhijit", abhijit_start, abhijit_end)] if weekday_idx != 2 else []
+    kaal_spans = [
+        (rahu_start, rahu_end),
+        (yama_start, yama_end),
+        *((a, b) for _, a, b in durmuhurta_windows(weekday_idx, sunrise_h, sunset_h, next_sunrise_h)),
+    ]
+    bhadra_hours = [(hours_of(a), hours_of(b)) for a, b in bhadra_spans]
+    star_hours = [(row["index"] - 1, row["start_min"] / 60.0, row["end_min"] / 60.0) for row in limb_timeline["nakshatra"]]
+
+    def best_times(ceremony: str) -> list[MuhuratBestTime]:
+        slots = [c for c in day_choghadiyas if c[0] in rules.BEST_CHOGHADIYAS[ceremony]] + noon
+        blocked = kaal_spans + (bhadra_hours if ceremony in rules.BHADRA_AVOID else [])
+        if ceremony == "vivah":
+            slots.append(("godhuli", sunset_h - 0.4, sunset_h + 0.4))
+        out: list[MuhuratBestTime] = []
+        for key, a, b in rules.good_spans(slots, blocked):
+            name = _WINDOW_NAMES.get(key) or {k: CHOGHADIYA_META[key][k].split(" (")[0] for k in ("en", "bn", "hi")}
+            star = next((n for n, s0, s1 in star_hours if s0 <= (a + b) / 2 < s1), nak_idx)
+            star_fits = rules.nakshatra_fits(ceremony, star)
+            last = out[-1] if out else None
+            if last and round(a * 60) < last.end_min:  # Abhijit lies across two slots
+                last.name = f"{last.name} · {name[lang]}"
+                last.end_min = max(last.end_min, round(b * 60))
+                last.end_time = _fmt_time(last.end_min / 60)
+                last.star_fits = last.star_fits and star_fits
+                continue
+            out.append(MuhuratBestTime(
+                id=key,
+                name=name[lang],
+                start_min=round(a * 60),
+                end_min=round(b * 60),
+                start_time=_fmt_time(a),
+                end_time=_fmt_time(b),
+                star_fits=star_fits,
+            ))
+        return out
+
+    star_lord = str(nak_master["lord"])
     for m in MILESTONES_CANON:
+        m_id = str(m["id"])
+        season = ceremony_block(m_id, sun_lon, moon_lon)
         compat, reason = evaluate_milestone_compatibility(
             milestone=m,
             weekday_en=weekday_name_en,
@@ -1054,29 +1125,56 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
             is_gandamoola=is_gandamoola_today,
             guru_asta=guru_asta_today,
             shukra_asta=shukra_asta_today,
-            season=ceremony_block(str(m["id"]), sun_lon, moon_lon),
+            budha_asta=budha_asta_today,
+            season=season,
             bhadra_kaal=bhadra_kaal,
             lang=lang,
         )
+        note = ""
+        if m_id == "griha" and star_lord in rules.FOUNDATION_LORDS:
+            note = rules.FOUNDATION_NOTE[lang].format(lord=rules.PLANETS[star_lord][lang])
 
         milestones.append(
             MuhuratMilestoneItem(
-                id=m["id"],
+                id=m_id,
                 name=m["name"],
                 tagline=m["tagline"],
                 desc=m["desc"],
                 shloka=m["shloka"],
                 shloka_meaning=m["shloka_meaning"],
-                best_nakshatras=m["best_nakshatras"],
-                best_tithis=m["best_tithis"],
-                best_vara=m["best_vara"],
+                best_nakshatras=rules.say_nakshatras(m_id, lang),
+                best_tithis=rules.say_tithis(m_id, lang),
+                best_vara=rules.say_varas(m_id, lang),
                 best_choghadiya=localize_choghadiya_list(m["best_choghadiya"], lang),
-                caution=m["caution"],
-                scripture_ref=m["scripture_ref"],
+                caution=rules.CAUTIONS[m_id][lang],
+                scripture_ref=rules.SCRIPTURES[m_id][lang],
                 today_compatibility=compat,
                 today_reason=reason,
+                checks=rules.day_checks(
+                    m_id,
+                    lang,
+                    weekday_idx=weekday_idx,
+                    nak_idx=nak_idx,
+                    nak_name=nak_name,
+                    tithi_idx=tithi_idx,
+                    tithi_name=tithi_info["name"],
+                    bhadra_kaal=bhadra_kaal,
+                    is_panchak=is_panchak_today,
+                    guru_asta=guru_asta_today,
+                    shukra_asta=shukra_asta_today,
+                    budha_asta=budha_asta_today,
+                    season=season,
+                ),
+                # A day the ceremony should skip has no good hour in it
+                best_times=[] if compat == "Avoid" else best_times(m_id),
+                note=note,
             )
         )
+
+    from app.services.astrology.daily_horoscope import DISHA_SHOOLA_DATA
+
+    disha = DISHA_SHOOLA_DATA[weekday_name_en]
+    suffix = "" if lang == "en" else f"_{lang}"
 
     panchang_summary = {
         "tithi": tithi_info["name"],
@@ -1120,6 +1218,8 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
         horas=horas,
         milestone_muhurats=milestones,
         panchang_summary=panchang_summary,
+        disha_shoola={"id": disha["dir"].lower(), "name": disha[f"dir{suffix}"], "remedy": disha[f"remedy{suffix}"]},
+        limb_timeline=limb_timeline,
         engine="NASA JPL DE440",
         calculated_at=datetime.now(timezone.utc).strftime("%d %B %Y, %H:%M UTC"),
     )

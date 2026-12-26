@@ -6,6 +6,7 @@ from typing import Any
 
 import pymupdf
 
+from app.services.astrology.muhurat_rules import PLANETS
 from app.services.report_store.pdf_helpers import (
     draw_cover_summary_box,
     kv_box,
@@ -281,6 +282,23 @@ def generate_festivals_pdf(
     return pdf.finish(footer)
 
 
+_QUALITY_WORDS = {
+    "super_auspicious": ("Very auspicious", "অতি শুভ", "अति शुभ"),
+    "auspicious": ("Auspicious", "শুভ", "शुभ"),
+    "neutral": ("Neutral", "সাধারণ", "सामान्य"),
+    "inauspicious": ("Inauspicious", "অশুভ", "अशुभ"),
+    "remedial": ("Mixed", "মিশ্র", "मिश्रित"),
+    "Favorable": ("Favourable", "অনুকূল", "अनुकूल"),
+    "Moderate": ("Moderate", "মাঝারি", "मध्यम"),
+    "Avoid": ("Avoid", "এড়িয়ে চলুন", "टालें"),
+}
+
+
+def _word(value: Any, lang: str) -> str:
+    known = _QUALITY_WORDS.get(str(value or ""))
+    return t3(lang, *known) if known else str(value or "").replace("_", " ").title()
+
+
 def generate_muhurat_pdf(
     data: dict[str, Any],
     *,
@@ -307,11 +325,23 @@ def generate_muhurat_pdf(
     )
 
     ps = data.get("panchang_summary") or {}
+    disha = data.get("disha_shoola") or {}
+    limbs = {
+        "tithi": ("Tithi", "তিথি", "तिथि"),
+        "nakshatra": ("Nakshatra", "নক্ষত্র", "नक्षत्र"),
+        "yoga": ("Yoga", "যোগ", "योग"),
+        "karana": ("Karana", "করণ", "करण"),
+        "vara": ("Weekday", "বার", "वार"),
+    }
     meta_rows = [
         (t3(norm, "Target Date & Location", "তারিখ ও স্থান", "तिथि व स्थान"), f"{data.get('date', '')} ({wd}) | {city}"),
-        (t3(norm, "Sunrise & Sunset", "সূর্যোদয় ও সূর্যাস্ত", "सूर्योदय व सूर्यास्त"), f"{data.get('sunrise', '')} -> {data.get('sunset', '')} (Day: {data.get('day_duration_hours', '')}h | Night: {data.get('night_duration_hours', '')}h)"),
-        (t3(norm, "Panchang Limbs", "পঞ্চাঙ্গ তথ্য", "पंचांग विवरण"), " | ".join(f"{k}: {v}" for k, v in ps.items() if v and isinstance(v, (str, int)))),
+        (t3(norm, "Sunrise & Sunset", "সূর্যোদয় ও সূর্যাস্ত", "सूर्योदय व सूर्यास्त"), f"{data.get('sunrise', '')} -> {data.get('sunset', '')} ({t3(norm, 'Day', 'দিন', 'दिन')}: {data.get('day_duration_hours', '')} {t3(norm, 'h', 'ঘণ্টা', 'घंटे')} | {t3(norm, 'Night', 'রাত', 'रात')}: {data.get('night_duration_hours', '')} {t3(norm, 'h', 'ঘণ্টা', 'घंटे')})"),
+        (t3(norm, "Panchang Limbs", "পঞ্চাঙ্গ তথ্য", "पंचांग विवरण"), " | ".join(f"{t3(norm, *limbs.get(k, (k, k, k)))}: {v}" for k, v in ps.items() if v and isinstance(v, (str, int)))),
         (t3(norm, "Solar Noon & Next Sunrise", "মধ্যাহ্ন ও পরদিন সূর্যোদয়", "मध्याह्न व अगला सूर्योदय"), f"{data.get('solar_noon', '')} | {data.get('next_sunrise', '')}"),
+        *(
+            [(t3(norm, "Disha Shool (direction to avoid)", "দিকশূল (যে দিকে যাত্রা বারণ)", "दिशाशूल (जिस ओर यात्रा वर्जित)"), f"{disha['name']} | {disha.get('remedy', '')}")]
+            if disha.get("name") else []
+        ),
         (t3(norm, "Engine & Date", "গণনা সূত্র", "इंजन व तिथि"), f"{data.get('engine', 'NASA JPL DE440')} | {today(norm)}"),
     ]
     next_y = draw_cover_summary_box(pdf, page, batch, y, meta_rows, height=144)
@@ -335,7 +365,7 @@ def generate_muhurat_pdf(
             core_rows.append(
                 f"<tr><td style='border:none;padding:2pt 4pt;font-weight:700;'>{safe_esc(pick_i18n_dict(w.get('name'), norm), norm)}</td>"
                 f"<td style='border:none;padding:2pt 4pt;'>{safe_esc(w_time, norm)}</td>"
-                f"<td style='border:none;padding:2pt 4pt;' class='{tone_class(w.get('quality', ''))}'>{safe_esc(w.get('quality', '').replace('_', ' ').title(), norm)}</td></tr>"
+                f"<td style='border:none;padding:2pt 4pt;' class='{tone_class(w.get('quality', ''))}'>{safe_esc(_word(w.get('quality'), norm), norm)}</td></tr>"
             )
     pdf.html_box(
         batch,
@@ -353,14 +383,14 @@ def generate_muhurat_pdf(
             [
                 f"<b>{safe_esc(pick_i18n_dict(w.get('name'), norm), norm)}</b>",
                 safe_esc(w.get("formatted") or f"{w.get('start_time', '')} - {w.get('end_time', '')}", norm),
-                f"<span class='{tone_class(w.get('quality', ''))}'>{safe_esc(w.get('quality', '').replace('_', ' ').title(), norm)}</span>",
+                f"<span class='{tone_class(w.get('quality', ''))}'>{safe_esc(_word(w.get('quality'), norm), norm)}</span>",
                 safe_esc(pick_i18n_dict(w.get("description"), norm), norm),
             ]
             for w in all_wins if isinstance(w, dict)
         ]
         parts.append(
             f"<h2>{safe_esc(t3(norm, '1. Detailed Kaal & Muhurat Descriptions', '১. বিস্তারিত কাল ও মুহূর্ত বিশ্লেষণ', '1. विस्तृत काल व मुहूर्त विवरण'), norm)}</h2>"
-            + table(["Window", "Timing", "Quality", "Guidance"], w_rows)
+            + table(t3(norm, "Window|Timing|Quality|Guidance", "মুহূর্ত|সময়|ফল|পরামর্শ", "मुहूर्त|समय|फल|सलाह").split("|"), w_rows)
         )
 
     # 2. 16 Choghadiyas
@@ -369,29 +399,29 @@ def generate_muhurat_pdf(
         c_rows = [
             [
                 safe_esc(pick_i18n_dict(c.get("name_translations"), norm) or c.get("name"), norm),
-                safe_esc(str(c.get("period_type") or "").title(), norm),
+                safe_esc(t3(norm, "Day", "দিন", "दिन") if c.get("period_type") == "day" else t3(norm, "Night", "রাত", "रात"), norm),
                 f"{c.get('start_time', '')} - {c.get('end_time', '')}",
-                safe_esc(c.get("ruling_planet"), norm),
-                f"<span class='{tone_class(c.get('quality', ''))}'>{safe_esc(c.get('quality', '').replace('_', ' ').title(), norm)}</span>",
+                safe_esc(pick_i18n_dict(PLANETS.get(str(c.get("ruling_planet"))), norm), norm),
+                f"<span class='{tone_class(c.get('quality', ''))}'>{safe_esc(_word(c.get('quality'), norm), norm)}</span>",
                 safe_esc(pick_i18n_dict(c.get("description"), norm), norm),
             ]
             for c in chogs if isinstance(c, dict)
         ]
         parts.append(
             f"<h2>{safe_esc(t3(norm, '2. 16 Day & Night Choghadiya Muhurats', '২. ১৬টি দিবা-রাত্রি চৌঘড়িয়া মুহূর্ত', '2. 16 दिन-रात्रि चौघड़िया मुहूर्त'), norm)}</h2>"
-            + table(["Choghadiya", "Part", "Time", "Lord", "Quality", "Best For"], c_rows)
+            + table(t3(norm, "Choghadiya|Part|Time|Lord|Quality|Best For", "চোঘড়িয়া|ভাগ|সময়|অধিপতি|ফল|কীসের জন্য", "चौघड़िया|भाग|समय|स्वामी|फल|किसके लिए").split("|"), c_rows)
         )
 
     # 3. 24 Planetary Horas
     horas = data.get("horas") or []
     if horas:
         h_rows = [
-            [str(h.get("hora_index", "")), safe_esc(h.get("lord"), norm), f"{h.get('start_time', '')} - {h.get('end_time', '')}", safe_esc(h.get("nature"), norm), safe_esc(h.get("activities"), norm)]
+            [str(h.get("hora_index", "")), safe_esc(pick_i18n_dict(PLANETS.get(str(h.get("lord"))), norm), norm), f"{h.get('start_time', '')} - {h.get('end_time', '')}", safe_esc(h.get("nature"), norm), safe_esc(h.get("activities"), norm)]
             for h in horas if isinstance(h, dict)
         ]
         parts.append(
             f"<h2>{safe_esc(t3(norm, '3. 24 Planetary Hora Slots', '৩. ২৪টি গ্রহের হোরা সূচি', '3. 24 ग्रह होरा समय'), norm)}</h2>"
-            + table(["#", "Lord", "Time", "Nature", "Recommended Activities"], h_rows)
+            + table(t3(norm, "#|Lord|Time|Nature|Recommended Activities", "#|অধিপতি|সময়|স্বভাব|উপযুক্ত কাজ", "#|स्वामी|समय|स्वभाव|उपयुक्त कार्य").split("|"), h_rows)
         )
 
     # 4. Milestone Sanskar Muhurats (Griha Pravesh, Vivah, Vehicle, Business, etc.)
@@ -400,15 +430,28 @@ def generate_muhurat_pdf(
         m_rows = [
             [
                 f"<b>{safe_esc(pick_i18n_dict(m.get('name'), norm), norm)}</b><br/><span class='small'>{safe_esc(pick_i18n_dict(m.get('tagline'), norm), norm)}</span>",
-                f"<span class='{tone_class(m.get('today_compatibility', ''))}'>{safe_esc(m.get('today_compatibility'), norm)}</span><br/><span class='small'>{safe_esc(pick_i18n_dict(m.get('today_reason'), norm), norm)}</span>",
-                safe_esc(f"Nakshatras: {m.get('best_nakshatras', '')} | Tithis: {m.get('best_tithis', '')} | Vara: {m.get('best_vara', '')} | Chog: {m.get('best_choghadiya', '')}", norm),
-                safe_esc(f"{pick_i18n_dict(m.get('desc'), norm)} Caution: {m.get('caution', '')}", norm),
+                f"<span class='{tone_class(m.get('today_compatibility', ''))}'>{safe_esc(_word(m.get('today_compatibility'), norm), norm)}</span><br/><span class='small'>{safe_esc(pick_i18n_dict(m.get('today_reason'), norm), norm)}</span>",
+                "<br/>".join(
+                    f"<b>{safe_esc(label, norm)}:</b> {safe_esc(value, norm)}"
+                    for label, value in (
+                        (t3(norm, "Nakshatra", "নক্ষত্র", "नक्षत्र"), m.get("best_nakshatras")),
+                        (t3(norm, "Tithi", "তিথি", "तिथि"), m.get("best_tithis")),
+                        (t3(norm, "Weekday", "বার", "वार"), m.get("best_vara")),
+                        (t3(norm, "Choghadiya", "চোঘড়িয়া", "चौघड़िया"), m.get("best_choghadiya")),
+                        (
+                            t3(norm, "Best times this day", "এই দিনের সেরা সময়", "इस दिन का श्रेष्ठ समय"),
+                            ", ".join(f"{b.get('start_time')} – {b.get('end_time')}" for b in m.get("best_times") or []),
+                        ),
+                    )
+                    if value
+                ),
+                safe_esc(f"{pick_i18n_dict(m.get('desc'), norm)} {t3(norm, 'Caution', 'সতর্কতা', 'सावधानी')}: {m.get('caution', '')} {m.get('note') or ''}".strip(), norm),
             ]
             for m in milestones if isinstance(m, dict)
         ]
         parts.append(
             f"<h2>{safe_esc(t3(norm, '4. Activity & Sanskar Muhurat Suitability', '৪. সংস্কার ও শুভকর্ম উপযোগিতা', '4. संस्कार एवं शुभ कार्य उपयुक्तता'), norm)}</h2>"
-            + table(["Activity / Sanskar", "Today's Verdict", "Classical Criteria", "Notes & Caution"], m_rows)
+            + table(t3(norm, "Ceremony|Verdict for the day|What it asks for|Notes & caution", "অনুষ্ঠান|এই দিনের ফল|কী কী চাই|টীকা ও সতর্কতা", "अनुष्ठान|इस दिन का फल|क्या चाहिए|टिप्पणी व सावधानी").split("|"), m_rows)
         )
 
     if parts:
