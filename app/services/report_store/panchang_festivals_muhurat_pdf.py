@@ -10,6 +10,7 @@ from app.services.astrology.muhurat_rules import PLANETS
 from app.services.report_store.pdf_helpers import (
     draw_cover_summary_box,
     kv_box,
+    local_times,
     mantra_text,
     norm_lang,
     pick_i18n_dict,
@@ -254,7 +255,7 @@ def generate_festivals_pdf(
                 f"<b>{safe_esc(pick_i18n_dict(f.get('name'), norm), norm)}</b>" + (f" [{t3(norm, 'Extra month', 'অধিক মাস', 'अधिक मास')}]" if f.get("is_adhika") else ""),
                 safe_esc(pick_i18n_dict(f.get("badge"), norm) or f.get("category"), norm),
                 safe_esc(f"{pick_i18n_dict(f.get('hindu_month'), norm)} | {pick_i18n_dict(f.get('tithi'), norm)}", norm),
-                safe_esc(pick_i18n_dict(f.get("muhurat"), norm) or f.get("tithi_window") or "—", norm),
+                safe_esc(local_times(pick_i18n_dict(f.get("muhurat"), norm) or f.get("tithi_window") or "—", norm), norm),
             ]
             for f in fests if isinstance(f, dict)
         ]
@@ -286,28 +287,28 @@ def generate_festivals_pdf(
             rituals = (f.get("rituals") or {}).get(norm) or (f.get("rituals") or {}).get("en") or []
             det_rows: list[tuple[str, str]] = [
                 (t3(norm, "Date & Tithi", "তারিখ ও তিথি", "दिन व तिथि"), f"{pick_i18n_dict(f.get('date_formatted'), norm) or f.get('date')} ({pick_i18n_dict(f.get('day_of_week'), norm)}) | {pick_i18n_dict(f.get('tithi'), norm)}"),
-                (t3(norm, "Muhurat / Window", "শুভ সময়", "शुभ समय"), pick_i18n_dict(f.get("muhurat"), norm) or f.get("tithi_window", "")),
+                (t3(norm, "Muhurat / Window", "শুভ সময়", "शुभ समय"), local_times(pick_i18n_dict(f.get("muhurat"), norm) or f.get("tithi_window", ""), norm)),
             ]
             parana = pick_i18n_dict(f.get("parana"), norm)
             if parana:
-                det_rows.append((t3(norm, "Ekadashi / Vrat Parana", "পারণ / বিশেষ সময়", "पारण / विशेष समय"), parana))
+                det_rows.append((t3(norm, "Ekadashi / Vrat Parana", "পারণ / বিশেষ সময়", "पारण / विशेष समय"), local_times(parana, norm)))
             for label, key in (
                 (t3(norm, "Good to Know", "জেনে রাখুন", "जानने योग्य"), "note"),
                 (t3(norm, "Caution", "সতর্কতা", "सावधानी"), "caution"),
             ):
                 text = pick_i18n_dict(f.get(key), norm)
                 if text:
-                    det_rows.append((label, text))
+                    det_rows.append((label, local_times(text, norm)))
             if f.get("shloka"):
                 det_rows.append((t3(norm, "Sacred Shloka / Mantra", "মন্ত্র", "मंत्र"), mantra_text(f["shloka"], norm)))
             desc = pick_i18n_dict(f.get("desc"), norm)
             if desc:
-                det_rows.append((t3(norm, "Significance", "মাহাত্ম্য", "महत्व"), desc))
+                det_rows.append((t3(norm, "Significance", "মাহাত্ম্য", "महत्व"), local_times(desc, norm)))
             if rituals:
-                det_rows.append((t3(norm, "Puja Vidhi Steps", "পূজাবিধি", "पूजा विधि"), " | ".join(str(r) for r in rituals[:6])))
+                det_rows.append((t3(norm, "Puja Vidhi Steps", "পূজাবিধি", "पूजा विधि"), local_times(" | ".join(str(r) for r in rituals[:6]), norm)))
             rem = pick_i18n_dict(f.get("remedy"), norm)
             if rem:
-                det_rows.append((t3(norm, "Remedy / Charity", "উপায় ও দান", "उपाय व दान"), rem))
+                det_rows.append((t3(norm, "Remedy / Charity", "উপায় ও দান", "उपाय व दान"), local_times(rem, norm)))
             parts.append(kv_box(pick_i18n_dict(f.get("name"), norm), det_rows, norm))
 
     if parts:

@@ -10,6 +10,7 @@ from app.services.astrology.festival_calculator import (
     calculate_festivals_for_year,
     get_festival_calendar,
 )
+from app.services.report_store.pdf_helpers import local_times
 
 
 def test_festival_calculation_2026_drik_accuracy():
@@ -299,3 +300,10 @@ def test_the_websites_kp_name_is_the_kp_ayanamsa():
         return [f.id + f.date for f in year] + [str(f.nakshatra_index) for f in year]
 
     assert signs("kp") == signs("krishnamurti")
+
+
+def test_pdf_times_are_said_in_the_readers_language():
+    text = "5:02 PM – 12:10 AM (+1d) | 6:15 AM"
+    assert local_times(text, "en") == "5:02 PM – 12:10 AM (next day) | 6:15 AM"
+    assert local_times(text, "bn") == "বিকেল ৫:০২ – রাত ১২:১০ (পরদিন) | সকাল ৬:১৫"
+    assert local_times(text, "hi") == "शाम ५:०२ – रात १२:१० (अगले दिन) | सुबह ६:१५"

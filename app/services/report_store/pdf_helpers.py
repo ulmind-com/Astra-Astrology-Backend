@@ -194,6 +194,35 @@ def pick_i18n_dict(obj: Any, lang: str, fallback: str = "") -> str:
     return clean_pdf_text(obj if obj is not None else fallback)
 
 
+_CLOCK_RE = re.compile(r"(\d{1,2}):(\d{2})\s*([AP])M", re.I)
+# The part of the day from each hour on, in the same words the App uses.
+_DAY_PARTS = (
+    (20, "রাত", "रात"),
+    (18, "সন্ধ্যা", "शाम"),
+    (16, "বিকেল", "शाम"),
+    (12, "দুপুর", "दोपहर"),
+    (6, "সকাল", "सुबह"),
+    (4, "ভোর", "भोर"),
+    (0, "রাত", "रात"),
+)
+
+
+def local_times(text: Any, lang: str) -> str:
+    """ "5:02 PM – 12:10 AM (+1d)" the way people say it in Bengali or Hindi, with their digits."""
+    s = str(text or "")
+    if lang not in ("bn", "hi"):
+        return s.replace("(+1d)", "(next day)")
+
+    def say(m: re.Match[str]) -> str:
+        hour = int(m[1]) % 12 + (12 if m[3].upper() == "P" else 0)
+        part = next(p for p in _DAY_PARTS if hour >= p[0])
+        return f"{part[1 if lang == 'bn' else 2]} {m[1]}:{m[2]}"
+
+    s = _CLOCK_RE.sub(say, s).replace("(+1d)", "(পরদিন)" if lang == "bn" else "(अगले दिन)")
+    zero = 0x09E6 if lang == "bn" else 0x0966
+    return re.sub(r"[0-9]", lambda d: chr(zero + int(d[0])), s)
+
+
 def sign_index_from_name(name: Any, default: int = 1) -> int:
     if isinstance(name, int) and 1 <= name <= 12:
         return name
