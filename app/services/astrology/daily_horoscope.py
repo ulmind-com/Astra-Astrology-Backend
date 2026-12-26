@@ -2433,22 +2433,36 @@ def _build_daily_vrat_and_festivals(
     tithi_name: str,
     paksha_name: str,
     lang: Lang,
+    latitude: float,
+    longitude: float,
+    tz_offset: float,
+    ayanamsa: str,
 ) -> tuple[str, dict[str, Any] | None, list[dict[str, str]]]:
     """Builds today's festival/vrat/Ekadashi Parana + Puja Vidhi + next 5 upcoming festivals."""
     from app.services.astrology.festival_calculator import (
         calculate_festivals_for_year,
         get_upcoming_festivals,
+        offset_zone_name,
     )
 
+    # Sunset, moonrise and Nishita belong to the reader's own place, and so do the festivals' times.
+    place = {
+        "latitude": latitude,
+        "longitude": longitude,
+        "timezone_name": offset_zone_name(tz_offset),
+        "ayanamsa": ayanamsa,
+    }
     daily_vrat_str = ""
     details: dict[str, Any] | None = None
     upcoming_list: list[dict[str, str]] = []
+    calendar_read = False
 
     try:
         todays_fests = [
-            f for f in calculate_festivals_for_year(cal_yr, target_date_dt)
+            f for f in calculate_festivals_for_year(cal_yr, target_date_dt, **place)
             if f.date == target_date_dt.isoformat()
         ]
+        calendar_read = True
         if todays_fests:
             f0 = todays_fests[0]
             daily_vrat_str = " · ".join(f.name.get(lang, f.name.get("en", "")) for f in todays_fests)
@@ -2457,13 +2471,13 @@ def _build_daily_vrat_and_festivals(
                 "category": f0.category or "festival",
                 "tithi_desc": f0.tithi.get(lang, f0.tithi.get("en", "")) or tithi_name,
                 "muhurat": f0.muhurat.get(lang, f0.muhurat.get("en", "")),
-                "parana_time": "",
+                "parana_time": f0.parana.get(lang, f0.parana.get("en", "")),
                 "shloka": f0.shloka or "",
                 "desc": f0.desc.get(lang, f0.desc.get("en", "")),
                 "rituals": f0.rituals.get(lang, f0.rituals.get("en", []))[:5],
             }
         else:
-            for up in get_upcoming_festivals(target_date_dt, limit=5):
+            for up in get_upcoming_festivals(target_date_dt, limit=5, **place):
                 if up.days_remaining == 0 and not todays_fests:
                     continue
                 upcoming_list.append({
@@ -2476,7 +2490,7 @@ def _build_daily_vrat_and_festivals(
                     "days_remaining": str(up.days_remaining),
                 })
         if todays_fests:
-            for up in get_upcoming_festivals(target_date_dt, limit=5):
+            for up in get_upcoming_festivals(target_date_dt, limit=5, **place):
                 upcoming_list.append({
                     "id": up.id,
                     "name": up.name.get(lang, up.name.get("en", "")),
@@ -2489,7 +2503,9 @@ def _build_daily_vrat_and_festivals(
     except Exception as exc:
         logger.debug(f"Festival lookup skipped in panchang: {exc}")
 
-    if details is None:
+    # The calendar holds every Ekadashi, Pradosh, Chaturthi, Shivaratri and Sankranti on its proper
+    # day. Reading the sunrise tithi again would show the same vrat a second time, the day after.
+    if details is None and not calendar_read:
         if within_t == 11:
             is_shukla_ek = tithi_idx_int <= 15
             ek_tri = _EKADASHI_NAMES.get(
@@ -2847,20 +2863,19 @@ def _build_personalized_panchang(
             "chandra": pick3("Ghataka Chandra", "ঘাতক চন্দ্র", "घातक चंद्र"),
             "maasa": pick3("Ghataka Maasa", "ঘাতক মাস", "घातक मास"),
         }
-        active_triggers = [
-            f"{ghataka_names[key]} ({ghat[key]})"
-            for key in ghataka_active(
-                inferred_rashi_idx,
-                weekday=weekday_idx,
-                tithi=tithi_idx,
-                nakshatra=today_nak_idx,
-                moon_sign=today_moon_sign_idx,
-                amanta_month=amanta_idx,
-            )
-        ]
+        active_keys = ghataka_active(
+            inferred_rashi_idx,
+            weekday=weekday_idx,
+            tithi=tithi_idx,
+            nakshatra=today_nak_idx,
+            moon_sign=today_moon_sign_idx,
+            amanta_month=amanta_idx,
+        )
+        active_triggers = [f"{ghataka_names[key]} ({ghat[key]})" for key in active_keys]
 
         ghataka_data = {
             **ghat,
+            "active_keys": active_keys,
             "active_triggers": active_triggers,
             "is_ghataka_today": len(active_triggers) > 0,
         }
@@ -3276,6 +3291,10 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
             tithi_name=tithi_data.get("name", ""),
             paksha_name=tithi_data.get("paksha", ""),
             lang=lang,
+            latitude=payload.latitude,
+            longitude=payload.longitude,
+            tz_offset=tz_offset,
+            ayanamsa=ayan_key,
         )
 
         lagna_timings_list = _calculate_12_lagna_timings(

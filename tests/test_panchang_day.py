@@ -164,3 +164,47 @@ def test_ghataka_is_the_same_in_every_language():
 def test_vrat_moonrise_is_the_one_shown_on_the_page():
     p = _panchang("2026-12-26")
     assert p.moonrise.lstrip("0") in p.daily_vrat_details["muhurat"]
+
+
+def _day(date: str, place: tuple[float, float, float], **more):
+    lat, lon, zone = place
+    request = DailyHoroscopeRequest(date=date, latitude=lat, longitude=lon, timezone=zone, **more)
+    return calculate_daily_horoscope(request).panchang
+
+
+KOLAGHAT = (22.43, 87.87, 5.5)
+MUMBAI = (19.076, 72.8777, 5.5)
+NEW_YORK = (40.7128, -74.006, -5.0)
+
+
+@pytest.mark.parametrize("place", [KOLAGHAT, MUMBAI, NEW_YORK])
+def test_vrat_times_belong_to_the_place(place):
+    """Sankashti: the puja opens at this place's own sunset, and the fast ends at its moonrise."""
+    day = _day("2026-12-26", place)
+    vrat = day.daily_vrat_details
+    assert vrat["name"].startswith("Sankashti")
+    puja, moonrise = vrat["muhurat"].split(" · ")
+    assert puja.split(": ", 1)[1].startswith(day.sunset.lstrip("0"))
+    assert moonrise.endswith(day.moonrise.lstrip("0"))
+    assert vrat["parana_time"].endswith(day.moonrise.lstrip("0"))
+
+
+def test_a_vrat_is_not_shown_again_the_day_after():
+    """Chaturthi still runs at sunrise on the 27th, but its fast was the evening before."""
+    day = _day("2026-12-27", KOLAGHAT)
+    assert day.daily_vrat_details is None
+    assert day.daily_vrat_festival == ""
+
+
+def test_ekadashi_carries_its_parana():
+    day = _day("2026-12-20", MUMBAI)
+    assert "Ekadashi" in day.daily_vrat_details["name"]
+    assert "Parana" in day.daily_vrat_details["parana_time"]
+
+
+def test_ghataka_names_what_is_running():
+    day = _day("2026-12-26", KOLAGHAT, birth_rashi_index=1, birth_nakshatra_index=3)
+    ghataka = day.personalized_panchang["ghataka_chakra"]
+    assert len(ghataka["active_keys"]) == len(ghataka["active_triggers"])
+    for key, text in zip(ghataka["active_keys"], ghataka["active_triggers"], strict=True):
+        assert ghataka[key] in text

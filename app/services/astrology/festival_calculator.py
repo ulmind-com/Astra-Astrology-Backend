@@ -13,7 +13,8 @@ and Siddh Jyotish Sutra / Lal Kitab remedies.
 from __future__ import annotations
 
 import contextlib
-from datetime import UTC, date, datetime, timedelta
+import re
+from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -151,21 +152,43 @@ def format_day_of_week(d: date) -> dict[str, str]:
     return DAY_NAMES[d.weekday()]
 
 
-def _jd_to_local_dt(jd: float, tz: ZoneInfo) -> datetime:
+_FIXED_OFFSET = re.compile(r"UTC([+-])(\d{2}):(\d{2})")
+
+
+def offset_zone_name(hours: float) -> str:
+    """A name `_zone` can read back, for a caller that knows only the hours from UTC."""
+    minutes = round(abs(hours) * 60)
+    return f"UTC{'-' if hours < 0 else '+'}{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def _zone(name: str) -> tuple[tzinfo, str]:
+    """The time zone for "Asia/Kolkata" or "UTC+05:30", and its name. India when it is unknown."""
+    fixed = _FIXED_OFFSET.fullmatch(name or "")
+    if fixed:
+        away = timedelta(hours=int(fixed[2]), minutes=int(fixed[3]))
+        return timezone(-away if fixed[1] == "-" else away), name
+    try:
+        return ZoneInfo(name), name
+    except Exception:
+        return ZoneInfo("Asia/Kolkata"), "Asia/Kolkata"
+
+
+def _jd_to_local_dt(jd: float, tz: tzinfo) -> datetime:
     y, m, d, h = swe.revjul(jd)
     utc_dt = datetime(y, m, d, tzinfo=UTC) + timedelta(hours=h)
     return utc_dt.astimezone(tz)
 
 
-def _fmt_clock(jd: float, tz: ZoneInfo, *, next_day_note: bool = False) -> str:
+def _fmt_clock(jd: float, tz: tzinfo, *, next_day_note: bool = False) -> str:
     dt = _jd_to_local_dt(jd, tz) + timedelta(seconds=30)  # nearest minute, like the Panchang
     s = dt.strftime("%I:%M %p").lstrip("0")
     return f"{s} (+1d)" if next_day_note else s
 
 
-def _fmt_span(jd_a: float, jd_b: float, tz: ZoneInfo) -> str:
-    da = _jd_to_local_dt(jd_a, tz)
-    db = _jd_to_local_dt(jd_b, tz)
+def _fmt_span(jd_a: float, jd_b: float, tz: tzinfo) -> str:
+    near = timedelta(seconds=30)  # nearest minute, like `_fmt_clock`
+    da = _jd_to_local_dt(jd_a, tz) + near
+    db = _jd_to_local_dt(jd_b, tz) + near
     sa = da.strftime("%I:%M %p").lstrip("0")
     sb = db.strftime("%I:%M %p").lstrip("0")
     if db.date() > da.date():
@@ -179,7 +202,7 @@ def _sun_moon_elon(jd: float) -> tuple[float, float, float]:
     return s_lon, m_lon, (m_lon - s_lon) % 360.0
 
 
-def _sun_times_local(d: date, lat: float, lon: float, tz: ZoneInfo) -> dict[str, float]:
+def _sun_times_local(d: date, lat: float, lon: float, tz: tzinfo) -> dict[str, float]:
     """Local sunrise, sunset, midday, pradosh, nishita and next sunrise Julian Days."""
     local_mid = datetime(d.year, d.month, d.day, 0, 0, 0, tzinfo=tz).astimezone(UTC)
     jd_midnight = swe.julday(
@@ -192,15 +215,15 @@ def _sun_times_local(d: date, lat: float, lon: float, tz: ZoneInfo) -> dict[str,
     ss_jd = jd_midnight + 18.0 / 24.0
     nsr_jd = jd_midnight + 30.0 / 24.0
     with contextlib.suppress(Exception):
-        r1, t1 = swe.rise_trans(jd_midnight, swe.SUN, swe.CALC_RISE, (lon, lat, 0.0))
+        r1, t1 = swe.rise_trans(jd_midnight, swe.SUN, swe.CALC_RISE | swe.BIT_DISC_CENTER, (lon, lat, 0.0))
         if r1 >= 0 and t1 and t1[0]:
             sr_jd = float(t1[0])
     with contextlib.suppress(Exception):
-        r2, t2 = swe.rise_trans(sr_jd, swe.SUN, swe.CALC_SET, (lon, lat, 0.0))
+        r2, t2 = swe.rise_trans(sr_jd, swe.SUN, swe.CALC_SET | swe.BIT_DISC_CENTER, (lon, lat, 0.0))
         if r2 >= 0 and t2 and t2[0]:
             ss_jd = float(t2[0])
     with contextlib.suppress(Exception):
-        r3, t3 = swe.rise_trans(ss_jd + 0.05, swe.SUN, swe.CALC_RISE, (lon, lat, 0.0))
+        r3, t3 = swe.rise_trans(ss_jd + 0.05, swe.SUN, swe.CALC_RISE | swe.BIT_DISC_CENTER, (lon, lat, 0.0))
         if r3 >= 0 and t3 and t3[0]:
             nsr_jd = float(t3[0])
 
@@ -231,7 +254,7 @@ def _sun_times_local(d: date, lat: float, lon: float, tz: ZoneInfo) -> dict[str,
     }
 
 
-def _moonrise_local(d: date, lat: float, lon: float, tz: ZoneInfo) -> str:
+def _moonrise_local(d: date, lat: float, lon: float, tz: tzinfo) -> str:
     local_mid = datetime(d.year, d.month, d.day, 0, 0, 0, tzinfo=tz).astimezone(UTC)
     jd_midnight = swe.julday(
         local_mid.year,
@@ -1357,7 +1380,7 @@ def _select_day_and_muhurat(
     vyapti: str,
     lat: float,
     lon: float,
-    tz: ZoneInfo,
+    tz: tzinfo,
     check_bhadra: bool = False,
 ) -> tuple[date, str, dict[str, str], dict[str, str], float]:
     """Picks exact local observance date and computes Muhurat, Parana & Caution cleanly."""
@@ -1564,7 +1587,7 @@ def _lunar_month_names(amanta_idx: int, tithi_idx: int, tradition: str, is_adhik
 
 
 def _find_solar_eclipses_and_lunar(
-    year: int, *, tz: ZoneInfo, ayanamsa: str
+    year: int, *, tz: tzinfo, ayanamsa: str
 ) -> list[dict[str, Any]]:
     """Detects all Solar & Lunar eclipses in `year` from JPL DE440 conjunctions/oppositions."""
     jd = swe.julday(year, 1, 1, 0.0)
@@ -1716,11 +1739,7 @@ def calculate_festivals_for_year(
     from app.services.astrology.daily_horoscope import _EKADASHI_NAMES
 
     _require_swisseph()
-    try:
-        tz = ZoneInfo(timezone_name)
-    except Exception:
-        tz = ZoneInfo("Asia/Kolkata")
-        timezone_name = "Asia/Kolkata"
+    tz, timezone_name = _zone(timezone_name)
 
     if ref_date is None:
         ref_date = datetime.now(tz).date()
@@ -2646,11 +2665,7 @@ def get_upcoming_festivals(
     include_minor: bool = False,
 ) -> list[FestivalItem]:
     """Returns dynamic upcoming festivals strictly starting from `ref_date` onwards."""
-    try:
-        tz = ZoneInfo(timezone_name)
-    except Exception:
-        tz = ZoneInfo("Asia/Kolkata")
-        timezone_name = "Asia/Kolkata"
+    tz, timezone_name = _zone(timezone_name)
 
     if ref_date is None:
         ref_date = datetime.now(tz).date()
@@ -2704,11 +2719,7 @@ def get_festival_calendar(
     include_minor: bool = True,
 ) -> FestivalCalendarResponse:
     """Builds complete Festival Calendar response with dynamic next upcoming spotlight."""
-    try:
-        tz = ZoneInfo(timezone_name)
-    except Exception:
-        tz = ZoneInfo("Asia/Kolkata")
-        timezone_name = "Asia/Kolkata"
+    tz, timezone_name = _zone(timezone_name)
 
     if ref_date is None:
         ref_date = datetime.now(tz).date()
