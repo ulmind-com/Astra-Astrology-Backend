@@ -774,3 +774,53 @@ def test_ai_router_and_lal_kitab_summary_token_budget():
     est_tokens = max(len(summary.split()), len(summary) // 3)
     assert est_tokens <= 600, f"Summary too large: {est_tokens} est tokens"
     assert groq_service._reasoning("openai/gpt-oss-120b") == {"reasoning_effort": "low"}
+
+
+def _boundary_report(language="en"):
+    """A birth a few minutes from a change of Ascendant, so the report holds an alternate chart."""
+    from app.services.astrology.lal_kitab_engine import build_report
+
+    return build_report(
+        LalKitabRequest(
+            name="Test", day=15, month=8, year=1995, hour=0, minute=50, latitude=22.57, longitude=88.36,
+            timezone=5.5, timezone_name="Asia/Kolkata", language=language,
+        )
+    )
+
+
+def test_locked_preview_keeps_paid_parts_of_the_alternate_chart_back():
+    from app.services.preview_gate import redact_lal_kitab_preview
+
+    report = _boundary_report()
+    full = report["lagna_stability"]["alternate"]
+    assert full["top_remedies"] and full["planets"][0]["remedies"]
+
+    locked = redact_lal_kitab_preview(report, unlock_coins=20, pdf_coins=50)
+    for chart in (locked["natal"], locked["lagna_stability"]["alternate"]):
+        assert len(chart["planets"]) == 9
+        for key in ("debts", "top_remedies", "artificial_planets", "aspects", "conjunctions"):
+            assert chart[key] == [], key
+        assert not any(chart["relations"].values())
+        for planet in chart["planets"]:
+            assert not {"remedies", "precautions", "dormant_reasons", "nature"} & set(planet)
+    # Only the copy is cut; the cached report stays whole for whoever has paid.
+    assert report["lagna_stability"]["alternate"]["top_remedies"]
+    assert report["natal"]["top_remedies"]
+
+
+@pytest.mark.parametrize("language", ["bn", "hi"])
+def test_reading_text_has_no_english_left(language):
+    import re
+
+    from app.services.astrology.lal_kitab_data import get_combination
+    from app.services.astrology.lal_kitab_rules import PLANETS
+
+    for planet in PLANETS:
+        for house in range(1, 13):
+            row = get_combination(planet, house, language)
+            assert row["remedies"] and row["precautions"]
+            for line in (row["title"], *row["remedies"], *row["precautions"]):
+                assert not re.search(r"[A-Za-z]{2,}", line), (planet, house, line)
+    natal = _boundary_report(language)["natal"]
+    for row in (*natal["debts"], *natal["artificial_planets"]):
+        assert "p." not in row["source"]

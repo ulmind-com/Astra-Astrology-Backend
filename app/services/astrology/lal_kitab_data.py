@@ -1937,7 +1937,7 @@ LAL_KITAB_COMBINATIONS: dict[str, dict[str, Any]] = {
       "घर आए मेहमानों को उचित आदर-सत्कार दें।"
     ],
     "remedies": [
-      "Fish Oil कैप्सूल केवल स्वास्थ्य आवश्यकता और चिकित्सकीय सलाह के अनुसार लें।",
+      "मछली के तेल के कैप्सूल केवल स्वास्थ्य आवश्यकता और चिकित्सकीय सलाह के अनुसार लें।",
       "बेल्जियम में तराशा गया हीरा धारण करने से पहले कुंडली की जाँच करवाएँ।",
       "सरसों के तेल को जल में प्रवाहित न करें; मंदिर या जरूरतमंदों को दान करें।",
       "विधवा महिलाओं का सम्मान करें और उनका आशीर्वाद लें।",
@@ -3174,6 +3174,37 @@ SPECIAL_MAHAUPAY: dict[str, dict[str, Any]] = {
 }
 
 
+_TITLE_NAMES = {
+    "sun": ("Sun", "সূর্য", "सूर्य"),
+    "moon": ("Moon", "চন্দ্র", "चन्द्र"),
+    "mars": ("Mars", "মঙ্গল", "मंगल"),
+    "mercury": ("Mercury", "বুধ", "बुध"),
+    "jupiter": ("Jupiter", "বৃহস্পতি", "बृहस्पति"),
+    "venus": ("Venus", "শুক্র", "शुक्र"),
+    "saturn": ("Saturn", "শনি", "शनि"),
+    "rahu": ("Rahu", "রাহু", "राहु"),
+    "ketu": ("Ketu", "কেতু", "केतु"),
+}
+_EN_ORDINALS = ("1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th", "11th", "12th")
+_BN_ORDINALS = ("প্রথম", "দ্বিতীয়", "তৃতীয়", "চতুর্থ", "পঞ্চম", "ষষ্ঠ", "সপ্তম", "অষ্টম", "নবম", "দশম", "একাদশ", "দ্বাদশ")
+_HI_ORDINALS = ("प्रथम", "द्वितीय", "तृतीय", "चतुर्थ", "पंचम", "षष्ठ", "सप्तम", "अष्टम", "नवम", "दशम", "एकादश", "द्वादश")
+
+
+def _combination_title(planet: str, house: int, lang: str) -> str:
+    """"Saturn in 7th House", said the same way for every planet in every language."""
+    en, bn, hi = _TITLE_NAMES[planet]
+    if lang == "bn":
+        return f"{_BN_ORDINALS[house - 1]} ভাবে {bn}"
+    if lang == "hi":
+        return f"{_HI_ORDINALS[house - 1]} भाव में {hi}"
+    return f"{en} in {_EN_ORDINALS[house - 1]} House"
+
+
+def _is_stray_heading(line: str) -> bool:
+    """The client's file runs each planet's 12th house into the next planet's heading ("MOON")."""
+    return line.strip().lower() in {*_TITLE_NAMES, "shani"}
+
+
 def get_combination(planet: str, house: int, language: str = "en") -> dict[str, Any]:
     """Returns the Lal Kitab combination for a planet in a house in the chosen language."""
     key = f"{planet.lower()}_{house}"
@@ -3217,9 +3248,9 @@ def get_combination(planet: str, house: int, language: str = "en") -> dict[str, 
         "house": entry["house"],
         "symbol": entry.get("symbol", "★"),
         "nature": entry.get("nature", "mixed"),
-        "title": entry["title"].get(lang, entry["title"]["en"]),
-        "precautions": precautions,
-        "remedies": remedies,
+        "title": _combination_title(entry["planet"], entry["house"], lang),
+        "precautions": [line for line in precautions if not _is_stray_heading(line)],
+        "remedies": [line for line in remedies if not _is_stray_heading(line)],
     }
 
 

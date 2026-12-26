@@ -252,12 +252,26 @@ def dormancy(planet: str, houses: dict[str, int]) -> dict[str, Any]:
     return {"dormant": bool(reasons), "own_house": False, "reasons": reasons}
 
 
+_BN_DIGITS = str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯")
+
+
+def _digits(value: Any, lang: str) -> str:
+    """Bengali text carries Bengali numbers; the Hindi and English texts use 0-9."""
+    return str(value).translate(_BN_DIGITS) if lang == "bn" else str(value)
+
+
+def _pages(source: str, lang: str) -> str:
+    """"p.135, p.136" as the reader's language writes it."""
+    mark = {"bn": "পৃ. ", "hi": "पृ. "}.get(lang)
+    return _digits(source.replace("p.", mark), lang) if mark else source
+
+
 def _reason_text(reason: dict[str, Any], lang: str) -> str:
     rule = reason["rule"]
     if rule == "aspects_blank":
-        return _t(rule, lang, houses=", ".join(str(h) for h in reason["houses"]))
+        return _t(rule, lang, houses=", ".join(_digits(h, lang) for h in reason["houses"]))
     if rule == "blank_house":
-        return _t(rule, lang, blank=reason["blank"], house=reason["house"], page=reason["source"])
+        return _t(rule, lang, blank=_digits(reason["blank"], lang), house=_digits(reason["house"], lang), page=_pages(reason["source"], lang))
     return _t(rule, lang)
 
 
@@ -382,7 +396,7 @@ def debts(houses: dict[str, int], lang: str) -> list[dict[str, Any]]:
                         {"planet": p, "name": _name(p, lang), "house": houses[p]} for p in triggers
                     ],
                     "remedy": d["remedy"][lang],
-                    "source": d["source"],
+                    "source": _pages(d["source"], lang),
                 }
             )
     return out
@@ -450,6 +464,13 @@ def chart_kinds(houses: dict[str, int], lang: str) -> list[dict[str, Any]]:
     return kinds
 
 
+SOURCE_NOTE: dict[str, str] = {
+    "en": "Lal Kitab (1952), English translation by Pt. Beni Madhav Goswami and Pt. Laxmi Kant Vashisth; remedies from our Lal Kitab collection.",
+    "bn": "লাল কিতাব (১৯৫২), পণ্ডিত বেণীমাধব গোস্বামী ও পণ্ডিত লক্ষ্মীকান্ত বশিষ্ঠের ইংরেজি অনুবাদ; প্রতিকার আমাদের লাল কিতাব সংকলন থেকে।",
+    "hi": "लाल किताब (1952), पं. बेनी माधव गोस्वामी और पं. लक्ष्मीकांत वशिष्ठ का अंग्रेज़ी अनुवाद; उपाय हमारे लाल किताब संग्रह से।",
+}
+
+
 def planet_table(
     houses: dict[str, int], lang: str, extra: dict[str, dict] | None = None
 ) -> list[dict[str, Any]]:
@@ -492,7 +513,7 @@ def _planet_attributes(planet: str, lang: str) -> dict[str, Any]:
         "kind": raw["kind"][lang],
         "time_of_effect": raw["time_of_effect"][lang],
         "acts_on": acts_on[lang] if acts_on else None,
-        "source": raw["source"],
+        "source": _pages(raw["source"], lang),
     }
 
 
@@ -531,7 +552,7 @@ def artificial_planets(houses: dict[str, int], lang: str) -> list[dict[str, Any]
                         "names": [_name(p, lang) for p in entry["pair"]],
                         "note": note_obj[lang] if note_obj else None,
                         "remedy_note": R.ARTIFICIAL_REMEDY_NOTE[lang],
-                        "source": entry["source"],
+                        "source": _pages(entry["source"], lang),
                     }
                 )
     return hits
@@ -1186,7 +1207,7 @@ def build_report(payload: Any) -> dict[str, Any]:
         "planet_attributes": planet_attributes_table(lang),
         "planet_attributes_note": R.PLANET_ATTRIBUTES_NOTE[lang],
         "conventions": CONVENTIONS[lang],
-        "source": "Lal Kitab (1952), English translation by Pt. Beni Madhav Goswami and Pt. Laxmi Kant Vashisth; remedies from the Astra Lal Kitab canon.",
+        "source": SOURCE_NOTE[lang],
     }
 
 

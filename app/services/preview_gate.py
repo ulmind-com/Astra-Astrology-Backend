@@ -407,6 +407,32 @@ def redact_numerology_preview(
     return data.model_copy(update=updates)
 
 
+_LAL_KITAB_FREE_PLANET_KEYS = (
+    "planet", "name", "house", "sign", "degree", "retrograde", "rashi", "rashi_num", "pakka_ghar", "dignity",
+)
+
+
+def _redact_lal_kitab_chart(chart: dict[str, Any]) -> dict[str, Any]:
+    """One Teva as a free preview shows it: where the planets sit, and nothing that is paid for."""
+    out = dict(chart)
+    out["planets"] = [
+        {k: p[k] for k in _LAL_KITAB_FREE_PLANET_KEYS if k in p}
+        for p in out.get("planets") or []
+        if isinstance(p, dict)
+    ]
+    out.update(
+        {
+            "debts": [],
+            "top_remedies": [],
+            "artificial_planets": [],
+            "aspects": [],
+            "relations": {"mutual_assistance": [], "confrontation": [], "foundation": [], "deception": []},
+            "conjunctions": [],
+        }
+    )
+    return out
+
+
 def redact_lal_kitab_preview(
     data: dict[str, Any],
     *,
@@ -416,31 +442,11 @@ def redact_lal_kitab_preview(
 ) -> dict[str, Any]:
     """Keep Ascendant/Houses Teva chart + basic planet placement; strip Rin/Debts, Remedies, Takkar, Aspects & Varshphal."""
     out = dict(data)
-    natal = dict(out.get("natal") or {})
-    planets = natal.get("planets") or []
-    stripped_planets = [
-        {
-            k: p[k]
-            for k in ("planet", "name", "house", "sign", "rashi", "rashi_num", "pakka_ghar", "sleeping", "dignity")
-            if k in p
-        }
-        for p in planets
-        if isinstance(p, dict)
-    ]
-    natal.update(
-        {
-            "planets": stripped_planets,
-            "debts": [],
-            "top_remedies": [],
-            "artificial_planets": [],
-            "aspects": [],
-            "takkar": [],
-            "blind_planets": [],
-            "sleeping_houses": [],
-            "house_effects": [],
-        }
-    )
-    out["natal"] = natal
+    out["natal"] = _redact_lal_kitab_chart(out.get("natal") or {})
+    stability = out.get("lagna_stability")
+    if isinstance(stability, dict) and isinstance(stability.get("alternate"), dict):
+        # Near a change of Ascendant the report holds a second full reading; it is paid content too.
+        out["lagna_stability"] = {**stability, "alternate": _redact_lal_kitab_chart(stability["alternate"])}
     out["varshphal"] = None
     out["varshphal_note"] = ""
     out["debt_remedy_rules"] = ""

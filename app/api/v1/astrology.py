@@ -1596,7 +1596,7 @@ def _lal_kitab_cache_key(payload: LalKitabRequest, *, today_str: str | None = No
         if payload.varshphal_year is not None
         else f"now:{today_str or _lal_kitab_local_date(payload)}"
     )
-    return f"lk:v2:{birth_hash}:{payload.language}:{year_part}:{payload.sections}"
+    return f"lk:v3:{birth_hash}:{payload.language}:{year_part}:{payload.sections}"
 
 
 @router.post(
