@@ -541,6 +541,38 @@ _GHAT_TABLE: tuple[tuple[tuple[str, str, str], tuple[str, str, str], tuple[str, 
 )
 
 
+_GHAT_MONTHS = (
+    "Chaitra", "Vaishakha", "Jyeshtha", "Ashadha", "Shravana", "Bhadrapada",
+    "Ashvina", "Kartika", "Margashirsha", "Pausha", "Magha", "Phalguna",
+)
+_GHAT_TITHI_GROUPS = ("Nanda", "Bhadra", "Jaya", "Rikta", "Poorna")
+_GHAT_WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+
+def ghataka_active(
+    moon_sign_idx0: int,
+    *,
+    weekday: int,
+    tithi: int,
+    nakshatra: int,
+    moon_sign: int,
+    amanta_month: int,
+) -> list[str]:
+    """Which Ghataka factors of a birth Moon sign are running, by number rather than by spelling.
+
+    Monday, Ashwini, Aries and Chaitra are 0; the tithi counts from 1 to 30.
+    """
+    month, group, day, nak, _yoga, _karana, _prahara, chandra = _GHAT_TABLE[moon_sign_idx0 % 12]
+    checks = {
+        "vara": _GHAT_WEEKDAYS[weekday % 7] == day[0],
+        "tithi": _GHAT_TITHI_GROUPS[(tithi - 1) % 5] == group[0].split(" ")[0],
+        "nakshatra": nak == nakshatra,
+        "chandra": chandra - 1 == moon_sign,
+        "maasa": _GHAT_MONTHS[amanta_month % 12] == month[0],
+    }
+    return [key for key, on in checks.items() if on]
+
+
 def calculate_ghat_chakra(moon_sign_idx0: int, lang: str = "en") -> dict[str, Any]:
     """Compute classical Vedic Ghat Chakra (inauspicious Muhurta triggers by Janma Rashi)."""
     idx = moon_sign_idx0 % 12

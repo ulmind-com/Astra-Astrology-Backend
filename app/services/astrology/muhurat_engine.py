@@ -34,6 +34,11 @@ from app.services.astrology.panchang import (
     calculate_tithi,
     calculate_yoga,
 )
+from app.services.astrology.panchang_day import (
+    PanchangDay,
+    ceremony_block,
+    durmuhurta_windows,
+)
 from app.schemas.astrology import (
     MuhuratChoghadiyaSlot,
     MuhuratHoraSlot,
@@ -255,7 +260,7 @@ MILESTONES_CANON: list[dict[str, Any]] = [
             "bn": "নতুন বাস্তুতে পরিবারের সুখ, শান্তি ও ধনবৃদ্ধির জন্য শাস্ত্রীয় গৃহপ্রবেশ লগ্ন।",
             "hi": "नए घर में वास करने पर वंश वृद्धि, सकारात्मक ऊर्जा और धन प्रवाह सुनिश्चित करने हेतु।",
         },
-        "shloka": "॥ ॐ वास्तुपुरुषाय नमः सर्वविঘ্নবিনাশায় সর্বসৌখ্যপ্রদায়িনে ॥",
+        "shloka": "॥ ॐ वास्तुपुरुषाय नमः सर्वविघ्नविनाशाय सर्वसौख्यप्रदायिने ॥",
         "shloka_meaning": {
             "en": "“Salutations to Vastu Purusha, remover of obstacles and bestowal of supreme felicity.”",
             "bn": "“বাস্তু পুরুষকে প্রণাম, যিনি সর্ব বিঘ্ন হরণকারী এবং সর্ব সৌখ্য প্রদানকারী।”",
@@ -281,7 +286,7 @@ MILESTONES_CANON: list[dict[str, Any]] = [
             "bn": "নিরাপদ ভ্রমণ, দীর্ঘস্থায়িত্ব ও দুর্ঘটনা রোধের উদ্দেশ্যে নতুন যান ক্রয়ের সঠিক ক্ষণ।",
             "hi": "सुरक्षित यात्रा, दीर्घायु और सुखद सफर सुनिश्चित करने के लिए वाहन डिलीवरी का समय।",
         },
-        "shloka": "॥ ভদ্রং কর্ণেভিঃ শৃণুয়াম দেবা ভদ্রং পশ্যেমাক্ষভির্যজত্রাঃ ॥",
+        "shloka": "॥ भद्रं कर्णेभिः शृणुयाम देवा भद्रं पश्येमाक्षभिर्यजत्राः ॥",
         "shloka_meaning": {
             "en": "“May we hear and behold only what is auspicious through every turn of our journey.”",
             "bn": "“আমাদের পথের প্রতিটি পদক্ষেপে শুভ ও কল্যাণ বর্ষিত হোক।”",
@@ -307,7 +312,7 @@ MILESTONES_CANON: list[dict[str, Any]] = [
             "bn": "নতুন দোকান, স্টার্টআপ বা বাণিজ্যিক চুক্তির মাধ্যমে নিরবচ্ছিন্ন ধনপ্রাপ্তির যোগ।",
             "hi": "दुकान उद्घाटन, नई फर्म स्थापना या बड़े व्यावसायिक अनुबंध हस्ताक्षर का श्रेष्ठ समय।",
         },
-        "shloka": "॥ ॐ শ্রীং হ্রীং ক্লীং ত্রিভুবন মহালক্ষ্ম্যৈ অস্মাকং দারিদ্র্যং নাশয় নাশয় ॥",
+        "shloka": "॥ ॐ श्रीं ह्रीं क्लीं त्रिभुवन महालक्ष्म्यै अस्माकं दारिद्र्यं नाशय नाशय ॥",
         "shloka_meaning": {
             "en": "“O Divine Empress Lakshmi of the three realms, dissipate all lack and grant enduring prosperity.”",
             "bn": "“হে ত্রিভুবন জননী মহালক্ষ্মী, আমাদের সর্বপ্রকার দারিদ্র্য বিনাশ করিয়া চিরসমৃদ্ধি প্রদান করুন।”",
@@ -333,7 +338,7 @@ MILESTONES_CANON: list[dict[str, Any]] = [
             "bn": "ধাতব সম্পদ বৃদ্ধি এবং জ্যোতিষীয় রত্ন ধারণের জন্য সর্বশ্রেষ্ঠ পুণ্য সময়।",
             "hi": "सोने-चांदी के सिक्के, जेवर अथवा ज्योतिषी रत्नों की खरीद हेतु परम कल्याणकारी मुहूर्त।",
         },
-        "shloka": "॥ ॐ হিরণ্যগর্ভায় নমঃ হিরণ্যবর্ণায়ৈ দেব্যৈ নমস্তুতে ॥",
+        "shloka": "॥ ॐ हिरण्यगर्भाय नमः हिरण्यवर्णायै देव्यै नमोऽस्तु ते ॥",
         "shloka_meaning": {
             "en": "“Salutations to the golden primordial source and the golden-complexioned Divine Mother.”",
             "bn": "“হিরণ্যগর্ভ ও সুবর্ণবর্ণা দেবী মহালক্ষ্মীকে শত কোটি প্রণাম।”",
@@ -453,6 +458,50 @@ MILESTONES_CANON: list[dict[str, Any]] = [
 ]
 
 
+SEASON_BLOCKS: dict[str, dict[str, str]] = {
+    "kharmas": {
+        "en": "Kharmas is running (the Sun is in Sagittarius or Pisces)",
+        "bn": "এখন খরমাস চলছে (সূর্য ধনু বা মীন রাশিতে)",
+        "hi": "अभी खरमास चल रहा है (सूर्य धनु या मीन राशि में)",
+    },
+    "chaturmas": {
+        "en": "Chaturmas is running (from Devshayani to Devutthana Ekadashi)",
+        "bn": "এখন চাতুর্মাস্য চলছে (শয়ন একাদশী থেকে উত্থান একাদশী)",
+        "hi": "अभी चातुर्मास चल रहा है (देवशयनी से देवउठनी एकादशी तक)",
+    },
+}
+
+# Weekdays each ceremony's own caution rules out
+CAUTION_VARAS: dict[str, tuple[str, ...]] = {
+    "griha": ("Tuesday", "Sunday"),
+    "vehicle": ("Saturday", "Tuesday"),
+}
+
+_CHOGHADIYA_WORDS: dict[str, tuple[tuple[str, str], ...]] = {
+    "bn": (
+        ("Day & Godhuli Kaal", "দিনে ও গোধূলিতে"), ("Morning to Midday", "সকাল থেকে দুপুর"),
+        ("Moving energy", "গতিশীল"), ("Profit", "মুনাফা"), ("Permanence", "স্থায়িত্ব"),
+        ("Growth", "বৃদ্ধি"), ("Absorption", "আয়ত্ত"), ("Wisdom", "জ্ঞান"), ("Motion", "গতি"),
+        ("Gain", "প্রাপ্তি"), ("Protection", "সুরক্ষা"),
+        ("Amrit", "অমৃত"), ("Shubh", "শুভ"), ("Labh", "লাভ"), ("Char", "চর"),
+    ),
+    "hi": (
+        ("Day & Godhuli Kaal", "दिन व गोधूलि में"), ("Morning to Midday", "सुबह से दोपहर"),
+        ("Moving energy", "गतिशील"), ("Profit", "मुनाफ़ा"), ("Permanence", "स्थायित्व"),
+        ("Growth", "वृद्धि"), ("Absorption", "ग्रहण"), ("Wisdom", "ज्ञान"), ("Motion", "गति"),
+        ("Gain", "प्राप्ति"), ("Protection", "सुरक्षा"),
+        ("Amrit", "अमृत"), ("Shubh", "शुभ"), ("Labh", "लाभ"), ("Char", "चर"),
+    ),
+}
+
+
+def localize_choghadiya_list(text: str, lang: Lang) -> str:
+    """The canon keeps its best-choghadiya notes in English."""
+    for en, local in _CHOGHADIYA_WORDS.get(lang, ()):
+        text = text.replace(en, local)
+    return text
+
+
 def evaluate_milestone_compatibility(
     *,
     milestone: dict[str, Any],
@@ -468,6 +517,8 @@ def evaluate_milestone_compatibility(
     is_gandamoola: bool = False,
     guru_asta: bool = False,
     shukra_asta: bool = False,
+    season: str = "",
+    bhadra_kaal: str = "",
     lang: Lang = "en",
 ) -> tuple[str, dict[str, str]]:
     """Shared Panchang milestone compatibility evaluator (Vara, Tithi, Nakshatra, Bhadra, Panchak, Gandamoola, Combustion)."""
@@ -475,6 +526,7 @@ def evaluate_milestone_compatibility(
     m_names = milestone.get("name", {})
     is_rikta = tithi_within in (4, 9, 14)
     is_amavasya = tithi_idx == 30
+    when = f" {bhadra_kaal}" if bhadra_kaal else ""
     is_vara_fav = weekday_en in str(milestone.get("best_vara", ""))
     is_nak_fav = bool(nak_name_en and nak_name_en in str(milestone.get("best_nakshatras", "")))
 
@@ -489,11 +541,19 @@ def evaluate_milestone_compatibility(
             "hi": f"सावधानी: वर्तमान में {asta_hi} अस्त (मौढ्य दोष) है। {m_names.get('hi', m_id)} टालना शास्त्रसम्मत है।",
         }
 
+    if season:
+        why = SEASON_BLOCKS[season]
+        return "Avoid", {
+            "en": f"Caution: {why['en']}. {m_names.get('en', m_id)} waits until it ends.",
+            "bn": f"সতর্কতা: {why['bn']}। এটি শেষ না হওয়া পর্যন্ত {m_names.get('bn', m_id)} স্থগিত রাখুন।",
+            "hi": f"सावधानी: {why['hi']}। इसके समाप्त होने तक {m_names.get('hi', m_id)} टालें।",
+        }
+
     if (is_amavasya or is_bhadra) and m_id in ("vivah", "griha", "business", "namakaran", "mundan"):
         return "Avoid", {
-            "en": f"Caution: Today has {'Amavasya' if is_amavasya else 'Vishti (Bhadra) Karana'}. Postpone {m_names.get('en', m_id)} ceremonies.",
-            "bn": f"সতর্কতা: আজ {'অমাবস্যা' if is_amavasya else 'বিষ্টি (ভদ্রা) করণ'} চলমান। {m_names.get('bn', m_id)} স্থগিত রাখা শ্রেয়।",
-            "hi": f"सावधानी: आज {'अमावस्या' if is_amavasya else 'विष्टि (भद्रा) करण'} होने से {m_names.get('hi', m_id)} टालना श्रेयस्कर है।",
+            "en": f"Caution: Today has {'Amavasya' if is_amavasya else 'Bhadra (Vishti Karana)' + when}. Postpone {m_names.get('en', m_id)} ceremonies.",
+            "bn": f"সতর্কতা: আজ {'অমাবস্যা' if is_amavasya else 'ভদ্রা (বিষ্টি করণ)' + when} চলমান। {m_names.get('bn', m_id)} স্থগিত রাখা শ্রেয়।",
+            "hi": f"सावधानी: आज {'अमावस्या' if is_amavasya else 'भद्रा (विष्टि करण)' + when} होने से {m_names.get('hi', m_id)} टालना श्रेयस्कर है।",
         }
 
     if is_panchak and m_id in ("griha", "yatra"):
@@ -515,6 +575,13 @@ def evaluate_milestone_compatibility(
             "en": f"Today falls on a Rikta Tithi ({tithi_name}). Proceed only in Abhijit or Amrit/Shubh window with prayer.",
             "bn": f"আজ রিক্তা তিথি ({tithi_name})। জরুরি হলে কেবল অভিজিৎ বা অমৃত/শুভ মুহূর্তে সম্পন্ন করুন।",
             "hi": f"आज रिक्ता तिथि ({tithi_name}) है। अति आवश्यक होने पर केवल अभिजित या अमृत चौघड़िया में करें।",
+        }
+
+    if weekday_en in CAUTION_VARAS.get(m_id, ()):
+        return "Moderate", {
+            "en": f"{weekday_en} is not advised for {m_names.get('en', m_id)}. If it cannot wait, use an Amrit or Shubh Choghadiya.",
+            "bn": f"{m_names.get('bn', m_id)}-এর জন্য {weekday_local} প্রশস্ত নয়। অপেক্ষা করা না গেলে অমৃত বা শুভ চোঘড়িয়ায় করুন।",
+            "hi": f"{m_names.get('hi', m_id)} के लिए {weekday_local} उचित नहीं है। रुकना संभव न हो तो अमृत या शुभ चौघड़िया में करें।",
         }
 
     if is_vara_fav and is_nak_fav:
@@ -605,6 +672,7 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
         logger.warning(f"NASA JPL ephemeris sunset calculation fallback: {exc}")
         sunset_h = 17.5  # 05:30 PM fallback
 
+    next_rise_ut_jd: float | None = None
     try:
         next_rise_res = swe.rise_trans(jd_day_start + 1.0, swe.SUN, swe.CALC_RISE | swe.BIT_DISC_CENTER, geopos)
         next_rise_ut_jd = float(next_rise_res[1][0])
@@ -783,22 +851,9 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
         activities_prohibited=["Travel departure", "Cutting hair/nails"],
     )
 
-    # H. Durmuhurat: Specific inauspicious daytime muhurats based on weekday
+    # H. Durmuhurat: the inauspicious muhurtas of the weekday
     dur_muhurats: list[MuhuratTimingWindow] = []
-    # Classical Durmuhurat table (1-indexed muhurat numbers of daytime):
-    # Sun: 14th; Mon: 8th & 9th; Tue: 4th & 11th; Wed: 5th; Thu: 6th & 7th; Fri: 4th & 9th; Sat: 2nd & 3rd
-    dur_table = {
-        6: [14],
-        0: [8, 9],
-        1: [4, 11],
-        2: [5],
-        3: [6, 7],
-        4: [4, 9],
-        5: [2, 3],
-    }
-    for m_num in dur_table.get(weekday_idx, [1]):
-        d_start = (sunrise_h + (m_num - 1) * muhurat_len) % 24.0
-        d_end = (sunrise_h + m_num * muhurat_len) % 24.0
+    for m_num, d_start, d_end in durmuhurta_windows(weekday_idx, sunrise_h, sunset_h, next_sunrise_h):
         dur_muhurats.append(
             MuhuratTimingWindow(
                 id=f"durmuhurat_{m_num}",
@@ -944,28 +999,14 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
         nak_name_en = nak_master["name_en"]
         is_gandamoola_today = nak_idx in (0, 8, 9, 17, 18, 26)
 
-        # Classical Amrit Kaal window from current Nakshatra Varjyam + 24 Ghati (duration 4 Ghatis)
-        # 60 Ghatis = full Nakshatra traverse; Amrit offset = (Varjyam_Ghati + 24) % 60
-        varjyam_start_ghatis = [
-            50, 24, 30, 40, 14, 21, 30, 20, 32,
-            30, 20, 18, 21, 20, 14, 14, 10, 14,
-            20, 24, 20, 10, 10, 18, 16, 24, 30,
+        day = PanchangDay(udaya_jd, next_rise_ut_jd or udaya_jd + 1.0, jd_day_start)
+        bhadra_spans = day.bhadra()
+        amrit_spans = day.amrit_kaal()
+        amrit_hours = [
+            tuple(swe.revjul(jd + tz_offset / 24.0)[3] for jd in span_jd) for span_jd in amrit_spans
         ]
-        nak_start_deg = nak_idx * span
-        deg_done = (moon_lon - nak_start_deg) % 360.0
-        moon_speed = max(10.0, float(moon_res[3]) if len(moon_res) > 3 else 13.176)
-        nak_dur_days = span / moon_speed
-        nak_entry_jd = udaya_jd - (deg_done / moon_speed)
-        amrit_ghati = (varjyam_start_ghatis[nak_idx] + 24) % 60
-        amrit_start_jd = nak_entry_jd + (amrit_ghati / 60.0) * nak_dur_days
-        amrit_end_jd = amrit_start_jd + (4.0 / 60.0) * nak_dur_days
-        if amrit_end_jd < jd_day_start:
-            amrit_start_jd += nak_dur_days
-            amrit_end_jd += nak_dur_days
-        _, _, _, am_s_h = swe.revjul(amrit_start_jd + tz_offset / 24.0)
-        _, _, _, am_e_h = swe.revjul(amrit_end_jd + tz_offset / 24.0)
-        amrit_win = MuhuratTimingWindow(
-            id="amrit_kaal",
+        amrit_wins = [MuhuratTimingWindow(
+            id="amrit_kaal" if n == 0 else f"amrit_kaal_{n + 1}",
             name={"en": "Amrit Kaal", "bn": "অমৃত কাল", "hi": "अमृत काल"},
             start_time=_fmt_time(am_s_h),
             end_time=_fmt_time(am_e_h),
@@ -979,14 +1020,19 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
             },
             activities_recommended=["Initiating sacred ceremonies", "Long-term agreements", "Important travel"],
             activities_prohibited=[],
-        )
+        ) for n, (am_s_h, am_e_h) in enumerate(amrit_hours)]
     finally:
         swe.set_sid_mode(swe.SIDM_LAHIRI)
 
     tithi_idx = int(tithi_info.get("index", 1))
     tithi_within = ((tithi_idx - 1) % 15) + 1
-    karana_idx = int(karana_info.get("index", 1))
-    is_bhadra_today = karana_idx in (8, 15, 22, 29, 36, 43, 50)
+    # Bhadra often starts hours after sunrise; it rules the day's ceremonies when it touches daylight
+    sunset_jd = jd_day_start + (sunset_h if sunset_h > sunrise_h else sunset_h + 24.0) / 24.0
+    bhadra_day = [b for b in bhadra_spans if b[0] < sunset_jd]
+    is_bhadra_today = bool(bhadra_day)
+    bhadra_kaal = ", ".join(
+        " – ".join(_fmt_time(swe.revjul(jd + tz_offset / 24.0)[3]) for jd in b) for b in bhadra_day
+    )
 
     # Milestone Muhurats Compatibility Evaluation using Vara, Tithi, Nakshatra, Bhadra, Panchak, Gandamoola & Combustion
     milestones: list[MuhuratMilestoneItem] = []
@@ -1008,6 +1054,8 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
             is_gandamoola=is_gandamoola_today,
             guru_asta=guru_asta_today,
             shukra_asta=shukra_asta_today,
+            season=ceremony_block(str(m["id"]), sun_lon, moon_lon),
+            bhadra_kaal=bhadra_kaal,
             lang=lang,
         )
 
@@ -1022,7 +1070,7 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
                 best_nakshatras=m["best_nakshatras"],
                 best_tithis=m["best_tithis"],
                 best_vara=m["best_vara"],
-                best_choghadiya=m["best_choghadiya"],
+                best_choghadiya=localize_choghadiya_list(m["best_choghadiya"], lang),
                 caution=m["caution"],
                 scripture_ref=m["scripture_ref"],
                 today_compatibility=compat,
@@ -1041,7 +1089,7 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
     core_windows = [
         abhijit_win,
         brahma_win,
-        amrit_win,
+        *amrit_wins,
         rahu_win,
         yama_win,
         guli_win,
@@ -1065,7 +1113,7 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
         yamaganda=yama_win,
         gulika_kaal=guli_win,
         durmuhurat=dur_muhurats,
-        amrit_kaal=amrit_win,
+        amrit_kaal=amrit_wins[0] if amrit_wins else None,
         vijaya_muhurat=vijaya_win,
         godhuli_muhurat=godhuli_win,
         choghadiyas=choghadiyas,

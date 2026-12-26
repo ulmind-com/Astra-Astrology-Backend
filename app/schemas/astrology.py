@@ -2367,6 +2367,12 @@ class DailyPanchangSummary(BaseModel):
     moon_sign_end_time: str = ""
     nakshatra_end_time: str = ""
     tithi_end_time: str = ""
+    yoga_end_time: str = ""
+    karana_end_time: str = ""
+    # Every tithi, nakshatra, yoga and karana that rules between this sunrise and the next, with
+    # start_min and end_min counted from the local midnight of the date
+    limb_timeline: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
+    bhadra_kaal: str = ""
     nakshatra_navamsha: str = ""
     nakshatra_akshara: str = ""
     nakshatra_deity: str = ""

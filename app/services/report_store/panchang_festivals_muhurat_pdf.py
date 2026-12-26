@@ -80,6 +80,7 @@ def generate_panchang_pdf(
         [t3(norm, "Yamaganda", "যমগণ্ড কাল", "यमगण्ड काल"), "<span class='bad'>Ashubh</span>", safe_esc(panchang.get("yamaganda") or "—", norm)],
         [t3(norm, "Gulika Kaal", "গুলিক কাল", "गुलिक काल"), "<span class='mid'>Caution</span>", safe_esc(panchang.get("gulika_kaal") or "—", norm)],
         [t3(norm, "Durmuhurat", "দুর্মুহূর্ত", "दुर्मुहूर्त"), "<span class='bad'>Ashubh</span>", safe_esc(panchang.get("durmuhurat") or "—", norm)],
+        [t3(norm, "Bhadra Kaal", "ভদ্রা কাল", "भद्रा काल"), "<span class='bad'>Ashubh</span>", safe_esc(panchang.get("bhadra_kaal") or t3(norm, "None today", "আজ নেই", "आज नहीं"), norm)],
     ]
     parts.append(
         f"<h2>{safe_esc(t3(norm, '1. Shubh & Ashubh Muhurat Timings', '১. শুভ ও অশুভ কাল সারণি', '1. शुभ एवं अशुभ काल तालिका'), norm)}</h2>"
@@ -90,7 +91,7 @@ def generate_panchang_pdf(
     sy_details = panchang.get("special_yoga_details") or []
     notes_rows: list[tuple[str, str]] = []
     if sy_details:
-        notes_rows.append(("Special Yogas", " | ".join(f"{d.get('name', '')}: {d.get('meaning', '')}" for d in sy_details if isinstance(d, dict))))
+        notes_rows.append(("Special Yogas", " | ".join(f"{d.get('name', '')}: {d.get('effect', '')}" for d in sy_details if isinstance(d, dict))))
     elif panchang.get("special_yogas"):
         notes_rows.append(("Special Yogas", ", ".join(str(x) for x in panchang["special_yogas"])))
     if panchang.get("disha_shoola"):

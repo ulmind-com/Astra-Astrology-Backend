@@ -158,7 +158,7 @@ def _jd_to_local_dt(jd: float, tz: ZoneInfo) -> datetime:
 
 
 def _fmt_clock(jd: float, tz: ZoneInfo, *, next_day_note: bool = False) -> str:
-    dt = _jd_to_local_dt(jd, tz)
+    dt = _jd_to_local_dt(jd, tz) + timedelta(seconds=30)  # nearest minute, like the Panchang
     s = dt.strftime("%I:%M %p").lstrip("0")
     return f"{s} (+1d)" if next_day_note else s
 
@@ -240,7 +240,9 @@ def _moonrise_local(d: date, lat: float, lon: float, tz: ZoneInfo) -> str:
         local_mid.hour + local_mid.minute / 60.0 + local_mid.second / 3600.0,
     )
     try:
-        res, times = swe.rise_trans(jd_midnight, swe.MOON, swe.CALC_RISE, (lon, lat, 0.0))
+        res, times = swe.rise_trans(
+            jd_midnight, swe.MOON, swe.CALC_RISE | swe.BIT_DISC_CENTER, (lon, lat, 0.0)
+        )
         if res >= 0 and times and times[0]:
             t_rise = float(times[0])
             if t_rise < jd_midnight + 1.0:

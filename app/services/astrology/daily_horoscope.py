@@ -61,6 +61,7 @@ from app.services.astrology.muhurat_engine import (
     RAHU_KAAL_PARTS,
     YAMAGANDA_PARTS,
     evaluate_milestone_compatibility,
+    localize_choghadiya_list,
 )
 from app.services.astrology.nakshatra_rules import (
     NAKSHATRAS_MASTER,
@@ -70,6 +71,12 @@ from app.services.astrology.panchang import (
     calculate_karana,
     calculate_tithi,
     calculate_yoga,
+)
+from app.services.astrology.panchang_day import (
+    PanchangDay,
+    bengali_to_devanagari,
+    ceremony_block,
+    durmuhurta_windows,
 )
 from app.services.astrology.rashi_rules import (
     DASHA_LORDS_ORDER,
@@ -1693,8 +1700,13 @@ def _find_boundary_transition_time(
         else:
             t_high = mid
 
+    return _fmt_end_time(start_jd, (t_low + t_high) / 2.0, tz_offset, lang)
+
+
+def _fmt_end_time(start_jd: float, end_jd: float, tz_offset: float, lang: Lang) -> str:
+    """The local clock time of an ending, with a note when it falls after midnight."""
     local_jd_start = start_jd + tz_offset / 24.0
-    local_jd_end = ((t_low + t_high) / 2.0) + tz_offset / 24.0
+    local_jd_end = end_jd + tz_offset / 24.0
     y0, m0, d0, _ = swe.revjul(local_jd_start)
     y1, m1, d1, h1 = swe.revjul(local_jd_end)
     time_str = _fmt_time_str(h1)
@@ -1774,11 +1786,14 @@ def _is_combust_vedic(planet: str, planet_lon: float, sun_lon: float, is_retro: 
 def _compute_panchang_karma_verdict(
     tithi_idx: int,
     yoga_idx: int,
-    karana_idx: int,
     nak_idx: int,
     lang: Lang,
-) -> tuple[str, bool, bool]:
-    """Computes classical Tithi group (Nanda/Bhadra/Jaya/Rikta/Purna), Yoga quality, Vishti Bhadra & Gandamoola."""
+    bhadra_kaal: str = "",
+) -> tuple[str, bool]:
+    """Computes classical Tithi group (Nanda/Bhadra/Jaya/Rikta/Purna), Yoga quality, Bhadra & Gandamoola.
+
+    ``bhadra_kaal`` is when Bhadra runs during the day, empty when it does not.
+    """
     # Tithi 1..30 -> 1..15 within paksha
     within = ((tithi_idx - 1) % 15) + 1
     if within in (1, 6, 11):
@@ -1807,11 +1822,10 @@ def _compute_panchang_karma_verdict(
             "नित्ययोग शुभ प्रगति में सहायक",
         )
 
-    # Vishti / Bhadra Karana: karana index 1..60 where (index-1)%7 == 6 (except fixed) -> 0-based index 7,14,21,28,35,42,49,56 => 1-based 8,15,22,29,36,43,50
-    is_bhadra = karana_idx in (8, 15, 22, 29, 36, 43, 50)
+    bhadra_when = f" ({bhadra_kaal})" if bhadra_kaal else ""
     b_note = (
-        ("Vishti (Bhadra) Karana active — defer ceremonies", "বিষ্টি (ভদ্রা) করণ সক্রিয় — মাঙ্গলিক কাজ স্থগিত রাখুন", "विष्टि (भद्रा) करण सक्रिय — मांगलिक कार्य टालें")
-        if is_bhadra
+        (f"Bhadra (Vishti Karana){bhadra_when} — defer ceremonies", f"ভদ্রা (বিষ্টি করণ){bhadra_when} — মাঙ্গলিক কাজ স্থগিত রাখুন", f"भद्रा (विष्टि करण){bhadra_when} — मांगलिक कार्य टालें")
+        if bhadra_kaal
         else ("Karana supports steady Karma", "করণ দৈনন্দিন কর্মের অনুকূল", "करण नियमित कर्म के अनुकूल")
     )
 
@@ -1823,7 +1837,7 @@ def _compute_panchang_karma_verdict(
     )
 
     i = 1 if lang == "bn" else 2 if lang == "hi" else 0
-    return f"{t_grp[i]} · {y_note[i]} · {b_note[i]}{g_note[i]}", is_gandamoola, is_bhadra
+    return f"{t_grp[i]} · {y_note[i]} · {b_note[i]}{g_note[i]}", is_gandamoola
 
 
 def _compute_multi_planet_gochar(
@@ -2260,12 +2274,6 @@ def _calculate_tara_bala(transit_nak_idx: int, birth_nak_idx: int) -> TaraBalaSu
     )
 
 
-_VARJYAM_START_GHATIS = (
-    50, 24, 30, 40, 14, 21, 30, 20, 32,
-    30, 20, 18, 21, 20, 14, 14, 10, 14,
-    20, 24, 20, 10, 10, 18, 16, 24, 30,
-)
-
 _BENGALI_SOLAR_MONTHS = (
     ("Boishakh", "বৈশাখ", "वैशाख"),
     ("Joishtho", "জ্যৈষ্ঠ", "ज्येष्ठ"),
@@ -2280,31 +2288,6 @@ _BENGALI_SOLAR_MONTHS = (
     ("Falgun", "ফাল্গুন", "फाल्गुन"),
     ("Choitro", "চৈত্র", "चैत्र"),
 )
-
-
-def _compute_amrit_kaal_str(
-    jd_sunrise: float,
-    moon_lon: float,
-    moon_speed: float,
-    tz_offset: float,
-    jd_local_midnight: float,
-) -> str:
-    """Computes classical Nakshatra-based Amrit Kaal (+24 Ghati after Varjyam start)."""
-    span = 360.0 / 27.0
-    nak_idx = int(moon_lon / span) % 27
-    deg_done = (moon_lon - (nak_idx * span)) % 360.0
-    spd = max(10.0, float(moon_speed or 13.176))
-    nak_dur_days = span / spd
-    nak_entry_jd = jd_sunrise - (deg_done / spd)
-    amrit_ghati = (_VARJYAM_START_GHATIS[nak_idx] + 24) % 60
-    am_start_jd = nak_entry_jd + (amrit_ghati / 60.0) * nak_dur_days
-    am_end_jd = am_start_jd + (4.0 / 60.0) * nak_dur_days
-    if am_end_jd < jd_local_midnight:
-        am_start_jd += nak_dur_days
-        am_end_jd += nak_dur_days
-    _, _, _, am_s_h = swe.revjul(am_start_jd + tz_offset / 24.0)
-    _, _, _, am_e_h = swe.revjul(am_end_jd + tz_offset / 24.0)
-    return f"{_fmt_time_str(am_s_h)} – {_fmt_time_str(am_e_h)}"
 
 
 def _compute_solar_sankranti_day(
@@ -2593,7 +2576,8 @@ def _build_daily_vrat_and_festivals(
                 if is_sankashti
                 else {"en": "Vinayaka Chaturthi Vrat", "bn": "বিনায়ক চতুর্থী ব্রত", "hi": "विनायक चतुर्थी व्रत"}[lang]
             )
-            moon_note = f" · Moonrise: {moonrise_time}" if (is_sankashti and moonrise_time) else ""
+            moonrise_word = {"en": "Moonrise", "bn": "চন্দ্রোদয়", "hi": "चंद्रोदय"}[lang]
+            moon_note = f" · {moonrise_word}: {moonrise_time}" if (is_sankashti and moonrise_time) else ""
             details = {
                 "name": daily_vrat_str,
                 "category": "chaturthi",
@@ -2738,6 +2722,9 @@ def _build_milestone_compatibility(
     guru_asta: bool,
     shukra_asta: bool,
     lang: Lang,
+    sun_lon: float,
+    moon_lon: float,
+    bhadra_kaal: str = "",
 ) -> list[dict[str, Any]]:
     """Evaluates today's compatibility across key life ceremonies via shared muhurat evaluator."""
     out: list[dict[str, Any]] = []
@@ -2757,6 +2744,8 @@ def _build_milestone_compatibility(
             is_gandamoola=is_gandamoola,
             guru_asta=guru_asta,
             shukra_asta=shukra_asta,
+            season=ceremony_block(str(m["id"]), sun_lon, moon_lon),
+            bhadra_kaal=bhadra_kaal,
             lang=lang,
         )
         out.append({
@@ -2764,7 +2753,7 @@ def _build_milestone_compatibility(
             "name": m_name,
             "today_compatibility": compat,
             "today_reason": reason_tri[lang],
-            "best_choghadiya": m.get("best_choghadiya", ""),
+            "best_choghadiya": localize_choghadiya_list(m.get("best_choghadiya", ""), lang),
             "shloka": m.get("shloka", ""),
         })
     return out
@@ -2775,11 +2764,11 @@ def _build_personalized_panchang(
     birth_rashi_idx: int | None,
     today_nak_idx: int,
     today_moon_sign_idx: int,
-    vara_local: str,
-    t_grp_str: str,
+    weekday_idx: int,
+    tithi_idx: int,
     today_nak_name: str,
     today_moon_sign_name: str,
-    amanta_month_name: str,
+    amanta_idx: int,
     lang: Lang,
 ) -> dict[str, Any] | None:
     """Computes Personalised Tarabala, Chandrabala, and Ghataka Chakra for user's Janma Nakshatra / Janma Rashi."""
@@ -2819,20 +2808,20 @@ def _build_personalized_panchang(
         if is_candrashtama:
             cb_verdict = {
                 "en": f"Chandrashtama Alert (Moon in 8th from {birth_rashi_loc}): Avoid risky travel, arguments & new commitments today.",
-                "bn": f"চন্দ্রাষ্টম সতর্কতা ({birth_rashi_loc} থেকে ৮ম চন্দ্র): আজ ঝুঁকিপূর্ণ যাত্রা, বিবাদ ও বড় সিদ্ধান্ত এড়িয়ে চলুন।",
-                "hi": f"चंद्राष्टम चेतावनी ({birth_rashi_loc} से 8वाँ चंद्र): आज जोखिम भरे निर्णय, विवाद व नई शुरुआत से बचें।",
+                "bn": f"চন্দ্রাষ্টম সতর্কতা ({birth_rashi_loc} থেকে ৮ নম্বর ঘরে চন্দ্র): আজ ঝুঁকিপূর্ণ যাত্রা, বিবাদ ও বড় সিদ্ধান্ত এড়িয়ে চলুন।",
+                "hi": f"चंद्राष्टम चेतावनी ({birth_rashi_loc} से 8 नंबर भाव में चंद्र): आज जोखिम भरे निर्णय, विवाद व नई शुरुआत से बचें।",
             }[lang]
         elif is_fav_cb:
             cb_verdict = {
                 "en": f"Strong Chandrabala (House {house_from_janma} from {birth_rashi_loc}): Supportive lunar strength for decisions & travel.",
-                "bn": f"শুভ চন্দ্রবল ({birth_rashi_loc} থেকে {house_from_janma}ম চন্দ্র): সিদ্ধান্ত, কাজ ও যাত্রার জন্য চমৎকার অনুকূল দিন।",
-                "hi": f"उत्तम चंद्रबल ({birth_rashi_loc} से {house_from_janma}वाँ चंद्र): नए कार्य, यात्रा व निर्णयों के लिए शुभ दिन।",
+                "bn": f"শুভ চন্দ্রবল ({birth_rashi_loc} থেকে {house_from_janma} নম্বর ঘরে চন্দ্র): সিদ্ধান্ত, কাজ ও যাত্রার জন্য চমৎকার অনুকূল দিন।",
+                "hi": f"उत्तम चंद्रबल ({birth_rashi_loc} से {house_from_janma} नंबर भाव में चंद्र): नए कार्य, यात्रा व निर्णयों के लिए शुभ दिन।",
             }[lang]
         else:
             cb_verdict = {
                 "en": f"Moderate Chandrabala (House {house_from_janma} from {birth_rashi_loc}): Proceed steadily during auspicious Hora/Choghadiya.",
-                "bn": f"মধ্যম চন্দ্রবল ({birth_rashi_loc} থেকে {house_from_janma}ম চন্দ্র): শুভ হোরা বা অভিজিৎ মুহূর্তে কাজ করুন।",
-                "hi": f"मध्यम चंद्रबल ({birth_rashi_loc} से {house_from_janma}वाँ चंद्र): शुभ होरा या अभिजित मुहूर्त में कार्य करें।",
+                "bn": f"মধ্যম চন্দ্রবল ({birth_rashi_loc} থেকে {house_from_janma} নম্বর ঘরে চন্দ্র): শুভ হোরা বা অভিজিৎ মুহূর্তে কাজ করুন।",
+                "hi": f"मध्यम चंद्रबल ({birth_rashi_loc} से {house_from_janma} नंबर भाव में चंद्र): शुभ होरा या अभिजित मुहूर्त में कार्य करें।",
             }[lang]
 
         chandrabala_data = {
@@ -2844,24 +2833,31 @@ def _build_personalized_panchang(
             "verdict": cb_verdict,
         }
 
-        from app.services.astrology.vedic_advanced_charts import calculate_ghat_chakra
+        from app.services.astrology.vedic_advanced_charts import calculate_ghat_chakra, ghataka_active
 
         ghat = calculate_ghat_chakra(inferred_rashi_idx, lang=lang)
-        active_triggers: list[str] = []
-        v_norm = vara_local.lower()
-        gv_norm = str(ghat.get("vara", "")).lower()
-        if gv_norm and (gv_norm in v_norm or v_norm in gv_norm):
-            active_triggers.append(f"Ghataka Vara ({ghat['vara']})")
-        t_norm = t_grp_str.lower()
-        gt_norm = str(ghat.get("tithi", "")).lower()
-        if gt_norm and any(tok in t_norm for tok in gt_norm.replace("/", " ").replace("(", " ").split() if len(tok) > 2):
-            active_triggers.append(f"Ghataka Tithi ({ghat['tithi']})")
-        if ghat.get("nakshatra") and str(ghat["nakshatra"]).lower() in today_nak_name.lower():
-            active_triggers.append(f"Ghataka Nakshatra ({ghat['nakshatra']})")
-        if ghat.get("chandra") and str(ghat["chandra"]).lower() in today_moon_sign_name.lower():
-            active_triggers.append(f"Ghataka Chandra ({ghat['chandra']})")
-        if ghat.get("maasa") and str(ghat["maasa"]).lower() in amanta_month_name.lower():
-            active_triggers.append(f"Ghataka Maasa ({ghat['maasa']})")
+
+        def pick3(en: str, bn: str, hi: str) -> str:
+            return bn if lang == "bn" else hi if lang == "hi" else en
+
+        ghataka_names = {
+            "vara": pick3("Ghataka Vara", "ঘাতক বার", "घातक वार"),
+            "tithi": pick3("Ghataka Tithi", "ঘাতক তিথি", "घातक तिथि"),
+            "nakshatra": pick3("Ghataka Nakshatra", "ঘাতক নক্ষত্র", "घातक नक्षत्र"),
+            "chandra": pick3("Ghataka Chandra", "ঘাতক চন্দ্র", "घातक चंद्र"),
+            "maasa": pick3("Ghataka Maasa", "ঘাতক মাস", "घातक मास"),
+        }
+        active_triggers = [
+            f"{ghataka_names[key]} ({ghat[key]})"
+            for key in ghataka_active(
+                inferred_rashi_idx,
+                weekday=weekday_idx,
+                tithi=tithi_idx,
+                nakshatra=today_nak_idx,
+                moon_sign=today_moon_sign_idx,
+                amanta_month=amanta_idx,
+            )
+        ]
 
         ghataka_data = {
             **ghat,
@@ -2960,6 +2956,7 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
         except Exception:
             sunset_h = 17.5
 
+        next_rise_ut = 0.0
         try:
             next_rise_res = swe.rise_trans(jd_local_midnight + 1.0, swe.SUN, swe.CALC_RISE | swe.BIT_DISC_CENTER, geopos)
             next_rise_ut = float(next_rise_res[1][0])
@@ -3043,8 +3040,26 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
         nak_end_str = _find_boundary_transition_time(jd, tz_offset, "nakshatra", lang)
         tithi_end_str = _find_boundary_transition_time(jd, tz_offset, "tithi", lang)
 
+        # What takes over from each limb before the next sunrise
+        day = PanchangDay(jd, next_rise_ut if next_rise_ut > jd else jd + 1.0, jd_local_midnight)
+        limb_timeline = day.limbs(lang)
+
+        def _limb_end_str(kind: str) -> str:
+            end_jd = jd_local_midnight + limb_timeline[kind][0]["end_min"] / 1440.0
+            return _fmt_end_time(jd, end_jd, tz_offset, lang)
+
+        def _spans_text(spans: list[tuple[float, float]]) -> str:
+            return ", ".join(
+                " – ".join(_fmt_time_str(swe.revjul(t + tz_offset / 24.0)[3]) for t in span) for span in spans
+            )
+
         sunrise_time = _fmt_time_str(sunrise_h)
         sunset_time = _fmt_time_str(sunset_h)
+        bhadra_spans = day.bhadra()
+        bhadra_kaal_str = _spans_text(bhadra_spans)
+        # Bhadra rules the day's ceremonies when any of it falls in daylight
+        sunset_jd = jd_local_midnight + (sunset_h if sunset_h > sunrise_h else sunset_h + 24.0) / 24.0
+        is_bhadra = any(start < sunset_jd for start, _ in bhadra_spans)
 
         # Classical Dinamana-based Muhurats & Kaals (1/15th Abhijit, 1/8th Rahu/Yamaganda/Gulika)
         day_span = (sunset_h - sunrise_h) if sunset_h > sunrise_h else (sunset_h + 24.0 - sunrise_h)
@@ -3079,10 +3094,9 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
         brahma_str = f"{_fmt_time_str(sunrise_h - 2.0 * night_muhurat_len)} – {_fmt_time_str(sunrise_h - 1.0 * night_muhurat_len)}"
         vijaya_str = f"{_fmt_time_str(sunrise_h + 10.0 * muhurat_len)} – {_fmt_time_str(sunrise_h + 11.0 * muhurat_len)}"
         godhuli_str = f"{_fmt_time_str(sunset_h - 0.4)} – {_fmt_time_str(sunset_h + 0.4)}"
-        dur_table = {0: [8, 9], 1: [4, 11], 2: [5], 3: [6, 7], 4: [4, 9], 5: [2, 3], 6: [14]}
         dur_str = ", ".join(
-            f"{_fmt_time_str(sunrise_h + (m_num - 1) * muhurat_len)} – {_fmt_time_str(sunrise_h + m_num * muhurat_len)}"
-            for m_num in dur_table.get(weekday_idx % 7, [1])
+            f"{_fmt_time_str(d_start)} – {_fmt_time_str(d_end)}"
+            for _, d_start, d_end in durmuhurta_windows(weekday_idx, sunrise_h, sunset_h, next_sunrise_h)
         )
 
         # 24 Planetary Horas Calculation
@@ -3142,12 +3156,12 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
         else:
             t_grp_str = {"en": "Purna", "bn": "পূর্ণা তিথি", "hi": "पूर्णा तिथि"}[lang]
 
-        panchang_karma, is_gandamoola, is_bhadra = _compute_panchang_karma_verdict(
+        panchang_karma, is_gandamoola = _compute_panchang_karma_verdict(
             tithi_idx_int,
             int(yoga_data.get("index", 1)),
-            int(karana_data.get("index", 1)),
             nak_idx,
             lang,
+            bhadra_kaal_str,
         )
 
         # Classical Hindu Lunar Months (Amanta & Purnimanta), Samvat, বঙ্গাব্দ, Ritu & Ayana
@@ -3194,10 +3208,7 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
 
         kaliyuga_year = vikram_samvat + 3044
         bengali_solar_month = _compute_solar_sankranti_day(jd, sun_lon, sun_sign_idx, lang)
-        moon_speed_val = float(moon_res[3]) if len(moon_res) > 3 else 13.176
-        amrit_kaal_str = _compute_amrit_kaal_str(
-            jd, moon_lon, moon_speed_val, tz_offset, jd_local_midnight
-        )
+        amrit_kaal_str = _spans_text(day.amrit_kaal())
 
         # Classical Siddhi Yogas (Vara x Nakshatra x Tithi)
         special_yogas: list[str] = []
@@ -3294,6 +3305,9 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
             guru_asta=guru_asta_today,
             shukra_asta=shukra_asta_today,
             lang=lang,
+            sun_lon=sun_lon,
+            moon_lon=moon_lon,
+            bhadra_kaal=bhadra_kaal_str,
         )
 
         # Daily Siddh Sutra + 1952 Lal Kitab + Sacred Tree & Beej Mantra daily message
@@ -3315,7 +3329,10 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
             lang=lang,
         )
         nak_tree_today = nak_master_today.get(f"sacred_tree_{lang}", nak_master_today.get("sacred_tree_en", ""))
-        nak_mantra_today = nak_master_today.get("beej_mantra", "")
+        # Kept in Bengali letters, the first one with its English reading in brackets
+        nak_mantra_today = nak_master_today.get("beej_mantra", "").split(" (")[0]
+        if lang != "bn":
+            nak_mantra_today = bengali_to_devanagari(nak_mantra_today)
         day_msg = {
             "en": f"Today is {vara_data['en']} under {t_grp_str} ({tithi_data.get('name', '')}) and {nak_master_today['name_en']} Nakshatra (Deity: {nak_deity_today}). {panchang_karma}",
             "bn": f"আজ {vara_data['bn']}, {t_grp_str} ({tithi_data.get('name', '')}) ও {nak_master_today['name_bn']} নক্ষত্র (দেবতা: {nak_deity_today})। {panchang_karma}",
@@ -3324,7 +3341,9 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
         daily_scriptural_guidance = {
             "daily_message": day_msg,
             "lal_kitab_daily_upay": lk_daily_p,
-            "siddh_sutra_note": siddh_note_p,
+            "siddh_sutra_note": siddh_note_p.replace(
+                "Siddh Sutra", {"en": "Siddh Sutra", "bn": "সিদ্ধ সূত্র", "hi": "सिद्ध सूत्र"}[lang]
+            ),
             "vastu_caution": f"{disha_shoola_text} — {disha_remedy_text}" if disha_remedy_text else disha_shoola_text,
             "nakshatra_tree": nak_tree_today,
             "nakshatra_mantra": nak_mantra_today,
@@ -3355,6 +3374,10 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
             moon_sign_end_time=moon_sign_end_str,
             nakshatra_end_time=nak_end_str,
             tithi_end_time=tithi_end_str,
+            yoga_end_time=_limb_end_str("yoga"),
+            karana_end_time=_limb_end_str("karana"),
+            limb_timeline=limb_timeline,
+            bhadra_kaal=bhadra_kaal_str,
             nakshatra_navamsha=navamsha_today,
             nakshatra_akshara=akshara_today,
             nakshatra_deity=nak_deity_today,
@@ -3548,11 +3571,11 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
                 birth_rashi_idx=natal_moon_sign_idx,
                 today_nak_idx=nak_idx,
                 today_moon_sign_idx=moon_sign_idx,
-                vara_local=vara_data.get(lang, vara_data["en"]),
-                t_grp_str=t_grp_str,
+                weekday_idx=weekday_idx,
+                tithi_idx=tithi_idx_int,
                 today_nak_name=nak_master_today.get(f"name_{lang}", nak_master_today["name_en"]),
                 today_moon_sign_name=moon_sign_meta.get(lang, moon_sign_meta["en"]),
-                amanta_month_name=hindu_month_amanta,
+                amanta_idx=amanta_idx,
                 lang=lang,
             )
 

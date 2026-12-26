@@ -155,6 +155,8 @@ async def _handle_get_daily_panchang(args: dict[str, Any]) -> dict[str, Any]:
         "brahma_muhurat": p.brahma_muhurat,
         "godhuli_muhurat": p.godhuli_muhurat,
         "amrit_kaal": p.amrit_kaal,
+        "durmuhurat": p.durmuhurat,
+        "bhadra_kaal": p.bhadra_kaal,
         "hindu_month_amanta": p.hindu_month_amanta,
         "hindu_month_purnimanta": p.hindu_month_purnimanta,
         "vikram_samvat": p.vikram_samvat,
