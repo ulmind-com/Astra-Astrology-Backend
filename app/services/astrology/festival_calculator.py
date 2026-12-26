@@ -119,6 +119,7 @@ TITHI_NAMES_15: list[tuple[str, str, str]] = [
 _SIDM_MAP = {
     "lahiri": swe.SIDM_LAHIRI,
     "krishnamurti": swe.SIDM_KRISHNAMURTI,
+    "kp": swe.SIDM_KRISHNAMURTI,  # the website sends this name
     "raman": swe.SIDM_RAMAN,
     "bv_raman": swe.SIDM_RAMAN,
     "yukteshwar": getattr(swe, "SIDM_YUKTESHWAR", swe.SIDM_KRISHNAMURTI),
@@ -1409,8 +1410,8 @@ def _nakshatra_at_jd(jd: float) -> dict[str, str]:
 
 def _tithi_end(after: float, target: float) -> float:
     """When the Moon next stands `target` degrees ahead of the Sun, within two days."""
-    a, b = after, after + 1.5
-    for _ in range(26):
+    a, b = after, after + 2.0  # new to full Moon takes 13.9 to 15.6 days
+    for _ in range(27):
         mid = (a + b) / 2.0
         if (_sun_moon_elon(mid)[2] - target) % 360.0 > 180.0:
             a = mid
@@ -2952,6 +2953,7 @@ _GROUP_EXTRAS: dict[str, frozenset[str]] = {
             "jagannath-rath-yatra",
             "vipattarini-vrat",
             "vipattarini-vrat-2",
+            "vipattarini-vrat-3",
             "mahalaya",
             "maha-sashthi",
             "maha-saptami",

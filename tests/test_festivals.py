@@ -9,7 +9,6 @@ from app.main import app
 from app.services.astrology.festival_calculator import (
     calculate_festivals_for_year,
     get_festival_calendar,
-    get_upcoming_festivals,
 )
 
 
@@ -244,6 +243,28 @@ def test_eclipses_are_for_the_chosen_place():
     }
 
 
+def test_no_lunar_eclipse_is_missed_or_made_smaller():
+    # Every umbral eclipse of these years; a slow Moon reaches full 15.6 days after new.
+    known = {
+        "2025-03-14": "total", "2025-09-07": "total", "2026-03-03": "total", "2026-08-28": "partial",
+        "2028-01-12": "partial", "2028-07-06": "partial", "2028-12-31": "total",
+        "2029-06-26": "total", "2029-12-20": "total",
+    }  # fmt: skip
+    found = {
+        f.date: f.eclipse
+        for y in range(2025, 2030)
+        for f in _year(y, latitude=22.5726, longitude=88.3639).values()
+        if f.eclipse and f.eclipse.kind == "lunar"
+    }
+    assert {d: e.type for d, e in found.items() if e} == {
+        # In India the one of December 2029 falls after midnight.
+        ("2029-12-21" if d == "2029-12-20" else d): kind
+        for d, kind in known.items()
+    }
+    whole = found["2025-09-07"]
+    assert whole.local_type == "total" and 1.33 < whole.magnitude < 1.39
+
+
 @pytest.mark.parametrize("year", [1900, 1999, 2029, 2100])
 def test_every_year_the_screen_can_ask_for(year):
     for place in ({}, {"latitude": 64.15, "longitude": -21.94, "timezone_name": "Atlantic/Reykjavik"}):
@@ -270,3 +291,11 @@ def test_mantras_reach_the_pdf_in_the_readers_script():
     for f in _year(2027).values():
         assert not any("\u0900" <= c <= "\u0963" for c in mantra_text(f.shloka, "bn"))
         assert not any(0x900 <= ord(c) <= 0x9FF for c in mantra_text(f.shloka, "en")), f.shloka
+
+
+def test_the_websites_kp_name_is_the_kp_ayanamsa():
+    def signs(name: str) -> list[str]:
+        year = calculate_festivals_for_year(2027, ayanamsa=name)
+        return [f.id + f.date for f in year] + [str(f.nakshatra_index) for f in year]
+
+    assert signs("kp") == signs("krishnamurti")
