@@ -2229,7 +2229,7 @@ async def generate_dasha_pdf_endpoint(
     payload: _KPPdfRequest,
     user: OptionalUser = None,
 ) -> Response:
-    from app.services.report_store.kp_dasha_pdf import generate_dasha_pdf
+    from app.services.report_store.dasha_pdf import generate_dasha_pdf
     from app.services.report_store.pdf_helpers import pdf_response
 
     if payload.request is not None:

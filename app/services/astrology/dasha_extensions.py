@@ -13,13 +13,14 @@ Reuses existing canonical modules without duplicating formulas:
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from app.services.astrology.ephemeris import swe
 from app.services.astrology.gochar import SIGNS_BN as SIGN_BN
 from app.services.astrology.gochar import SIGNS_EN as SIGN_EN
 from app.services.astrology.gochar import SIGNS_HI as SIGN_HI
+from app.services.astrology.gochar import house_name
 from app.services.astrology.jaimini import chara_dasha, compute_jaimini_chara_karakas
 from app.services.astrology.lal_kitab_engine import (
     MAX_TABLE_AGE,
@@ -36,6 +37,7 @@ from app.services.astrology.siddh_sutras import (
     evaluate_kundli_siddh_sutras,
     evaluate_lagna_gochar_overlays,
 )
+from app.services.astrology.tajika import solar_return_jd
 from app.services.astrology.vedic_advanced_charts import (
     calculate_ashtottari_dasha,
     calculate_kalachakra_dasha,
@@ -277,6 +279,7 @@ _RETRO_KARMA_BNN: dict[str, tuple[str, str, str]] = {
 
 _AYANAMSA_SWE_MAP: dict[str, int] = {
     "krishnamurti": swe.SIDM_KRISHNAMURTI,
+    "kp_new": swe.SIDM_KRISHNAMURTI,
     "lahiri": swe.SIDM_LAHIRI,
     "bv_raman": swe.SIDM_RAMAN,
     "yukteshwar": swe.SIDM_YUKTESHWAR,
@@ -299,9 +302,28 @@ def _sign_name(sign_num_1_to_12: int, lang: str) -> str:
     return {"bn": SIGN_BN[idx], "hi": SIGN_HI[idx]}.get(lang, SIGN_EN[idx])
 
 
+def _in_house_hi(house: int) -> str:
+    """ "दूसरे भाव में": the ordinal bends before "में"."""
+    words = ("", "पहले", "दूसरे", "तीसरे", "चौथे", "पाँचवें", "छठे", "सातवें", "आठवें", "नौवें", "दसवें", "ग्यारहवें", "बारहवें")
+    return f"{words[house]} भाव में"
+
+
+def _varsha_pravesh(natal_sun: float, year: int, birth: datetime, ayanamsa: str) -> datetime:
+    """The moment the sidereal Sun comes back to its birth degree in `year`, on the birth place's clock."""
+    try:
+        swe.set_sid_mode(_AYANAMSA_SWE_MAP.get(ayanamsa, swe.SIDM_LAHIRI))
+        jd = solar_return_jd(natal_sun, year, birth.month, birth.day)
+    finally:
+        swe.set_sid_mode(swe.SIDM_LAHIRI)
+    y, m, d, hours = swe.revjul(jd, swe.GREG_CAL)
+    moment = datetime(y, m, d, tzinfo=UTC) + timedelta(hours=hours)
+    return moment.astimezone(birth.tzinfo)
+
+
 def _live_transit_positions(eval_dt: datetime, ayanamsa: str) -> dict[str, dict[str, Any]]:
     """Compute sidereal transit sign numbers at `eval_dt` cleanly via thread-safe `ephemeris.swe`."""
     out: dict[str, dict[str, Any]] = {}
+    eval_dt = eval_dt.astimezone(UTC)
     jd = swe.julday(
         eval_dt.year,
         eval_dt.month,
@@ -410,16 +432,16 @@ def _kp_dba_activation(kp_res: Any, running: Any, lang: str) -> dict[str, Any]:
     rp_verdict = (
         _pick(
             lang,
-            f"Ruling Planets Confirm Timing ({', '.join(rp_matched_local)} present in active RP).",
-            f"রুলিং প্ল্যানেটস দ্বারা সময় অনুমোদিত ({', '.join(rp_matched_local)} সক্রিয় RP তালিকায় আছে)।",
-            f"रूलिंग प्लैनेट्स द्वारा समय पुष्ट ({', '.join(rp_matched_local)} सक्रिय RP में हैं)।",
+            f"The ruling planets confirm this timing: {', '.join(rp_matched_local)} is among them.",
+            f"শাসক গ্রহরা এই সময়কে সমর্থন করছে: তাদের মধ্যে {', '.join(rp_matched_local)} আছে।",
+            f"शासक ग्रह इस समय की पुष्टि करते हैं: उनमें {', '.join(rp_matched_local)} शामिल है।",
         )
         if rp_matched_local
         else _pick(
             lang,
-            "Active DBA lords diverge from current Ruling Planets — verify Pratyantar or Horary timing.",
-            "চলমান DBA ও বর্তমান রুলিং প্ল্যানেটস ভিন্ন — সূক্ষ্ম বা হোরারি সময় মিলিয়ে নিন।",
-            "सक्रिय DBA और रूलिंग प्लैनेट्स भिन्न हैं — सूक्ष्म या होरारी समय से पुष्टि करें।",
+            "The running dasha lords are not among the ruling planets, so look for exact timing in a later Pratyantardasha.",
+            "চলমান দশাপতিরা শাসক গ্রহদের মধ্যে নেই, তাই সঠিক সময় পরের কোনো প্রত্যন্তর্দশায় মিলিয়ে দেখুন।",
+            "चल रहे दशा स्वामी शासक ग्रहों में नहीं हैं, इसलिए सटीक समय आगे की किसी प्रत्यंतर्दशा में देखें।",
         )
     )
 
@@ -467,16 +489,16 @@ def _kp_dba_activation(kp_res: Any, running: Any, lang: str) -> dict[str, Any]:
     retro_note = (
         _pick(
             lang,
-            f"KP Retrograde Note: {', '.join(retro_flags)} in retrograde/retro-star influence may postpone exact culmination until direct transit or next PD.",
-            f"KP বক্রী সতর্কতা: চলমান DBA চক্রে {', '.join(retro_flags)} বক্রী বা বক্রী-নক্ষত্রে থাকায় ফলাফল সামান্য বিলম্বে পূর্ণতা পেতে পারে।",
-            f"KP वक्री संकेत: {', '.join(retro_flags)} के वक्री या वक्री नक्षत्र प्रभाव से परिणाम कुछ विलंब से पूर्ण हो सकते हैं।",
+            f"{', '.join(retro_flags)} is retrograde, or in the star of a retrograde planet, so results may come a little late.",
+            f"{', '.join(retro_flags)} বক্রী বা বক্রী গ্রহের নক্ষত্রে থাকায় ফল কিছুটা দেরিতে আসতে পারে।",
+            f"{', '.join(retro_flags)} के वक्री होने या वक्री ग्रह के नक्षत्र में होने से परिणाम कुछ विलंब से मिल सकते हैं।",
         )
         if retro_flags
         else _pick(
             lang,
-            "All three active DBA lords operate free of retrograde stalling — clear execution momentum.",
-            "সক্রিয় MD, AD ও PD তিন স্তরেই বক্রী বাধা না থাকায় কর্মফলের গতি স্পষ্ট ও মসৃণ।",
-            "सक्रिय MD, AD व PD तीनों स्तर वक्री अवरोध से मुक्त हैं — परिणाम गतिशील रहेंगे।",
+            "None of the three running dasha lords is held back by retrogression, so results move steadily.",
+            "মহাদশা, অন্তর্দশা ও প্রত্যন্তর্দশা তিনটির অধিপতিই বক্রী বাধা থেকে মুক্ত, তাই ফলের গতি স্পষ্ট ও মসৃণ।",
+            "महादशा, अंतर्दशा व प्रत्यंतर्दशा तीनों के स्वामी वक्री अवरोध से मुक्त हैं, इसलिए परिणाम गतिशील रहेंगे।",
         )
     )
 
@@ -544,9 +566,9 @@ def _medical_organ_watch(
         reasons.append(
             _pick(
                 lang,
-                f"Placed in sensitive Medical House {house_num}",
-                f"সংবেদনশীল {house_num}ম মেডিকেল ভাবে অবস্থিত",
-                f"संवेदनशील {house_num}वें चिकित्सा भाव में स्थित",
+                f"Placed in the {house_name(house_num, 'en')}, a sensitive one for health",
+                f"স্বাস্থ্যের পক্ষে সংবেদনশীল {house_name(house_num, 'bn')}ে আছে",
+                f"स्वास्थ्य हेतु संवेदनशील {_in_house_hi(house_num)} है",
             )
         )
     if enemy_hits:
@@ -563,7 +585,7 @@ def _medical_organ_watch(
         reasons.append(
             _pick(
                 lang,
-                "Saturn conjunction prolongs recovery (Medical Astro Rule #7)",
+                "Saturn's company can make recovery slow, so keep up regular care",
                 "শনির সাথে যুতির ফলে রোগ দীর্ঘস্থায়ী হতে পারে — নিয়মিত যত্ন নিন",
                 "शनि युति के कारण रोग लंबा चल सकता है — नियमित उपचार रखें",
             )
@@ -610,8 +632,10 @@ def build_dasha_canon_bundle(
 
     for p in kp_res.planets or []:
         lons[p.name] = float(p.longitude)
-        h_num = int(getattr(p, "bhav_house", 1))
         s_num = int(p.sign_index) + 1
+        # Sign by sign from the Lagna, as the Kundli and Lal Kitab pages count them; the KP
+        # part above keeps its own cuspal houses.
+        h_num = ((int(p.sign_index) - asc_sign_index) % 12) + 1
         if p.name != "Asc":
             houses_map[p.name.lower()] = h_num
             p_info_map[p.name] = {"house_num": h_num, "sign_num": s_num}
@@ -731,23 +755,35 @@ def build_dasha_canon_bundle(
         ash_antars = (ash_cur_md or {}).get("antardashas", [])
         ash_cur_ad = next((a for a in ash_antars if a.get("is_current")), ash_antars[0] if ash_antars else None)
         rahu_house = houses_map.get("rahu", 1)
-        ash_applies = rahu_house != 1
+        lagna_lord_house = houses_map.get(SIGN_LORDS[asc_sign_index % 12].lower(), 1)
+        rahu_from_lord = ((rahu_house - lagna_lord_house) % 12) + 1
+        # BPHS: Rahu outside the Lagna and in a kendra or trikona from the Lagna lord.
+        ash_applies = rahu_house != 1 and rahu_from_lord in (1, 4, 5, 7, 9, 10)
+        rahu_at = house_name(rahu_house, lang)
+        from_lord = house_name(rahu_from_lord, lang)
         ash_res = {
             "balance_planet": raw_ash.get("balance_planet") or "",
             "balance_text": raw_ash.get("balance_text") or "",
+            "applies": ash_applies,
             "applicability": (
                 _pick(
                     lang,
-                    f"BPHS Eligible: Rahu is in House {rahu_house} (outside 1st house).",
-                    f"পরাশরী মতে প্রযোজ্য: রাহু লগ্নের বাইরে {rahu_house}ম ভাবে অবস্থান করছে।",
-                    f"पाराशरी नियम अनुसार उपयुक्त: राहु लग्न के बाहर {rahu_house}वें भाव में है।",
+                    f"It applies to you: Rahu is in the {rahu_at}, outside the Lagna, and in the {from_lord} from the Lagna lord.",
+                    f"আপনার ক্ষেত্রে প্রযোজ্য: রাহু লগ্নের বাইরে {rahu_at}ে এবং লগ্নপতি থেকে {from_lord}ে আছে।",
+                    f"आपके लिए उपयुक्त: राहु लग्न से बाहर {_in_house_hi(rahu_house)} और लग्नेश से {_in_house_hi(rahu_from_lord)} है।",
                 )
                 if ash_applies
                 else _pick(
                     lang,
-                    "Reference Only: Rahu sits in 1st house; compare alongside Vimshottari.",
-                    "তুলনামূলক পাঠ: রাহু ১ম ভাবে থাকায় বিংশোত্তরী ও অষ্টোত্তরী মিলিয়ে দেখুন।",
-                    "संदर्भ हेतु: राहु लग्न में होने से विंशोत्तरी व अष्टोत्तरी दोनों देखें।",
+                    "For comparison only: Rahu is in the Lagna, so read this beside Vimshottari."
+                    if rahu_house == 1
+                    else f"For comparison only: Rahu is in the {from_lord} from the Lagna lord, not in a kendra or trikona, so Vimshottari comes first.",
+                    "শুধু তুলনার জন্য: রাহু লগ্নে থাকায় এটি বিংশোত্তরীর সঙ্গে মিলিয়ে দেখুন।"
+                    if rahu_house == 1
+                    else f"শুধু তুলনার জন্য: রাহু লগ্নপতি থেকে {from_lord}ে আছে, কেন্দ্র বা ত্রিকোণে নয়, তাই বিংশোত্তরীই প্রধান।",
+                    "केवल तुलना हेतु: राहु लग्न में होने से इसे विंशोत्तरी के साथ मिलाकर देखें।"
+                    if rahu_house == 1
+                    else f"केवल तुलना हेतु: राहु लग्नेश से {_in_house_hi(rahu_from_lord)} है, केंद्र या त्रिकोण में नहीं, इसलिए विंशोत्तरी ही मुख्य है।",
                 )
             ),
             "current_md": (ash_cur_md or {}).get("lord_local") or (ash_cur_md or {}).get("lord") or raw_ash.get("balance_planet") or "",
@@ -761,13 +797,22 @@ def build_dasha_canon_bundle(
     # 5. Mudda Dasha (Current solar birthday -> next birthday)
     mudda_res: dict[str, Any] = {}
     try:
-        completed_yrs = max(0, int(age_years))
-        v_start = birth_dt + timedelta(days=completed_yrs * 365.2425)
-        v_end = birth_dt + timedelta(days=(completed_yrs + 1) * 365.2425)
+        ay = getattr(payload, "ayanamsa", "krishnamurti") or "krishnamurti"
+        natal_sun = lons["Sun"]
+        year = eval_dt.year + 1
+        v_start = _varsha_pravesh(natal_sun, year, birth_dt, ay)
+        while v_start > eval_dt and year > birth_dt.year:
+            year -= 1
+            v_start = _varsha_pravesh(natal_sun, year, birth_dt, ay)
+        completed_yrs = max(0, year - birth_dt.year)
+        v_end = _varsha_pravesh(natal_sun, year + 1, birth_dt, ay)
         m_rows = mudda_dasha(moon_lon, completed_yrs, v_start, v_end)
         active_m = lord_at(m_rows, eval_dt) or (m_rows[0]["lord"] if m_rows else "Sun")
         mudda_res = {
             "varsha_year": completed_yrs + 1,
+            "year_start": v_start.strftime("%d-%m-%Y"),
+            "year_start_time": v_start.strftime("%H:%M"),
+            "year_end": v_end.strftime("%d-%m-%Y"),
             "current_lord": _pl(active_m, lang),
             "periods": [
                 {

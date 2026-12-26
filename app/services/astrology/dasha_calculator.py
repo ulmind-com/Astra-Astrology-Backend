@@ -17,8 +17,9 @@ Provides:
 8. Interactive Life Timeline Bar segments from birth to 100+ years
 """
 
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta, timezone, tzinfo
 from typing import Any
+from zoneinfo import ZoneInfo
 from loguru import logger
 
 from app.schemas.astrology import (
@@ -34,6 +35,8 @@ from app.schemas.astrology import (
     YoginiPeriodItem,
 )
 from app.services.astrology.dasha_extensions import build_dasha_canon_bundle
+from app.services.astrology.dasha_insights_i18n import dasha_insight
+from app.services.astrology.gochar import house_name
 from app.services.astrology.kp_calculator import (
     DASHA_INSIGHTS,
     DASHA_LORDS_ORDER,
@@ -43,6 +46,7 @@ from app.services.astrology.kp_calculator import (
     TOTAL_DASHA_YEARS,
     calculate_kp,
 )
+from app.services.astrology.timezone_resolver import resolve as resolve_timezone
 
 # NASA JPL ephemeris for real-time transit calculation
 try:
@@ -300,7 +304,7 @@ CHIDRA_DASHA_ALERTS = {
     ): "Final phase of Moon Mahadasha. Transitioning to Mars Mahadasha. Emotional assertiveness, property matters, and vitality surges.",
     (
         "Mars",
-        "Rahu",
+        "Moon",
     ): "Final phase of Mars Mahadasha. Moving into 18-year Rahu Mahadasha. Volatile energy, sudden travel, and career disruption. Extreme care advised.",
     (
         "Rahu",
@@ -341,7 +345,7 @@ CHIDRA_DASHA_ALERTS_LOCALIZED = {
         ): "চন্দ্র মহাদশার শেষ অন্তর্দশা। এরপরে মঙ্গল মহাদশা শুরু হবে। মানসিক সিদ্ধান্ত গ্রহণে দৃঢ়তা, ভূমি-সম্পত্তি সংক্রান্ত বিষয় ও শারীরিক তেজ বৃদ্ধি।",
         (
             "Mars",
-            "Rahu",
+            "Moon",
         ): "মঙ্গল মহাদশার সমাপনী ছিদ্র দশা। সামনে ১৮ বছরের রাহু মহাদশা। অস্থির মানসিক শক্তি, আকস্মিক স্থানান্তর ও সতর্কতার সাথে সিদ্ধান্ত নেওয়া প্রয়োজন।",
         (
             "Rahu",
@@ -379,7 +383,7 @@ CHIDRA_DASHA_ALERTS_LOCALIZED = {
         ): "चंद्र महादशा की अंतिम अंतर्दशा। मंगल महादशा की तैयारी। मानसिक दृढ़ता, संपत्ति से जुड़े कार्य एवं ऊर्जा में वृद्धि।",
         (
             "Mars",
-            "Rahu",
+            "Moon",
         ): "मंगल महादशा का समापन छिद्र दशा। आगामी 18 वर्षीय राहु महादशा। अस्थिर ऊर्जा एवं यात्राएं; अत्यंत सावधानी बरतने की सलाह।",
         (
             "Rahu",
@@ -411,11 +415,12 @@ def _format_date(dt: datetime) -> str:
 
 def _format_ymd(years_float: float) -> tuple[int, int, int, str]:
     """Converts fractional years into normalized (Y, M, D, label) with day/month carry."""
+    # Counted in days of a 365.25-day year, so that 20 years is "20 Y 0 M 0 D" and not 5 days more.
     total_days = max(0, int(round(years_float * 365.25)))
-    years = total_days // 365
-    rem_days = total_days % 365
-    months = int(rem_days // 30.4375)
-    days = int(round(rem_days - months * 30.4375))
+    years = int((total_days + 0.5) // 365.25)
+    rem_days = max(0.0, total_days - years * 365.25)
+    months = int((rem_days + 0.5) // 30.4375)
+    days = max(0, int(round(rem_days - months * 30.4375)))
     if days >= 30:
         days -= 30
         months += 1
@@ -467,6 +472,10 @@ def _loc_func_nature(func_nature: str, language: str) -> str:
             "Functional Malefic": "কার্যকরী অশুভ গ্রহ",
             "Exalted Friend": "তুঙ্গী মিত্র",
             "Neutral Benefic": "নিরপেক্ষ শুভ",
+            "Neutral Malefic": "নিরপেক্ষ, কিছুটা অশুভ",
+            "Neutral / Malefic": "নিরপেক্ষ, কিছুটা অশুভ",
+            "Neutral / Mokshakaraka": "নিরপেক্ষ ও মোক্ষকারক",
+            "Maraka & Kendradhipati": "মারক ও কেন্দ্রাধিপতি",
             "Neutral": "নিরপেক্ষ",
         }
         return bn_map.get(head, head)
@@ -484,6 +493,10 @@ def _loc_func_nature(func_nature: str, language: str) -> str:
             "Functional Malefic": "कारक अशुभ ग्रह",
             "Exalted Friend": "उच्च मित्र",
             "Neutral Benefic": "तटस्थ शुभ",
+            "Neutral Malefic": "तटस्थ, कुछ अशुभ",
+            "Neutral / Malefic": "तटस्थ, कुछ अशुभ",
+            "Neutral / Mokshakaraka": "तटस्थ एवं मोक्षकारक",
+            "Maraka & Kendradhipati": "मारक एवं केंद्राधिपति",
             "Neutral": "तटस्थ",
         }
         return hi_map.get(head, head)
@@ -526,12 +539,67 @@ def _loc_planet(lord: str, language: str) -> str:
     return lord
 
 
+_YOGINI_LOCAL = {
+    "Mangala": ("মঙ্গলা", "मंगला"),
+    "Pingala": ("পিঙ্গলা", "पिंगला"),
+    "Dhanya": ("ধান্যা", "धान्या"),
+    "Bhramari": ("ভ্রামরী", "भ्रामरी"),
+    "Bhadrika": ("ভদ্রিকা", "भद्रिका"),
+    "Ulka": ("উল্কা", "उल्का"),
+    "Siddha": ("সিদ্ধা", "सिद्धा"),
+    "Sankata": ("সঙ্কটা", "संकटा"),
+}
+_BN_DIGITS = str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯")
+
+
+def _loc_yogini(name: str, language: str) -> str:
+    row = _YOGINI_LOCAL.get(name)
+    return row[0 if language == "bn" else 1] if row and language in ("bn", "hi") else name
+
+
+def _num(value: int, language: str) -> str:
+    return str(value).translate(_BN_DIGITS) if language == "bn" else str(value)
+
+
+def _of(lord: str, language: str) -> str:
+    """A planet's possessive: "শনির", "শুক্রের", "शनि के", "Saturn's"."""
+    name = _loc_planet(lord, language)
+    if language == "bn":
+        return name + ("র" if name[-1] in "ািীুূেৈোৌ" else "ের")
+    return f"{name} के" if language == "hi" else f"{name}'s"
+
+
+def _loc_sade_sati(phase: str, language: str) -> str:
+    """The Sade Sati phase in the reader's words; the stored code itself stays English."""
+    words = {
+        "None": ("not running", "চলছে না", "नहीं चल रही"),
+        "Rising Phase (12th House)": ("rising phase", "আরোহণ পর্যায়", "आरंभिक चरण"),
+        "Peak Phase (1st House - Janma Shani)": ("peak phase", "চূড়া পর্যায়", "शिखर चरण"),
+        "Setting Phase (2nd House)": ("setting phase", "অবতরণ পর্যায়", "अंतिम चरण"),
+        "Kantaka Shani (4th House)": ("Kantaka Shani", "কণ্টক শনি", "कंटक शनि"),
+        "Ashtama Shani (8th House)": ("Ashtama Shani", "অষ্টম শনি", "अष्टम शनि"),
+    }.get(phase)
+    return words[{"bn": 1, "hi": 2}.get(language, 0)] if words else phase
+
+
 def _calculate_uncompressed_vimshottari(
     birth_dt: datetime,
     moon_lon: float,
     current_dt: datetime,
+    local_tz: tzinfo = UTC,
 ) -> tuple[str, list[KPDashaPeriod], CurrentRunningDashaInfo]:
-    """Calculates authentic, uncompressed Vimshottari Dasha with theoretical pre-natal inception."""
+    """Calculates authentic, uncompressed Vimshottari Dasha with theoretical pre-natal inception.
+
+    The periods are worked out in UTC; `local_tz` is the clock their dates and
+    times are written on, which for a reader is that of the birth place.
+    """
+
+    def _day(moment: datetime) -> str:
+        return _format_date(moment.astimezone(local_tz))
+
+    def _clock(moment: datetime) -> str:
+        return moment.astimezone(local_tz).strftime("%H:%M")
+
     nak_span = 360.0 / 27.0
     nak_idx = int(moon_lon / nak_span) % 27
     offset_in_nak = moon_lon % nak_span
@@ -560,13 +628,18 @@ def _calculate_uncompressed_vimshottari(
 
     active_md_span: tuple[datetime, datetime] | None = None
     active_ad_span: tuple[datetime, datetime] | None = None
+    # Exact start and end of every running level, for a countdown to the second.
+    exact: dict[str, tuple[datetime, datetime]] = {}
 
     running_sookshma_list: list[KPDashaPeriod] = []
     running_pran_list: list[KPDashaPeriod] = []
 
     md_start = theoretical_first_md_start
 
-    for i in range(9):
+    # Nine Mahadashas are at most 120 years; a longer life goes on into the next cycle.
+    for i in range(18):
+        if i >= 9 and md_start > current_dt:
+            break
         current_md_lord = DASHA_LORDS_ORDER[(start_idx + i) % 9]
         md_years = DASHA_YEARS[current_md_lord]
         md_full_days = md_years * 365.25
@@ -574,7 +647,7 @@ def _calculate_uncompressed_vimshottari(
 
         is_first_md = i == 0
         display_md_start = birth_dt if is_first_md else md_start
-        is_md_current = display_md_start <= current_dt <= md_end
+        is_md_current = display_md_start <= current_dt < md_end
 
         md_duration_str = balance_str if is_first_md else f"{md_years} Years"
 
@@ -593,7 +666,7 @@ def _calculate_uncompressed_vimshottari(
                 continue
 
             display_ad_start = birth_dt if (is_first_md and ad_start < birth_dt) else ad_start
-            is_ad_current = display_ad_start <= current_dt <= ad_end
+            is_ad_current = display_ad_start <= current_dt < ad_end
 
             ad_eff_years = ((ad_end - display_ad_start).total_seconds() / 86400.0) / 365.25
             ad_y, ad_m, ad_d, _ = _format_ymd(ad_eff_years)
@@ -616,7 +689,7 @@ def _calculate_uncompressed_vimshottari(
                 display_pad_start = (
                     birth_dt if (is_first_md and pad_start < birth_dt) else pad_start
                 )
-                is_pad_current = display_pad_start <= current_dt <= pad_end
+                is_pad_current = display_pad_start <= current_dt < pad_end
 
                 pad_eff_days = (pad_end - display_pad_start).total_seconds() / 86400.0
                 pad_m = int(pad_eff_days // 30.4375)
@@ -629,18 +702,19 @@ def _calculate_uncompressed_vimshottari(
                 pad_period = KPDashaPeriod(
                     lord=pad_lord,
                     level=3,
-                    start_date=_format_date(display_pad_start),
-                    end_date=_format_date(pad_end),
+                    start_date=_day(display_pad_start),
+                    end_date=_day(pad_end),
                     duration=pad_duration_str,
                     is_current=is_pad_current,
-                    start_time=display_pad_start.strftime("%H:%M"),
-                    end_time=pad_end.strftime("%H:%M"),
+                    start_time=_clock(display_pad_start),
+                    end_time=_clock(pad_end),
                     sub_periods=[],
                 )
                 pratyantardashas.append(pad_period)
 
                 if is_pad_current:
                     active_pd_period = pad_period
+                    exact["pd"] = (display_pad_start, pad_end)
 
                     # Generate Sookshma Dashas (Level 4) starting from theoretical pad_start
                     sookshma_start_idx = DASHA_LORDS_ORDER.index(pad_lord)
@@ -656,7 +730,7 @@ def _calculate_uncompressed_vimshottari(
                             continue
 
                         display_sd_start = birth_dt if (is_first_md and sookshma_start < birth_dt) else sookshma_start
-                        is_sd_current = display_sd_start <= current_dt <= sd_end
+                        is_sd_current = display_sd_start <= current_dt < sd_end
 
                         sd_eff_days = (sd_end - display_sd_start).total_seconds() / 86400.0
                         sd_hours = int(round(sd_eff_days * 24.0))
@@ -676,18 +750,18 @@ def _calculate_uncompressed_vimshottari(
                                 continue
 
                             display_pr_start = birth_dt if (is_first_md and pran_start < birth_dt) else pran_start
-                            is_pr_current = display_pr_start <= current_dt <= pr_end
+                            is_pr_current = display_pr_start <= current_dt < pr_end
 
                             pr_eff_mins = int(round(((pr_end - display_pr_start).total_seconds()) / 60.0))
                             pr_period = KPDashaPeriod(
                                 lord=pr_lord,
                                 level=5,
-                                start_date=_format_date(display_pr_start),
-                                end_date=_format_date(pr_end),
+                                start_date=_day(display_pr_start),
+                                end_date=_day(pr_end),
                                 duration=f"{pr_eff_mins // 60} H {pr_eff_mins % 60} M",
                                 is_current=is_pr_current,
-                                start_time=display_pr_start.strftime("%H:%M"),
-                                end_time=pr_end.strftime("%H:%M"),
+                                start_time=_clock(display_pr_start),
+                                end_time=_clock(pr_end),
                                 sub_periods=[],
                             )
                             sd_prans.append(pr_period)
@@ -695,26 +769,28 @@ def _calculate_uncompressed_vimshottari(
                                 running_pran_list.append(pr_period)
                                 if is_pr_current:
                                     active_pran_period = pr_period
+                                    exact["pran"] = (display_pr_start, pr_end)
 
                             pran_start = pr_end
 
                         sd_period = KPDashaPeriod(
                             lord=sd_lord,
                             level=4,
-                            start_date=_format_date(display_sd_start),
-                            end_date=_format_date(sd_end),
+                            start_date=_day(display_sd_start),
+                            end_date=_day(sd_end),
                             duration=f"{sd_hours // 24} D {sd_hours % 24} H"
                             if sd_hours >= 24
                             else f"{sd_hours} Hours",
                             is_current=is_sd_current,
-                            start_time=display_sd_start.strftime("%H:%M"),
-                            end_time=sd_end.strftime("%H:%M"),
+                            start_time=_clock(display_sd_start),
+                            end_time=_clock(sd_end),
                             sub_periods=sd_prans,
                         )
                         running_sookshma_list.append(sd_period)
 
                         if is_sd_current:
                             active_sd_period = sd_period
+                            exact["sd"] = (display_sd_start, sd_end)
 
                         sookshma_start = sd_end
 
@@ -723,12 +799,12 @@ def _calculate_uncompressed_vimshottari(
             ad_period = KPDashaPeriod(
                 lord=ad_lord,
                 level=2,
-                start_date=_format_date(display_ad_start),
-                end_date=_format_date(ad_end),
+                start_date=_day(display_ad_start),
+                end_date=_day(ad_end),
                 duration=ad_duration_str,
                 is_current=is_ad_current,
-                start_time=display_ad_start.strftime("%H:%M"),
-                end_time=ad_end.strftime("%H:%M"),
+                start_time=_clock(display_ad_start),
+                end_time=_clock(ad_end),
                 insight=DASHA_INSIGHTS.get(ad_lord),
                 sub_periods=pratyantardashas,
             )
@@ -737,18 +813,19 @@ def _calculate_uncompressed_vimshottari(
             if is_ad_current:
                 active_ad_period = ad_period
                 active_ad_span = (display_ad_start, ad_end)
+                exact["ad"] = active_ad_span
 
             ad_start = ad_end
 
         md_period = KPDashaPeriod(
             lord=current_md_lord,
             level=1,
-            start_date=_format_date(display_md_start),
-            end_date=_format_date(md_end),
+            start_date=_day(display_md_start),
+            end_date=_day(md_end),
             duration=md_duration_str,
             is_current=is_md_current,
-            start_time=display_md_start.strftime("%H:%M"),
-            end_time=md_end.strftime("%H:%M"),
+            start_time=_clock(display_md_start),
+            end_time=_clock(md_end),
             insight=DASHA_INSIGHTS.get(current_md_lord),
             sub_periods=antardashas,
         )
@@ -757,6 +834,7 @@ def _calculate_uncompressed_vimshottari(
         if is_md_current:
             active_md_period = md_period
             active_md_span = (display_md_start, md_end)
+            exact["md"] = active_md_span
 
         md_start = md_end
 
@@ -823,6 +901,11 @@ def _calculate_uncompressed_vimshottari(
         percentage_completed_md=pct_md,
         sookshma_periods=running_sookshma_list,
         pran_periods=running_pran_list,
+        **{
+            f"{level}_{edge}_at": moment.isoformat(timespec="seconds")
+            for level, span in exact.items()
+            for edge, moment in zip(("start", "end"), span, strict=True)
+        },
     )
 
     return balance_str, dashas_result, running_info
@@ -847,6 +930,9 @@ def running_vimshottari(
     return running
 
 
+SANDHI_DAYS = 180
+
+
 def _calculate_dasha_sandhi_and_chidra(
     running_info: CurrentRunningDashaInfo,
     dashas: list[KPDashaPeriod],
@@ -854,125 +940,108 @@ def _calculate_dasha_sandhi_and_chidra(
     language: str = "en",
 ) -> DashaSandhiChidraInfo:
     """Detects Chidra Dasha (final Antardasha) and Dasha Sandhi transition boundaries."""
-    current_md_lord = running_info.mahadasha
-    current_ad_lord = running_info.antardasha
+    md, ad = running_info.mahadasha, running_info.antardasha
+    md_idx = next((i for i, row in enumerate(dashas) if row.is_current), None)
+    if md_idx is None:
+        return DashaSandhiChidraInfo(current_md_lord=md)
+    curr_md = dashas[md_idx]
+    next_md = DASHA_LORDS_ORDER[(DASHA_LORDS_ORDER.index(md) + 1) % 9]
+    prev_md = DASHA_LORDS_ORDER[(DASHA_LORDS_ORDER.index(md) - 1) % 9]
 
-    # Find the current MD in dashas list
-    md_idx = -1
-    for idx, md in enumerate(dashas):
-        if md.lord == current_md_lord:
-            md_idx = idx
-            break
+    def say(en: str, bn: str, hi: str) -> str:
+        return {"bn": bn, "hi": hi}.get(language, en)
 
-    is_chidra = False
-    chidra_msg = ""
-    next_md_lord = ""
-    transition_date_str = ""
-    days_to_trans = 0
-    is_sandhi = False
-    sandhi_msg = ""
+    now_l, next_l, prev_l = (_loc_planet(p, language) for p in (md, next_md, prev_md))
+    ad_l = _loc_planet(ad, language)
     severity = "none"
+    chidra_msg = sandhi_msg = sandhi_phase = ""
     precautions: list[str] = []
     remedies: list[str] = []
 
-    if md_idx >= 0 and md_idx < len(dashas):
-        curr_md = dashas[md_idx]
-        transition_date_str = curr_md.end_date
-        next_md_lord = dashas[(md_idx + 1) % len(dashas)].lord
-
-        # Is current AD the last AD in this MD?
-        if curr_md.sub_periods and curr_md.sub_periods[-1].lord == current_ad_lord:
-            is_chidra = True
-            severity = "warning"
-            chidra_key = (current_md_lord, current_ad_lord)
-            alerts_dict = CHIDRA_DASHA_ALERTS_LOCALIZED.get(language, CHIDRA_DASHA_ALERTS)
-            default_fallback = {
-                "bn": f"আপনি বর্তমানে ছিদ্র দশার ({current_md_lord}-{current_ad_lord}) মধ্য দিয়ে যাচ্ছেন, যা {current_md_lord} মহাদশার অন্তিম অধ্যায়। {next_md_lord}-এ রূপান্তরের প্রস্তুতি নিন।",
-                "hi": f"आप वर्तमान में छिद्र दशा ({current_md_lord}-{current_ad_lord}) से गुजर रहे हैं, जो {current_md_lord} महादशा का अंतिम चरण है। {next_md_lord} में संक्रमण की तैयारी करें।",
-                "en": f"You are undergoing Chidra Dasha ({current_md_lord}-{current_ad_lord}), the closing chapter of {current_md_lord} Mahadasha. Prepare for transition to {next_md_lord}.",
-            }.get(
-                language,
-                f"You are undergoing Chidra Dasha ({current_md_lord}-{current_ad_lord}), the closing chapter of {current_md_lord} Mahadasha. Prepare for transition to {next_md_lord}.",
+    # The last Antardasha of the Mahadasha
+    is_chidra = bool(curr_md.sub_periods) and curr_md.sub_periods[-1].lord == ad
+    if is_chidra:
+        severity = "warning"
+        alerts = CHIDRA_DASHA_ALERTS_LOCALIZED.get(language, CHIDRA_DASHA_ALERTS)
+        chidra_msg = alerts.get((md, ad)) or say(
+            f"This is the Chidra Dasha ({md}-{ad}), the closing chapter of the {md} Mahadasha. Prepare for {next_md}.",
+            f"এখন ছিদ্র দশা ({now_l}-{ad_l}) চলছে, {now_l} মহাদশার শেষ অধ্যায়। {next_l} মহাদশার প্রস্তুতি নিন।",
+            f"अभी छिद्र दशा ({now_l}-{ad_l}) चल रही है, {now_l} महादशा का अंतिम चरण। {next_l} महादशा की तैयारी करें।",
+        )
+        precautions += [
+            say(
+                "Avoid signing major irrevocable contracts without double-checking.",
+                "অভিজ্ঞদের পরামর্শ ব্যতীত কোনো বড় ও স্থায়ী চুক্তিতে স্বাক্ষর করা পরিহার করুন।",
+                "उचित परामर्श के बिना किसी बड़े एवं स्थायी अनुबंध पर हस्ताक्षर करने से बचें।",
+            ),
+            say(
+                "Postpone high-risk speculations or emotional real estate transactions.",
+                "উচ্চ ঝুঁকিপূর্ণ ফটকা কারবার বা আবেগতাড়িত আর্থিক লেনদেন পিছিয়ে দিন।",
+                "जोखिम भरे सट्टा निवेश अथवा जल्दबाजी में वित्तीय निर्णयों को टालें।",
+            ),
+            say(
+                "Take care of your health and peace of mind while the ruling planet changes.",
+                "গ্রহ-শাসক বদলের এই সময়ে স্বাস্থ্য ও মানসিক শান্তির বিশেষ যত্ন নিন।",
+                "ग्रह-स्वामी के परिवर्तन के इस समय स्वास्थ्य एवं मानसिक शांति का ध्यान रखें।",
+            ),
+        ]
+        remedies.append(
+            say(
+                f"Chant the Gayatri Mantra daily to ease the passage from {md} to {next_md}.",
+                f"{now_l} থেকে {next_l} মহাদশায় যাওয়ার সময়টি সহজ করতে প্রতিদিন গায়ত্রী মন্ত্র জপ করুন।",
+                f"{now_l} से {next_l} महादशा में प्रवेश को सहज बनाने हेतु प्रतिदिन गायत्री मंत्र का जप करें।",
             )
-            chidra_msg = alerts_dict.get(chidra_key, default_fallback)
+        )
 
-            if language == "bn":
-                precautions.append("অভিজ্ঞদের পরামর্শ ব্যতীত কোনো বড় ও স্থায়ী চুক্তিতে স্বাক্ষর করা পরিহার করুন।")
-                precautions.append("উচ্চ ঝুঁকিপূর্ণ ফটকা কারবার বা আবেগতাড়িত আর্থিক লেনদেন পিছিয়ে দিন।")
-                precautions.append(
-                    "মহাজাগতিক শক্তি পরিবর্তনের এই সময়ে স্বাস্থ্য ও মানসিক শান্তির বিশেষ যত্ন নিন।"
-                )
-                remedies.append(
-                    f"{current_md_lord} ও {next_md_lord}-এর রূপান্তরকালীন শক্তি ভারসাম্যের জন্য প্রতিদিন গায়ত্রী মন্ত্র জপ করুন।"
-                )
-            elif language == "hi":
-                precautions.append("उचित परामर्श के बिना किसी बड़े एवं स्थायी अनुबंध पर हस्ताक्षर करने से बचें।")
-                precautions.append("जोखिम भरे सट्टा निवेश अथवा जल्दबाजी में वित्तीय निर्णयों को टालें।")
-                precautions.append("ग्रहों के कंपन परिवर्तन के इस समय स्वास्थ्य एवं मानसिक शांति का ध्यान रखें।")
-                remedies.append(
-                    f"{current_md_lord} एवं {next_md_lord} के ऊर्जा संतुलन हेतु प्रतिदिन गायत्री मंत्र का जप करें।"
-                )
-            else:
-                precautions.append(
-                    "Avoid signing major irrevocable contracts without double-checking."
-                )
-                precautions.append(
-                    "Postpone high-risk speculations or emotional real estate transactions."
-                )
-                precautions.append(
-                    "Practice mindfulness and health checkups as planetary vibrations shift."
-                )
-                remedies.append(
-                    f"Chant Gayatri Mantra daily to balance the planetary exchange between {current_md_lord} and {next_md_lord}."
-                )
-
-        # Check Dasha Sandhi: within 180 days before or after MD transition (full timestamp precision)
-        try:
-            if getattr(curr_md, "end_time", ""):
-                trans_dt = datetime.strptime(f"{curr_md.end_date} {curr_md.end_time}", "%d-%m-%Y %H:%M").replace(tzinfo=UTC)
-            else:
-                trans_dt = datetime.strptime(curr_md.end_date, "%d-%m-%Y").replace(tzinfo=UTC)
-            days_to_trans = int(round((trans_dt - current_dt).total_seconds() / 86400.0))
-            if 0 <= days_to_trans <= 180:
-                is_sandhi = True
-                severity = "critical" if days_to_trans <= 60 else "warning"
-                if language == "bn":
-                    sandhi_msg = f"সক্রিয় দশা সন্ধি: {next_md_lord} মহাদশা শুরু হতে আর মাত্র {days_to_trans} দিন বাকি। রূপান্তরের মিশ্র প্রভাব তীব্র।"
-                    precautions.append(
-                        f"{current_md_lord} থেকে {next_md_lord}-এ আসন্ন বড় পরিবর্তন। মানসিক ধৈর্য বজায় রাখুন।"
-                    )
-                elif language == "hi":
-                    sandhi_msg = f"सक्रिय दशा संधि: {next_md_lord} महादशा प्रारंभ होने में केवल {days_to_trans} दिन शेष हैं। ऊर्जा का संक्रमण तीव्र है।"
-                    precautions.append(
-                        f"{current_md_lord} से {next_md_lord} में आगामी बड़ा परिवर्तन। मानसिक संतुलन बनाए रखें।"
-                    )
-                else:
-                    sandhi_msg = f"Active Dasha Sandhi: Only {days_to_trans} days remain until entering {next_md_lord} Mahadasha. Overlapping energies are strong."
-                    precautions.append(
-                        f"Upcoming major shift from {current_md_lord} to {next_md_lord}. Maintain psychological composure."
-                    )
-            elif -180 <= days_to_trans < 0:
-                is_sandhi = True
-                days_since = abs(days_to_trans)
-                severity = "warning"
-                if language == "bn":
-                    sandhi_msg = f"নবীন দশা সন্ধি: {days_since} দিন পূর্বে {current_md_lord} মহাদশা শুরু হয়েছে। নতুন শাসক গ্রহের প্রভাব স্থিতিশীল হচ্ছে।"
-                elif language == "hi":
-                    sandhi_msg = f"नवीन दशा संधि: {days_since} दिन पूर्व {current_md_lord} महादशा प्रारंभ हुई है। नए ग्रह का प्रभाव स्थिर हो रहा है।"
-                else:
-                    sandhi_msg = f"Fresh Dasha Sandhi: Entered {current_md_lord} Mahadasha {days_since} days ago. The new planetary ruler is settling."
-        except Exception:
-            pass
+    # Within 180 days before the change to come, or after the one that was
+    starts, ends = datetime.fromisoformat(running_info.md_start_at), datetime.fromisoformat(running_info.md_end_at)
+    days_left = max(0, int(round((ends - current_dt).total_seconds() / 86400.0)))
+    days_since = max(0, int(round((current_dt - starts).total_seconds() / 86400.0)))
+    if days_left <= SANDHI_DAYS:
+        sandhi_phase = "approaching"
+        severity = "critical" if days_left <= 60 else "warning"
+        d = _num(days_left, language)
+        sandhi_msg = say(
+            f"Active Dasha Sandhi: {d} days remain until the {next_md} Mahadasha begins. The influence of both planets is felt together.",
+            f"সক্রিয় দশা সন্ধি: {next_l} মহাদশা শুরু হতে আর {d} দিন বাকি। এখন দুই গ্রহের প্রভাব একসঙ্গে মিশে থাকে।",
+            f"सक्रिय दशा संधि: {next_l} महादशा प्रारंभ होने में {d} दिन शेष हैं। अभी दोनों ग्रहों का प्रभाव एक साथ रहता है।",
+        )
+        precautions.append(
+            say(
+                f"A major change from {md} to {next_md} is near. Stay patient and composed.",
+                f"{now_l} থেকে {next_l} মহাদশায় বড় পরিবর্তন আসন্ন। মানসিক ধৈর্য বজায় রাখুন।",
+                f"{now_l} से {next_l} महादशा में बड़ा परिवर्तन निकट है। मानसिक संतुलन बनाए रखें।",
+            )
+        )
+    elif md_idx > 0 and days_since <= SANDHI_DAYS:
+        # The Mahadasha running at birth was not entered from another one.
+        sandhi_phase = "fresh"
+        severity = "warning"
+        d = _num(days_since, language)
+        sandhi_msg = say(
+            f"Fresh Dasha Sandhi: the {md} Mahadasha began {d} days ago, after {prev_md}. The new ruling planet is still settling.",
+            f"নবীন দশা সন্ধি: {prev_l} মহাদশার পর {d} দিন আগে {now_l} মহাদশা শুরু হয়েছে। নতুন শাসক গ্রহের প্রভাব এখনও স্থিতিশীল হচ্ছে।",
+            f"नवीन दशा संधि: {prev_l} महादशा के बाद {d} दिन पहले {now_l} महादशा प्रारंभ हुई है। नए ग्रह का प्रभाव अभी स्थिर हो रहा है।",
+        )
+        precautions.append(
+            say(
+                f"The change from {prev_md} to {md} is recent. Give new decisions a little time.",
+                f"{prev_l} থেকে {now_l} মহাদশায় পরিবর্তন সদ্য হয়েছে। নতুন সিদ্ধান্তে একটু সময় নিন।",
+                f"{prev_l} से {now_l} महादशा में परिवर्तन अभी हुआ है। नए निर्णयों को थोड़ा समय दें।",
+            )
+        )
 
     return DashaSandhiChidraInfo(
         is_in_chidra_dasha=is_chidra,
-        is_in_dasha_sandhi=is_sandhi,
+        is_in_dasha_sandhi=bool(sandhi_phase),
+        sandhi_phase=sandhi_phase,
         chidra_message=chidra_msg,
         sandhi_message=sandhi_msg,
-        current_md_lord=current_md_lord,
-        next_md_lord=next_md_lord,
-        transition_date=transition_date_str,
-        days_to_transition=days_to_trans,
+        current_md_lord=md,
+        next_md_lord=next_md,
+        transition_date=curr_md.end_date,
+        days_to_transition=days_left,
+        days_since_transition=days_since if md_idx > 0 else None,
         alert_severity=severity,
         precautions=precautions,
         remedial_measures=remedies,
@@ -986,6 +1055,49 @@ def _get_rashi_name(idx: int, language: str = "en") -> str:
     elif language == "hi":
         return r.get("name_hi") or r.get("name_en") or "मेष"
     return r.get("name_en") or r.get("name") or "Aries"
+
+
+def _in_house_hi(house: int) -> str:
+    """ "दूसरे भाव में": the ordinal bends before "में"."""
+    words = ("", "पहले", "दूसरे", "तीसरे", "चौथे", "पाँचवें", "छठे", "सातवें", "आठवें", "नौवें", "दसवें", "ग्यारहवें", "बारहवें")
+    return f"{words[house]} भाव में"
+
+
+def _join_houses(houses: list[int], language: str) -> str:
+    """ "4th and 11th house", "৪র্থ ও ১১শ ভাব" or "चौथे व ग्यारहवें भाव"."""
+    if language == "hi":
+        names = [_in_house_hi(h).split(" ", 1)[0] for h in houses]
+        return " व ".join(names) + " भाव" if names else ""
+    names = [house_name(h, language).rsplit(" ", 1)[0] for h in houses]
+    if not names:
+        return ""
+    if language == "bn":
+        return " ও ".join(names) + " ভাব"
+    return " and ".join(names) + (" houses" if len(names) > 1 else " house")
+
+
+def _gem_reasons(func_nature: str, owned: list[int], placed: int, dignity: str, language: str) -> str:
+    """Why this planet's gemstone needs advice first, or "" when it is a clear friend of the Lagna.
+
+    A gemstone strengthens whatever its planet does, so it suits only a functional
+    benefic that is neither fallen nor in a difficult house.
+    """
+    at = {"bn": 1, "hi": 2}.get(language, 0)
+    rules = _join_houses(owned, language)
+    found: list[tuple[str, str, str]] = []
+    if "Maraka" in func_nature:
+        found.append((f"it is a maraka, ruling the {rules}", f"এটি {rules}ের অধিপতি হিসেবে মারক", f"यह {rules} का स्वामी होकर मारक है"))
+    elif "Badhaka" in func_nature:
+        found.append((f"it is a badhaka, ruling the {rules}", f"এটি {rules}ের অধিপতি হিসেবে বাধক", f"यह {rules} का स्वामी होकर बाधक है"))
+    elif "Malefic" in func_nature:
+        found.append(("it is a functional malefic for your Lagna", "এটি আপনার লগ্নের জন্য কার্যকরী অশুভ গ্রহ", "यह आपके लग्न हेतु अशुभ ग्रह है"))
+    elif "Benefic" not in func_nature and "Yogakaraka" not in func_nature:
+        found.append(("it is neutral for your Lagna", "এটি আপনার লগ্নের জন্য নিরপেক্ষ", "यह आपके लग्न हेतु तटस्थ है"))
+    if placed in (6, 8, 12):
+        found.append((f"it sits in the {house_name(placed, 'en')}", f"এটি {house_name(placed, 'bn')}ে আছে", f"यह {_in_house_hi(placed)} है"))
+    if dignity == "Debilitated":
+        found.append(("it is debilitated", "এটি নীচস্থ", "यह नीच राशि में है"))
+    return {"bn": " এবং ", "hi": " और "}.get(language, " and ").join(row[at] for row in found)
 
 
 def _calculate_personalized_dasha_phala(
@@ -1010,8 +1122,9 @@ def _calculate_personalized_dasha_phala(
         func_nature = functional_map.get(lord, "Neutral")
         p_obj = planet_locs.get(lord)
 
-        house_placed = getattr(p_obj, "bhav_house", 1) if p_obj else 1
-        sign_idx = getattr(p_obj, "sign_index", 0) if p_obj else 0
+        sign_idx = getattr(p_obj, "sign_index", asc_sign_index) if p_obj else asc_sign_index
+        # Counted sign by sign from the Lagna, as lordship is and as the chart is drawn.
+        house_placed = ((sign_idx - asc_sign_index) % 12) + 1
         sign_name = _get_rashi_name(sign_idx, language)
         is_retro = getattr(p_obj, "is_retrograde", False) if p_obj else False
 
@@ -1058,11 +1171,17 @@ def _calculate_personalized_dasha_phala(
             h for h in range(1, 13) if RASHIS_DATA[(asc_sign_index + h - 1) % 12]["lord"] == lord
         ]
 
+        place = house_name(house_placed, language)
+        owned = _join_houses(houses_owned, language)
+        nature_l = _loc_func_nature(func_nature, language)
+        role = nature_l.split(" (", 1)[0] if language == "en" else nature_l
+        gem_reasons = _gem_reasons(func_nature, houses_owned, house_placed, dignity, language)
+
         if language == "bn":
             career_text = (
-                f"ভাব {house_placed}-এ ({sign_name}) শুভ অবস্থান থাকায় কর্মজীবনে উল্লেখযোগ্য প্রসার, পদমর্যাদা বৃদ্ধি ও স্বীকৃতি অর্জিত হবে।"
+                f"{place}ে ({sign_name}) থাকায় কর্মজীবনে উল্লেখযোগ্য প্রসার, পদমর্যাদা বৃদ্ধি ও স্বীকৃতি অর্জিত হবে।"
                 if score >= 60
-                else f"ভাব {house_placed}-এ অবস্থানের কারণে কর্মক্ষেত্রে শৃঙ্খলা ও ধৈর্য বজায় রাখা প্রয়োজন; বিরোধ এড়িয়ে চলুন।"
+                else f"{place}ে অবস্থানের কারণে কর্মক্ষেত্রে শৃঙ্খলা ও ধৈর্য বজায় রাখা প্রয়োজন; বিরোধ এড়িয়ে চলুন।"
             )
             wealth_text = (
                 "সুশৃঙ্খল উপার্জন, সম্পদ বৃদ্ধি ও সময়োপযোগী লাভজনক বিনিয়োগের মাধ্যমে আর্থিক স্থিতি দৃঢ় থাকবে।"
@@ -1079,20 +1198,22 @@ def _calculate_personalized_dasha_phala(
                 if score >= 55
                 else "হজম বা স্নায়ুতন্ত্রের সংবেদনশীলতা দেখা দিতে পারে; পরিমিত আহার ও পর্যাপ্ত বিশ্রাম প্রয়োজন।"
             )
-            lord_local = _loc_planet(lord, "bn")
-            if "Maraka" in func_nature or house_placed in [6, 8, 12] or dignity == "Debilitated":
-                gemstone_warn = f"সতর্কতা: বিশেষজ্ঞ জ্যোতিষীর পরামর্শ ব্যতীত {lord_local}-এর রত্ন ধারণ করবেন না, কারণ এটি {asc_name} লগ্নের সংবেদনশীল ভাবের কারক।"
-            else:
-                gemstone_warn = (
-                    f"এই গ্রহের অন্তর্দশায় {lord_local}-এর অনুকূল রত্ন বা ধাতু ধারণ শুভ শক্তি বৃদ্ধি করতে সহায়ক।"
-                )
-            remedy_text = f"নিয়মিত {lord_local}-এর বীজ মন্ত্র জপ করুন এবং এর নির্ধারিত দিনে দান-ধ্যান সম্পন্ন করুন।"
-            overall_impact_text = f"{sign_name} রাশিতে {house_placed}ম ভাবের অধিপতিত্ব। {_loc_func_nature(func_nature, 'bn')} রূপে নিজস্ব কর্মফল প্রদান করছে।"
+            gemstone_warn = (
+                f"সতর্কতা: জ্যোতিষীর পরামর্শ ছাড়া {_of(lord, 'bn')} রত্ন ধারণ করবেন না, কারণ {gem_reasons}।"
+                if gem_reasons
+                else f"{_of(lord, 'bn')} দশা-অন্তর্দশায় এর রত্ন বা ধাতু ধারণ আপনার লগ্নের পক্ষে সহায়ক।"
+            )
+            remedy_text = f"নিয়মিত {_of(lord, 'bn')} বীজ মন্ত্র জপ করুন এবং এর নির্ধারিত দিনে দান-ধ্যান সম্পন্ন করুন।"
+            overall_impact_text = (
+                f"{_loc_planet(lord, 'bn')} {place}ে, {sign_name} রাশিতে আছে"
+                + (f" এবং {owned}ের অধিপতি" if owned else "")
+                + f"। আপনার লগ্নের জন্য ভূমিকা: {role}।"
+            )
         elif language == "hi":
             career_text = (
-                f"भाव {house_placed} ({sign_name}) में अनुकूल स्थिति से कार्यक्षेत्र में प्रतिष्ठा, पदोन्नति एवं प्रयासों की मान्यता प्राप्त होगी।"
+                f"{_in_house_hi(house_placed)} ({sign_name}) अनुकूल स्थिति से कार्यक्षेत्र में प्रतिष्ठा, पदोन्नति एवं प्रयासों की मान्यता प्राप्त होगी।"
                 if score >= 60
-                else f"भाव {house_placed} में स्थिति के कारण कार्यक्षेत्र में संयम बरतें; वरिष्ठों के साथ वाद-विवाद से बचें।"
+                else f"{_in_house_hi(house_placed)} स्थिति के कारण कार्यक्षेत्र में संयम बरतें; वरिष्ठों के साथ वाद-विवाद से बचें।"
             )
             wealth_text = (
                 "संरचित आय, संपत्ति में वृद्धि एवं बुद्धिमत्तापूर्ण निवेश से वित्तीय स्थिति सुदृढ़ रहेगी।"
@@ -1110,17 +1231,22 @@ def _calculate_personalized_dasha_phala(
                 else "पाचन तंत्र अथवा मौसमी संवेदनशीलता का ध्यान रखें; संतुलित आहार एवं नियमित दिनचर्या आवश्यक है।"
             )
             lord_local = _loc_planet(lord, "hi")
-            if "Maraka" in func_nature or house_placed in [6, 8, 12] or dignity == "Debilitated":
-                gemstone_warn = f"सावधानी: ज्योतिषी के परामर्श के बिना {lord_local} का रत्न धारण न करें, क्योंकि यह {asc_name} लग्न हेतु संवेदनशील भाव का स्वामी है।"
-            else:
-                gemstone_warn = f"{lord_local} के रत्न का उपयोग इसकी अंतर्दशा में ऊर्जा संवर्धन हेतु शुभ माना जाता है।"
+            gemstone_warn = (
+                f"सावधानी: ज्योतिषी के परामर्श के बिना {lord_local} का रत्न धारण न करें, क्योंकि {gem_reasons}।"
+                if gem_reasons
+                else f"{lord_local} की दशा-अंतर्दशा में इसका रत्न धारण करना आपके लग्न हेतु सहायक है।"
+            )
             remedy_text = f"प्रतिदिन {lord_local} के बीज मंत्र का जप करें एवं इसके संबंधित वार को दान करें।"
-            overall_impact_text = f"{sign_name} राशि के {house_placed}वें भाव में स्थित होकर {_loc_func_nature(func_nature, 'hi')} के रूप में कर्मफल प्रदान कर रहा है।"
+            overall_impact_text = (
+                f"{lord_local} {_in_house_hi(house_placed)}, {sign_name} राशि में है"
+                + (f" और {owned} का स्वामी है" if owned else "")
+                + f"। आपके लग्न हेतु भूमिका: {role}।"
+            )
         else:
             career_text = (
-                f"As {func_nature} placed in House {house_placed} ({sign_name}), career brings notable expansion, authority, and recognized efforts."
+                f"Placed in the {place} ({sign_name}), career brings notable expansion, authority, and recognized efforts."
                 if score >= 60
-                else f"Placed in House {house_placed}, career demands disciplined patience, avoiding sudden job leaps or conflicts with superiors."
+                else f"Placed in the {place}, career demands disciplined patience, avoiding sudden job leaps or conflicts with superiors."
             )
             wealth_text = (
                 f"Financial stability is bolstered through structured earnings, assets, and timely investment growth."
@@ -1137,18 +1263,23 @@ def _calculate_personalized_dasha_phala(
                 if score >= 55
                 else "Energy fluctuations or vulnerability in digestion/nervous system; maintain adequate sleep and balanced diet."
             )
-            if "Maraka" in func_nature or house_placed in [6, 8, 12] or dignity == "Debilitated":
-                gemstone_warn = f"CAUTION: Do NOT wear gemstones of {lord} without an astrologer's prescription, as it rules sensitive/maraka houses for {asc_name} Lagna."
-            else:
-                gemstone_warn = f"Gemstone amplification for {lord} is supportive and auspicious during its sub-periods."
+            gemstone_warn = (
+                f"Caution: do not wear the gemstone of {lord} without an astrologer's advice, because {gem_reasons}."
+                if gem_reasons
+                else f"The gemstone of {lord} is supportive for your Lagna during its periods."
+            )
             remedy_text = f"Regular chanting of {lord}'s mantra and charitable donation on its designated weekday."
-            overall_impact_text = f"Governing House {house_placed} in {sign_name}. {func_nature} delivering focused karmic results."
+            overall_impact_text = (
+                f"{lord} is in the {place}, in {sign_name}"
+                + (f", and rules the {owned}" if owned else "")
+                + f". Its role for your Lagna: {role}."
+            )
 
         phala_list.append(
             PersonalizedDashaPhalaItem(
                 planet=lord,
                 lagna=asc_name,
-                functional_nature=_loc_func_nature(func_nature, language),
+                functional_nature=nature_l,
                 houses_owned=houses_owned,
                 house_placed=house_placed,
                 sign_placed=sign_name,
@@ -1173,6 +1304,7 @@ def _calculate_yogini_dasha(
     moon_lon: float,
     current_dt: datetime,
     language: str = "en",
+    local_tz: tzinfo = UTC,
 ) -> YoginiDashaSystem:
     """Calculates the 36-year Yogini Dasha cycle with 8 Yoginis and Antar-Yoginis."""
     nak_span = 360.0 / 27.0
@@ -1219,7 +1351,7 @@ def _calculate_yogini_dasha(
             is_first_period = cycle == 0 and idx == 0
             display_start = birth_dt if is_first_period else y_start
 
-            is_curr = display_start <= current_dt <= y_end
+            is_curr = display_start <= current_dt < y_end
             if is_curr:
                 current_yogini = y_name
                 current_cycle_num = cycle + 1
@@ -1241,14 +1373,14 @@ def _calculate_yogini_dasha(
                     sub_start = sub_end
                     continue
 
-                is_sub_curr = display_sub_start <= current_dt <= sub_end
+                is_sub_curr = display_sub_start <= current_dt < sub_end
                 if is_sub_curr:
                     current_sub_yogini = sub_name
 
                 if language == "bn":
-                    sub_sig = f"{y_name}-এর অধীনে {sub_name}-এর উপ-যোগিনী পর্যায়।"
+                    sub_sig = f"{_loc_yogini(y_name, 'bn')} দশার অধীনে {_loc_yogini(sub_name, 'bn')} অন্তর্দশা।"
                 elif language == "hi":
-                    sub_sig = f"{y_name} के अंतर्गत {sub_name} की उप-योगिनी अवधि।"
+                    sub_sig = f"{_loc_yogini(y_name, 'hi')} दशा के अंतर्गत {_loc_yogini(sub_name, 'hi')} अंतर्दशा।"
                 else:
                     sub_sig = f"Sub-period of {sub_name} under {y_name}."
 
@@ -1257,8 +1389,8 @@ def _calculate_yogini_dasha(
                         name=sub_name,
                         ruler_planet=YOGINI_RULERS[sub_name],
                         duration_years=sub_years,
-                        start_date=_format_date(display_sub_start),
-                        end_date=_format_date(sub_end),
+                        start_date=_format_date(display_sub_start.astimezone(local_tz)),
+                        end_date=_format_date(sub_end.astimezone(local_tz)),
                         is_current=is_sub_curr,
                         nature=YOGINI_NATURES[sub_name],
                         significance=sub_sig,
@@ -1268,9 +1400,9 @@ def _calculate_yogini_dasha(
                 sub_start = sub_end
 
             if language == "bn":
-                major_sig = f"{y_name} ({YOGINI_RULERS[y_name]}) - {_loc_yogini_nature(YOGINI_NATURES[y_name], 'bn')} প্রভাব।"
+                major_sig = f"{_loc_yogini(y_name, 'bn')} ({_loc_planet(YOGINI_RULERS[y_name], 'bn')}) - {_loc_yogini_nature(YOGINI_NATURES[y_name], 'bn')} প্রভাব।"
             elif language == "hi":
-                major_sig = f"{y_name} ({YOGINI_RULERS[y_name]}) - {_loc_yogini_nature(YOGINI_NATURES[y_name], 'hi')} प्रभाव।"
+                major_sig = f"{_loc_yogini(y_name, 'hi')} ({_loc_planet(YOGINI_RULERS[y_name], 'hi')}) - {_loc_yogini_nature(YOGINI_NATURES[y_name], 'hi')} प्रभाव।"
             else:
                 major_sig = (
                     f"{y_name} ({YOGINI_RULERS[y_name]}) - {YOGINI_NATURES[y_name]} vibration."
@@ -1281,8 +1413,8 @@ def _calculate_yogini_dasha(
                     name=y_name,
                     ruler_planet=YOGINI_RULERS[y_name],
                     duration_years=y_years,
-                    start_date=_format_date(display_start),
-                    end_date=_format_date(y_end),
+                    start_date=_format_date(display_start.astimezone(local_tz)),
+                    end_date=_format_date(y_end.astimezone(local_tz)),
                     is_current=is_curr,
                     nature=YOGINI_NATURES[y_name],
                     significance=major_sig,
@@ -1291,17 +1423,19 @@ def _calculate_yogini_dasha(
             )
             y_start = y_end
 
+    ruler = YOGINI_RULERS[current_yogini]
+    nature = YOGINI_NATURES[current_yogini]
     if language == "bn":
         verdict = (
-            f"বর্তমানে {current_cycle_num} নম্বর চক্রে {current_yogini} যোগিনী (রুলার: {YOGINI_RULERS.get(current_yogini, '')}) "
-            f"এবং {current_sub_yogini} উপ-যোগিনী চলমান। "
-            f"সামগ্রিক প্রভাব {_loc_yogini_nature(YOGINI_NATURES.get(current_yogini, 'Neutral'), 'bn')}।"
+            f"এখন {_num(current_cycle_num, 'bn')} নম্বর চক্রে {_loc_yogini(current_yogini, 'bn')} যোগিনী দশা "
+            f"(অধিপতি {_loc_planet(ruler, 'bn')}) এবং তার মধ্যে {_loc_yogini(current_sub_yogini, 'bn')} অন্তর্দশা চলছে। "
+            f"সামগ্রিক প্রভাব: {_loc_yogini_nature(nature, 'bn')}।"
         )
     elif language == "hi":
         verdict = (
-            f"वर्तमान में चक्र {current_cycle_num} में {current_yogini} योगिनी (स्वामी: {YOGINI_RULERS.get(current_yogini, '')}) "
-            f"एवं {current_sub_yogini} उप-योगिनी सक्रिय है। "
-            f"प्रभाव {_loc_yogini_nature(YOGINI_NATURES.get(current_yogini, 'Neutral'), 'hi')} है।"
+            f"अभी चक्र {current_cycle_num} में {_loc_yogini(current_yogini, 'hi')} योगिनी दशा "
+            f"(स्वामी {_loc_planet(ruler, 'hi')}) और उसमें {_loc_yogini(current_sub_yogini, 'hi')} अंतर्दशा चल रही है। "
+            f"समग्र प्रभाव: {_loc_yogini_nature(nature, 'hi')}।"
         )
     else:
         verdict = (
@@ -1484,23 +1618,25 @@ def _calculate_dasha_transit_synergy(
     md_sign_name = _get_rashi_name(md_transit_sign_idx, language)
     ad_sign_name = _get_rashi_name(ad_transit_sign_idx, language)
 
+    phase_l = _loc_sade_sati(sade_sati_phase, language)
+    md_at, ad_at = house_name(md_house_from_moon, language), house_name(ad_house_from_moon, language)
     if language == "bn":
         verdict = (
-            f"মহাদশা লর্ড {md_lord} {md_sign_name} রাশিতে গোচর করছেন (চন্দ্র থেকে {md_house_from_moon}ম ভাব - {_loc_transit_nature(md_nature, 'bn')})। "
-            f"অন্তর্দশা লর্ড {ad_lord} {ad_sign_name} রাশিতে অবস্থান করছেন (চন্দ্র থেকে {ad_house_from_moon}ম ভাব - {_loc_transit_nature(ad_nature, 'bn')})। "
-            f"শনির সাড়ে সাতি স্থিতি: {sade_sati_phase}। সার্বিক মহাজাগতিক সমন্বয় {syn_score}% অনুকূল।"
+            f"মহাদশাপতি {_loc_planet(md_lord, 'bn')} এখন {md_sign_name} রাশিতে (চন্দ্র থেকে {md_at} - {_loc_transit_nature(md_nature, 'bn')})। "
+            f"অন্তর্দশাপতি {_loc_planet(ad_lord, 'bn')} {ad_sign_name} রাশিতে (চন্দ্র থেকে {ad_at} - {_loc_transit_nature(ad_nature, 'bn')})। "
+            f"শনির সাড়ে সাতি: {phase_l}। সব মিলিয়ে দশা ও গোচর {_num(syn_score, 'bn')}% অনুকূল।"
         )
     elif language == "hi":
         verdict = (
-            f"महादशा स्वामी {md_lord} {md_sign_name} राशि में गोचरस्थ हैं (चंद्र से {md_house_from_moon}वां भाव - {_loc_transit_nature(md_nature, 'hi')})। "
-            f"अंतर्दशा स्वामी {ad_lord} {ad_sign_name} राशि में हैं (चंद्र से {ad_house_from_moon}वां भाव - {_loc_transit_nature(ad_nature, 'hi')})। "
-            f"शनि गोचर: {sade_sati_phase}। समग्र ग्रहीय समन्वय {syn_score}% अनुकूल है।"
+            f"महादशा स्वामी {_loc_planet(md_lord, 'hi')} अभी {md_sign_name} राशि में है (चंद्र से {md_at} - {_loc_transit_nature(md_nature, 'hi')})। "
+            f"अंतर्दशा स्वामी {_loc_planet(ad_lord, 'hi')} {ad_sign_name} राशि में है (चंद्र से {ad_at} - {_loc_transit_nature(ad_nature, 'hi')})। "
+            f"शनि की साढ़े साती: {phase_l}। कुल मिलाकर दशा व गोचर {syn_score}% अनुकूल हैं।"
         )
     else:
         verdict = (
-            f"MD Lord {md_lord} is transiting in {md_sign_name} (House {md_house_from_moon} from Moon - {md_nature}). "
-            f"AD Lord {ad_lord} is transiting in {ad_sign_name} (House {ad_house_from_moon} from Moon - {ad_nature}). "
-            f"Saturn Transit: {sade_sati_phase}. Overall planetary synergy is {syn_score}% aligned."
+            f"The Mahadasha lord {md_lord} is now in {md_sign_name} ({md_at} from the Moon - {md_nature}). "
+            f"The Antardasha lord {ad_lord} is in {ad_sign_name} ({ad_at} from the Moon - {ad_nature}). "
+            f"Saturn's Sade Sati: {phase_l}. Overall, dasha and transit are {syn_score}% in your favour."
         )
 
     return DashaTransitSynergy(
@@ -1646,6 +1782,26 @@ def calculate_advanced_dasha(payload: KPCalculateRequest) -> KPCalculateResponse
     if current_dt < birth_dt:
         current_dt = birth_dt
 
+    # Every date and time is written on the birth place's own clock.
+    zone_name = resolve_timezone(
+        year=payload.year,
+        month=payload.month,
+        day=payload.day,
+        hour=hour_24,
+        minute=payload.minute or 0,
+        second=payload.second or 0,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
+        zone_name=getattr(payload, "timezone_name", None),
+        fallback_offset_hours=payload.timezone,
+    ).zone_name
+    local_tz: tzinfo = timezone(timedelta(hours=tz_off))
+    if zone_name:
+        try:
+            local_tz = ZoneInfo(zone_name)
+        except (KeyError, ValueError, OSError):
+            logger.warning("No clock for zone {}; using the birth offset", zone_name)
+
     # Locate natal Moon longitude and Ascendant sign
     moon_lon = 0.0
     for p in res.planets:
@@ -1668,11 +1824,19 @@ def calculate_advanced_dasha(payload: KPCalculateRequest) -> KPCalculateResponse
         birth_dt=birth_dt,
         moon_lon=moon_lon,
         current_dt=current_dt,
+        local_tz=local_tz,
     )
     if res.panchang is not None:
         res.panchang.balance_dasha = balance_str
+    for md in uncompressed_dashas:
+        md.insight = dasha_insight(md.lord, lang)
+        # An Antardasha's lord has a Mahadasha of its own in this list, with the same reading.
+        for ad in md.sub_periods:
+            ad.insight = None
     res.dashas = uncompressed_dashas
     res.current_running_dasha = running_info
+    res.evaluated_at = current_dt.isoformat(timespec="seconds")
+    res.timezone_name = zone_name
 
     # 3. Dasha Sandhi & Chidra Alert Detector
     res.dasha_sandhi_chidra = _calculate_dasha_sandhi_and_chidra(
@@ -1697,6 +1861,7 @@ def calculate_advanced_dasha(payload: KPCalculateRequest) -> KPCalculateResponse
         moon_lon=moon_lon,
         current_dt=current_dt,
         language=lang,
+        local_tz=local_tz,
     )
 
     # 6. Live Dasha-Transit Synergy & Sade Sati (respecting payload.ayanamsa)
@@ -1720,8 +1885,8 @@ def calculate_advanced_dasha(payload: KPCalculateRequest) -> KPCalculateResponse
     # 8. Multi-Canon Extensions (KP DBA, Chara, Kalachakra, Ashtottari, Mudda, Lal Kitab 35yr, Numerology, BNN/Medical/Siddh)
     res.dasha_extensions = build_dasha_canon_bundle(
         kp_res=res,
-        birth_dt=birth_dt,
-        eval_dt=current_dt,
+        birth_dt=birth_dt.astimezone(local_tz),
+        eval_dt=current_dt.astimezone(local_tz),
         moon_lon=moon_lon,
         asc_sign_index=asc_sign_index,
         payload=payload,

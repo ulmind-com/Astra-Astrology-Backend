@@ -973,6 +973,17 @@ class CurrentRunningDashaInfo(BaseModel):
     remaining_days_md: int = 0
     percentage_completed_ad: float = 0.0
     percentage_completed_md: float = 0.0
+    # The same edges as exact UTC instants (ISO 8601), for a countdown.
+    md_start_at: str = ""
+    md_end_at: str = ""
+    ad_start_at: str = ""
+    ad_end_at: str = ""
+    pd_start_at: str = ""
+    pd_end_at: str = ""
+    sd_start_at: str = ""
+    sd_end_at: str = ""
+    pran_start_at: str = ""
+    pran_end_at: str = ""
     sookshma_periods: list[KPDashaPeriod] = Field(default_factory=list)
     pran_periods: list[KPDashaPeriod] = Field(default_factory=list)
 
@@ -980,12 +991,14 @@ class CurrentRunningDashaInfo(BaseModel):
 class DashaSandhiChidraInfo(BaseModel):
     is_in_chidra_dasha: bool = False
     is_in_dasha_sandhi: bool = False
+    sandhi_phase: str = ""  # "approaching", "fresh" or "" when in no sandhi
     chidra_message: str = ""
     sandhi_message: str = ""
     current_md_lord: str = ""
     next_md_lord: str = ""
     transition_date: str = ""
     days_to_transition: int = 0
+    days_since_transition: int | None = None  # None for the Mahadasha running at birth
     alert_severity: str = "none"  # "none", "warning", "critical"
     precautions: list[str] = Field(default_factory=list)
     remedial_measures: list[str] = Field(default_factory=list)
@@ -1136,6 +1149,8 @@ class KPCalculateResponse(BaseModel):
     kp_extensions: dict[str, Any] = Field(default_factory=dict)
 
     # Advanced Dasha Capabilities
+    evaluated_at: str | None = None  # the moment the running periods are read at, UTC
+    timezone_name: str | None = None  # the clock the dasha dates and times are written on
     current_running_dasha: CurrentRunningDashaInfo | None = None
     dasha_sandhi_chidra: DashaSandhiChidraInfo | None = None
     personalized_dasha_phala: list[PersonalizedDashaPhalaItem] = Field(default_factory=list)

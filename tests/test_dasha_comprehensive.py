@@ -1,8 +1,15 @@
 """Comprehensive test suite for Advanced Dasha Calculator."""
 
+import re
+from datetime import datetime, timedelta
+from itertools import pairwise
+
+import pymupdf
 import pytest
+
 from app.schemas.astrology import KPCalculateRequest
 from app.services.astrology.dasha_calculator import calculate_advanced_dasha
+from app.services.report_store.dasha_pdf import generate_dasha_pdf, span_text
 
 
 def test_dasha_calculation_comprehensive():
@@ -314,3 +321,122 @@ def test_dasha_newborn_birth_pd_sookshma_alignment():
 
 
 
+
+
+def _birth(**changes) -> KPCalculateRequest:
+    base = {
+        "name": "Test Person",
+        "gender": "female",
+        "day": 14,
+        "month": 5,
+        "year": 1998,
+        "hour": 10,
+        "minute": 30,
+        "second": 0,
+        "period": "AM",
+        "place": "Kolkata, India",
+        "latitude": 22.5726,
+        "longitude": 88.3639,
+        "timezone": 5.5,
+        "ayanamsa": "lahiri",
+        "language": "en",
+        "target_date": "2026-12-26",
+    }
+    return KPCalculateRequest(**{**base, **changes})
+
+
+def test_periods_are_on_the_birth_places_clock():
+    """The first period starts at the birth time itself, not at that moment in UTC."""
+    india = calculate_advanced_dasha(_birth())
+    assert (india.dashas[0].start_date, india.dashas[0].start_time) == ("14-05-1998", "10:30")
+    assert india.timezone_name == "Asia/Kolkata"
+
+    york = calculate_advanced_dasha(
+        _birth(place="New York, USA", latitude=40.7128, longitude=-74.006, timezone=-4.0)
+    )
+    assert (york.dashas[0].start_date, york.dashas[0].start_time) == ("14-05-1998", "10:30")
+
+
+def test_running_instants_nest_and_hold_the_moment():
+    running = calculate_advanced_dasha(_birth()).current_running_dasha
+    spans = [
+        (getattr(running, f"{k}_start_at"), getattr(running, f"{k}_end_at"))
+        for k in ("md", "ad", "pd", "sd", "pran")
+    ]
+    parsed = [(datetime.fromisoformat(a), datetime.fromisoformat(b)) for a, b in spans]
+    for (outer_a, outer_b), (inner_a, inner_b) in pairwise(parsed):
+        assert outer_a <= inner_a < inner_b <= outer_b + timedelta(seconds=1)
+
+
+def test_sandhi_tells_a_fresh_change_from_a_coming_one():
+    start = datetime.strptime(calculate_advanced_dasha(_birth()).dashas[3].start_date, "%d-%m-%Y")
+    fresh = calculate_advanced_dasha(
+        _birth(target_date=(start + timedelta(days=30)).strftime("%Y-%m-%d"))
+    ).dasha_sandhi_chidra
+    assert fresh.sandhi_phase == "fresh" and 28 <= fresh.days_since_transition <= 31
+    coming = calculate_advanced_dasha(
+        _birth(target_date=(start - timedelta(days=30)).strftime("%Y-%m-%d"))
+    ).dasha_sandhi_chidra
+    assert coming.sandhi_phase == "approaching" and 28 <= coming.days_to_transition <= 32
+    # The last Antardasha of a Mahadasha is its Chidra period.
+    assert coming.is_in_chidra_dasha
+    far = calculate_advanced_dasha(
+        _birth(target_date=(start + timedelta(days=700)).strftime("%Y-%m-%d"))
+    ).dasha_sandhi_chidra
+    assert far.sandhi_phase == "" and not far.is_in_dasha_sandhi
+
+
+def test_mudda_year_starts_at_the_solar_return():
+    mudda = calculate_advanced_dasha(_birth()).dasha_extensions["mudda_dasha"]
+    assert mudda["year_start"] == mudda["periods"][0]["start_date"]
+    assert mudda["year_start"][:5] in ("13-05", "14-05", "15-05")
+    assert mudda["year_end"] == mudda["periods"][-1]["end_date"]
+
+
+@pytest.mark.parametrize("lang", ["bn", "hi"])
+def test_readings_have_no_english_in_indian_languages(lang):
+    res = calculate_advanced_dasha(_birth(language=lang))
+    texts = [res.yogini_dasha.verdict, res.dasha_transit_synergy.synergy_verdict]
+    texts += [res.dasha_sandhi_chidra.sandhi_message, *res.dasha_sandhi_chidra.precautions]
+    for md in res.dashas:
+        i = md.insight
+        texts += [i.overview, i.career_and_wealth, i.lucky_day, i.lucky_color, i.deity]
+        texts += [i.beej_mantra, i.gayatri_mantra]
+        texts += [*i.favorable_actions, *i.cautions_and_pitfalls, *i.remedies]
+    for p in res.personalized_dasha_phala:
+        texts += [p.overall_impact, p.career_impact, p.wealth_impact, p.relationship_impact]
+        texts += [p.health_impact, p.gemstone_warning, p.recommended_remedy]
+    assert not [t for t in texts if re.search("[A-Za-z]{2,}", t or "")]
+
+
+def test_a_gem_is_advised_only_for_a_strong_helpful_planet():
+    for p in calculate_advanced_dasha(_birth()).personalized_dasha_phala:
+        if not p.gemstone_warning.startswith("Caution"):
+            assert p.house_placed not in (6, 8, 12) and p.dignity != "Debilitated"
+
+
+@pytest.mark.parametrize("lang", ["en", "bn", "hi"])
+def test_dasha_pdf_holds_every_system_in_the_readers_language(lang):
+    data = calculate_advanced_dasha(_birth(language=lang)).model_dump(mode="json")
+    pdf = generate_dasha_pdf(data, subject_name="A", lang=lang)
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        text = "\n".join(page.get_text() for page in doc)
+        assert len(doc) >= 6
+    if lang == "en":
+        for title in ("Yogini", "Jaimini Chara", "Kalachakra", "Ashtottari", "Mudda"):
+            assert f"{title} Dasha" in text
+    else:
+        known = {"DIVINLINK", "DASHA", "ASTROLOGY", "DivinLink", "Kolkata", "India"}
+        known |= {"www", "divinlink", "com", "support"}
+        assert not set(re.findall("[A-Za-z]{2,}", text)) - known
+
+
+def test_dasha_pdf_survives_a_thin_payload():
+    assert generate_dasha_pdf({}, lang="bn").startswith(b"%PDF")
+
+
+def test_span_text_reads_minutes_after_hours():
+    assert span_text("11 H 44 M", "en") == "11 hours 44 minutes"
+    assert span_text("1 Y 0 M 24 D", "en") == "1 year 24 days"
+    assert span_text("16 Years", "bn") == "16 বছর"
+    assert span_text("23 Hours", "hi") == "23 घंटे"
