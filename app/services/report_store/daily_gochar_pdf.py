@@ -280,6 +280,33 @@ def generate_daily_horoscope_pdf(
     return pdf.finish(say(f"DivinLink {title} | {date}"))
 
 
+_RESULTS = {
+    "favourable": ("Favourable", "শুভ", "शुभ"),
+    "obstructed": ("Blocked", "বাধাপ্রাপ্ত", "बाधित"),
+    "unfavourable": ("Take care", "সাবধান", "सावधान"),
+}
+_SATURN_CYCLES = {
+    "sade_sati": ("Sade Sati", "সাড়ে সাতি", "साढ़े साती"),
+    "kantaka_dhaiya": ("Kantaka Dhaiya", "কণ্টক ঢাইয়া", "कंटक ढैया"),
+    "ashtama_dhaiya": ("Ashtama Dhaiya", "অষ্টম ঢাইয়া", "अष्टम ढैया"),
+}
+_DOMAINS = {
+    "property": ("Property", "সম্পত্তি", "संपत्ति"),
+    "foreign": ("Travel abroad", "বিদেশ", "विदेश"),
+    "marriage": ("Marriage", "দাম্পত্য", "दांपत्य"),
+    "childbirth": ("Children", "সন্তান", "संतान"),
+}
+_AYANAMSAS = {
+    "lahiri": ("Lahiri", "লাহিড়ী", "लाहिरी"),
+    "krishnamurti": ("Krishnamurti (KP)", "কৃষ্ণমূর্তি (কেপি)", "कृष्णमूर्ति (केपी)"),
+    "bv_raman": ("B. V. Raman", "বি. ভি. রমন", "बी. वी. रमन"),
+    "raman": ("B. V. Raman", "বি. ভি. রমন", "बी. वी. रमन"),
+    "yukteshwar": ("Yukteshwar", "যুক্তেশ্বর", "युक्तेश्वर"),
+    "suryasiddhanta": ("Surya Siddhanta", "সূর্য সিদ্ধান্ত", "सूर्य सिद्धांत"),
+    "true_pushya": ("True Pushya", "ট্রু পুষ্যা", "ट्रू पुष्य"),
+}
+
+
 def generate_gochar_pdf(
     data: dict[str, Any],
     *,
@@ -287,38 +314,96 @@ def generate_gochar_pdf(
     lang: str = "en",
 ) -> bytes:
     """Build complete A4 Gochar (Natal vs Live Transit) PDF supporting both full & quick live modes."""
+    from app.services.astrology.gochar import SIGNS_BN, SIGNS_EN, SIGNS_HI, house_name
+
     norm = norm_lang(lang)
     pdf = ReportPdf(norm)
     is_full = "natal_asc_sign" in data
+    rashi = data.get("rashi")
+    signs = {"bn": SIGNS_BN, "hi": SIGNS_HI}.get(norm, SIGNS_EN)
 
-    asc1 = int(data.get("natal_asc_sign") or data.get("rashi") or 1)
-    moon1 = int(data.get("natal_moon_sign") or data.get("rashi") or 1)
-    lagna_name = pick_lang(data, "natal_asc_name", norm) or pick_lang(data, "rashi_name", norm) or f"Sign {asc1}"
-    moon_name = pick_lang(data, "natal_moon_name", norm) or pick_lang(data, "rashi_name", norm) or f"Sign {moon1}"
+    def w(en: str, bn: str, hi: str) -> str:
+        return t3(norm, en, bn, hi)
+
+    def say(text: Any) -> str:
+        """Text for a cell, with the numbers in the reader's digits."""
+        return safe_esc(local_times(text, norm), norm)
+
+    def day(raw: Any) -> str:
+        """An ISO day, with or without a time, as 26-12-2026."""
+        text = str(raw or "")[:10]
+        try:
+            return datetime.strptime(text, "%Y-%m-%d").strftime("%d-%m-%Y")
+        except ValueError:
+            return text
+
+    def items(key: str) -> list[dict[str, Any]]:
+        return [x for x in data.get(key) or [] if isinstance(x, dict)]
+
+    def heading(text: str) -> str:
+        return f"<h2>{safe_esc(text, norm)}</h2>"
+
+    def head(*cells: str) -> list[str]:
+        return list(cells)  # `table` escapes them
+
+    asc1 = int(data.get("natal_asc_sign") or rashi or 1)
+    moon1 = int(data.get("natal_moon_sign") or rashi or 1)
+    lagna_name, moon_name = signs[asc1 - 1], signs[moon1 - 1]
 
     page, batch = pdf.new_page()
     y = pdf.banner(
         page,
         batch,
-        "DIVINLINK VEDIC GOCHAR (PLANETARY TRANSIT) DOSSIER",
-        t3(norm, f"Gochar Transit Analysis — {subject_name}", f"বৈদিক গোচর ও গ্রহ স্থানান্তর রিপোর্ট — {subject_name}", f"वैदिक गोचर एवं ग्रह संचरण रिपोर्ट — {subject_name}"),
-        t3(
-            norm,
-            "Phaladeepika Vedha, BPHS 337-Bindu Ashtakavarga, Degree Sade Sati, BNN Triggers & Ingresses",
-            "ফলদীপিকা বেধ, ৩৩৭-বিন্দু অষ্টকবর্গ, ডিগ্রি সাড়ে সাতি, BNN জীবন-সংকেত ও রাশি পরিবর্তন",
-            "फलदीपिका वेध, 337-बिंदु अष्टकवर्ग, डिग्री साढ़ेसाती, BNN संकेत व राशि परिवर्तन",
+        "DIVINLINK GOCHAR",
+        w(f"Planetary transits: {subject_name}", f"গ্রহের গোচর: {subject_name}", f"ग्रहों का गोचर: {subject_name}"),
+        w(
+            "Where the nine planets are now, and what they mean for your sign",
+            "নয় গ্রহ এখন কোথায়, আর আপনার রাশির জন্য তার অর্থ কী",
+            "नौ ग्रह अभी कहाँ हैं, और आपकी राशि के लिए इसका क्या अर्थ है",
         ),
     )
 
-    sat = data.get("saturn_status") or {}
-    sat_lbl = pick_lang(sat, "label", norm) if isinstance(sat, dict) else "—"
+    sat = data.get("saturn_status") if isinstance(data.get("saturn_status"), dict) else {}
+    moment = str(data.get("local_at") or data.get("at") or "")
+    clock = moment[11:16]
+    if clock:
+        clock = datetime.strptime(clock, "%H:%M").strftime("%I:%M %p").lstrip("0")
+    ayanamsa = str(data.get("ayanamsa") or "lahiri")
     meta_rows = [
-        (t3(norm, "Native", "জাতক/জাতিকা", "जातक"), subject_name),
-        (t3(norm, "Transit Instant", "গোচর তারিখ ও সময়", "गोचर तिथि व समय"), f"{data.get('local_at', data.get('at', ''))} ({data.get('timezone_name', 'Asia/Kolkata')})"),
-        (t3(norm, "Janma Lagna / Moon Sign", "জন্ম লগ্ন ও চন্দ্র রাশি", "जन्म लग्न व चंद्र राशि"), f"Lagna: {lagna_name} | Moon: {moon_name}"),
-        (t3(norm, "Saturn Sade Sati / Dhaiya", "শনির সাড়ে সাতি / ঢাইয়া", "शनि साढ़ेसाती / ढैय्या"), f"{sat_lbl} {sat.get('degree_note', '') if isinstance(sat, dict) else ''}".strip()),
-        (t3(norm, "Ayanamsa & Score", "অয়নাংশ ও স্কোর", "अयनांश व स्कोर"), f"{data.get('ayanamsa', 'lahiri')} | " + (f"{data.get('overall_score')}/100 (Fav:{data.get('favourable_count', 0)}, Obs:{data.get('obstructed_count', 0)}, Unfav:{data.get('unfavourable_count', 0)})" if is_full else "Live Moon Gochar")),
+        (w("For", "কার জন্য", "किसके लिए"), subject_name),
+        (
+            w("Moment of the sky", "আকাশের সময়", "आकाश का समय"),
+            local_times(f"{day(moment)} {clock}", norm) + f" ({data.get('timezone_name') or 'Asia/Kolkata'})",
+        ),
+        (
+            w("Birth signs", "জন্মের রাশি", "जन्म की राशि"),
+            w(f"Lagna: {lagna_name} | Moon: {moon_name}", f"লগ্ন: {lagna_name} | চন্দ্র: {moon_name}", f"लग्न: {lagna_name} | चंद्र: {moon_name}")
+            if is_full
+            else moon_name
+            if rashi
+            else w("None chosen", "রাশি বাছা হয়নি", "राशि नहीं चुनी गई"),
+        ),
     ]
+    if sat:
+        meta_rows.append((
+            w("Saturn from your Moon", "চন্দ্র থেকে শনি", "चंद्र से शनि"),
+            local_times(f"{pick_lang(sat, 'label', norm)}. {sat.get('degree_note') or ''}", norm).strip(),
+        ))
+    if is_full:
+        counts = [data.get(k) or 0 for k in ("favourable_count", "obstructed_count", "unfavourable_count")]
+        meta_rows.append((
+            w("Score", "স্কোর", "स्कोर"),
+            local_times(
+                f"{data.get('overall_score')}/100 | "
+                + w(
+                    f"{counts[0]} favourable, {counts[1]} blocked, {counts[2]} to be careful with",
+                    f"শুভ {counts[0]}, বাধাপ্রাপ্ত {counts[1]}, সাবধান {counts[2]}",
+                    f"शुभ {counts[0]}, बाधित {counts[1]}, सावधान {counts[2]}",
+                ),
+                norm,
+            ),
+        ))
+    meta_rows.append((w("Ayanamsa", "অয়নাংশ", "अयनांश"), w(*_AYANAMSAS.get(ayanamsa, (ayanamsa,) * 3))))
     next_y = draw_cover_summary_box(pdf, page, batch, y, meta_rows, height=138)
 
     chart_w = (A4.width - 2 * MARGIN - 16) / 2.0
@@ -329,7 +414,7 @@ def generate_gochar_pdf(
             pymupdf.Rect(MARGIN, next_y, MARGIN + chart_w, next_y + chart_w + 18),
             asc_sign=asc1,
             planets=extract_chart_planets(data.get("gochar_lagna_planets") or [], asc_sign_1_based=asc1),
-            title=t3(norm, f"Gochar from Lagna ({lagna_name})", f"লগ্ন সাপেক্ষে গোচর ({lagna_name})", f"लग्न से गोचर ({lagna_name})"),
+            title=w(f"From the Lagna ({lagna_name})", f"লগ্ন থেকে ({lagna_name})", f"लग्न से ({lagna_name})"),
         )
         pdf.vedic_chart(
             page,
@@ -337,7 +422,7 @@ def generate_gochar_pdf(
             pymupdf.Rect(MARGIN + chart_w + 16, next_y, A4.width - MARGIN, next_y + chart_w + 18),
             asc_sign=moon1,
             planets=extract_chart_planets(data.get("gochar_moon_planets") or [], asc_sign_1_based=moon1),
-            title=t3(norm, f"Gochar from Moon ({moon_name})", f"চন্দ্র সাপেক্ষে গোচর ({moon_name})", f"चंद्र से गोचर ({moon_name})"),
+            title=w(f"From the Moon ({moon_name})", f"চন্দ্র থেকে ({moon_name})", f"चंद्र से ({moon_name})"),
         )
     else:
         pdf.vedic_chart(
@@ -346,161 +431,205 @@ def generate_gochar_pdf(
             pymupdf.Rect(MARGIN, next_y, MARGIN + chart_w, next_y + chart_w + 18),
             asc_sign=moon1,
             planets=extract_chart_planets(data.get("chart_planets") or [], asc_sign_1_based=moon1),
-            title=t3(norm, f"Live Gochar Chart ({moon_name})", f"বর্তমান গোচর ছক ({moon_name})", f"लाइव गोचर चक्र ({moon_name})"),
+            title=w(f"The sky from {moon_name}", f"{moon_name} থেকে আকাশ", f"{moon_name} से आकाश"),
         )
-        sum_box = (
-            f"<div class='box'><h3>{safe_esc(t3(norm, 'Chandrashtama & Tara Bala', 'চন্দ্রাষ্টম ও তারাবল', 'चंद्राष्टम व ताराबल'), norm)}</h3>"
-            f"<p>{safe_esc((data.get('tara_bala') or {}).get('guidance') or '', norm)}</p>"
-            f"<p style='margin-top:4pt;'>{safe_esc(data.get('chandrashtama_note') or '', norm)}</p></div>"
-        )
-        pdf.html_box(batch, pymupdf.Rect(MARGIN + chart_w + 16, next_y, A4.width - MARGIN, next_y + 220), sum_box)
+        tara = data.get("tara_bala") if isinstance(data.get("tara_bala"), dict) else {}
+        lines: list[str] = []
+        if tara:
+            lines.append(f"<b>{say(tara.get('tara_name'))}</b> ({say(tara.get('birth_nakshatra_name'))} → {say(tara.get('current_moon_nakshatra_name'))})")
+            lines.append(say(tara.get("guidance")))
+        if data.get("chandrashtama_note"):
+            lines.append(say(data["chandrashtama_note"]))
+        elif data.get("next_chandrashtama_start"):
+            lines.append(
+                safe_esc(w("Next Chandrashtama", "পরের চন্দ্রাষ্টম", "अगला चंद्राष्टम"), norm)
+                + f": {say(day(data['next_chandrashtama_start']))} – {say(day(data.get('next_chandrashtama_end')))}"
+            )
+        if lines:
+            box = (
+                f"<div class='box'><h3>{safe_esc(w('Moon and your star', 'চন্দ্র ও আপনার নক্ষত্র', 'चंद्र और आपका नक्षत्र'), norm)}</h3>"
+                + "".join(f"<p style='margin-top:4pt;'>{x}</p>" for x in lines if x)
+                + "</div>"
+            )
+            pdf.html_box(batch, pymupdf.Rect(MARGIN + chart_w + 16, next_y, A4.width - MARGIN, next_y + 220), box)
     batch.flush()
 
     parts: list[str] = []
+    if is_full and pick_lang(data, "summary", norm):
+        parts.append(kv_box(w("In short", "সংক্ষেপে", "संक्षेप में"), [(w("Now", "এখন", "अभी"), local_times(pick_lang(data, "summary", norm), norm))], norm))
 
-    if is_full and (data.get("summary_en") or data.get("summary_bn") or data.get("summary_hi")):
-        parts.append(
-            kv_box(
-                t3(norm, "Transit Synthesis Summary", "সার্বিক গোচর ফলাদেশ", "समग्र गोचर सारांश"),
-                [("Overview", pick_lang(data, "summary", norm))],
-                norm,
+    # The nine planets
+    rows: list[list[str]] = []
+    for p in items("planets"):
+        flags = [
+            text
+            for on, text in (
+                (p.get("is_retrograde") and p.get("name") not in ("Rahu", "Ketu"), w("retrograde", "বক্রী", "वक्री")),
+                (p.get("is_combust"), w("combust", "অস্ত", "अस्त")),
             )
-        )
-
-    # 1. All 9 Planetary Transits
-    g_planets = data.get("planets") or []
-    if g_planets:
-        gp_rows = []
-        for p in g_planets:
-            if not isinstance(p, dict):
-                continue
-            pname = pick_lang(p, "name", norm)
-            flags = []
-            if p.get("is_retrograde"):
-                flags.append("R")
-            if p.get("is_combust"):
-                flags.append("C")
-            sign_lbl = pick_lang(p, "sign", norm)
-            nak_lbl = pick_lang(p, "nakshatra", norm)
-            houses_str = (
-                f"L:H{p.get('house_from_lagna')} / M:H{p.get('house_from_moon')}"
-                if p.get("house_from_lagna")
-                else f"M:H{p.get('house_from_rashi', '-')}"
-            )
-            vedha_str = ", ".join(p.get("vedha_by_local") or p.get("vedha_by") or [])
-            res_lbl = str(p.get("result") or "neutral")
-            bav_str = f" | BAV: {p['bav_bindus']}/8" if p.get("bav_bindus") is not None else ""
-            gp_rows.append([
-                f"<b>{safe_esc(pname, norm)}</b>" + (f" ({','.join(flags)})" if flags else ""),
-                safe_esc(f"{sign_lbl} {p.get('dms_in_sign', '')} | {nak_lbl} P{p.get('nakshatra_pada', '')}", norm),
-                safe_esc(f"{houses_str}{bav_str}", norm),
-                f"<span class='{tone_class(res_lbl)}'>{safe_esc(res_lbl.upper(), norm)}</span>" + (f"<br/><span class='small'>Vedha: {safe_esc(vedha_str, norm)}</span>" if vedha_str else ""),
-                safe_esc(pick_lang(p, "effect", norm), norm),
-            ])
-        parts.append(
-            f"<h2>{safe_esc(t3(norm, '1. 9-Planet Gochar, Vedha & Ashtakavarga Breakdown', '১. নবগ্রহ গোচর, বেধ ও অষ্টকবর্গ ফল', '1. नवग्रह गोचर, वेध व अष्टकवर्ग फल'), norm)}</h2>"
-            + table(["Planet", "Sign & Nakshatra", "House / BAV", "Verdict & Vedha", "Interpretation"], gp_rows)
-        )
-
-    # 2. Ashtakavarga SAV/BAV Matrix
-    bav_table = data.get("bav_table") or []
-    if bav_table:
-        b_rows = [
-            [
-                safe_esc(b.get("planet_local") or b.get("planet"), norm),
-                " ".join(str(x) for x in (b.get("bindus") or [])),
-                str(b.get("total_bindus", 0)),
-                str(b.get("shodhya_pinda", 0)),
-            ]
-            for b in bav_table if isinstance(b, dict)
+            if on
         ]
-        if data.get("sarvashtakavarga"):
-            sav_str = " ".join(str(x) for x in data["sarvashtakavarga"])
-            b_rows.append(["<b>SAV Total (12 Signs)</b>", sav_str, str(sum(data["sarvashtakavarga"])), str(data.get("total_shodhya_pinda", 0))])
+        houses = []
+        if p.get("house_from_lagna"):
+            houses.append(w("Lagna", "লগ্ন", "लग्न") + ": " + house_name(int(p["house_from_lagna"]), norm))
+        from_moon = p.get("house_from_moon") or p.get("house_from_rashi")
+        if from_moon:
+            houses.append(w("Moon", "চন্দ্র", "चंद्र") + ": " + house_name(int(from_moon), norm))
+        if p.get("bav_bindus") is not None:
+            houses.append(w("Points", "বিন্দু", "बिंदु") + f": {p['bav_bindus']}/8")
+        vedha = ", ".join(p.get("vedha_by_local") or p.get("vedha_by") or [])
+        result = str(p.get("result") or "")
+        row = [
+            f"<b>{safe_esc(pick_lang(p, 'name', norm), norm)}</b>" + (f"<br/><span class='small'>{safe_esc(', '.join(flags), norm)}</span>" if flags else ""),
+            say(f"{pick_lang(p, 'sign', norm)} {p.get('dms_in_sign') or ''}")
+            + f"<br/><span class='small'>{say(pick_lang(p, 'nakshatra', norm))}, {say(w('pada', 'পাদ', 'पाद'))} {say(p.get('nakshatra_pada') or '')}</span>",
+        ]
+        if result:
+            row += [
+                "<br/>".join(say(h) for h in houses),
+                f"<span class='{tone_class(result)}'>{safe_esc(w(*_RESULTS.get(result, (result,) * 3)), norm)}</span>"
+                + (f"<br/><span class='small'>{safe_esc(w('Vedha', 'বেধ', 'वेध'), norm)}: {safe_esc(vedha, norm)}</span>" if vedha else ""),
+                say(pick_lang(p, "effect", norm)),
+            ]
+        else:
+            row += [say(pick_lang(p, "dignity", norm)), say(pick_lang(p, "nakshatra_lord", norm)), say(f"{float(p.get('speed_deg_per_day') or 0):.2f}°")]
+        rows.append(row)
+    if rows:
+        judged = any(p.get("result") for p in items("planets"))
+        columns = (
+            head(w("Planet", "গ্রহ", "ग्रह"), w("Sign and star", "রাশি ও নক্ষত্র", "राशि व नक्षत्र"), w("House", "ভাব", "भाव"), w("Result", "ফল", "फल"), w("What it means", "অর্থ", "अर्थ"))
+            if judged
+            else head(w("Planet", "গ্রহ", "ग्रह"), w("Sign and star", "রাশি ও নক্ষত্র", "राशि व नक्षत्र"), w("Dignity", "অবস্থা", "स्थिति"), w("Star lord", "নক্ষত্রপতি", "नक्षत्र स्वामी"), w("Motion a day", "দিনে গতি", "प्रतिदिन गति"))
+        )
+        parts.append(heading(w("The nine planets now", "এখন নয় গ্রহ", "अभी नौ ग्रह")) + table(columns, rows))
+
+    # Ashtakavarga
+    if items("bav_table"):
+        rows = [
+            [say(b.get("planet_local") or b.get("planet")), *(say(x) for x in b.get("bindus") or []), f"<b>{say(b.get('total_bindus', 0))}</b>", say(b.get("shodhya_pinda", 0))]
+            for b in items("bav_table")
+        ]
+        sav = data.get("sarvashtakavarga") or []
+        if len(sav) == 12:
+            rows.append([f"<b>{safe_esc(w('Total', 'মোট', 'कुल'), norm)}</b>", *(f"<b>{say(x)}</b>" for x in sav), f"<b>{say(sum(sav))}</b>", say(data.get("total_shodhya_pinda", 0))])
         parts.append(
-            f"<h2>{safe_esc(t3(norm, '2. Parashari BAV & Sarvashtakavarga Bindus (1-12 Signs)', '২. ভিন্নাষ্টকবর্গ ও সর্বাষ্টকবর্গ বিন্দু সারণি', '2. भिन्नाष्टकवर्ग एवं सर्वाष्टकवर्ग बिंदु तालिका'), norm)}</h2>"
-            + table(["Planet", "12 Sign Bindus (Aries -> Pisces)", "Total", "Shodhya Pinda"], b_rows)
+            heading(w("Ashtakavarga points in each sign", "প্রতি রাশিতে অষ্টকবর্গের বিন্দু", "हर राशि में अष्टकवर्ग के बिंदु"))
+            + table(head(w("Planet", "গ্রহ", "ग्रह"), *signs, w("Total", "মোট", "कुल"), w("Shodhya Pinda", "শোধ্য পিণ্ড", "शोध्य पिंड")), rows)
         )
 
-    # 3. Dasha x Gochar Synergy & Sade Sati Date Spans
-    dgs = data.get("dasha_gochar_synergy") or {}
+    # Dasha with gochar
+    dgs = data.get("dasha_gochar_synergy")
     if isinstance(dgs, dict) and dgs.get("verdict_summary"):
         parts.append(
             kv_box(
-                t3(norm, "3. Dasha-Gochar Synergy", "৩. দশা ও গোচর সমন্বয়", "3. दशा-गोचर समन्वय"),
+                w("Your dasha together with the sky", "আপনার দশা ও আকাশ একসঙ্গে", "आपकी दशा और आकाश साथ में"),
                 [
-                    ("Active Lords", f"MD: {dgs.get('mahadasha_lord_local') or dgs.get('mahadasha_lord', '')} | AD: {dgs.get('antardasha_lord_local') or dgs.get('antardasha_lord', '')}"),
-                    ("Synergy Score", f"{dgs.get('synergy_score', 50)}/100 ({dgs.get('quadrant_label', '')})"),
-                    ("Verdict", str(dgs.get("verdict_summary") or "")),
+                    (w("Mahadasha", "মহাদশা", "महादशा"), local_times(dgs.get("md_transit_note") or dgs.get("mahadasha_lord_local"), norm)),
+                    (w("Antardasha", "অন্তর্দশা", "अंतर्दशा"), local_times(dgs.get("ad_transit_note") or dgs.get("antardasha_lord_local"), norm)),
+                    (w("Score", "স্কোর", "स्कोर"), local_times(f"{dgs.get('synergy_score', 50)}/100, {dgs.get('quadrant_label') or ''}", norm)),
+                    (w("Advice", "পরামর্শ", "सलाह"), local_times(dgs.get("verdict_summary"), norm)),
                 ],
                 norm,
             )
         )
 
-    sp = data.get("saturn_periods") or {}
-    if isinstance(sp, dict) and sp:
-        sp_rows = []
-        for cat, spans in sp.items():
-            for span in (spans or [])[:4]:
-                if not isinstance(span, dict):
-                    continue
-                phases_txt = " | ".join(
-                    f"{ph.get('phase_label', '')}: {ph.get('start_local', ph.get('start', ''))} -> {ph.get('end_local', ph.get('end', ''))}"
-                    for ph in (span.get("phases") or []) if isinstance(ph, dict)
-                )
-                sp_rows.append([safe_esc(cat.replace("_", " ").title(), norm), f"{span.get('start_local', span.get('start', ''))} -> {span.get('end_local', span.get('end', ''))}", safe_esc(phases_txt, norm)])
-        if sp_rows:
-            parts.append(
-                f"<h2>{safe_esc(t3(norm, '4. Sade Sati & Dhaiya Phase Schedule', '৪. সাড়ে সাতি ও ঢাইয়ার সময়সূচি', '4. साढ़ेसाती व ढैय्या समय सारणी'), norm)}</h2>"
-                + table(["Cycle", "Overall Window", "Phase Details"], sp_rows)
+    # Saturn's spans
+    periods = data.get("saturn_periods")
+    rows = []
+    for cycle, spans in (periods if isinstance(periods, dict) else {}).items():
+        for span in [x for x in spans or [] if isinstance(x, dict)][:4]:
+            phases = "<br/>".join(
+                f"{say(ph.get('phase_label'))}, {say(ph.get('sign_local'))}: {say(day(ph.get('start_local') or ph.get('start')))} – {say(day(ph.get('end_local') or ph.get('end')))}"
+                for ph in span.get("phases") or [] if isinstance(ph, dict)
             )
-
-    # 4. BNN Insights, Event Triggers & Upcoming Ingresses
-    bnn_ins = data.get("bnn_insights") or []
-    if bnn_ins:
-        bi_rows = [
-            [safe_esc(b.get("domain"), norm), f"<b>{safe_esc(b.get('title'), norm)}</b><br/><span class='small'>{safe_esc(b.get('highlight'), norm)}</span>", safe_esc(b.get("detail"), norm)]
-            for b in bnn_ins if isinstance(b, dict)
-        ]
+            rows.append([
+                safe_esc(w(*_SATURN_CYCLES.get(cycle, (cycle,) * 3)), norm),
+                f"{say(day(span.get('start_local') or span.get('start')))} – {say(day(span.get('end_local') or span.get('end')))}",
+                phases,
+            ])
+    if rows:
         parts.append(
-            f"<h2>{safe_esc(t3(norm, '5. Bhrigu Nandi Nadi (BNN) Transit Syntheses', '৫. ভৃগু নন্দী নাড়ী (BNN) গোচর ফল', '5. भृगु नंदी नाड़ी (BNN) गोचर फल'), norm)}</h2>"
-            + table(["Domain", "BNN Trigger", "Analysis"], bi_rows)
+            heading(w("Sade Sati and Dhaiya dates", "সাড়ে সাতি ও ঢাইয়ার তারিখ", "साढ़े साती और ढैया की तिथियाँ"))
+            + table(head(w("Period", "পর্ব", "अवधि"), w("From and to", "কবে থেকে কবে", "कब से कब तक"), w("Phases", "ধাপ", "चरण")), rows)
         )
 
-    ing = data.get("ingresses") or []
-    if ing:
-        in_rows = [
-            [
-                safe_esc(pick_lang(i, "planet", norm), norm),
-                safe_esc(i.get("local_date") or i.get("at"), norm),
-                safe_esc(pick_lang(i, "to_sign_name", norm) or pick_lang(i, "to_sign", norm), norm),
-                f"<span class='{tone_class('good' if i.get('favourable') else 'bad')}'>{'Favorable' if i.get('favourable') else 'Caution'}</span>" + (f" | {safe_esc(pick_lang(i, 'murti', norm), norm)}" if i.get("murti") else ""),
-            ]
-            for i in ing[:16] if isinstance(i, dict)
-        ]
+    # What the moving planets touch in the birth chart
+    rows = [
+        [safe_esc(w(*_DOMAINS.get(str(b.get("domain")), (str(b.get("domain") or ""),) * 3)), norm), f"<b>{say(b.get('title'))}</b><br/><span class='small'>{say(b.get('highlight'))}</span>", say(b.get("detail"))]
+        for b in items("bnn_insights")
+    ]
+    if rows:
         parts.append(
-            f"<h2>{safe_esc(t3(norm, '6. Upcoming Major Planetary Ingresses', '৬. আসন্ন গ্রহ রাশি পরিবর্তন (গোচর সূচি)', '6. आगामी ग्रह राशि परिवर्तन'), norm)}</h2>"
-            + table(["Planet", "Date", "Entering Sign", "Nature & Murti"], in_rows)
+            heading(w("Links with your birth chart", "আপনার জন্মছকের সঙ্গে যোগ", "आपकी जन्म कुंडली से संबंध"))
+            + table(head(w("Area", "ক্ষেত্র", "क्षेत्र"), w("Now", "এখন", "अभी"), w("What it means", "অর্থ", "अर्थ")), rows)
         )
 
-    rems = data.get("remedies") or []
-    if rems:
-        r_rows = [
-            [f"<b>{safe_esc(r.get('title'), norm)}</b><br/><span class='small'>{safe_esc(r.get('trigger'), norm)}</span>", safe_esc(r.get("remedy"), norm), safe_esc(r.get("vastu_tip"), norm)]
-            for r in rems if isinstance(r, dict)
-        ]
+    # The road ahead
+    rows = []
+    for i in items("ingresses")[:24]:
+        good = i.get("favourable")
+        verdict = "" if good is None else f"<span class='{tone_class('good' if good else 'bad')}'>{safe_esc(w(*_RESULTS['favourable' if good else 'unfavourable']), norm)}</span>"
+        murti = pick_lang(i, "murti", norm) if i.get("murti") else ""
+        to_sign = signs[int(i["to_sign"]) - 1] if str(i.get("to_sign") or "").isdigit() else pick_lang(i, "to_sign", norm)
+        rows.append([
+            safe_esc(w(*_PLANETS.get(str(i.get("planet")), (str(i.get("planet") or ""),) * 3)), norm),
+            say(day(i.get("local_date") or i.get("at"))),
+            safe_esc(to_sign, norm) + (f"<br/><span class='small'>{safe_esc(w('going back', 'পিছিয়ে গিয়ে', 'पीछे लौटकर'), norm)}</span>" if i.get("is_retrograde") and i.get("planet") not in ("Rahu", "Ketu") else ""),
+            " | ".join(x for x in (verdict, safe_esc(murti, norm)) if x),
+        ])
+    if rows:
         parts.append(
-            f"<h2>{safe_esc(t3(norm, '7. Transit Remedies & Vastu Alignment', '৭. গোচর প্রতিকার ও বাস্তু পরামর্শ', '7. गोचर उपाय एवं वास्तु सुझाव'), norm)}</h2>"
-            + table(["Trigger", "Remedy", "Vastu Tip"], r_rows)
+            heading(w("Coming sign changes", "আসন্ন রাশি পরিবর্তন", "आगामी राशि परिवर्तन"))
+            + table(head(w("Planet", "গ্রহ", "ग्रह"), w("Date", "তারিখ", "तिथि"), w("Enters", "যাবে", "प्रवेश"), w("Result", "ফল", "फल")), rows)
+        )
+    rows = [
+        [safe_esc(_planet(s.get("planet"), norm), norm), say(day(s.get("local_date"))), say(s.get("motion_label")), say(f"{pick_lang(s, 'sign', norm)} {float(s.get('degree_in_sign') or 0):.1f}°")]
+        for s in items("retrograde_stations")
+    ]
+    if rows:
+        parts.append(
+            heading(w("Turning back and going forward", "বক্রী ও মার্গী হওয়ার তারিখ", "वक्री और मार्गी होने की तिथियाँ"))
+            + table(head(w("Planet", "গ্রহ", "ग्रह"), w("Date", "তারিখ", "तिथि"), w("What happens", "কী হবে", "क्या होगा"), w("Where", "কোথায়", "कहाँ")), rows)
+        )
+    rows = [
+        [safe_esc(_planet(s.get("planet"), norm), norm), say(day(s.get("local_date"))), say(pick_lang(s, "nakshatra", norm)), say(s.get("tara_name"))]
+        for s in items("nakshatra_ingresses")
+    ]
+    if rows:
+        parts.append(
+            heading(w("Coming star changes", "আসন্ন নক্ষত্র পরিবর্তন", "आगामी नक्षत्र परिवर्तन"))
+            + table(head(w("Planet", "গ্রহ", "ग्रह"), w("Date", "তারিখ", "तिथि"), w("Star", "নক্ষত্র", "नक्षत्र"), w("Your Tara", "আপনার তারা", "आपकी तारा")), rows)
+        )
+
+    # Five years
+    rows = [
+        [f"<b>{say(x.get('year'))}</b>", say(", ".join(x.get("jupiter_signs") or [])), say(", ".join(x.get("saturn_signs") or [])), say(x.get("year_summary"))]
+        for x in items("bnn_yearly_timeline")
+    ]
+    if rows and not data.get("is_locked"):
+        parts.append(
+            heading(w("The next five years", "আগামী পাঁচ বছর", "अगले पाँच वर्ष"))
+            + table(head(w("Year", "বছর", "वर्ष"), _planet("Jupiter", norm), _planet("Saturn", norm), w("Main themes", "মূল বিষয়", "मुख्य विषय")), rows)
+        )
+
+    rows = [
+        [f"<b>{say(r.get('title'))}</b><br/><span class='small'>{say(r.get('trigger'))}</span>", say(r.get("remedy")), say(r.get("vastu_tip"))]
+        for r in items("remedies")
+    ]
+    if rows:
+        parts.append(
+            heading(w("Remedies", "প্রতিকার", "उपाय"))
+            + table(head(w("For", "কীসের জন্য", "किसके लिए"), w("What to do", "কী করবেন", "क्या करें"), w("At home", "ঘরে", "घर में")), rows)
+        )
+    rows = [[f"<b>{say(m.get('title'))}</b><br/><span class='small'>{say(m.get('trigger'))}</span>", say(m.get("guidance"))] for m in items("medical_watches")]
+    if rows:
+        parts.append(
+            heading(w("Health care", "স্বাস্থ্যের যত্ন", "स्वास्थ्य की देखभाल"))
+            + table(head(w("Watch", "খেয়াল রাখুন", "ध्यान रखें"), w("Advice", "পরামর্শ", "सलाह")), rows)
+            + f"<p class='small'>{safe_esc(w('This is astrological guidance, not medical advice.', 'এটি জ্যোতিষের পরামর্শ, চিকিৎসকের পরামর্শের বিকল্প নয়।', 'यह ज्योतिषीय सलाह है, चिकित्सक की सलाह का विकल्प नहीं।'), norm)}</p>"
         )
 
     if parts:
         pdf.story("".join(parts))
 
-    footer = t3(
-        norm,
-        f"DivinLink Gochar | {subject_name} | Phaladeepika Vedha & Ashtakavarga Engine",
-        f"DivinLink গোচর | {subject_name} | ফলদীপিকা বেধ ও অষ্টকবর্গ ইঞ্জিন",
-        f"DivinLink गोचर | {subject_name} | फलदीपिका वेध व अष्टकवर्ग इंजन",
-    )
-    return pdf.finish(footer)
+    return pdf.finish(w(f"DivinLink Gochar | {subject_name}", f"DivinLink গোচর | {subject_name}", f"DivinLink गोचर | {subject_name}"))

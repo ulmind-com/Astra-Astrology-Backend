@@ -2453,14 +2453,15 @@ async def generate_gochar_pdf_endpoint(
         lp = payload.live_params
         res = await _guard_async(
             lambda _unused: calculate_live_gochar(
-                transit_date=lp.get("transit_date"),
-                transit_time=lp.get("transit_time"),
+                # The website sends the short names of the first three.
+                transit_date=lp.get("transit_date") or lp.get("date"),
+                transit_time=lp.get("transit_time") or lp.get("time"),
                 timezone_name=lp.get("timezone_name") or "Asia/Kolkata",
                 ayanamsa=lp.get("ayanamsa") or "lahiri",
                 rashi=lp.get("rashi"),
                 ingress_days=int(lp.get("ingress_days") or 180),
                 language=payload.language,
-                birth_nakshatra=lp.get("birth_nakshatra"),
+                birth_nakshatra=lp.get("birth_nakshatra", lp.get("birth_nakshatra_index")),
             ),
             None,
             "gochar_live_pdf",
