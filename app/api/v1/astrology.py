@@ -17,6 +17,7 @@ from app.core.redis import cached_fetch
 from app.models.annual_report import AnnualReportRecord
 from app.models.enums import TransactionReason
 from app.models.user import User
+from app.models.wallet import WalletTransaction
 from app.schemas.astrology import (
     AnnualHoroscopeRequest,
     AnnualHoroscopeResponse,
@@ -1446,14 +1447,18 @@ async def unlock_daily_sign(
             error_code="authentication_required",
         )
 
+    idempotency_key = f"daily_sign:{user.id}:{sign_index}:{_date.today().isoformat()}"
     wallet = await wallet_service.get_or_create_wallet(user.id)
+    # Already paid for today: open it again even when the balance has since run low
+    paid = await WalletTransaction.find_one(WalletTransaction.idempotency_key == idempotency_key)
+    if paid is not None:
+        return ApiResponse(message="Unlocked", data={"charged": 0, "balance": wallet.balance_coins})
     if wallet.balance_coins < cost:
         raise BadRequestError(
             f"This detailed reading requires {cost} coins, but your balance is {wallet.balance_coins} coins.",
             error_code="insufficient_coins",
         )
 
-    idempotency_key = f"daily_sign:{user.id}:{sign_index}:{_date.today().isoformat()}"
     txn, _ = await wallet_service.debit(
         user_id=user.id,
         amount_coins=cost,

@@ -185,9 +185,9 @@ GROUPS: list[dict[str, Any]] = [
         "label": {"en": "Triplicity (Element)", "bn": "ত্রিকোণ (তত্ত্ব)", "hi": "त्रिकोण (तत्व)"},
         "source": "01.pdf p.6-7",
         "definition": {
-            "en": "Fire, earth, air and water, three signs each; the fifth element aakaasa (ether) is present in every rasi. The client calls this 'one of the most important classifications for predictive purpose'.",
-            "bn": "অগ্নি, পৃথ্বী, বায়ু ও জল - প্রতিটিতে তিনটি রাশি; পঞ্চম তত্ত্ব আকাশ প্রতিটি রাশিতেই বিদ্যমান। ক্লায়েন্টের নথি অনুসারে এটি 'ভবিষ্যদ্বাণীর জন্য সর্বাপেক্ষা গুরুত্বপূর্ণ শ্রেণিবিভাগ'।",
-            "hi": "अग्नि, पृथ्वी, वायु एवं जल - प्रत्येक में तीन राशियाँ; पंचम तत्व आकाश प्रत्येक राशि में विद्यमान है। क्लाइंट के दस्तावेज़ अनुसार यह 'भविष्यकथन हेतु सर्वाधिक महत्वपूर्ण वर्गीकरण' है।",
+            "en": "Fire, earth, air and water, three signs each; the fifth element aakaasa (ether) is present in every rasi. It is one of the most important classifications for prediction.",
+            "bn": "অগ্নি, পৃথ্বী, বায়ু ও জল - প্রতিটিতে তিনটি রাশি; পঞ্চম তত্ত্ব আকাশ প্রতিটি রাশিতেই বিদ্যমান। ভবিষ্যদ্বাণীর জন্য এটি সবচেয়ে গুরুত্বপূর্ণ শ্রেণিবিভাগগুলির একটি।",
+            "hi": "अग्नि, पृथ्वी, वायु एवं जल - प्रत्येक में तीन राशियाँ; पंचम तत्व आकाश प्रत्येक राशि में विद्यमान है। भविष्यकथन के लिए यह सबसे महत्वपूर्ण वर्गीकरणों में से एक है।",
         },
         "application": {
             "en": "The 10th house shows career. A fiery 10th can indicate work near a furnace or factory; a watery 10th can indicate the merchant navy.",
@@ -375,9 +375,9 @@ GROUPS: list[dict[str, Any]] = [
         "label": {"en": "Rasi Colour", "bn": "রাশির বর্ণ", "hi": "राशि का रंग"},
         "source": "01.pdf p.11-12",
         "definition": {
-            "en": "The colour attributed to each rasi in the client's document. This is the sign's own colour, which is distinct from a lucky or favourable colour.",
-            "bn": "ক্লায়েন্টের নথিতে প্রতিটি রাশির জন্য নির্দিষ্ট বর্ণ। এটি রাশির নিজস্ব বর্ণ, শুভ বা অনুকূল বর্ণ থেকে পৃথক।",
-            "hi": "क्लाइंट के दस्तावेज़ में प्रत्येक राशि हेतु निर्दिष्ट रंग। यह राशि का स्वयं का रंग है, शुभ अथवा अनुकूल रंग से भिन्न।",
+            "en": "The colour given to each rasi. This is the sign's own colour, which is distinct from a lucky or favourable colour.",
+            "bn": "প্রতিটি রাশির জন্য নির্দিষ্ট বর্ণ। এটি রাশির নিজস্ব বর্ণ, শুভ বা অনুকূল বর্ণ থেকে পৃথক।",
+            "hi": "प्रत्येक राशि के लिए निर्दिष्ट रंग। यह राशि का स्वयं का रंग है, शुभ अथवा अनुकूल रंग से भिन्न।",
         },
     },
     {
@@ -856,6 +856,13 @@ def get_classifications(sign_index: int, lang: Lang = "en") -> list[dict[str, An
     return out
 
 
+_GUNA_NOTICE = {
+    "en": "The old texts do not agree on this sign's guna, so both readings are shown.",
+    "bn": "এই রাশির গুণ নিয়ে প্রাচীন মত এক নয়, তাই দুটি মতই দেখানো হল।",
+    "hi": "इस राशि के गुण पर प्राचीन मत एक नहीं हैं, इसलिए दोनों मत दिखाए गए हैं।",
+}
+
+
 def get_guna(sign_index: int, lang: Lang = "en") -> dict[str, Any]:
     """Both of the client's conflicting Guna readings for a sign, clearly flagged."""
     name = SIGN_ORDER[sign_index % 12]
@@ -873,15 +880,10 @@ def get_guna(sign_index: int, lang: Lang = "en") -> dict[str, Any]:
                 break
 
     agrees = len({r["value"] for r in readings}) == 1
-    conflict = next(
-        (c for c in UNRESOLVED_IN_SOURCE if c["key"] == "guna"), None
-    )
     return {
         "readings": readings,
         "is_disputed": not agrees,
-        "notice": None
-        if agrees
-        else ((conflict or {}).get("summary", {}).get(lang) if conflict else None),
+        "notice": None if agrees else _GUNA_NOTICE.get(lang, _GUNA_NOTICE["en"]),
     }
 
 

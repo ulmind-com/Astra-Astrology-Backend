@@ -2332,7 +2332,11 @@ class DailySignHoroscope(BaseModel):
     charity_dana: str = ""
     tara_bala: TaraBalaSummary | None = None
     # Advanced 100% precision additions
+    # Only for the reader's own sign, and only when a birth date is given
     ashtakavarga: AshtakavargaTransitPoints | None = None
+    # Each birth star of this sign with its own Tara today
+    birth_stars: list[dict[str, Any]] = Field(default_factory=list)
+    is_own_sign: bool = False
     client_classifications: dict[str, Any] = Field(default_factory=dict)
     nakshatra_pada_shift: dict[str, Any] = Field(default_factory=dict)
     planetary_drishtis: list[PlanetaryDrishtiItem] = Field(default_factory=list)

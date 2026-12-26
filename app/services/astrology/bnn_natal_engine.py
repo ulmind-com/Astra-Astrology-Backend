@@ -414,7 +414,7 @@ def _compute_age_cycle_progressions(
             prog_sign = ((jup_sign - 1 + (age if is_cur else start_a)) % 12) + 1
             touched = [
                 _p(p, lang) for p, sg in signs.items()
-                if sg and _rel(prog_sign, sg) in (1, 5, 7, 9, 2)
+                if sg and p != "Asc" and _rel(prog_sign, sg) in (1, 5, 7, 9, 2)
             ]
             jup_rounds.append({
                 "round": rnd + 1,

@@ -227,12 +227,13 @@ def test_daily_horoscope_advanced_client_features():
 
     # 6. Ashtakavarga Transit Points & Client Classifications on each sign
     for s in res.signs:
-        # Ashtakavarga
-        assert s.ashtakavarga is not None
-        assert 20 <= s.ashtakavarga.sarvashtakavarga_points <= 40
-        assert 0 <= s.ashtakavarga.moon_bhinnashtakavarga_points <= 8
-        assert s.ashtakavarga.strength_grade != ""
-        assert s.ashtakavarga.strength_grade_bn != ""
+        # Ashtakavarga: points of a birth chart belong only to the reader's own sign
+        assert (s.ashtakavarga is not None) == (s.sign_index == 3) == s.is_own_sign
+        if s.ashtakavarga is not None:
+            assert 20 <= s.ashtakavarga.sarvashtakavarga_points <= 40
+            assert 0 <= s.ashtakavarga.moon_bhinnashtakavarga_points <= 8
+            assert s.ashtakavarga.strength_grade != ""
+            assert s.ashtakavarga.strength_grade_bn != ""
 
         # Client's 15 classifications from 01.pdf
         assert s.client_classifications is not None
@@ -343,7 +344,7 @@ def test_moon_mercury_no_vedha_exemption_and_house_1_vedha():
 
 def test_choghadiya_panchak_vara_alignment_and_localization():
     """Verifies Choghadiya & Panchak align to Vedic Vara (0=Sun..6=Sat), HI script is Devanagari,
-    real natal Ashtakavarga applies across all 12 signs, and Navamsha/Panchak prohibited items localize cleanly."""
+    natal Ashtakavarga applies to the reader's own sign only, and Navamsha/Panchak prohibited items localize cleanly."""
     from app.services.astrology.daily_horoscope import _calculate_panchak
 
     # Tuesday (2026-10-20) -> Choghadiya 1st slot MUST be Rog (not Monday's Amrit!)
@@ -363,8 +364,10 @@ def test_choghadiya_panchak_vara_alignment_and_localization():
         "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces",
     }
 
-    # All 12 signs use real natal chart Ashtakavarga when birth_date is supplied
-    assert all(s.ashtakavarga and s.ashtakavarga.is_natal_chart_based for s in res_tue.signs)
+    # Only the reader's own sign carries Ashtakavarga, and it comes from the birth chart
+    assert all(s.ashtakavarga.is_natal_chart_based for s in res_tue.signs if s.ashtakavarga)
+    assert [s.is_own_sign for s in res_tue.signs] == [s.ashtakavarga is not None for s in res_tue.signs]
+    assert sum(s.is_own_sign for s in res_tue.signs) == 1
 
     # Friday (vara_idx=5) and Saturday (vara_idx=6) Panchak in HI use Devanagari (never Bengali script)
     fri_pk = _calculate_panchak(310.0, 5, "hi")
@@ -455,3 +458,126 @@ def test_panchang_daily_honors_date_and_ayanamsa():
     )
     assert resp_tp.status_code == 200
     assert resp_tp.json()["data"]["tithi"] != ""
+
+
+def test_mars_and_saturn_aspects_are_counted_from_the_planet():
+    from app.services.astrology.daily_horoscope import _calculate_planetary_drishti
+
+    def names(planet: str, sign: int, moon: int = 0) -> set[str]:
+        return {d.yoga_name for d in _calculate_planetary_drishti({planet: sign * 30.0 + 5}, moon, 5.0, "en")}
+
+    # The Moon in Aries stands 4th, 7th and 8th from Mars in Capricorn, Libra and Virgo
+    assert [s for s in range(12) if "Mangala Drishti" in names("Mars", s)] == [5, 6, 9]
+    # ... and 3rd, 7th and 10th from Saturn in Aquarius, Libra and Cancer
+    assert [s for s in range(12) if "Shani Drishti" in names("Saturn", s)] == [3, 6, 10]
+
+
+def test_birth_details_change_only_the_readers_own_sign():
+    plain = calculate_daily_horoscope(DailyHoroscopeRequest(date="2026-12-26", language="en"))
+    mine = calculate_daily_horoscope(
+        DailyHoroscopeRequest(
+            date="2026-12-26",
+            language="en",
+            birth_date="1992-08-17",
+            birth_time="07:35",
+            birth_rashi_index=0,  # reading Aries, though the chart's Moon is in Pisces
+        )
+    )
+    assert [s.sign_index for s in mine.signs if s.is_own_sign] == [11]
+    assert not any(s.is_own_sign or s.ashtakavarga for s in plain.signs)
+    for a, b in zip(plain.signs, mine.signs, strict=True):
+        assert sum(star["padas"] for star in a.birth_stars) == 9
+        if not b.is_own_sign:
+            assert a.overall_score == b.overall_score
+    assert mine.dual_transit is not None
+    assert mine.dual_transit.moon_transit_house == 5  # Cancer from Pisces
+    assert mine.dual_transit.lagna_sign_name == "Virgo"
+
+
+@pytest.mark.parametrize("language", ["en", "bn", "hi"])
+def test_horoscope_text_is_in_the_readers_language(language):
+    import re
+
+    res = calculate_daily_horoscope(
+        DailyHoroscopeRequest(
+            date="2026-12-26", language=language, birth_date="1992-08-17", birth_time="07:35"
+        )
+    )
+    texts = [res.personalized_profile.running_dasha_lord_transit, res.personalized_profile.beej_mantra]
+    texts += [e["type"] + e["link"] for e in res.personalized_profile.bnn_daily_triggers]
+    for s in res.signs:
+        texts += [s.summary, s.career_prediction, s.love_prediction, s.finance_prediction, s.health_prediction]
+        texts += [s.remedy, s.transit_house_name, s.guru_gochar_verdict, s.sade_sati_status, s.vedha_description or ""]
+        texts += [m["note"].replace("BAV", "") for m in s.multi_planet_gochar]
+        guna = s.client_classifications["guna"]
+        texts += [guna["notice"] or ""]
+        assert "01.pdf" not in (guna["notice"] or "")
+        assert not any("client" in c["definition"].lower() for c in s.client_classifications["classifications"])
+        remedies = s.remedy.split(" · ")
+        assert len({r.split("] ")[-1].split(": ")[-1] for r in remedies}) == len(remedies)
+    for text in texts:
+        if language != "en":
+            assert not re.search(r"[A-Za-z]{3,}", text), text
+        if language != "bn":
+            assert not re.search(r"[\u0980-\u09ff]", text), text
+        else:
+            assert not re.search(r"[0-9]+ম", text), text
+        assert not re.search(r"\b(1|2|3)th\b", text), text
+
+
+def test_daily_pdf_places_every_planet_in_its_own_house(monkeypatch):
+    from app.services.report_store import daily_gochar_pdf as mod
+
+    drawn: list = []
+    monkeypatch.setattr(mod.ReportPdf, "vedic_chart", lambda self, *a, **k: drawn.extend(k["planets"]))
+    data = calculate_daily_horoscope(DailyHoroscopeRequest(date="2026-12-26", language="bn")).model_dump(mode="json")
+    pdf = mod.generate_daily_horoscope_pdf(data, sign_index=2, lang="bn")
+    assert pdf.startswith(b"%PDF")
+    want = {m["planet"]: m["house_from_moon"] for m in data["signs"][2]["multi_planet_gochar"]}
+    assert {name: house for name, house, _ in drawn} == want
+    assert len(set(want.values())) > 1
+
+
+@pytest.mark.asyncio
+async def test_a_sign_paid_for_today_opens_again_without_coins(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.api.v1 import astrology as route
+    from app.core.exceptions import BadRequestError
+    from app.services import wallet as wallet_service
+
+    paid: list[str] = []
+    wallet = SimpleNamespace(balance_coins=12)
+
+    class Transactions:
+        @staticmethod
+        async def find_one(query):
+            return query if query in paid else None
+
+    class Key(str):
+        def __eq__(self, other):  # what Beanie would turn into a query
+            return other
+
+        __hash__ = str.__hash__
+
+    Transactions.idempotency_key = Key("idempotency_key")
+
+    async def get_wallet(_user_id):
+        return wallet
+
+    async def debit(*, amount_coins, idempotency_key, **_):
+        paid.append(idempotency_key)
+        wallet.balance_coins -= amount_coins
+        return SimpleNamespace(balance_after_coins=wallet.balance_coins), wallet
+
+    monkeypatch.setattr(route, "WalletTransaction", Transactions)
+    monkeypatch.setattr(wallet_service, "get_or_create_wallet", get_wallet)
+    monkeypatch.setattr(wallet_service, "debit", debit)
+
+    user = SimpleNamespace(id="u1")
+    first = await route.unlock_daily_sign(sign_index=3, user=user)
+    assert first.data == {"charged": 10, "balance": 2}
+    again = await route.unlock_daily_sign(sign_index=3, user=user)
+    assert again.data == {"charged": 0, "balance": 2}
+    with pytest.raises(BadRequestError):
+        await route.unlock_daily_sign(sign_index=4, user=user)
