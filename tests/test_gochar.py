@@ -1,8 +1,11 @@
 """Comprehensive tests for the Gochar (Planetary Transit) & BPHS Ashtakavarga engine."""
 
+import re
 from datetime import UTC, datetime
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from app.schemas.astrology import GocharCalculateRequest
 from app.services.astrology.gochar import (
@@ -296,3 +299,73 @@ def test_advanced_gochar_features_kakshya_murti_stations_tara_and_shodhana() -> 
     assert len(live.nakshatra_ingresses) > 0
     assert all(p.murti_bn for p in live.planets if p.name in ("Jupiter", "Saturn", "Rahu", "Ketu"))
     assert all(p.tara_name for p in live.planets)
+
+
+def _texts(value: object, key: str = "") -> list[tuple[str, str]]:
+    if isinstance(value, dict):
+        return [t for k, v in value.items() for t in _texts(v, k)]
+    if isinstance(value, list):
+        return [t for v in value for t in _texts(v, key)]
+    return [(key, value)] if isinstance(value, str) else []
+
+
+@pytest.mark.parametrize("lang", ["en", "bn", "hi"])
+def test_gochar_texts_read_naturally_in_each_language(lang: str) -> None:
+    """No "2th", "2ম", "H5" or "BAV", and no English sentences in Bengali or Hindi."""
+    base = {
+        "name": "Test", "gender": "female", "day": 14, "month": 5, "year": 1998,
+        "hour": 10, "minute": 30, "period": "AM", "latitude": 22.5726, "longitude": 88.3639,
+        "timezone": 5.5, "timezone_name": "Asia/Kolkata", "ayanamsa": "lahiri", "language": lang,
+    }
+    answers = [
+        calculate_gochar_report(GocharCalculateRequest(**base, transit_date=day)).model_dump(mode="json")
+        for day in ("2026-12-26", "2029-03-04")
+    ] + [
+        calculate_live_gochar(
+            transit_date="2027-01-21", transit_time="09:00", rashi=rashi, language=lang, birth_nakshatra=17
+        ).model_dump(mode="json")
+        for rashi in (8, 12)
+    ]
+    own_language = ("label", "guidance", "description", "detail", "effect", "remedy", "vastu_tip", "trigger", "note", "murti_effect")
+    for key, text in [t for a in answers for t in _texts(a)]:
+        if key == "source" or (lang != "en" and key.endswith("_en")):
+            continue
+        assert not re.search(r"\b(1th|2th|3th|H\d{1,2}|BAV|BNN)\b|[0-9](ম|য়|র্থ|ষ্ঠ|শ) ", text), (key, text)
+        if lang != "en" and (key in own_language or key.endswith((f"_{lang}", "_note", "_summary", "motion_label"))):
+            assert not re.search(r"[A-Za-z]{3,}", text.replace("MNC", "")), (key, text)
+
+
+@pytest.mark.parametrize("lang", ["en", "bn", "hi"])
+def test_gochar_pdf_is_wholly_in_the_chosen_language(lang: str) -> None:
+    import pymupdf
+
+    from app.services.report_store.daily_gochar_pdf import generate_gochar_pdf
+
+    live = calculate_live_gochar(transit_date="2026-12-26", transit_time="20:30", rashi=8, language=lang, birth_nakshatra=17)
+    sky_only = calculate_live_gochar(transit_date="2026-12-26", transit_time="20:30", language=lang)
+    for answer in (live, sky_only):
+        pdf = pymupdf.open(stream=generate_gochar_pdf(answer.model_dump(mode="json"), subject_name="", lang=lang))
+        words = set(re.findall(r"[A-Za-z]{3,}", " ".join(page.get_text() for page in pdf)))
+        if lang != "en":
+            assert words <= {"DivinLink", "DIVINLINK", "GOCHAR", "ASTROLOGY", "Asia", "Kolkata", "www", "divinlink", "com", "support"}, words
+
+
+def test_website_field_names_reach_the_live_gochar_pdf(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.api.v1.astrology as api
+
+    seen: dict[str, object] = {}
+    real = api.calculate_live_gochar
+
+    def spy(**kwargs: object) -> object:
+        seen.update(kwargs)
+        return real(**kwargs)
+
+    monkeypatch.setattr(api, "calculate_live_gochar", spy)
+    app = FastAPI()
+    app.include_router(api.router, prefix="/api/v1")
+    res = TestClient(app).post(
+        "/api/v1/astrology/gochar/pdf",
+        json={"live_params": {"date": "2027-02-03", "time": "07:15", "rashi": 4, "birth_nakshatra_index": 0}, "language": "en"},
+    )
+    assert res.status_code == 200 and res.content[:4] == b"%PDF"
+    assert (seen["transit_date"], seen["transit_time"], seen["birth_nakshatra"]) == ("2027-02-03", "07:15", 0)
