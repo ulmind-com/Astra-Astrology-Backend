@@ -30,7 +30,7 @@ def test_festival_calculation_2026_drik_accuracy():
     assert by_id["krishna-janmashtami"].date == "2026-09-04"
     assert by_id["ganesh-chaturthi"].date == "2026-09-14"
     assert by_id["mahalaya"].date == "2026-10-10"
-    assert by_id["maha-sashthi"].date == "2026-10-16"
+    assert by_id["maha-sashthi"].date == "2026-10-17"
     assert by_id["maha-saptami"].date == "2026-10-18"
     assert by_id["durga-puja"].date == "2026-10-19"
     assert by_id["maha-sashthi"].date < by_id["maha-saptami"].date < by_id["durga-puja"].date <= by_id["maha-navami"].date <= by_id["dussehra-vijayadashami"].date
@@ -170,3 +170,103 @@ async def test_festivals_api_endpoints():
         assert len(up_data) == 5
         for item in up_data:
             assert date.fromisoformat(item["date"]) >= date(2026, 11, 19)
+
+
+def _year(year: int, **place) -> dict:
+    return {f.id: f for f in calculate_festivals_for_year(year, date(2026, 12, 26), **place)}
+
+
+DELHI = {"latitude": 28.6139, "longitude": 77.209}
+
+
+def test_days_that_hang_on_a_finer_rule():
+    """Rohini at midnight moves Janmashtami, and a few minutes of Pratipada do not start Navratri."""
+    y27 = _year(2027)
+    assert y27["krishna-janmashtami"].date == "2027-08-25"
+    assert "Rohini" in y27["krishna-janmashtami"].note["en"]
+    assert y27["sharad-navratri"].date == "2027-09-30"
+    assert y27["durga-puja"].date == "2027-10-08"
+    assert "৮ অক্টোবর" in y27["durga-puja"].parana["bn"]
+    assert "10 October" in y27["dussehra-vijayadashami"].note["en"]
+    assert _year(2025)["krishna-janmashtami"].date == "2025-08-15"
+
+
+def test_ekadashi_fast_is_broken_inside_dwadashi_and_after_hari_vasara():
+    putrada = next(f for f in _year(2027, **DELHI).values() if f.date == "2027-01-18" and f.category == "ekadashi")
+    parana = next(t for t in putrada.times if t.id == "parana")
+    # Hari Vasara ends about 1 PM that day, so the fast is broken in the afternoon.
+    assert parana.start.startswith("2027-01-19T13:3")
+    assert parana.end and parana.end.startswith("2027-01-19T15:4")
+    assert "19 January" in putrada.note["en"]
+    # 2025's well-known split: householders on 1 November, Vaishnavas on the 2nd.
+    prabodhini = _year(2025, **DELHI)["devutthana-ekadashi"]
+    assert prabodhini.date == "2025-11-01" and "2 November" in prabodhini.note["en"]
+    for f in _year(2027).values():
+        for t in f.times:
+            assert t.end is None or t.end > t.start, (f.id, t)
+
+
+def test_rakhi_window_and_sankranti_hours():
+    y27 = _year(2027)
+    rakhi = next(t for t in y27["raksha-bandhan"].times if t.id == "puja")
+    assert (rakhi.start[11:16], rakhi.end[11:16]) == ("05:15", "12:59")
+    assert not y27["raksha-bandhan"].caution and "16 August" in y27["raksha-bandhan"].note["en"]
+    # The Sun enters Capricorn after dark, so the holy hours are the next day's.
+    assert y27["makar-sankranti"].date == "2027-01-15"
+    kumbha = next(f for f in y27.values() if f.id.startswith("sankranti-10-"))
+    assert kumbha.hindu_month["en"] == "Magha"
+    assert kumbha.times[0].end == kumbha.times[1].start  # before the entry for a fixed sign
+
+
+def test_calendar_years_turn_on_their_own_days():
+    y27 = _year(2027)
+    assert y27["makar-sankranti"].samvat["en"] == "Vikram Samvat 2083 · Shaka 1948 · Bengali year 1433"
+    assert y27["chaitra-navratri"].samvat["en"].endswith("Shaka 1949 · Bengali year 1433")
+    assert y27["pohela-boishakh"].samvat["en"].endswith("Bengali year 1434")
+
+
+def test_eclipses_are_for_the_chosen_place():
+    kolkata = _year(2027)["surya-grahan-2027-08-02"]
+    assert kolkata.eclipse and kolkata.eclipse.type == "total"
+    assert kolkata.eclipse.local_type == "partial" and 0.1 < kolkata.eclipse.magnitude < 0.2
+    assert "4:15 PM" in kolkata.muhurat["en"] and "Sutak begins at 4:15 AM" in kolkata.caution["en"]
+    unseen = _year(2027)["surya-grahan-2027-02-06"]
+    assert unseen.eclipse and not unseen.eclipse.visible
+    assert "no Sutak" in unseen.caution["en"] and not any(t.id == "sutak" for t in unseen.times)
+    luxor = _year(2027, latitude=25.687, longitude=32.639, timezone_name="Africa/Cairo")
+    assert luxor["surya-grahan-2027-08-02"].eclipse.local_type == "total"
+    types = {i: f.eclipse.type for i, f in _year(2026).items() if f.eclipse}
+    assert types == {
+        "surya-grahan-2026-02-17": "annular",
+        "chandra-grahan-2026-03-03": "total",
+        "surya-grahan-2026-08-12": "total",
+        "chandra-grahan-2026-08-28": "partial",
+    }
+
+
+@pytest.mark.parametrize("year", [1900, 1999, 2029, 2100])
+def test_every_year_the_screen_can_ask_for(year):
+    for place in ({}, {"latitude": 64.15, "longitude": -21.94, "timezone_name": "Atlantic/Reykjavik"}):
+        items = _year(year, **place)
+        assert len(items) > 120
+        for f in items.values():
+            for field in (f.name, f.muhurat, f.samvat, f.hindu_month):
+                assert all(field.get(k) for k in ("en", "bn", "hi")), f.id
+
+
+def test_dark_half_ekadashis_carry_the_right_names():
+    names = {f.date: f.name["en"] for f in _year(2027).values() if f.category == "ekadashi"}
+    assert names["2027-01-03"] == "Saphala Ekadashi"
+    assert names["2027-02-02"] == "Shattila Ekadashi"
+    assert names["2027-03-03"] == "Vijaya Ekadashi"
+    assert names["2027-11-24"] == "Utpanna Ekadashi"
+
+
+def test_mantras_reach_the_pdf_in_the_readers_script():
+    from app.services.report_store.pdf_helpers import mantra_text
+
+    assert mantra_text("॥ ॐ नमः शिवाय ॥", "bn") == "॥ ওঁ নমঃ শিবায় ॥"
+    assert mantra_text("॥ ॐ नमः शिवाय ॥", "en") == "|| Oṃ namaḥ śivāya ||"
+    for f in _year(2027).values():
+        assert not any("\u0900" <= c <= "\u0963" for c in mantra_text(f.shloka, "bn"))
+        assert not any(0x900 <= ord(c) <= 0x9FF for c in mantra_text(f.shloka, "en")), f.shloka

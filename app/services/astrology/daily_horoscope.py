@@ -2391,31 +2391,33 @@ def _calculate_12_lagna_timings(
     return results
 
 
+# Keyed by amanta month, so a dark-half name is the one the purnimanta calendar gives the
+# month after: the dark half of amanta Margashirsha holds Pausha's Saphala Ekadashi.
 _EKADASHI_NAMES: dict[tuple[int, bool], tuple[str, str, str]] = {
     (0, True): ("Kamada Ekadashi", "কামদা একাদশী ব্রত", "कामदा एकादशी व्रत"),
-    (0, False): ("Papamochani Ekadashi", "পাপমোচনী একাদশী ব্রত", "पापमोचनी एकादशी व्रत"),
+    (0, False): ("Varuthini Ekadashi", "বরূথিনী একাদশী ব্রত", "वरूथिनी एकादशी व्रत"),
     (1, True): ("Mohini Ekadashi", "মোহিনী একাদশী ব্রত", "मोहिनी एकादशी व्रत"),
-    (1, False): ("Varuthini Ekadashi", "বরূথিনী একাদশী ব্রত", "वरूथिनी एकादशी व्रत"),
+    (1, False): ("Apara Ekadashi", "অপরা একাদশী ব্রত", "अपरा एकादशी व्रत"),
     (2, True): ("Nirjala Ekadashi", "নির্জলা (ভীম) একাদশী ব্রত", "निर्जला एकादशी व्रत"),
-    (2, False): ("Apara Ekadashi", "অপরা একাদশী ব্রত", "अपरा एकादशी व्रत"),
+    (2, False): ("Yogini Ekadashi", "যোগিনী একাদশী ব্রত", "योगिनी एकादशी व्रत"),
     (3, True): ("Devshayani Ekadashi", "দেবশয়নী একাদশী ব্রত", "देवशयनी एकादशी व्रत"),
-    (3, False): ("Yogini Ekadashi", "যোগিনী একাদশী ব্রত", "योगिनी एकादशी व्रत"),
+    (3, False): ("Kamika Ekadashi", "কামিকা একাদশী ব্রত", "कामिका एकादशी व्रत"),
     (4, True): ("Shravana Putrada Ekadashi", "পবিত্রা (পুত্রদা) একাদশী ব্রত", "श्रावण पुत्रदा एकादशी व्रत"),
-    (4, False): ("Kamika Ekadashi", "কামিকা একাদশী ব্রত", "कामिका एकादशी व्रत"),
+    (4, False): ("Aja Ekadashi", "অজা একাদশী ব্রত", "अजा एकादशी व्रत"),
     (5, True): ("Parivartini (Parsva) Ekadashi", "পার্শ্ব পরিবর্তিনী একাদশী ব্রত", "परिवर्तिनी एकादशी व्रत"),
-    (5, False): ("Aja Ekadashi", "অজা একাদশী ব্রত", "अजा एकादशी व्रत"),
+    (5, False): ("Indira Ekadashi", "ইন্দিরা একাদশী ব্রত", "इंदिरा एकादशी व्रत"),
     (6, True): ("Papankusha Ekadashi", "পাশাঙ্কুশা একাদশী ব্রত", "पापांकुशा एकादशी व्रत"),
-    (6, False): ("Indira Ekadashi", "ইন্দিরা একাদশী ব্রত", "इंदिरा एकादशी व्रत"),
+    (6, False): ("Rama Ekadashi", "রমা একাদশী ব্রত", "रमा एकादशी व्रत"),
     (7, True): ("Devutthana Ekadashi", "দেবউত্থান (প্রবোধিনী) একাদশী ব্রত", "देवउत्थान (प्रबोधिनी) एकादशी व्रत"),
-    (7, False): ("Rama Ekadashi", "রমা একাদশী ব্রত", "रमा एकादशी व्रत"),
+    (7, False): ("Utpanna Ekadashi", "উৎপন্না একাদশী ব্রত", "उत्पन्ना एकादशी व्रत"),
     (8, True): ("Mokshada Ekadashi", "মোক্ষদা একাদশী ব্রত", "मोक्षदा एकादशी व्रत"),
-    (8, False): ("Utpanna Ekadashi", "উৎপন্না একাদশী ব্রত", "उत्पन्ना एकादशी व्रत"),
+    (8, False): ("Saphala Ekadashi", "সফলা একাদশী ব্রত", "सफला एकादशी व्रत"),
     (9, True): ("Pausha Putrada Ekadashi", "পৌষ পুত্রদা একাদশী ব্রত", "पौष पुत्रदा एकादशी व्रत"),
-    (9, False): ("Saphala Ekadashi", "সফলা একাদশী ব্রত", "सफला एकादशी व्रत"),
+    (9, False): ("Shattila Ekadashi", "ষট্তিলা একাদশী ব্রত", "षटतिला एकादशी व्रत"),
     (10, True): ("Jaya Ekadashi", "জয়া (ভৈমী) একাদশী ব্রত", "जया एकादशी व्रत"),
-    (10, False): ("Shattila Ekadashi", "ষট্তিলা একাদশী ব্রত", "षटतिला एकादशी व्रत"),
+    (10, False): ("Vijaya Ekadashi", "বিজয়া একাদশী ব্রত", "विजया एकादशी व्रत"),
     (11, True): ("Amalaki Ekadashi", "আমলকী একাদশী ব্রত", "आमलकी एकादशी व्रत"),
-    (11, False): ("Vijaya Ekadashi", "বিজয়া একাদশী ব্রত", "विजया एकादशी व्रत"),
+    (11, False): ("Papamochani Ekadashi", "পাপমোচনী একাদশী ব্রত", "पापमोचनी एकादशी व्रत"),
 }
 
 

@@ -13,13 +13,20 @@ and Siddh Jyotish Sutra / Lal Kitab remedies.
 from __future__ import annotations
 
 import contextlib
+import functools
 import re
 from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 from zoneinfo import ZoneInfo
 
-from app.schemas.astrology import FestivalCalendarResponse, FestivalItem
+from app.schemas.astrology import (
+    FestivalCalendarResponse,
+    FestivalEclipse,
+    FestivalItem,
+    FestivalTime,
+)
 from app.services.astrology.calculator import _require_swisseph
+from app.services.astrology.eclipses import Eclipse, lunar_eclipse_near, solar_eclipse_near
 from app.services.astrology.ephemeris import current_sid_mode, swe
 
 Lang = Literal["en", "bn", "hi"]
@@ -196,12 +203,36 @@ def _fmt_span(jd_a: float, jd_b: float, tz: tzinfo) -> str:
     return f"{sa} – {sb}"
 
 
+def _iso(jd: float, tz: tzinfo) -> str:
+    dt = _jd_to_local_dt(jd, tz) + timedelta(seconds=30)  # nearest minute, like `_fmt_clock`
+    return dt.replace(second=0, microsecond=0).isoformat()
+
+
+def _time(tid: str, tz: tzinfo, start: float, end: float | None = None) -> FestivalTime:
+    return FestivalTime(
+        id=tid,  # type: ignore[arg-type]
+        start=_iso(start, tz),
+        end=None if end is None else _iso(end, tz),
+    )
+
+
+def _short_date(d: date) -> dict[str, str]:
+    """Day and month only: "8 October", "৮ অক্টোবর", "८ अक्तूबर"."""
+    full = format_localized_date(d)
+    return {
+        "en": f"{d.day} {MONTH_NAMES_EN[d.month]}",
+        "bn": full["bn"].split(",")[0],
+        "hi": " ".join(full["hi"].split()[:2]),
+    }
+
+
 def _sun_moon_elon(jd: float) -> tuple[float, float, float]:
     s_lon = swe.calc_ut(jd, swe.SUN, swe.FLG_SIDEREAL)[0][0] % 360.0
     m_lon = swe.calc_ut(jd, swe.MOON, swe.FLG_SIDEREAL)[0][0] % 360.0
     return s_lon, m_lon, (m_lon - s_lon) % 360.0
 
 
+@functools.lru_cache(maxsize=4096)
 def _sun_times_local(d: date, lat: float, lon: float, tz: tzinfo) -> dict[str, float]:
     """Local sunrise, sunset, midday, pradosh, nishita and next sunrise Julian Days."""
     local_mid = datetime(d.year, d.month, d.day, 0, 0, 0, tzinfo=tz).astimezone(UTC)
@@ -254,7 +285,7 @@ def _sun_times_local(d: date, lat: float, lon: float, tz: tzinfo) -> dict[str, f
     }
 
 
-def _moonrise_local(d: date, lat: float, lon: float, tz: tzinfo) -> str:
+def _moonrise_jd(d: date, lat: float, lon: float, tz: tzinfo) -> float | None:
     local_mid = datetime(d.year, d.month, d.day, 0, 0, 0, tzinfo=tz).astimezone(UTC)
     jd_midnight = swe.julday(
         local_mid.year,
@@ -266,27 +297,30 @@ def _moonrise_local(d: date, lat: float, lon: float, tz: tzinfo) -> str:
         res, times = swe.rise_trans(
             jd_midnight, swe.MOON, swe.CALC_RISE | swe.BIT_DISC_CENTER, (lon, lat, 0.0)
         )
-        if res >= 0 and times and times[0]:
-            t_rise = float(times[0])
-            if t_rise < jd_midnight + 1.0:
-                return _fmt_clock(t_rise, tz)
     except Exception:
-        pass
-    return ""
+        return None
+    if res >= 0 and times and times[0] and times[0] < jd_midnight + 1.0:
+        return float(times[0])
+    return None
 
 
 def _overlap(a1: float, a2: float, b1: float, b2: float) -> float:
     return max(0.0, min(a2, b2) - max(a1, b1))
 
 
-def _samvat_banner(d: date, amanta_idx: int, sun_sign_deg_year_boundary: bool = False) -> tuple[str, int, int, int]:
-    """Computes Vikram Samvat, Shaka Samvat, and Bangabda year cleanly."""
-    before_chaitra = d.month <= 3 and amanta_idx >= 9
-    vikram = d.year + (56 if before_chaitra else 57)
-    shaka = d.year - (79 if before_chaitra else 78)
-    before_boishakh = d.month <= 3 or (d.month == 4 and sun_sign_deg_year_boundary)
-    bangabda = d.year - (594 if before_boishakh else 593)
-    return f"Vikram Samvat {vikram} · Shaka {shaka} · বঙ্গাব্দ {bangabda}", vikram, shaka, bangabda
+def _samvat(d: date, chaitra_start: date, boishakh_start: date) -> tuple[str, dict[str, str]]:
+    """Vikram and Shaka years turn at Chaitra Shukla 1, the Bengali year at Pohela Boishakh."""
+    vikram = d.year + (57 if d >= chaitra_start else 56)
+    shaka = vikram - 135
+    bangabda = d.year - (593 if d >= boishakh_start else 594)
+    return (
+        f"Vikram Samvat {vikram} · Shaka {shaka} · বঙ্গাব্দ {bangabda}",
+        {
+            "en": f"Vikram Samvat {vikram} · Shaka {shaka} · Bengali year {bangabda}",
+            "bn": f"বিক্রম সংবৎ {_to_bn(str(vikram))} · শকাব্দ {_to_bn(str(shaka))} · বঙ্গাব্দ {_to_bn(str(bangabda))}",
+            "hi": f"विक्रम संवत {_to_hi(str(vikram))} · शक {_to_hi(str(shaka))} · बंगाब्द {_to_hi(str(bangabda))}",
+        },
+    )
 
 
 # ------------------------------------------------------------------ Master Festival Catalog (Major, Vrat, Jayanti)
@@ -500,7 +534,6 @@ FESTIVAL_DEFINITIONS: list[dict[str, Any]] = [
         "calc_type": "solar_ingress",
         "solar_target": 0.0,
         "window_month": 4,
-        "next_day_if_after_sunrise": True,
         "tithi_desc": {"en": "Mesha Sankranti / 1st Boishakh", "bn": "মেষ সংক্রান্তি / ১লা বৈশাখ", "hi": "मेष संक्रांति / वैसाख प्रारंभ"},
         "badge": {"en": "Cultural New Year", "bn": "শুভ নববর্ষ", "hi": "नववर्ष"},
         "accent_color": "#DC2626",
@@ -811,7 +844,7 @@ FESTIVAL_DEFINITIONS: list[dict[str, Any]] = [
         "calc_type": "lunar_tithi",
         "lunar_month": 6,
         "tithi_idx": 5,
-        "vyapti": "aparahna",
+        "vyapti": "last_sunrise",
         "tithi_desc": {"en": "Ashvina Shukla Sashthi", "bn": "আশ্বিন শুক্লা মহাষষ্ঠী", "hi": "अश्विन शुक्ल षष्ठी"},
         "badge": {"en": "Devi Bodhon", "bn": "মহাষষ্ঠী বোধন", "hi": "महाषष्ठी"},
         "accent_color": "#E11D48",
@@ -1295,7 +1328,8 @@ def _find_tithi_interval(jd_start: float, jd_end: float, tithi_idx: int) -> tupl
     high = float((tithi_idx + 1) * 12)
     t_s: float | None = None
     t_e: float | None = None
-    jd = jd_start
+    # A tithi never comes more than a day and a half earlier than the average month has it.
+    jd = max(jd_start, jd_start + tithi_idx * (jd_end - jd_start) / 30.0 - 1.5)
     prev = _sun_moon_elon(jd)[2]
     while jd < jd_end:
         nxt = min(jd + 0.25, jd_end)
@@ -1373,6 +1407,59 @@ def _nakshatra_at_jd(jd: float) -> dict[str, str]:
     return {"en": en, "bn": bn, "hi": hi}
 
 
+def _tithi_end(after: float, target: float) -> float:
+    """When the Moon next stands `target` degrees ahead of the Sun, within two days."""
+    a, b = after, after + 1.5
+    for _ in range(26):
+        mid = (a + b) / 2.0
+        if (_sun_moon_elon(mid)[2] - target) % 360.0 > 180.0:
+            a = mid
+        else:
+            b = mid
+    return b
+
+
+def _ekadashi_parana(
+    fast_day: date, ekadashi_end: float, lat: float, lon: float, tz: tzinfo
+) -> tuple[float, float]:
+    """When to break an Ekadashi fast.
+
+    On the next day, after sunrise and inside Dwadashi, but never in Hari Vasara
+    (the first quarter of Dwadashi). Morning is best, midday is avoided, so a
+    late Hari Vasara moves it to the afternoon.
+    """
+    dwadashi_end = _tithi_end(ekadashi_end, (_sun_moon_elon(ekadashi_end)[2] + 12.0) % 360.0)
+    hari_end = ekadashi_end + (dwadashi_end - ekadashi_end) / 4.0
+    day = fast_day + timedelta(days=1)
+    st = _sun_times_local(day, lat, lon, tz)
+    if hari_end >= st["sunset"]:
+        day += timedelta(days=1)
+        st = _sun_times_local(day, lat, lon, tz)
+    rise = st["sunrise"]
+    morning_end = rise + (st["sunset"] - rise) / 5.0
+    if dwadashi_end <= rise + 10.0 / 1440.0:  # Dwadashi is over: eat right after sunrise
+        return rise, morning_end
+    if hari_end <= morning_end - 10.0 / 1440.0:
+        return max(rise, hari_end), min(morning_end, dwadashi_end)
+    start = max(st["aparahna_start"], hari_end)
+    end = st["aparahna_end"] if start < st["aparahna_end"] - 10.0 / 1440.0 else st["sunset"]
+    return start, max(start, min(end, dwadashi_end))
+
+
+class _Chosen(NamedTuple):
+    day: date
+    muhurat: dict[str, str]
+    parana: dict[str, str]
+    caution: dict[str, str]
+    ref_jd: float
+    times: list[FestivalTime]
+    note: dict[str, str]
+
+
+def _said(en: str, bn: str, hi: str, value: str) -> dict[str, str]:
+    return {"en": f"{en}: {value}", "bn": f"{bn}: {value}", "hi": f"{hi}: {value}"}
+
+
 def _select_day_and_muhurat(
     t_s: float,
     t_e: float,
@@ -1382,13 +1469,17 @@ def _select_day_and_muhurat(
     lon: float,
     tz: tzinfo,
     check_bhadra: bool = False,
-) -> tuple[date, str, dict[str, str], dict[str, str], float]:
-    """Picks exact local observance date and computes Muhurat, Parana & Caution cleanly."""
+    rohini: bool = False,
+    min_udaya_min: float = 0.0,
+) -> _Chosen:
+    """Picks the local day a tithi is kept on, with its puja, fast-breaking and Bhadra times.
+
+    `rohini` is Krishna Janmashtami's rule and `min_udaya_min` is how many minutes
+    after sunrise a tithi must last for that day to count.
+    """
     d_a = _jd_to_local_dt(t_s, tz).date()
     d_b = _jd_to_local_dt(t_e, tz).date()
-    candidates = [d_a + timedelta(days=k) for k in range((d_b - d_a).days + 1)]
-    if not candidates:
-        candidates = [d_a]
+    candidates = [d_a + timedelta(days=k) for k in range((d_b - d_a).days + 1)] or [d_a]
 
     chosen_d = candidates[0]
     chosen_st = _sun_times_local(chosen_d, lat, lon, tz)
@@ -1400,8 +1491,10 @@ def _select_day_and_muhurat(
 
     for cd in candidates:
         st = _sun_times_local(cd, lat, lon, tz)
-        if vyapti in ("sunrise", "ekadashi"):
-            if t_s <= st["sunrise"] <= t_e:
+        if vyapti in ("sunrise", "last_sunrise", "ekadashi"):
+            if vyapti == "last_sunrise" and t_e >= st["next_sunrise"]:
+                continue  # it reaches the next sunrise as well, and that later day is kept
+            if t_s <= st["sunrise"] <= t_e - min_udaya_min / 1440.0:
                 chosen_d, chosen_st, best_score = cd, st, 2.0
                 break
             sc = _overlap(t_s, t_e, st["sunrise"], st["sunset"])
@@ -1434,149 +1527,230 @@ def _select_day_and_muhurat(
         if sc > best_score:
             best_score, chosen_d, chosen_st = sc, cd, st
 
+    note: dict[str, str] = {}
+    if vyapti == "ekadashi":
+        # Vaishnavas want Ekadashi already running 96 minutes before sunrise, and take
+        # the later day when it spans two sunrises.
+        vaishnava = chosen_d
+        if t_s > chosen_st["sunrise"] - 96.0 / 1440.0 or t_e >= chosen_st["next_sunrise"]:
+            vaishnava += timedelta(days=1)
+        if t_s <= chosen_st["sunrise"] <= t_e < chosen_st["next_sunrise"]:
+            dwadashi_end = _tithi_end(t_e, (_sun_moon_elon(t_e)[2] + 12.0) % 360.0)
+            if dwadashi_end < chosen_st["next_sunrise"] and _jd_to_local_dt(t_s, tz).date() < chosen_d:
+                # Dwadashi would be gone by the next sunrise, leaving no time to break the
+                # fast, so householders fast a day early.
+                vaishnava = max(vaishnava, chosen_d)
+                chosen_d -= timedelta(days=1)
+                chosen_st = _sun_times_local(chosen_d, lat, lon, tz)
+        if vaishnava != chosen_d:
+            other = _short_date(vaishnava)
+            note = {
+                "en": f"Many Vaishnavas keep this fast on {other['en']}.",
+                "bn": f"অনেক বৈষ্ণব এই উপবাস রাখেন {other['bn']}।",
+                "hi": f"कई वैष्णव यह व्रत {other['hi']} को रखते हैं।",
+            }
+    if rohini:
+
+        def midnight(st: dict[str, float]) -> float:
+            return (st["nishita_start"] + st["nishita_end"]) / 2.0
+
+        # When Ashtami holds the first midnight and Rohini only the second, the day
+        # with both Ashtami at sunrise and Rohini at midnight is kept.
+        nxt = _sun_times_local(chosen_d + timedelta(days=1), lat, lon, tz)
+        if (
+            _nakshatra_at_jd(midnight(chosen_st))["en"] != "Rohini"
+            and _nakshatra_at_jd(midnight(nxt))["en"] == "Rohini"
+            and t_s <= nxt["sunrise"] <= t_e
+        ):
+            chosen_d, chosen_st = chosen_d + timedelta(days=1), nxt
+        if _nakshatra_at_jd(midnight(chosen_st))["en"] == "Rohini":
+            note = {
+                "en": "The Moon is in Rohini, Krishna's birth star, at midnight.",
+                "bn": "মধ্যরাতে চাঁদ থাকে রোহিণী নক্ষত্রে, যা শ্রীকৃষ্ণের জন্মনক্ষত্র।",
+                "hi": "मध्यरात्रि में चंद्रमा रोहिणी नक्षत्र में है, जो श्रीकृष्ण का जन्म नक्षत्र है।",
+            }
+
     parana: dict[str, str] = {}
     caution: dict[str, str] = {}
-    muhurat: dict[str, str] = {}
+    times = [_time("tithi", tz, t_s, t_e)]
+    rise, sunset = chosen_st["sunrise"], chosen_st["sunset"]
+
+    def clipped(name: str) -> tuple[float, float]:
+        """The named part of the day while the tithi lasts, or all of it if they miss."""
+        a, b = chosen_st[f"{name}_start"], chosen_st[f"{name}_end"]
+        lo, hi = max(a, t_s), min(b, t_e)
+        return (lo, hi) if hi > lo else (a, b)
 
     if vyapti == "ekadashi":
-        next_sr = chosen_st["next_sunrise"]
-        par_end = min(next_sr + 2.35 / 24.0, t_e + 1.0)
-        if par_end <= next_sr + 0.25 / 24.0:
-            par_end = next_sr + 2.25 / 24.0
-        m_span = _fmt_span(chosen_st["sunrise"], chosen_st["sunrise"] + 2.0 / 24.0, tz)
-        p_span = _fmt_span(next_sr, par_end, tz)
-        muhurat = {
-            "en": f"Puja Window: {m_span}",
-            "bn": f"প্রাতঃ পূজা মুহূর্ত: {m_span}",
-            "hi": f"प्रातः पूजा मुहूर्त: {m_span}",
-        }
-        parana = {
-            "en": f"Dwadashi Parana (Next Day): {p_span}",
-            "bn": f"দ্বাদশী পারণ (পরদিন): {p_span}",
-            "hi": f"द्वादशी पारण (अगले दिन): {p_span}",
-        }
-        ref_jd = chosen_st["sunrise"]
+        a1, a2 = rise, rise + 2.0 / 24.0
+        muhurat = _said("Puja Window", "প্রাতঃ পূজা মুহূর্ত", "प्रातः पूजा मुहूर्त", _fmt_span(a1, a2, tz))
+        p1, p2 = _ekadashi_parana(chosen_d, t_e, lat, lon, tz)
+        parana = _said(
+            "Dwadashi Parana (Next Day)",
+            "দ্বাদশী পারণ (পরদিন)",
+            "द्वादशी पारण (अगले दिन)",
+            _fmt_span(p1, p2, tz),
+        )
+        times += [_time("puja", tz, a1, a2), _time("parana", tz, p1, p2)]
+        ref_jd = rise
     elif vyapti == "madhyahna":
-        a1 = max(chosen_st["madhyahna_start"], t_s)
-        a2 = min(chosen_st["madhyahna_end"], t_e)
-        if a2 <= a1:
-            a1, a2 = chosen_st["madhyahna_start"], chosen_st["madhyahna_end"]
-        sp = _fmt_span(a1, a2, tz)
-        muhurat = {
-            "en": f"Madhyahna Puja: {sp}",
-            "bn": f"মধ্যাহ্ন পূজা মুহূর্ত: {sp}",
-            "hi": f"मध्याह्न पूजा मुहूर्त: {sp}",
-        }
+        a1, a2 = clipped("madhyahna")
+        muhurat = _said("Madhyahna Puja", "মধ্যাহ্ন পূজা মুহূর্ত", "मध्याह्न पूजा मुहूर्त", _fmt_span(a1, a2, tz))
+        times.append(_time("puja", tz, a1, a2))
         ref_jd = (a1 + a2) / 2.0
     elif vyapti == "pradosh":
-        a1 = max(chosen_st["pradosh_start"], t_s)
-        a2 = min(chosen_st["pradosh_end"], t_e)
-        if a2 <= a1:
-            a1, a2 = chosen_st["pradosh_start"], chosen_st["pradosh_end"]
-        sp = _fmt_span(a1, a2, tz)
-        muhurat = {
-            "en": f"Pradosh Kaal Puja: {sp}",
-            "bn": f"প্রদোষ কাল পূজা: {sp}",
-            "hi": f"प्रदोष काल पूजा: {sp}",
-        }
+        a1, a2 = clipped("pradosh")
+        muhurat = _said("Pradosh Kaal Puja", "প্রদোষ কাল পূজা", "प्रदोष काल पूजा", _fmt_span(a1, a2, tz))
+        times.append(_time("puja", tz, a1, a2))
         ref_jd = (a1 + a2) / 2.0
     elif vyapti == "nishita":
-        sp = _fmt_span(chosen_st["nishita_start"], chosen_st["nishita_end"], tz)
-        muhurat = {
-            "en": f"Nishita Kaal: {sp}",
-            "bn": f"নিশীথ কাল পূজা: {sp}",
-            "hi": f"निशीथ काल पूजा: {sp}",
-        }
-        ref_jd = (chosen_st["nishita_start"] + chosen_st["nishita_end"]) / 2.0
+        a1, a2 = chosen_st["nishita_start"], chosen_st["nishita_end"]
+        muhurat = _said("Nishita Kaal", "নিশীথ কাল পূজা", "निशीथ काल पूजा", _fmt_span(a1, a2, tz))
+        times.append(_time("puja", tz, a1, a2))
+        ref_jd = (a1 + a2) / 2.0
     elif vyapti == "sandhi_ashtami":
-        sandhi_s = t_e - 24.0 / 1440.0
-        sandhi_e = t_e + 24.0 / 1440.0
-        sp = _fmt_span(sandhi_s, sandhi_e, tz)
-        muhurat = {
-            "en": f"Sandhi Puja (48m): {sp}",
-            "bn": f"সন্ধিপূজা ক্ষণ (৪৮ মি.): {sp}",
-            "hi": f"संधि पूजा (48 मिनट): {sp}",
-        }
+        a1, a2 = t_e - 24.0 / 1440.0, t_e + 24.0 / 1440.0
+        muhurat = _said(
+            "Sandhi Puja (48m)", "সন্ধিপূজা ক্ষণ (৪৮ মি.)", "संधि पूजा (48 मिनट)", _fmt_span(a1, a2, tz)
+        )
+        times.append(_time("sandhi", tz, a1, a2))
         ref_jd = t_e
     elif vyapti == "chandrodaya":
-        mr = _moonrise_local(chosen_d, lat, lon, tz)
-        pr_sp = _fmt_span(chosen_st["pradosh_start"], chosen_st["pradosh_start"] + 1.5 / 24.0, tz)
-        muhurat = {
-            "en": f"Puja: {pr_sp}" + (f" · Moonrise: {mr}" if mr else ""),
-            "bn": f"সন্ধ্যা পূজা: {pr_sp}" + (f" · চন্দ্রোদয়: {mr}" if mr else ""),
-            "hi": f"पूजा: {pr_sp}" + (f" · चंद्रोदय: {mr}" if mr else ""),
-        }
-        if mr:
-            parana = {
-                "en": f"Moonrise (Arghya): {mr}",
-                "bn": f"চন্দ্রোদয় ও অর্ঘ্য: {mr}",
-                "hi": f"चंद्रोदय व अर्घ्य: {mr}",
-            }
-        ref_jd = chosen_st["sunset"]
+        a1, a2 = chosen_st["pradosh_start"], chosen_st["pradosh_start"] + 1.5 / 24.0
+        muhurat = _said("Puja", "সন্ধ্যা পূজা", "पूजा", _fmt_span(a1, a2, tz))
+        times.append(_time("puja", tz, a1, a2))
+        mr = _moonrise_jd(chosen_d, lat, lon, tz)
+        if mr is not None:
+            clk = _fmt_clock(mr, tz)
+            rises = _said("Moonrise", "চন্দ্রোদয়", "चंद्रोदय", clk)
+            muhurat = {k: f"{v} · {rises[k]}" for k, v in muhurat.items()}
+            parana = _said("Moonrise (Arghya)", "চন্দ্রোদয় ও অর্ঘ্য", "चंद्रोदय व अर्घ्य", clk)
+            times.append(_time("moonrise", tz, mr))
+        ref_jd = sunset
     elif vyapti == "arghya":
-        sa = _fmt_clock(chosen_st["sunset"], tz)
-        ua = _fmt_clock(chosen_st["next_sunrise"], tz)
+        next_rise = chosen_st["next_sunrise"]
+        sa, ua = _fmt_clock(sunset, tz), _fmt_clock(next_rise, tz)
         muhurat = {
             "en": f"Sandhya Arghya: {sa} | Usha Arghya (Next Day): {ua}",
             "bn": f"সন্ধ্যা অর্ঘ্য: {sa} | ঊষা অর্ঘ্য (পরদিন): {ua}",
             "hi": f"संध्या अर्घ्य: {sa} | उषा अर्घ्य (अगले दिन): {ua}",
         }
-        ref_jd = chosen_st["sunset"]
+        times += [_time("evening_arghya", tz, sunset), _time("morning_arghya", tz, next_rise)]
+        ref_jd = sunset
+    elif vyapti == "aparahna" and check_bhadra:
+        # Rakhi can be tied from sunrise, or the end of Bhadra, until the full moon ends.
+        a1 = max(rise, b_e)
+        a2 = min(chosen_st["pradosh_end"], t_e)
+        if a2 <= a1:
+            a1, a2 = chosen_st["aparahna_start"], chosen_st["aparahna_end"]
+        muhurat = _said(
+            "Bhadra-Free Rakhi Window",
+            "ভদ্রা-মুক্ত রাখীবন্ধন মুহূর্ত",
+            "भद्रा-मुक्त राखी मुहूर्त",
+            _fmt_span(a1, a2, tz),
+        )
+        times.append(_time("puja", tz, a1, a2))
+        ref_jd = (a1 + a2) / 2.0
     elif vyapti == "aparahna":
-        eff_s = b_e if (check_bhadra and b_e > b_s) else t_s
-        a1 = max(chosen_st["aparahna_start"], eff_s)
+        a1 = max(chosen_st["aparahna_start"], t_s)
         a2 = min(chosen_st["aparahna_end"], t_e)
-        if a2 > a1:
-            sp = _fmt_span(a1, a2, tz)
-            muhurat = {
-                "en": f"Aparahna Muhurat: {sp}",
-                "bn": f"অপরাহ্ন শুভ মুহূর্ত: {sp}",
-                "hi": f"अपराह्न शुभ मुहूर्त: {sp}",
-            }
-            ref_jd = (a1 + a2) / 2.0
-        else:
-            d1 = max(chosen_st["sunrise"], eff_s)
-            d2 = min(chosen_st["sunset"], t_e)
-            if d2 <= d1:
-                d1, d2 = chosen_st["aparahna_start"], chosen_st["aparahna_end"]
-            sp = _fmt_span(d1, d2, tz)
-            muhurat = {
-                "en": f"Bhadra-Free Purnima Muhurat: {sp}",
-                "bn": f"ভদ্রা-মুক্ত পূর্ণিমা মুহূর্ত: {sp}",
-                "hi": f"भद्रा-मुक्त पूर्णिमा मुहूर्त: {sp}",
-            }
-            ref_jd = (d1 + d2) / 2.0
+        words = ("Aparahna Muhurat", "অপরাহ্ন শুভ মুহূর্ত", "अपराह्न शुभ मुहूर्त")
+        if a2 - a1 < 20.0 / 1440.0:
+            # The tithi barely touches the afternoon: use the daylight it does cover.
+            lo, hi = max(rise, t_s), min(sunset, t_e)
+            if hi - lo > a2 - a1:
+                a1, a2 = lo, hi
+                words = ("Puja Time", "পূজার সময়", "पूजा का समय")
+        if a2 <= a1:
+            a1, a2 = chosen_st["aparahna_start"], chosen_st["aparahna_end"]
+        muhurat = _said(*words, _fmt_span(a1, a2, tz))
+        times.append(_time("puja", tz, a1, a2))
+        ref_jd = (a1 + a2) / 2.0
     else:
-        sp = _fmt_span(chosen_st["sunrise"], chosen_st["sunrise"] + 3.0 / 24.0, tz)
-        muhurat = {
-            "en": f"Auspicious Morning: {sp}",
-            "bn": f"শুভ প্রাতঃ মুহূর্ত: {sp}",
-            "hi": f"शुभ प्रातः मुहूर्त: {sp}",
-        }
-        ref_jd = chosen_st["sunrise"]
+        # The first third of the daylight, once the tithi has begun.
+        a1, a2 = max(rise, t_s), min(rise + (sunset - rise) / 3.0, t_e)
+        if a2 - a1 < 30.0 / 1440.0:
+            a1, a2 = rise, rise + 2.0 / 24.0  # the sunrise tithi rules the whole day
+        muhurat = _said("Auspicious Morning", "শুভ প্রাতঃ মুহূর্ত", "शुभ प्रातः मुहूर्त", _fmt_span(a1, a2, tz))
+        times.append(_time("puja", tz, a1, a2))
+        ref_jd = max(rise, t_s)
 
-    if check_bhadra and b_e > b_s:
+    if (
+        check_bhadra
+        and b_e > b_s
+        and _overlap(b_s, b_e, rise - 0.5, chosen_st["next_sunrise"]) > 0.01
+    ):
         b_span = _fmt_span(b_s, b_e, tz)
-        if _overlap(b_s, b_e, chosen_st["sunrise"] - 0.25, chosen_st["next_sunrise"]) > 0.01:
-            caution = {
-                "en": f"Bhadra (Vishti Karana) Caution: {b_span}. Tie Rakhi / light Holika strictly after Bhadra concludes.",
-                "bn": f"ভদ্রা কাল (বিষ্টি করণ) সতর্কতা: {b_span}। এই সময় এড়িয়ে রাখী বা হোলিকা দহন করুন।",
-                "hi": f"भद्रा (विष्टि करण) सावधानी: {b_span}। भद्रा समाप्ति के उपरांत ही राखी या होलिका दहन शुभ है।",
+        b_day = _jd_to_local_dt(b_s, tz).date()
+        when = {k: "" if b_day == chosen_d else f"{v}, " for k, v in _short_date(b_day).items()}
+        bhadra = {
+            "en": f"Bhadra (Vishti Karana): {when['en']}{b_span}.",
+            "bn": f"ভদ্রা কাল (বিষ্টি করণ): {when['bn']}{b_span}।",
+            "hi": f"भद्रा काल (विष्टि करण): {when['hi']}{b_span}।",
+        }
+        if vyapti == "aparahna" and b_e <= rise:
+            note = {
+                "en": f"{bhadra['en']} It is over before sunrise, so the whole window is free of it.",
+                "bn": f"{bhadra['bn']} সূর্যোদয়ের আগেই তা শেষ, তাই পুরো সময়টাই ভদ্রা-মুক্ত।",
+                "hi": f"{bhadra['hi']} वह सूर्योदय से पहले समाप्त है, इसलिए पूरा समय भद्रा-मुक्त है।",
             }
-            if vyapti == "aparahna" and chosen_st["sunrise"] < b_e < chosen_st["sunset"]:
-                good_sp = _fmt_span(b_e, min(chosen_st["pradosh_end"], t_e), tz)
-                muhurat = {
-                    "en": f"Bhadra-Free Rakhi Window: {good_sp}",
-                    "bn": f"ভদ্রা-মুক্ত রাখীবন্ধন মুহূর্ত: {good_sp}",
-                    "hi": f"भद्रा-मुक्त राखी मुहूर्त: {good_sp}",
-                }
+        elif vyapti == "aparahna":
+            caution = {
+                "en": f"{bhadra['en']} Tie the Rakhi only after Bhadra ends.",
+                "bn": f"{bhadra['bn']} ভদ্রা শেষ হওয়ার পরেই রাখী বাঁধুন।",
+                "hi": f"{bhadra['hi']} भद्रा समाप्त होने के बाद ही राखी बांधें।",
+            }
+        else:
+            caution = {
+                "en": f"{bhadra['en']} Light the Holika fire the evening before, outside Bhadra.",
+                "bn": f"{bhadra['bn']} আগের সন্ধ্যায় ভদ্রা এড়িয়ে হোলিকা দহন করুন।",
+                "hi": f"{bhadra['hi']} पिछली शाम भद्रा से बचकर होलिका दहन करें।",
+            }
+        times.append(_time("bhadra", tz, b_s, b_e))
 
-    return chosen_d, muhurat, parana, caution, ref_jd
+    return _Chosen(chosen_d, muhurat, parana, caution, ref_jd, times, note)
+
+
+def _punya_kaal(
+    sign: int, ingress: float, lat: float, lon: float, tz: tzinfo
+) -> tuple[date, float, float]:
+    """The day and hours for bathing and giving when the Sun enters a sign.
+
+    The four fixed signs count the hours before the entry, the four dual signs the
+    hours after, Aries and Libra both. Cancer counts before and Capricorn after.
+    A night entry moves to the nearer half of a day.
+    """
+    d = _jd_to_local_dt(ingress, tz).date()
+    st = _sun_times_local(d, lat, lon, tz)
+    rise, sunset = st["sunrise"], st["sunset"]
+    noon = (rise + sunset) / 2.0
+    if rise <= ingress <= sunset:
+        ghati = (sunset - rise) / 30.0
+        before = {3: 30, 9: 0, 0: 10, 6: 10}.get(sign, 16 if sign % 3 == 1 else 0)
+        after = {3: 0, 9: 40, 0: 10, 6: 10}.get(sign, 16 if sign % 3 == 2 else 0)
+        a, b = max(rise, ingress - before * ghati), min(sunset, ingress + after * ghati)
+        if b - a >= 5.0 / 1440.0:
+            return d, a, b
+        # An entry at the very edge of the day leaves nothing: use the half day it touches.
+        return (d, rise, noon) if ingress < noon else (d, noon, sunset)
+    if sign == 9:
+        if ingress > sunset:
+            d += timedelta(days=1)
+            st = _sun_times_local(d, lat, lon, tz)
+        return d, st["sunrise"], st["sunset"]
+    if ingress > sunset:
+        return d, noon, sunset
+    if sign == 3:
+        d -= timedelta(days=1)
+        st = _sun_times_local(d, lat, lon, tz)
+        return d, (st["sunrise"] + st["sunset"]) / 2.0, st["sunset"]
+    return d, rise, noon
 
 
 def _lunar_month_names(amanta_idx: int, tithi_idx: int, tradition: str, is_adhika: bool) -> dict[str, str]:
-    idx = (amanta_idx + (1 if (tradition == "purnimanta" and tithi_idx >= 15) else 0)) % 12
-    base = HINDU_MONTHS[idx]
+    # The extra month keeps its name in both halves; only a normal dark half moves on.
+    shift = tradition == "purnimanta" and tithi_idx >= 15 and not is_adhika
+    base = HINDU_MONTHS[(amanta_idx + (1 if shift else 0)) % 12]
     if not is_adhika:
         return dict(base)
     return {
@@ -1586,163 +1760,183 @@ def _lunar_month_names(amanta_idx: int, tithi_idx: int, tradition: str, is_adhik
     }
 
 
-def _find_solar_eclipses_and_lunar(
-    year: int, *, tz: tzinfo, ayanamsa: str
-) -> list[dict[str, Any]]:
-    """Detects all Solar & Lunar eclipses in `year` from JPL DE440 conjunctions/oppositions."""
-    jd = swe.julday(year, 1, 1, 0.0)
-    jd_end = swe.julday(year, 12, 31, 23.0)
-    prev = _sun_moon_elon(jd)[2]
-    out: list[dict[str, Any]] = []
-    while jd < jd_end:
-        nxt = jd + 1.0
-        cur = _sun_moon_elon(nxt)[2]
-        for target, kind in ((0.0, "solar"), (180.0, "lunar")):
-            crossed = (prev > 300.0 and cur < 60.0) if target == 0.0 else (prev < 180.0 <= cur)
-            if not crossed:
-                continue
-            a, b = jd, nxt
-            for _ in range(25):
-                mid = (a + b) / 2.0
-                e = _sun_moon_elon(mid)[2]
-                if target == 0.0:
-                    a, b = (mid, b) if e > 180.0 else (a, mid)
-                else:
-                    a, b = (mid, b) if e < 180.0 else (a, mid)
-            m_pos = swe.calc_ut(b, swe.MOON, swe.FLG_SIDEREAL)[0]
-            lat_abs = abs(m_pos[1])
-            limit = 1.54 if kind == "solar" else 1.02
-            if lat_abs >= limit:
-                continue
-            max_dt = _jd_to_local_dt(b, tz)
-            if max_dt.year != year:
-                continue
-            # Estimate duration & Sutak window
-            half_dur_h = 1.6 if lat_abs < 0.5 else 1.15
-            max_win = _fmt_span(b - half_dur_h / 24.0, b + half_dur_h / 24.0, tz)
-            sutak_h = 12 if kind == "solar" else 9
-            sutak_start = _fmt_clock(b - (half_dur_h + sutak_h) / 24.0, tz)
-            is_central = lat_abs < 0.48
-            etype_en = "Total / Annular" if is_central else "Partial"
-            etype_bn = "পূর্ণগ্রাস / বলয়গ্রাস" if is_central else "খণ্ডগ্রাস"
-            etype_hi = "पूर्ण / वलयाकार" if is_central else "खग्रास / आंशिक"
-            sign_idx = int((m_pos[0] % 360.0) // 30.0) % 12
-            rashi_en = ("Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces")[sign_idx]
-            nak = _nakshatra_at_jd(b)
+_ECLIPSE_TYPE = {
+    "total": ("Total", "পূর্ণগ্রাস", "पूर्ण"),
+    "annular": ("Annular", "বলয়গ্রাস", "वलयाकार"),
+    "hybrid": ("Hybrid", "মিশ্র", "मिश्रित"),
+    "partial": ("Partial", "খণ্ডগ্রাস", "आंशिक"),
+}
 
-            if kind == "solar":
-                out.append({
-                    "id": f"surya-grahan-{max_dt.isoformat()[:10]}",
-                    "name": {
-                        "en": f"Surya Grahan ({etype_en} Solar Eclipse)",
-                        "bn": f"সূর্যগ্রহণ ({etype_bn})",
-                        "hi": f"सूर्य ग्रहण ({etype_hi})",
-                    },
-                    "date": max_dt.date(),
-                    "category": "eclipse",
-                    "tithi": {"en": f"Amavasya · Sun in {rashi_en}", "bn": f"অমাবস্যা · {nak['bn']} নক্ষত্র", "hi": f"अमावस्या · {nak['hi']} नक्षत्र"},
-                    "tithi_window": max_win,
-                    "badge": {"en": "Solar Eclipse", "bn": "সূর্যগ্রহণ", "hi": "सूर्य ग्रहण"},
-                    "accent_color": "#64748B",
-                    "muhurat": {
-                        "en": f"Eclipse Span: {max_win} (Local)",
-                        "bn": f"গ্রহণ কাল: {max_win} (স্থানীয়)",
-                        "hi": f"ग्रहण अवधि: {max_win} (स्थानीय)",
-                    },
-                    "caution": {
-                        "en": f"Sutak Kaal begins ~12h prior ({sutak_start} where visible); avoid auspicious starts & do Gayatri/Aditya Hridaya Japa.",
-                        "bn": f"দৃশ্যমান অঞ্চলে ১২ ঘণ্টা আগে ({sutak_start}) সূতক শুরু; এই সময় শুভ কাজ ত্যাগ করে জপ-ধ্যান ও পরে স্নান-দান প্রশস্ত।",
-                        "hi": f"दृश्य क्षेत्रों में 12 घंटे पूर्व ({sutak_start}) सूतक प्रारंभ; इस अवधि में जप व ग्रहण पश्चात स्नान-दान श्रेष्ठ है।",
-                    },
-                    "remedy": {
-                        "en": "Surya-Rahu Shield (Lal Kitab): Chant Gayatri Mantra during eclipse and donate wheat, copper or jaggery afterward.",
-                        "bn": "সূর্য-রাহু শান্তি উপায়: গ্রহণের সময় গায়ত্রী/মহামৃত্যুঞ্জয় জপ ও গ্রহণ শেষে গম, গুড় বা তাম্র দান করুন।",
-                        "hi": "सूर्य-राहु शांति उपाय: ग्रहण काल में गायत्री मंत्र जप व पश्चात गेहूं, गुड़ व तांबा दान करें।",
-                    },
-                    "shloka": "॥ ॐ भूर्भुवः स्वः तत्सवितुर्वरेण्यं भर्गो देवस्य धीमहि धियो यो नः प्रचोदयात् ॥",
-                    "desc": {
-                        "en": f"Astronomical Solar Eclipse occurring near the Rahu-Ketu nodal axis in {nak['en']} Nakshatra. Ideal for mantra siddhi, inward meditation, and post-eclipse charity.",
-                        "bn": f"{nak['bn']} নক্ষত্রে রাহু-কেতু অক্ষে সংঘটিত সূর্যগ্রহণ। মন্ত্রসিদ্ধি, ধ্যান এবং গ্রহণান্তে পবিত্র স্নান ও দানের জন্য প্রশস্ত।",
-                        "hi": f"{nak['hi']} नक्षत्र में राहु-केतु अक्ष पर घटित सूर्य ग्रहण। मंत्र जप, ध्यान तथा ग्रहण समाप्ति पर स्नान-दान हेतु श्रेष्ठ।",
-                    },
-                    "rituals": {
-                        "en": ["Put Tulsi leaves in drinking water/cooked items before Sutak", "Meditate & chant mantra calmly during eclipse", "Take bath & sprinkle Ganga jal afterward", "Donate grains or til to the needy"],
-                        "bn": ["সূতকের পূর্বে জল ও খাদ্যে তুলসীপাতা রাখুন", "গ্রহণকালে ইষ্টমন্ত্র বা গায়ত্রী জপ", "গ্রহণ সমাপ্তির পর পবিত্র স্নান ও গঙ্গাজল ছিটানো", "গম, তিল ও অন্ন দান"],
-                        "hi": ["सूतक पूर्व जल व भोजन में तुलसी दल डालें", "ग्रहण अवधि में गायत्री/इष्ट मंत्र जप", "ग्रहण समाप्त होने पर स्नान व शुद्धिकरण", "अनाज, तिल व गुड़ का दान"],
-                    },
-                    "nakshatra": nak,
-                    "ref_jd": b,
-                    "tithi_idx": 29,
-                })
-            else:
-                out.append({
-                    "id": f"chandra-grahan-{max_dt.isoformat()[:10]}",
-                    "name": {
-                        "en": f"Chandra Grahan ({etype_en} Lunar Eclipse)",
-                        "bn": f"চন্দ্রগ্রহণ ({etype_bn})",
-                        "hi": f"चंद्र ग्रहण ({etype_hi})",
-                    },
-                    "date": max_dt.date(),
-                    "category": "eclipse",
-                    "tithi": {"en": f"Purnima · {nak['en']} Nakshatra", "bn": f"পূর্ণিমা · {nak['bn']} নক্ষত্র", "hi": f"पूर्णिमा · {nak['hi']} नक्षत्र"},
-                    "tithi_window": max_win,
-                    "badge": {"en": "Lunar Eclipse", "bn": "চন্দ্রগ্রহণ", "hi": "चंद्र ग्रहण"},
-                    "accent_color": "#475569",
-                    "muhurat": {
-                        "en": f"Eclipse Span: {max_win} (Local)",
-                        "bn": f"গ্রহণ কাল: {max_win} (স্থানীয়)",
-                        "hi": f"ग्रहण अवधि: {max_win} (स्थानीय)",
-                    },
-                    "caution": {
-                        "en": f"Sutak Kaal begins ~9h prior ({sutak_start} where visible); focus on Om Namah Shivaya / Chandra Mantra meditation.",
-                        "bn": f"দৃশ্যমান অঞ্চলে ৯ ঘণ্টা আগে ({sutak_start}) সূতক শুরু; মন-শান্তির জন্য শিবমন্ত্র জপ ও গ্রহণ শেষে স্নান-দান করুন।",
-                        "hi": f"दृश्य क्षेत्रों में 9 घंटे पूर्व ({sutak_start}) सूतक आरंभ; शिव मंत्र जप व ग्रहण उपरांत स्नान-दान शुभ है।",
-                    },
-                    "remedy": {
-                        "en": "Chandra-Rahu Shield (Sutra #56): Chant 'Om Namah Shivaya' during eclipse and donate white rice, milk or silver afterward.",
-                        "bn": "চন্দ্র-রাহু শান্তি (সূত্র #৫৬): গ্রহণকালে 'ওঁ নমঃ শিবায়' জপ ও শেষে চাল, দুধ বা রৌপ্য দান করুন।",
-                        "hi": "चंद्र-राहु शांति (सूत्र #56): ग्रहण काल में 'ॐ नमः शिवाय' जप व पश्चात चावल, दूध या चांदी दान करें।",
-                    },
-                    "shloka": "॥ ॐ नमः शिवाय । दधिशङ्खतुषाराभं क्षीरोदार्णवसम्भवम् नमामि शशिनं सोमम् ॥",
-                    "desc": {
-                        "en": f"Astronomical Lunar Eclipse in {nak['en']} Nakshatra on Purnima. Classical texts recommend mantra japa, mental calm, and post-eclipse charity.",
-                        "bn": f"{nak['bn']} নক্ষত্রে পূর্ণিমা তিথিতে চন্দ্রগ্রহণ। শাস্ত্রমতে মানসিক স্থিরতা, মন্ত্রজপ ও গ্রহণ শেষে স্নান-দান অত্যন্ত ফলদায়ক।",
-                        "hi": f"{nak['hi']} नक्षत्र में पूर्णिमा पर घटित चंद्र ग्रहण। मंत्र जप, ध्यान और स्नान-दान से चंद्रमा की शुद्धि होती है।",
-                    },
-                    "rituals": {
-                        "en": ["Place Tulsi in stored water & dairy before Sutak", "Chant Shiva / Moon mantra quietly during eclipse", "Bathe & clean altar after eclipse concludes", "Donate rice, sugar or white clothes"],
-                        "bn": ["সূতকের আগে পানীয় জল ও দুধে তুলসীপাতা রাখুন", "গ্রহণকালে শিব ও চন্দ্রমন্ত্র জপ", "গ্রহণান্তে স্নান ও পূজাস্থান পরিচ্ছন্নতা", "সাদা চাল, চিনি বা দুধ দান"],
-                        "hi": ["सूतक पूर्व जल व दूध में तुलसी दल रखें", "ग्रहण काल में शिव व चंद्र मंत्र जप", "ग्रहण समाप्ति पर स्नान व शुद्धि", "चावल, चीनी व श्वेत वस्त्र दान"],
-                    },
-                    "nakshatra": nak,
-                    "ref_jd": b,
-                    "tithi_idx": 14,
-                })
-        prev = cur
-        jd = nxt
-    return out
+_ECLIPSE_TEXT: dict[str, dict[str, Any]] = {
+    "solar": {
+        "id": "surya-grahan",
+        "name": ("Surya Grahan ({} Solar Eclipse)", "সূর্যগ্রহণ ({})", "सूर्य ग्रहण ({})"),
+        "badge": {"en": "Solar Eclipse", "bn": "সূর্যগ্রহণ", "hi": "सूर्य ग्रहण"},
+        "tithi": ("Amavasya", "অমাবস্যা", "अमावस्या"),
+        "accent_color": "#64748B",
+        "sutak_hours": 12,
+        "remedy": {
+            "en": "Surya-Rahu Shield (Lal Kitab): Chant Gayatri Mantra during eclipse and donate wheat, copper or jaggery afterward.",
+            "bn": "সূর্য-রাহু শান্তি উপায়: গ্রহণের সময় গায়ত্রী/মহামৃত্যুঞ্জয় জপ ও গ্রহণ শেষে গম, গুড় বা তাম্র দান করুন।",
+            "hi": "सूर्य-राहु शांति उपाय: ग्रहण काल में गायत्री मंत्र जप व पश्चात गेहूं, गुड़ व तांबा दान करें।",
+        },
+        "shloka": "॥ ॐ भूर्भुवः स्वः तत्सवितुर्वरेण्यं भर्गो देवस्य धीमहि धियो यो नः प्रचोदयात् ॥",
+        "desc": (
+            "The Moon passes in front of the Sun near the Rahu–Ketu axis, in {} Nakshatra. A time for mantra, quiet reflection and giving afterwards.",
+            "রাহু-কেতু অক্ষের কাছে {} নক্ষত্রে চাঁদ সূর্যকে আড়াল করে। এই সময় জপ, ধ্যান আর গ্রহণ শেষে দান করা হয়।",
+            "राहु-केतु अक्ष के पास {} नक्षत्र में चंद्रमा सूर्य को ढकता है। यह समय जप, ध्यान और ग्रहण के बाद दान का है।",
+        ),
+        "rituals": {
+            "en": ["Put Tulsi leaves in drinking water/cooked items before Sutak", "Meditate & chant mantra calmly during eclipse", "Take bath & sprinkle Ganga jal afterward", "Donate grains or til to the needy"],
+            "bn": ["সূতকের পূর্বে জল ও খাদ্যে তুলসীপাতা রাখুন", "গ্রহণকালে ইষ্টমন্ত্র বা গায়ত্রী জপ", "গ্রহণ সমাপ্তির পর পবিত্র স্নান ও গঙ্গাজল ছিটানো", "গম, তিল ও অন্ন দান"],
+            "hi": ["सूतक पूर्व जल व भोजन में तुलसी दल डालें", "ग्रहण अवधि में गायत्री/इष्ट मंत्र जप", "ग्रहण समाप्त होने पर स्नान व शुद्धिकरण", "अनाज, तिल व गुड़ का दान"],
+        },
+        "tithi_idx": 29,
+    },
+    "lunar": {
+        "id": "chandra-grahan",
+        "name": ("Chandra Grahan ({} Lunar Eclipse)", "চন্দ্রগ্রহণ ({})", "चंद्र ग्रहण ({})"),
+        "badge": {"en": "Lunar Eclipse", "bn": "চন্দ্রগ্রহণ", "hi": "चंद्र ग्रहण"},
+        "tithi": ("Purnima", "পূর্ণিমা", "पूर्णिमा"),
+        "accent_color": "#475569",
+        "sutak_hours": 9,
+        "remedy": {
+            "en": "Chandra-Rahu Shield (Sutra #56): Chant 'Om Namah Shivaya' during eclipse and donate white rice, milk or silver afterward.",
+            "bn": "চন্দ্র-রাহু শান্তি (সূত্র #৫৬): গ্রহণকালে 'ওঁ নমঃ শিবায়' জপ ও শেষে চাল, দুধ বা রৌপ্য দান করুন।",
+            "hi": "चंद्र-राहु शांति (सूत्र #56): ग्रहण काल में 'ॐ नमः शिवाय' जप व पश्चात चावल, दूध या चांदी दान करें।",
+        },
+        "shloka": "॥ ॐ नमः शिवाय । दधिशङ्खतुषाराभं क्षीरोदार्णवसम्भवम् नमामि शशिनं सोमम् ॥",
+        "desc": (
+            "The full Moon passes through the Earth's shadow in {} Nakshatra. A time for mantra, a calm mind and giving afterwards.",
+            "{} নক্ষত্রে পূর্ণিমার চাঁদ পৃথিবীর ছায়ায় ঢোকে। এই সময় জপ, মনের শান্তি আর গ্রহণ শেষে দান করা হয়।",
+            "{} नक्षत्र में पूर्णिमा का चंद्रमा पृथ्वी की छाया से गुजरता है। यह समय जप, मन की शांति और ग्रहण के बाद दान का है।",
+        ),
+        "rituals": {
+            "en": ["Place Tulsi in stored water & dairy before Sutak", "Chant Shiva / Moon mantra quietly during eclipse", "Bathe & clean altar after eclipse concludes", "Donate rice, sugar or white clothes"],
+            "bn": ["সূতকের আগে পানীয় জল ও দুধে তুলসীপাতা রাখুন", "গ্রহণকালে শিব ও চন্দ্রমন্ত্র জপ", "গ্রহণান্তে স্নান ও পূজাস্থান পরিচ্ছন্নতা", "সাদা চাল, চিনি বা দুধ দান"],
+            "hi": ["सूतक पूर्व जल व दूध में तुलसी दल रखें", "ग्रहण काल में शिव व चंद्र मंत्र जप", "ग्रहण समाप्ति पर स्नान व शुद्धि", "चावल, चीनी व श्वेत वस्त्र दान"],
+        },
+        "tithi_idx": 14,
+    },
+}
+
+
+def _eclipse_fields(ecl: Eclipse, tz: tzinfo) -> dict[str, Any]:
+    """An eclipse as one festival entry: what this place sees, and Sutak only if it sees it."""
+    text = _ECLIPSE_TEXT[ecl.kind]
+    here = ecl.visible
+    start = ecl.local_start if ecl.local_start is not None else ecl.start
+    end = ecl.local_end if ecl.local_end is not None else ecl.end
+    top = ecl.local_maximum if ecl.local_maximum is not None else ecl.maximum
+    day = _jd_to_local_dt(start if here else ecl.maximum, tz).date()
+    nak = _nakshatra_at_jd(ecl.maximum)
+    kind = _ECLIPSE_TYPE[ecl.type]
+    span = _fmt_span(start, end, tz)
+    times = [_time("eclipse", tz, start, end), _time("maximum", tz, top)]
+    langs = ("en", "bn", "hi")
+
+    if here:
+        assert ecl.local_type is not None
+        seen = _ECLIPSE_TYPE[ecl.local_type]
+        clk = _fmt_clock(top, tz)
+        percent = min(100, round(ecl.magnitude * 100))
+        cover = str(percent), _to_bn(str(percent)), _to_hi(str(percent))
+        muhurat = {
+            "en": f"Seen here: {span} · deepest at {clk}",
+            "bn": f"এখান থেকে দেখা যাবে: {span} · সবচেয়ে গভীর {clk}",
+            "hi": f"यहां दिखेगा: {span} · सबसे गहरा {clk}",
+        }
+        sutak = start - text["sutak_hours"] / 24.0
+        s_clk = _fmt_clock(sutak, tz)
+        if _jd_to_local_dt(sutak, tz).date() != day:
+            before = ("the day before", "আগের দিন", "पिछले दिन")
+        else:
+            before = ("the same day", "সেই দিনই", "उसी दिन")
+        caution = {
+            "en": f"Sutak begins at {s_clk} ({before[0]}) and lasts until the eclipse ends. Avoid new beginnings, cooking and temple worship until then.",
+            "bn": f"সূতক শুরু {s_clk} ({before[1]}), চলবে গ্রহণ শেষ হওয়া পর্যন্ত। ততক্ষণ শুভ কাজ, রান্না ও মন্দিরে পূজা এড়িয়ে চলুন।",
+            "hi": f"सूतक {s_clk} ({before[2]}) से शुरू होकर ग्रहण समाप्त होने तक रहेगा। तब तक शुभ कार्य, भोजन पकाना और मंदिर पूजा टालें।",
+        }
+        times.append(_time("sutak", tz, sutak, end))
+        if ecl.local_type == "partial":
+            note = {
+                "en": f"From here about {cover[0]}% of the {'Sun' if ecl.kind == 'solar' else 'Moon'}'s width is covered at the deepest moment.",
+                "bn": f"সবচেয়ে গভীর মুহূর্তে এখান থেকে {'সূর্যের' if ecl.kind == 'solar' else 'চাঁদের'} ব্যাসের প্রায় {cover[1]}% ঢাকা পড়বে।",
+                "hi": f"सबसे गहरे क्षण में यहां से {'सूर्य' if ecl.kind == 'solar' else 'चंद्रमा'} के व्यास का लगभग {cover[2]}% ढका रहेगा।",
+            }
+        else:
+            note = {
+                "en": f"It is seen as {seen[0].lower()} from here.",
+                "bn": f"এখান থেকে এটি {seen[1]} গ্রহণ হিসেবে দেখা যাবে।",
+                "hi": f"यहां से यह {seen[2]} ग्रहण के रूप में दिखेगा।",
+            }
+    else:
+        muhurat = {
+            "en": f"Elsewhere on Earth: {span} (your local time)",
+            "bn": f"পৃথিবীর অন্য জায়গায়: {span} (আপনার স্থানীয় সময়)",
+            "hi": f"पृथ्वी पर अन्यत्र: {span} (आपका स्थानीय समय)",
+        }
+        caution = {
+            "en": "This eclipse cannot be seen from here, so no Sutak is kept.",
+            "bn": "এই গ্রহণ এখান থেকে দেখা যাবে না, তাই সূতক মানতে হয় না।",
+            "hi": "यह ग्रहण यहां से दिखाई नहीं देगा, इसलिए सूतक मान्य नहीं है।",
+        }
+        note = {}
+
+    return {
+        "fid": f"{text['id']}-{day.isoformat()}",
+        "name": {k: text["name"][i].format(kind[i]) for i, k in enumerate(langs)},
+        "d": day,
+        "category": "eclipse",
+        "tithi": {
+            "en": f"{text['tithi'][0]} · {nak['en']} Nakshatra",
+            "bn": f"{text['tithi'][1]} · {nak['bn']} নক্ষত্র",
+            "hi": f"{text['tithi'][2]} · {nak['hi']} नक्षत्र",
+        },
+        "tithi_window": span,
+        "badge": text["badge"],
+        "accent_color": text["accent_color"],
+        "muhurat": muhurat,
+        "parana": {},
+        "tithi_idx": text["tithi_idx"],
+        "nakshatra": nak,
+        "remedy": text["remedy"],
+        "caution": caution,
+        "shloka": text["shloka"],
+        "desc": {k: text["desc"][i].format(nak[k]) for i, k in enumerate(langs)},
+        "rituals": text["rituals"],
+        "ref_jd": ecl.maximum,
+        "times": times,
+        "note": note,
+        "eclipse": FestivalEclipse(
+            kind=ecl.kind,
+            type=ecl.type,
+            visible=here,
+            local_type=ecl.local_type,  # type: ignore[arg-type]
+            magnitude=round(ecl.magnitude, 3),
+            world_start=_iso(ecl.start, tz),
+            world_maximum=_iso(ecl.maximum, tz),
+            world_end=_iso(ecl.end, tz),
+        ),
+    }
 
 
 # ------------------------------------------------------------------ Comprehensive Builder
-def calculate_festivals_for_year(
+@functools.lru_cache(maxsize=12)
+def _festivals_of_year(
     year: int,
-    ref_date: date | None = None,
-    *,
-    latitude: float = 22.5726,
-    longitude: float = 88.3639,
-    timezone_name: str = "Asia/Kolkata",
-    ayanamsa: str = "lahiri",
-    tradition: str = "amanta",
-    include_minor: bool = True,
-) -> list[FestivalItem]:
-    """Calculates all authentic Vedic festivals, Ekadashis, Pradosh, Sankrantis & Eclipses dynamically."""
+    latitude: float,
+    longitude: float,
+    timezone_name: str,
+    ayanamsa: str,
+    tradition: str,
+    include_minor: bool,
+) -> tuple[FestivalItem, ...]:
+    """Every holy day of a year for one place. The days-left fields are filled in by the caller."""
     from app.services.astrology.daily_horoscope import _EKADASHI_NAMES
 
     _require_swisseph()
     tz, timezone_name = _zone(timezone_name)
-
-    if ref_date is None:
-        ref_date = datetime.now(tz).date()
 
     trad = tradition if tradition in ("amanta", "purnimanta") else "amanta"
     items: list[FestivalItem] = []
@@ -1751,12 +1945,47 @@ def calculate_festivals_for_year(
     covered_sankranti_signs: set[int] = set()
     covered_purnima_keys: set[tuple[int, bool]] = set()
     covered_amavasya_keys: set[tuple[int, bool]] = set()
-    pohela_boishakh_date: date | None = None
     rath_yatra_date: date | None = None
     ulta_rath_date: date | None = None
 
     with _ayanamsa_guard(ayanamsa):
         lunations = _compute_lunations(year)
+        aries_jd = _find_solar_ingress_jd(0.0, year, 4)
+        pohela_boishakh_date = _jd_to_local_dt(aries_jd, tz).date()
+        if aries_jd > _sun_times_local(pohela_boishakh_date, latitude, longitude, tz)["sunrise"]:
+            pohela_boishakh_date += timedelta(days=1)
+        # The first bright day of Chaitra, on which the Vikram and Shaka years change.
+        chaitra_start = pohela_boishakh_date
+        for lun in lunations:
+            if lun["amanta_idx"] == 0 and not lun["is_adhika"]:
+                span = _find_tithi_interval(lun["jd_start"], lun["jd_end"], 0)
+                if span and _jd_to_local_dt(span[0], tz).year == year:
+                    chaitra_start = _select_day_and_muhurat(
+                        *span,
+                        vyapti="sunrise",
+                        lat=latitude,
+                        lon=longitude,
+                        tz=tz,
+                        min_udaya_min=48.0,
+                    ).day
+                    break
+
+        def _udaya_day(t_s: float, t_e: float, last: bool = False) -> date:
+            vyapti = "last_sunrise" if last else "sunrise"
+            return _select_day_and_muhurat(
+                t_s, t_e, vyapti=vyapti, lat=latitude, lon=longitude, tz=tz
+            ).day
+
+        def _lunar_at(jd: float) -> dict[str, Any]:
+            """The lunar month and tithi running at a moment, for days set by the Sun."""
+            for lun in lunations:
+                if lun["jd_start"] <= jd < lun["jd_end"]:
+                    return {
+                        "amanta_idx": int(lun["amanta_idx"]),
+                        "tithi_idx": int(_sun_moon_elon(jd)[2] // 12.0) % 30,
+                        "is_adhika": bool(lun["is_adhika"]),
+                    }
+            raise ValueError(f"No lunar month found for {jd}")
 
         def _make_item(
             *,
@@ -1781,10 +2010,13 @@ def calculate_festivals_for_year(
             rituals: dict[str, list[str]],
             ref_jd: float | None = None,
             calculation_basis: str | None = None,
+            times: list[FestivalTime] | None = None,
+            note: dict[str, str] | None = None,
+            eclipse: FestivalEclipse | None = None,
         ) -> FestivalItem:
             hm = _lunar_month_names(amanta_idx, tithi_idx, trad, is_adhika)
-            samvat_str, _, _, _ = _samvat_banner(d, amanta_idx, d.month == 4 and d.day < 14)
-            days_rem = (d - ref_date).days
+            samvat_str, samvat = _samvat(d, chaitra_start, pohela_boishakh_date)
+            sun = _sun_times_local(d, latitude, longitude, tz)
             jd_m = ref_jd if ref_jd is not None else float(swe.julday(d.year, d.month, d.day, 6.0))
             m_lon = swe.calc_ut(jd_m, swe.MOON, swe.FLG_SIDEREAL)[0][0] % 360.0
             rashi_idx = int(m_lon // 30.0) % 12
@@ -1818,10 +2050,17 @@ def calculate_festivals_for_year(
                 shloka=shloka,
                 desc=desc,
                 rituals=rituals,
-                days_remaining=days_rem,
-                is_today=days_rem == 0,
-                is_upcoming=days_rem >= 0,
-                is_past=days_rem < 0,
+                times=times or [],
+                note=note or {},
+                samvat=samvat,
+                tithi_index=tithi_idx,
+                sunrise=_iso(sun["sunrise"], tz),
+                sunset=_iso(sun["sunset"], tz),
+                eclipse=eclipse,
+                days_remaining=0,
+                is_today=False,
+                is_upcoming=False,
+                is_past=False,
             )
 
         # 1. Major, Vrat & Jayanti Master Definitions
@@ -1831,35 +2070,31 @@ def calculate_festivals_for_year(
                 s_idx = int(target_deg // 30.0) % 12
                 covered_sankranti_signs.add(s_idx)
                 ing_jd = _find_solar_ingress_jd(target_deg, year, int(defn["window_month"]))
-                ing_dt = _jd_to_local_dt(ing_jd, tz)
-                f_date = ing_dt.date()
-                st = _sun_times_local(f_date, latitude, longitude, tz)
-                if defn.get("next_day_if_after_sunrise") and ing_jd > st["sunrise"]:
-                    f_date = f_date + timedelta(days=1)
-                    st = _sun_times_local(f_date, latitude, longitude, tz)
-                if ing_dt.date() == f_date and ing_jd < st["sunset"] - 1.0 / 24.0:
-                    p_start = max(st["sunrise"], ing_jd)
-                    p_end = st["sunset"]
-                else:
-                    if ing_jd >= st["sunset"] - 0.5 / 24.0 and not defn.get("next_day_if_after_sunrise"):
-                        f_date = f_date + timedelta(days=1)
-                        st = _sun_times_local(f_date, latitude, longitude, tz)
-                    p_start = st["sunrise"]
-                    p_end = st["sunrise"] + 4.0 / 24.0
-                sp = _fmt_span(p_start, p_end, tz)
                 ing_clk = _fmt_clock(ing_jd, tz)
-                s_muh = {
-                    "en": f"Punya Kaal: {sp} (Ingress {ing_clk})",
-                    "bn": f"পুণ্যকাল: {sp} (সংক্রান্তি {ing_clk})",
-                    "hi": f"पुण्य काल: {sp} (संक्रांति {ing_clk})",
+                ing_day = _short_date(_jd_to_local_dt(ing_jd, tz).date())
+                if defn["id"] == "pohela-boishakh":
+                    # The new year opens the morning after the Sun enters Aries.
+                    f_date = pohela_boishakh_date
+                    st = _sun_times_local(f_date, latitude, longitude, tz)
+                    p_start, p_end = st["sunrise"], st["sunrise"] + (st["sunset"] - st["sunrise"]) / 3.0
+                    sp = _fmt_span(p_start, p_end, tz)
+                    s_muh = _said("New Year Morning Puja", "নববর্ষের প্রাতঃ পূজা", "नववर्ष प्रातः पूजा", sp)
+                    s_times = [_time("puja", tz, p_start, p_end)]
+                else:
+                    f_date, p_start, p_end = _punya_kaal(s_idx, ing_jd, latitude, longitude, tz)
+                    sp = _fmt_span(p_start, p_end, tz)
+                    s_muh = _said("Punya Kaal", "পুণ্যকাল", "पुण्य काल", sp)
+                    s_times = [_time("punya", tz, p_start, p_end)]
+                s_times.append(_time("ingress", tz, ing_jd))
+                s_note = {
+                    "en": f"The Sun changes sign on {ing_day['en']} at {ing_clk}.",
+                    "bn": f"সূর্য রাশি বদলায় {ing_day['bn']}, {ing_clk}-এ।",
+                    "hi": f"सूर्य {ing_day['hi']} को {ing_clk} पर राशि बदलता है।",
                 }
-                t_win = f"Sankranti: {ing_clk}"
+                t_win = ing_clk
                 nak = _nakshatra_at_jd(ing_jd)
-                amanta_guess = 9 if s_idx == 9 else 0
                 if f_date.year != year:
                     continue
-                if defn["id"] == "pohela-boishakh":
-                    pohela_boishakh_date = f_date
                 seen_ids.add(defn["id"])
                 items.append(
                     _make_item(
@@ -1873,10 +2108,10 @@ def calculate_festivals_for_year(
                         accent_color=defn["accent_color"],
                         muhurat=s_muh,
                         parana={},
-                        amanta_idx=amanta_guess,
-                        tithi_idx=0,
-                        is_adhika=False,
+                        **_lunar_at(_sun_times_local(f_date, latitude, longitude, tz)["sunrise"]),
                         nakshatra=nak,
+                        times=s_times,
+                        note=s_note,
                         remedy=defn.get("remedy", {}),
                         caution={},
                         shloka=defn["shloka"],
@@ -1891,7 +2126,7 @@ def calculate_festivals_for_year(
             # Lunar tithi festival (match strictly non-Adhika lunation)
             t_idx = int(defn["tithi_idx"])
             l_month = int(defn["lunar_month"])
-            chosen_candidate: tuple[date, dict[str, str], dict[str, str], dict[str, str], str, dict[str, str], dict[str, Any]] | None = None
+            chosen_candidate: tuple[_Chosen, str, dict[str, str], dict[str, Any]] | None = None
             for lun in lunations:
                 if lun["is_adhika"] or lun["amanta_idx"] != l_month:
                     continue
@@ -1899,7 +2134,7 @@ def calculate_festivals_for_year(
                 if not span:
                     continue
                 t_s, t_e = span
-                d, muh, par, caut, ref_jd = _select_day_and_muhurat(
+                picked = _select_day_and_muhurat(
                     t_s,
                     t_e,
                     vyapti=str(defn.get("vyapti", "sunrise")),
@@ -1907,53 +2142,52 @@ def calculate_festivals_for_year(
                     lon=longitude,
                     tz=tz,
                     check_bhadra=bool(defn.get("check_bhadra", False)),
+                    rohini=defn["id"] == "krishna-janmashtami",
+                    # The Ghata is set only if Pratipada lasts one muhurta after sunrise.
+                    min_udaya_min=48.0 if t_idx == 0 else 0.0,
                 )
-                if d.year == year:
-                    nak = _nakshatra_at_jd(ref_jd)
+                if picked.day.year == year:
+                    nak = _nakshatra_at_jd(picked.ref_jd)
                     t_win = _fmt_span(t_s, t_e, tz)
-                    chosen_candidate = (d, muh, par, caut, t_win, nak, lun)
+                    chosen_candidate = (picked, t_win, nak, lun)
                     break
 
             if not chosen_candidate:
                 continue
-            d, muh, par, caut, t_win, nak, lun = chosen_candidate
-            if defn["id"] == "krishna-janmashtami" and nak["en"] == "Rohini":
-                caut = {
-                    "en": "Auspicious Rohini Nakshatra Yoga active during Janmotsav.",
-                    "bn": "শুভ রোহিণী নক্ষত্র যোগ সক্রিয়।",
-                    "hi": "शुभ रोहिणी नक्षत्र संयोग सक्रिय है।",
-                }
+            (d, muh, par, caut, ref_jd, times, note), t_win, nak, lun = chosen_candidate
             if t_idx in (10, 25):
                 covered_ekadashi_keys.add((l_month, t_idx == 10))
             if defn["id"] == "durga-puja":
-                schedule_parts = []
-                for p_lbl_en, p_lbl_bn, p_lbl_hi, pt_idx in (
-                    ("Sashthi", "মহাষষ্ঠী", "महाषष्ठी", 5),
-                    ("Saptami", "মহাসপ্তমী", "महासप्तमी", 6),
-                    ("Ashtami", "মহাষ্টমী", "महाष्टमी", 7),
-                    ("Navami", "মহানবমী", "महानवमी", 8),
-                    ("Dashami", "বিজয়া", "विजयादशमी", 9),
+                puja_days = []
+                for label, pt_idx in (
+                    (("Sashthi", "মহাষষ্ঠী", "महाषष्ठी"), 5),
+                    (("Saptami", "মহাসপ্তমী", "महासप्तमी"), 6),
+                    (("Ashtami", "মহাষ্টমী", "महाष्टमी"), 7),
+                    (("Navami", "মহানবমী", "महानवमी"), 8),
+                    (("Dashami", "বিজয়া", "विजयादशमी"), 9),
                 ):
                     pspan = _find_tithi_interval(lun["jd_start"], lun["jd_end"], pt_idx)
                     if pspan:
-                        pd, _, _, _, _ = _select_day_and_muhurat(
-                            pspan[0], pspan[1], vyapti="sunrise", lat=latitude, lon=longitude, tz=tz
-                        )
-                        d_str = pd.strftime("%b %d")
-                        schedule_parts.append((f"{p_lbl_en}: {d_str}", f"{p_lbl_bn}: {d_str}", f"{p_lbl_hi}: {d_str}"))
-                if schedule_parts:
-                    par = {
-                        "en": " · ".join(x[0] for x in schedule_parts),
-                        "bn": " · ".join(x[1] for x in schedule_parts),
-                        "hi": " · ".join(x[2] for x in schedule_parts),
+                        pd = d if pt_idx == 7 else _udaya_day(*pspan, last=pt_idx == 5)
+                        puja_days.append((label, _short_date(pd)))
+                par = {
+                    k: " · ".join(f"{label[i]}: {when[k]}" for label, when in puja_days)
+                    for i, k in enumerate(("en", "bn", "hi"))
+                }
+            if defn["id"] == "dussehra-vijayadashami":
+                immersion = _udaya_day(t_s, t_e)
+                if immersion != d:
+                    when = _short_date(immersion)
+                    note = {
+                        "en": f"In Bengal, Bijoya Dashami and Durga's immersion are on {when['en']}.",
+                        "bn": f"বাংলায় বিজয়া দশমী ও প্রতিমা বিসর্জন {when['bn']}।",
+                        "hi": f"बंगाल में विजया दशमी और प्रतिमा विसर्जन {when['hi']} को है।",
                     }
             if defn["id"] == "jagannath-rath-yatra":
                 rath_yatra_date = d
                 ulta_span = _find_tithi_interval(lun["jd_start"], lun["jd_end"], 9)
                 if ulta_span:
-                    ulta_rath_date, _, _, _, _ = _select_day_and_muhurat(
-                        ulta_span[0], ulta_span[1], vyapti="sunrise", lat=latitude, lon=longitude, tz=tz
-                    )
+                    ulta_rath_date = _udaya_day(*ulta_span)
             if t_idx == 14:
                 covered_purnima_keys.add((l_month, False))
             if t_idx == 29:
@@ -1980,92 +2214,94 @@ def calculate_festivals_for_year(
                     shloka=defn["shloka"],
                     desc=defn["desc"],
                     rituals=defn["rituals"],
+                    ref_jd=ref_jd,
+                    times=times,
+                    note=note,
                 )
             )
 
         # 1b. Bengali Chaitra Samapti (Nil Shashthi & Charak Puja) & Ashadha Vipattarini Vrat
-        if pohela_boishakh_date is not None:
-            nil_date = pohela_boishakh_date - timedelta(days=2)
-            charak_date = pohela_boishakh_date - timedelta(days=1)
-            if nil_date.year == year and "nil-shashthi" not in seen_ids:
-                st_n = _sun_times_local(nil_date, latitude, longitude, tz)
-                n_sp = _fmt_span(st_n["pradosh_start"], st_n["pradosh_end"], tz)
-                seen_ids.add("nil-shashthi")
-                items.append(
-                    _make_item(
-                        fid="nil-shashthi",
-                        name={"en": "Nil Shashthi (Nil Puja)", "bn": "নীলষষ্ঠী ও নীলপূজা", "hi": "नील षष्ठी (बंगाल लोकपर्व)"},
-                        d=nil_date,
-                        category="vrat",
-                        tithi={"en": "Chaitra Sankranti Purva Dina", "bn": "চৈত্র সংক্রান্তির পূর্বদিন (শিব-নীলাবতী ব্রত)", "hi": "चैत्र संक्रांति पूर्व दिवस"},
-                        tithi_window=n_sp,
-                        badge={"en": "Children & Shiva Vrat", "bn": "সন্তান মঙ্গল ব্রত", "hi": "संतान कल्याण व्रत"},
-                        accent_color="#0284C7",
-                        muhurat={"en": f"Evening Pradosh Puja: {n_sp}", "bn": f"সন্ধ্যা প্রদোষ নীলপূজা: {n_sp}", "hi": f"प्रदोष शिव पूजा: {n_sp}"},
-                        parana={},
-                        amanta_idx=11,
-                        tithi_idx=28,
-                        is_adhika=False,
-                        nakshatra=_nakshatra_at_jd(st_n["pradosh_start"]),
-                        remedy={
-                            "en": "Shiva & Progeny Shield: Mothers observe fast, light ghee diya on Shivling in evening, and offer Bilva leaves & Sabudana/fruits.",
-                            "bn": "সন্তান রক্ষা ও চন্দ্র-শনি শান্তি: সন্ধ্যায় শিবলিঙ্গে নীলকণ্ঠ/আকন্দ ফুল, বেলপাতা ও ঘিয়ের প্রদীপ দিয়ে মায়েরা সন্তানের মঙ্গলকামনা করেন।",
-                            "hi": "संतान रक्षा उपाय: प्रदोष काल में शिवलिंग पर बेलपत्र, आक पुष्प व घी का दीपक अर्पित करें।",
-                        },
-                        caution={},
-                        shloka="॥ नीलकण्ठाय शर्वाय विरुपाक्षाय ते नमः ॥",
-                        desc={
-                            "en": "Beloved Bengali maternal fast observed one day before Chaitra Sankranti/Charak, worshipping Lord Shiva and Nilavati for the health and longevity of children.",
-                            "bn": "সন্তানের দীর্ঘায়ু ও মঙ্গল কামনায় বাংলার ঘরে ঘরে পালিত মায়েদের পবিত্র নীলষষ্ঠী ব্রত; সারা দিন উপবাস রেখে সন্ধ্যায় শিব-মাথায় জল ঢেলে প্রদীপ জ্বালানো হয়।",
-                            "hi": "संतान की दीर्घायु व आरोग्य के लिए चैत्र माह के अंत में भगवान शिव व नीलवती की विशेष आराधना।",
-                        },
-                        rituals={
-                            "en": ["Observe daytime fast for children's wellbeing", "Pour Ganges water & milk on Shivling in Pradosh Kaal", "Light earthen diya beside Shiva & break fast with non-grain fruit meal"],
-                            "bn": ["সন্তানের মঙ্গলকামনায় নির্জলা বা ফলাহার উপবাস", "সন্ধ্যায় শিবলিঙ্গে জল-দুধ ও বেলপাতা অর্পণ করে প্রদীপ জ্বালানো", "সাবু, ফল ও মিষ্টান্ন দিয়ে ব্রত ভঙ্গ"],
-                            "hi": ["संतान कल्याण हेतु दिन भर व्रत", "प्रदोष काल में शिवलिंग अभिषेक व दीप प्रज्वलन", "सात्विक फलाहार से पारण"],
-                        },
-                    )
+        nil_date = pohela_boishakh_date - timedelta(days=2)
+        charak_date = pohela_boishakh_date - timedelta(days=1)
+        if nil_date.year == year and "nil-shashthi" not in seen_ids:
+            st_n = _sun_times_local(nil_date, latitude, longitude, tz)
+            n_sp = _fmt_span(st_n["pradosh_start"], st_n["pradosh_end"], tz)
+            seen_ids.add("nil-shashthi")
+            items.append(
+                _make_item(
+                    fid="nil-shashthi",
+                    name={"en": "Nil Shashthi (Nil Puja)", "bn": "নীলষষ্ঠী ও নীলপূজা", "hi": "नील षष्ठी (बंगाल लोकपर्व)"},
+                    d=nil_date,
+                    category="vrat",
+                    tithi={"en": "Chaitra Sankranti Purva Dina", "bn": "চৈত্র সংক্রান্তির পূর্বদিন (শিব-নীলাবতী ব্রত)", "hi": "चैत्र संक्रांति पूर्व दिवस"},
+                    tithi_window=n_sp,
+                    badge={"en": "Children & Shiva Vrat", "bn": "সন্তান মঙ্গল ব্রত", "hi": "संतान कल्याण व्रत"},
+                    accent_color="#0284C7",
+                    muhurat={"en": f"Evening Pradosh Puja: {n_sp}", "bn": f"সন্ধ্যা প্রদোষ নীলপূজা: {n_sp}", "hi": f"प्रदोष शिव पूजा: {n_sp}"},
+                    parana={},
+                    **_lunar_at(st_n["pradosh_start"]),
+                    nakshatra=_nakshatra_at_jd(st_n["pradosh_start"]),
+                    ref_jd=st_n["pradosh_start"],
+                    times=[_time("puja", tz, st_n["pradosh_start"], st_n["pradosh_end"])],
+                    remedy={
+                        "en": "Shiva & Progeny Shield: Mothers observe fast, light ghee diya on Shivling in evening, and offer Bilva leaves & Sabudana/fruits.",
+                        "bn": "সন্তান রক্ষা ও চন্দ্র-শনি শান্তি: সন্ধ্যায় শিবলিঙ্গে নীলকণ্ঠ/আকন্দ ফুল, বেলপাতা ও ঘিয়ের প্রদীপ দিয়ে মায়েরা সন্তানের মঙ্গলকামনা করেন।",
+                        "hi": "संतान रक्षा उपाय: प्रदोष काल में शिवलिंग पर बेलपत्र, आक पुष्प व घी का दीपक अर्पित करें।",
+                    },
+                    caution={},
+                    shloka="॥ नीलकण्ठाय शर्वाय विरुपाक्षाय ते नमः ॥",
+                    desc={
+                        "en": "Beloved Bengali maternal fast observed one day before Chaitra Sankranti/Charak, worshipping Lord Shiva and Nilavati for the health and longevity of children.",
+                        "bn": "সন্তানের দীর্ঘায়ু ও মঙ্গল কামনায় বাংলার ঘরে ঘরে পালিত মায়েদের পবিত্র নীলষষ্ঠী ব্রত; সারা দিন উপবাস রেখে সন্ধ্যায় শিব-মাথায় জল ঢেলে প্রদীপ জ্বালানো হয়।",
+                        "hi": "संतान की दीर्घायु व आरोग्य के लिए चैत्र माह के अंत में भगवान शिव व नीलवती की विशेष आराधना।",
+                    },
+                    rituals={
+                        "en": ["Observe daytime fast for children's wellbeing", "Pour Ganges water & milk on Shivling in Pradosh Kaal", "Light earthen diya beside Shiva & break fast with non-grain fruit meal"],
+                        "bn": ["সন্তানের মঙ্গলকামনায় নির্জলা বা ফলাহার উপবাস", "সন্ধ্যায় শিবলিঙ্গে জল-দুধ ও বেলপাতা অর্পণ করে প্রদীপ জ্বালানো", "সাবু, ফল ও মিষ্টান্ন দিয়ে ব্রত ভঙ্গ"],
+                        "hi": ["संतान कल्याण हेतु दिन भर व्रत", "प्रदोष काल में शिवलिंग अभिषेक व दीप प्रज्वलन", "सात्विक फलाहार से पारण"],
+                    },
                 )
-            if charak_date.year == year and "charak-puja" not in seen_ids:
-                st_c = _sun_times_local(charak_date, latitude, longitude, tz)
-                c_sp = _fmt_span(st_c["sunrise"], st_c["sunset"], tz)
-                seen_ids.add("charak-puja")
-                items.append(
-                    _make_item(
-                        fid="charak-puja",
-                        name={"en": "Charak Puja & Chaitra Sankranti (Gajan)", "bn": "চড়ক পূজা ও চৈত্র সংক্রান্তি (গাজন)", "hi": "चड़क पूजा व चैत्र संक्रांति"},
-                        d=charak_date,
-                        category="major",
-                        tithi={"en": "Last Day of Chaitra (Sankranti)", "bn": "চৈত্র সংক্রান্তি ও গাজন সমাপ্তি", "hi": "चैत्र माह का अंतिम दिन (संक्रांति)"},
-                        tithi_window=c_sp,
-                        badge={"en": "Shiva Gajan", "bn": "চৈত্র সংক্রান্তি", "hi": "चैत्र संक्रांति"},
-                        accent_color="#EA580C",
-                        muhurat={"en": f"Sankranti & Puja Kaal: {c_sp}", "bn": f"সংক্রান্তি ও চড়ক পূজা: {c_sp}", "hi": f"पुण्य व गजन काल: {c_sp}"},
-                        parana={},
-                        amanta_idx=11,
-                        tithi_idx=29,
-                        is_adhika=False,
-                        nakshatra=_nakshatra_at_jd(st_c["sunrise"]),
-                        remedy={
-                            "en": "Year-End Karmic Cleansing & Shani Relief: Take Chhatu/Neem-bitter herbs cleanly, donate earthen water pots, and chant Om Namah Shivaya.",
-                            "bn": "বর্ষশেষের শুদ্ধি ও শনি শান্তি: ছাতু-গুড়, নিম ও তিক্ত শাক সেবন এবং গাজন সন্ন্যাসীদের জল-দান পুরোনো বছর-দোষ কাটায়।",
-                            "hi": "वर्षांत शुद्धि व शनि शांति: सत्तू-गुड़ व नीम सेवन तथा शिव पूजन से पुरानी नकारात्मकता समाप्त होती है।",
-                        },
-                        caution={},
-                        shloka="॥ ॐ त्र्यम्बकं यजामहे सुगन्धिं पुष्टिवर्धनम् । ॐ नमः शिवाय ॥",
-                        desc={
-                            "en": "Closing day of the Bengali solar year (Chaitra Sankranti) and culmination of Shiva Gajan rituals welcoming the New Year with purification and austerity.",
-                            "bn": "বাংলা সনের শেষ দিন চৈত্র সংক্রান্তি ও শিবের গাজন-চড়ক উৎসব। পুরাতন বছরের সব গ্লানি দূর করে নববর্ষ বরণের পবিত্র প্রস্তুতি।",
-                            "hi": "सौर वर्ष का अंतिम दिन व भगवान शिव के गजन-चड़क अनुष्ठान का समापन पर्व।",
-                        },
-                        rituals={
-                            "en": ["Purify home & sprinkle holy water before New Year", "Participate in Shiva Gajan & temple arati", "Eat traditional bitter/herbal meal (Panta/Chhatu) & donate water pots"],
-                            "bn": ["ঘরদোর ধুয়ে-মুছে নতুন বছরের জন্য শুদ্ধিকরণ", "শিব-মন্দিরে গাজন ও চড়ক পূজা দর্শন", "তিক্ত ব্যঞ্জন, ছাতু-গুড় গ্রহণ ও জলদান"],
-                            "hi": ["गृह शुद्धि व नवीन वर्ष का स्वागत", "शिव मंदिर में गजन-आरती व दर्शन", "पारंपरिक आहार व जल पात्र दान"],
-                        },
-                        calculation_basis="solar_ingress",
-                    )
+            )
+        if charak_date.year == year and "charak-puja" not in seen_ids:
+            st_c = _sun_times_local(charak_date, latitude, longitude, tz)
+            c_sp = _fmt_span(st_c["sunrise"], st_c["sunset"], tz)
+            seen_ids.add("charak-puja")
+            items.append(
+                _make_item(
+                    fid="charak-puja",
+                    name={"en": "Charak Puja & Chaitra Sankranti (Gajan)", "bn": "চড়ক পূজা ও চৈত্র সংক্রান্তি (গাজন)", "hi": "चड़क पूजा व चैत्र संक्रांति"},
+                    d=charak_date,
+                    category="major",
+                    tithi={"en": "Last Day of Chaitra (Sankranti)", "bn": "চৈত্র সংক্রান্তি ও গাজন সমাপ্তি", "hi": "चैत्र माह का अंतिम दिन (संक्रांति)"},
+                    tithi_window=c_sp,
+                    badge={"en": "Shiva Gajan", "bn": "চৈত্র সংক্রান্তি", "hi": "चैत्र संक्रांति"},
+                    accent_color="#EA580C",
+                    muhurat={"en": f"Sankranti & Puja Kaal: {c_sp}", "bn": f"সংক্রান্তি ও চড়ক পূজা: {c_sp}", "hi": f"पुण्य व गजन काल: {c_sp}"},
+                    parana={},
+                    **_lunar_at(st_c["sunrise"]),
+                    nakshatra=_nakshatra_at_jd(st_c["sunrise"]),
+                    ref_jd=st_c["sunrise"],
+                    times=[_time("puja", tz, st_c["sunrise"], st_c["sunset"])],
+                    remedy={
+                        "en": "Year-End Karmic Cleansing & Shani Relief: Take Chhatu/Neem-bitter herbs cleanly, donate earthen water pots, and chant Om Namah Shivaya.",
+                        "bn": "বর্ষশেষের শুদ্ধি ও শনি শান্তি: ছাতু-গুড়, নিম ও তিক্ত শাক সেবন এবং গাজন সন্ন্যাসীদের জল-দান পুরোনো বছর-দোষ কাটায়।",
+                        "hi": "वर्षांत शुद्धि व शनि शांति: सत्तू-गुड़ व नीम सेवन तथा शिव पूजन से पुरानी नकारात्मकता समाप्त होती है।",
+                    },
+                    caution={},
+                    shloka="॥ ॐ त्र्यम्बकं यजामहे सुगन्धिं पुष्टिवर्धनम् । ॐ नमः शिवाय ॥",
+                    desc={
+                        "en": "Closing day of the Bengali solar year (Chaitra Sankranti) and culmination of Shiva Gajan rituals welcoming the New Year with purification and austerity.",
+                        "bn": "বাংলা সনের শেষ দিন চৈত্র সংক্রান্তি ও শিবের গাজন-চড়ক উৎসব। পুরাতন বছরের সব গ্লানি দূর করে নববর্ষ বরণের পবিত্র প্রস্তুতি।",
+                        "hi": "सौर वर्ष का अंतिम दिन व भगवान शिव के गजन-चड़क अनुष्ठान का समापन पर्व।",
+                    },
+                    rituals={
+                        "en": ["Purify home & sprinkle holy water before New Year", "Participate in Shiva Gajan & temple arati", "Eat traditional bitter/herbal meal (Panta/Chhatu) & donate water pots"],
+                        "bn": ["ঘরদোর ধুয়ে-মুছে নতুন বছরের জন্য শুদ্ধিকরণ", "শিব-মন্দিরে গাজন ও চড়ক পূজা দর্শন", "তিক্ত ব্যঞ্জন, ছাতু-গুড় গ্রহণ ও জলদান"],
+                        "hi": ["गृह शुद्धि व नवीन वर्ष का स्वागत", "शिव मंदिर में गजन-आरती व दर्शन", "पारंपरिक आहार व जल पात्र दान"],
+                    },
+                    calculation_basis="solar_ingress",
                 )
+            )
 
         if rath_yatra_date is not None:
             end_vip = ulta_rath_date if (ulta_rath_date and ulta_rath_date > rath_yatra_date) else (rath_yatra_date + timedelta(days=8))
@@ -2095,10 +2331,10 @@ def calculate_festivals_for_year(
                         accent_color="#DC2626",
                         muhurat={"en": f"Morning Brata Puja: {v_sp}", "bn": f"প্রাতঃ বিপত্তারিণী পূজা: {v_sp}", "hi": f"प्रातः देवी पूजन: {v_sp}"},
                         parana={},
-                        amanta_idx=3,
-                        tithi_idx=5,
-                        is_adhika=False,
+                        **_lunar_at(st_v["sunrise"]),
                         nakshatra=_nakshatra_at_jd(st_v["sunrise"]),
+                        ref_jd=st_v["sunrise"],
+                        times=[_time("puja", tz, st_v["sunrise"], st_v["sunrise"] + 3.5 / 24.0)],
                         remedy={
                             "en": "Mangal/Shani Crisis Shield: Offer 13 fruits, 13 hibiscus/flowers, and tie the 13-knotted red Bipattarini Dora thread.",
                             "bn": "সর্ববিপদ নাশ ও মঙ্গল-শনি রক্ষা: ১৩ প্রকার ফল, ১৩ ফুল, ১৩ পান ও লাল তেরো-গিঁট তাগা (ডোরা) ধারণ করুন।",
@@ -2131,7 +2367,7 @@ def calculate_festivals_for_year(
                     if not span:
                         continue
                     t_s, t_e = span
-                    d, muh, par, caut, ref_jd = _select_day_and_muhurat(
+                    d, muh, par, caut, ref_jd, times, note = _select_day_and_muhurat(
                         t_s, t_e, vyapti="ekadashi", lat=latitude, lon=longitude, tz=tz
                     )
                     if d.year != year:
@@ -2173,6 +2409,9 @@ def calculate_festivals_for_year(
                             tithi_idx=t_idx,
                             is_adhika=is_adh,
                             nakshatra=_nakshatra_at_jd(ref_jd),
+                            ref_jd=ref_jd,
+                            times=times,
+                            note=note,
                             remedy={
                                 "en": "Vishnu & Chandra Purity (Sutra): Abstain from grains/rice, offer Tulsi & break fast strictly in Parana window.",
                                 "bn": "বিষ্ণু ও চন্দ্র শুদ্ধি: চাল-অন্ন বর্জন করে তুলসী ও হরিনাম জপ এবং পরদিন পারণ সময়ে ব্রত ভঙ্গ করুন।",
@@ -2207,7 +2446,7 @@ def calculate_festivals_for_year(
                     if not span:
                         continue
                     t_s, t_e = span
-                    d, muh, par, caut, ref_jd = _select_day_and_muhurat(
+                    d, muh, par, caut, ref_jd, times, note = _select_day_and_muhurat(
                         t_s, t_e, vyapti="pradosh", lat=latitude, lon=longitude, tz=tz
                     )
                     if d.year != year or (am_idx == 6 and t_idx == 27 and not is_adh):
@@ -2236,6 +2475,9 @@ def calculate_festivals_for_year(
                             tithi_idx=t_idx,
                             is_adhika=is_adh,
                             nakshatra=_nakshatra_at_jd(ref_jd),
+                            ref_jd=ref_jd,
+                            times=times,
+                            note=note,
                             remedy={
                                 "en": "Shiva & Graha Shanti: Abhishek Shivling with Belpatra & raw milk during evening Pradosh Kaal; Shani Pradosh strengthens Sade Sati relief.",
                                 "bn": "শিব ও গ্রহশান্তি: সন্ধ্যা প্রদোষ কালে শিবলিঙ্গে বেলপাতা ও কাঁচা দুধ অর্পণ করুন (শনি/ভৌম প্রদোষ ঋণ ও শনিদোষ নাশ করে)।",
@@ -2244,9 +2486,9 @@ def calculate_festivals_for_year(
                             caution={},
                             shloka="॥ ॐ नमः शिवाय । कर्पूरगौरं करुणावतारं संसारसारं भुजगेन्द्रहारम् ॥",
                             desc={
-                                "en": f"Sacred twilight worship of Lord Shiva & Mata Parvati on Trayodashi during Pradosh Kaal.",
-                                "bn": f"ত্রয়োদশী প্রদোষ কালে দেবাদিদেব শিব ও মা পার্বতীর আরাধনায় দীর্ঘদিনের বাধা, ঋণ ও মানসিক অশান্তি দূর হয়।",
-                                "hi": f"त्रयोदशी प्रदोष काल में भगवान शिव व माता पार्वती के पूजन से संकट, ऋण व ग्रह दोष दूर होते हैं।",
+                                "en": "Sacred twilight worship of Lord Shiva & Mata Parvati on Trayodashi during Pradosh Kaal.",
+                                "bn": "ত্রয়োদশী প্রদোষ কালে দেবাদিদেব শিব ও মা পার্বতীর আরাধনায় দীর্ঘদিনের বাধা, ঋণ ও মানসিক অশান্তি দূর হয়।",
+                                "hi": "त्रयोदशी प्रदोष काल में भगवान शिव व माता पार्वती के पूजन से संकट, ऋण व ग्रह दोष दूर होते हैं।",
                             },
                             rituals={
                                 "en": ["Maintain sattvic fruit fast during daytime", "Perform Shivling Abhishekam in Pradosh Kaal", "Offer Bilva leaves & light ghee lamp"],
@@ -2267,7 +2509,7 @@ def calculate_festivals_for_year(
                 if not span:
                     continue
                 t_s, t_e = span
-                d, muh, par, caut, ref_jd = _select_day_and_muhurat(
+                d, muh, par, caut, ref_jd, times, note = _select_day_and_muhurat(
                     t_s, t_e, vyapti="chandrodaya", lat=latitude, lon=longitude, tz=tz
                 )
                 if d.year != year:
@@ -2299,6 +2541,9 @@ def calculate_festivals_for_year(
                         tithi_idx=18,
                         is_adhika=is_adh,
                         nakshatra=_nakshatra_at_jd(ref_jd),
+                        ref_jd=ref_jd,
+                        times=times,
+                        note=note,
                         remedy={
                             "en": "Ketu & Obstacle Relief: Offer 21 Durva grass & perform Chandra Arghya at Moonrise for debt/career hurdles.",
                             "bn": "কেতু ও কর্মবাধা মুক্তি: ২১টি দূর্বা অর্পণ এবং চন্দ্রোদয়ের পর চন্দ্রার্ঘ্য কর্মক্ষেত্রে অচলাবস্থা দূর করে।",
@@ -2326,17 +2571,12 @@ def calculate_festivals_for_year(
                 target_deg = float(s_idx * 30)
                 est_month = ((s_idx - 9) % 12) + 1
                 ing_jd = _find_solar_ingress_jd(target_deg, year, est_month)
-                ing_dt = _jd_to_local_dt(ing_jd, tz)
-                if ing_dt.year != year:
+                f_date, p_s, p_e = _punya_kaal(s_idx, ing_jd, latitude, longitude, tz)
+                if f_date.year != year:
                     continue
-                f_date = ing_dt.date()
-                st = _sun_times_local(f_date, latitude, longitude, tz)
-                p_s = max(st["sunrise"], ing_jd) if ing_jd < st["sunset"] else st["next_sunrise"]
-                p_e = st["sunset"] if ing_jd < st["sunset"] else st["next_sunrise"] + 3.5 / 24.0
-                if p_e <= p_s:
-                    p_e = p_s + 2.5 / 24.0
                 sp = _fmt_span(p_s, p_e, tz)
                 ing_clk = _fmt_clock(ing_jd, tz)
+                ing_day = _short_date(_jd_to_local_dt(ing_jd, tz).date())
                 sn_en, sn_bn, sn_hi, r_en, r_bn, r_hi = SANKRANTI_RASHI_INFO[s_idx]
                 fid = f"sankranti-{s_idx}-{f_date.isoformat()}"
                 if fid in seen_ids:
@@ -2354,10 +2594,14 @@ def calculate_festivals_for_year(
                         accent_color="#EA580C",
                         muhurat={"en": f"Punya Kaal: {sp}", "bn": f"পুণ্যকাল: {sp}", "hi": f"पुण्य काल: {sp}"},
                         parana={},
-                        amanta_idx=(s_idx - 1) % 12,
-                        tithi_idx=0,
-                        is_adhika=False,
+                        **_lunar_at(_sun_times_local(f_date, latitude, longitude, tz)["sunrise"]),
                         nakshatra=_nakshatra_at_jd(ing_jd),
+                        times=[_time("punya", tz, p_s, p_e), _time("ingress", tz, ing_jd)],
+                        note={
+                            "en": f"The Sun enters {r_en} on {ing_day['en']} at {ing_clk}.",
+                            "bn": f"সূর্য {r_bn} রাশিতে ঢোকে {ing_day['bn']}, {ing_clk}-এ।",
+                            "hi": f"सूर्य {ing_day['hi']} को {ing_clk} पर {r_hi} राशि में प्रवेश करता है।",
+                        },
                         remedy={
                             "en": "Surya Punya Daan: Offer morning water to the Sun in a copper Kalash and donate grains/sesame.",
                             "bn": "সংক্রান্তি পুণ্যদান: তামার পাত্রে সূর্যার্ঘ্য ও তিল-অন্ন দান পাপক্ষয় ও স্বাস্থ্যোন্নতি আনে।",
@@ -2391,7 +2635,7 @@ def calculate_festivals_for_year(
                 if not span:
                     continue
                 t_s, t_e = span
-                d, muh, par, caut, ref_jd = _select_day_and_muhurat(
+                d, muh, par, caut, ref_jd, times, note = _select_day_and_muhurat(
                     t_s, t_e, vyapti="madhyahna", lat=latitude, lon=longitude, tz=tz
                 )
                 if d.year != year:
@@ -2417,6 +2661,9 @@ def calculate_festivals_for_year(
                         tithi_idx=3,
                         is_adhika=is_adh,
                         nakshatra=_nakshatra_at_jd(ref_jd),
+                        ref_jd=ref_jd,
+                        times=times,
+                        note=note,
                         remedy={
                             "en": "Budha & Ketu Harmony: Worship Ganesha during Madhyahna with 21 Durva & red sandalwood for wisdom and obstacle-free decisions.",
                             "bn": "বুধ ও কেতু মঙ্গল: মধ্যাহ্নে ২১টি দূর্বা ও রক্তচন্দনে গণেশ পূজা বুদ্ধি-বাধা ও কাজের জটিলতা দূর করে।",
@@ -2452,7 +2699,7 @@ def calculate_festivals_for_year(
                 if not span:
                     continue
                 t_s, t_e = span
-                d, muh, par, caut, ref_jd = _select_day_and_muhurat(
+                d, muh, par, caut, ref_jd, times, note = _select_day_and_muhurat(
                     t_s, t_e, vyapti="nishita", lat=latitude, lon=longitude, tz=tz
                 )
                 if d.year != year:
@@ -2478,6 +2725,9 @@ def calculate_festivals_for_year(
                         tithi_idx=28,
                         is_adhika=is_adh,
                         nakshatra=_nakshatra_at_jd(ref_jd),
+                        ref_jd=ref_jd,
+                        times=times,
+                        note=note,
                         remedy={
                             "en": "Chandra, Shani & Rahu Shanti (Siddh Sutra): Offer raw milk + Ganges water + Bilva leaves on Shivling in Nishita Kaal chanting Om Namah Shivaya.",
                             "bn": "চন্দ্র-শনি-রাহু শান্তি: নিশীথ কালে শিবলিঙ্গে কাঁচা দুধ, গঙ্গাজল ও বেলপাতা অর্পণ করে মহামৃত্যুঞ্জয় জপ করুন।",
@@ -2508,7 +2758,7 @@ def calculate_festivals_for_year(
                 if not span:
                     continue
                 t_s, t_e = span
-                d, muh, par, caut, ref_jd = _select_day_and_muhurat(
+                d, muh, par, caut, ref_jd, times, note = _select_day_and_muhurat(
                     t_s, t_e, vyapti="chandrodaya", lat=latitude, lon=longitude, tz=tz
                 )
                 if d.year != year:
@@ -2534,6 +2784,9 @@ def calculate_festivals_for_year(
                         tithi_idx=14,
                         is_adhika=is_adh,
                         nakshatra=_nakshatra_at_jd(ref_jd),
+                        ref_jd=ref_jd,
+                        times=times,
+                        note=note,
                         remedy={
                             "en": "Siddh Sutra (Afflicted Moon): Place a halved lemon or sweet rice kheer overnight under full moonlight and consume at sunrise; offer Chandra Arghya & white sweets/milk charity.",
                             "bn": "সিদ্ধ সূত্র (দুর্বল চন্দ্র শান্তি): পূর্ণিমার চাঁদের আলোয় সারা রাত পায়েস বা অর্ধ-কাটা পাতিলেবু রেখে সকালে গ্রহণ, চন্দ্রার্ঘ্য ও সাদা দুধ-চাল দান মানসিক শান্তি আনে।",
@@ -2564,7 +2817,7 @@ def calculate_festivals_for_year(
                 if not span:
                     continue
                 t_s, t_e = span
-                d, muh, par, caut, ref_jd = _select_day_and_muhurat(
+                d, muh, par, caut, ref_jd, times, note = _select_day_and_muhurat(
                     t_s, t_e, vyapti="aparahna", lat=latitude, lon=longitude, tz=tz
                 )
                 if d.year != year:
@@ -2600,6 +2853,9 @@ def calculate_festivals_for_year(
                         tithi_idx=29,
                         is_adhika=is_adh,
                         nakshatra=_nakshatra_at_jd(ref_jd),
+                        ref_jd=ref_jd,
+                        times=times,
+                        note=note,
                         remedy={
                             "en": "Pitru Dosha & Shani Upay (Siddh Sutra / Lal Kitab): Perform South-facing black sesame + water Pitru Tarpan before noon and light a mustard-oil diya beneath an Ashwattha (Peepal) tree after sunset.",
                             "bn": "পিতৃদোষ ও শনি শান্তি (সিদ্ধ উপায়): মধ্যাহ্নের আগে দক্ষিণমুখী হয়ে তিল-জলে পিতৃতর্পণ এবং সন্ধ্যায় অশ্বত্থ গাছের তলায় সর্ষের তেলের প্রদীপ জ্বালান।",
@@ -2621,36 +2877,98 @@ def calculate_festivals_for_year(
                 )
 
             # 10. Solar & Lunar Eclipses in target year
-            for ecl in _find_solar_eclipses_and_lunar(year, tz=tz, ayanamsa=ayanamsa):
-                if ecl["id"] in seen_ids:
-                    continue
-                seen_ids.add(ecl["id"])
-                items.append(
-                    _make_item(
-                        fid=ecl["id"],
-                        name=ecl["name"],
-                        d=ecl["date"],
-                        category=ecl["category"],
-                        tithi=ecl["tithi"],
-                        tithi_window=ecl["tithi_window"],
-                        badge=ecl["badge"],
-                        accent_color=ecl["accent_color"],
-                        muhurat=ecl["muhurat"],
-                        parana={},
-                        amanta_idx=max(0, ecl["date"].month - 3) % 12,
-                        tithi_idx=ecl["tithi_idx"],
-                        is_adhika=False,
-                        nakshatra=ecl["nakshatra"],
-                        remedy=ecl["remedy"],
-                        caution=ecl["caution"],
-                        shloka=ecl["shloka"],
-                        desc=ecl["desc"],
-                        rituals=ecl["rituals"],
+            for lun in lunations:
+                new_moon = lun["jd_start"]
+                full_moon = _tithi_end(new_moon + 13.8, 180.0)
+                for ecl in (
+                    solar_eclipse_near(new_moon, latitude, longitude),
+                    lunar_eclipse_near(full_moon, latitude, longitude),
+                ):
+                    if ecl is None:
+                        continue
+                    fields = _eclipse_fields(ecl, tz)
+                    if fields["d"].year != year or fields["fid"] in seen_ids:
+                        continue
+                    seen_ids.add(fields["fid"])
+                    month = _lunar_at(ecl.maximum)
+                    items.append(
+                        _make_item(
+                            **fields,
+                            amanta_idx=month["amanta_idx"],
+                            is_adhika=month["is_adhika"],
+                        )
                     )
-                )
 
     items.sort(key=lambda x: (x.date, 0 if x.category in ("major", "jayanti") else 1, x.id))
-    return items
+    return tuple(items)
+
+
+def calculate_festivals_for_year(
+    year: int,
+    ref_date: date | None = None,
+    *,
+    latitude: float = 22.5726,
+    longitude: float = 88.3639,
+    timezone_name: str = "Asia/Kolkata",
+    ayanamsa: str = "lahiri",
+    tradition: str = "amanta",
+    include_minor: bool = True,
+) -> list[FestivalItem]:
+    """All festivals, vrats, Sankrantis and eclipses of a year, counted from `ref_date`."""
+    if ref_date is None:
+        ref_date = datetime.now(_zone(timezone_name)[0]).date()
+    out: list[FestivalItem] = []
+    for item in _festivals_of_year(
+        year, latitude, longitude, timezone_name, ayanamsa, tradition, include_minor
+    ):
+        days = (date.fromisoformat(item.date) - ref_date).days
+        out.append(
+            item.model_copy(
+                update={
+                    "days_remaining": days,
+                    "is_today": days == 0,
+                    "is_upcoming": days >= 0,
+                    "is_past": days < 0,
+                }
+            )
+        )
+    return out
+
+
+# Named festivals that also belong to a group they are not filed under.
+_GROUP_EXTRAS: dict[str, frozenset[str]] = {
+    "ekadashi": frozenset({"gita-jayanti", "devutthana-ekadashi"}),
+    "sankranti": frozenset({"makar-sankranti", "pohela-boishakh", "charak-puja"}),
+    "purnima": frozenset(
+        {"hanuman-jayanti", "holi", "guru-purnima", "raksha-bandhan", "kojagari-lakshmi-puja"}
+    ),
+    "amavasya": frozenset({"mahalaya", "diwali", "kali-puja", "vat-savitri"}),
+    "bengali": frozenset(
+        {
+            "pohela-boishakh",
+            "nil-shashthi",
+            "charak-puja",
+            "jamai-shashthi",
+            "jagannath-rath-yatra",
+            "vipattarini-vrat",
+            "vipattarini-vrat-2",
+            "mahalaya",
+            "maha-sashthi",
+            "maha-saptami",
+            "durga-puja",
+            "maha-navami",
+            "dussehra-vijayadashami",
+            "kojagari-lakshmi-puja",
+            "kali-puja",
+            "bhai-dooj",
+        }
+    ),
+}
+
+
+def in_festival_group(festival_id: str, category: str, group: str) -> bool:
+    """Whether a holy day shows under a filter such as "purnima" or "bengali"."""
+    return category == group or festival_id in _GROUP_EXTRAS.get(group, ())
 
 
 def get_upcoming_festivals(

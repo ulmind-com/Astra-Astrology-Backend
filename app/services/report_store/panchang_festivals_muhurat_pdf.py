@@ -10,6 +10,7 @@ from app.services.astrology.muhurat_rules import PLANETS
 from app.services.report_store.pdf_helpers import (
     draw_cover_summary_box,
     kv_box,
+    mantra_text,
     norm_lang,
     pick_i18n_dict,
     safe_esc,
@@ -181,6 +182,20 @@ def pymupdf_rect(x0: float, y0: float, x1: float, y1: float) -> Any:
     return pymupdf.Rect(x0, y0, x1, y1)
 
 
+_FESTIVAL_GROUPS = {
+    "major": ("Major", "প্রধান উৎসব", "प्रमुख पर्व"),
+    "vrat": ("Vrat", "ব্রত", "व्रत"),
+    "jayanti": ("Jayanti", "জয়ন্তী", "जयंती"),
+    "ekadashi": ("Ekadashi", "একাদশী", "एकादशी"),
+    "pradosh": ("Pradosh", "প্রদোষ", "प्रदोष"),
+    "sankranti": ("Sankranti", "সংক্রান্তি", "संक्रांति"),
+    "purnima": ("Purnima", "পূর্ণিমা", "पूर्णिमा"),
+    "amavasya": ("Amavasya", "অমাবস্যা", "अमावस्या"),
+    "eclipse": ("Eclipse", "গ্রহণ", "ग्रहण"),
+    "bengali": ("Bengali", "বাঙালি পার্বণ", "बंगाली पर्व"),
+}
+
+
 def generate_festivals_pdf(
     data: dict[str, Any],
     *,
@@ -193,7 +208,11 @@ def generate_festivals_pdf(
     fests = data.get("festivals") or []
     year = data.get("year") or ""
     city = str(data.get("city") or "Kolkata, India")
-    tradition = str(data.get("tradition") or "amanta").title()
+    tradition = (
+        t3(norm, "Purnimanta", "পূর্ণিমান্ত", "पूर्णिमांत")
+        if data.get("tradition") == "purnimanta"
+        else t3(norm, "Amanta", "অমান্ত", "अमांत")
+    )
 
     page, batch = pdf.new_page()
     y = pdf.banner(
@@ -210,12 +229,13 @@ def generate_festivals_pdf(
     )
 
     cats = data.get("categories_count") or {}
-    cat_summary = " | ".join(f"{k.title()}: {v}" for k, v in cats.items() if v)
+    groups = {k: t3(norm, *v) for k, v in _FESTIVAL_GROUPS.items()}
+    cat_summary = " | ".join(f"{groups.get(k, k.title())}: {v}" for k, v in cats.items() if v)
     nxt = data.get("next_upcoming") or {}
-    nxt_str = f"{pick_i18n_dict(nxt.get('name'), norm)} ({nxt.get('date', '')})" if isinstance(nxt, dict) and nxt.get("name") else "—"
+    nxt_str = f"{pick_i18n_dict(nxt.get('name'), norm)} ({pick_i18n_dict(nxt.get('date_formatted'), norm)})" if isinstance(nxt, dict) and nxt.get("name") else "—"
 
     meta_rows = [
-        (t3(norm, "Calendar Year & Filter", "বর্ষ ও ক্যাটাগরি", "वर्ष व श्रेणी"), f"{year}" + (f" ({category.title()})" if category else " (All Sacred Days)")),
+        (t3(norm, "Calendar Year & Filter", "বর্ষ ও ক্যাটাগরি", "वर्ष व श्रेणी"), f"{year}" + f" ({t3(norm, *_FESTIVAL_GROUPS[category]) if category in _FESTIVAL_GROUPS else t3(norm, 'All sacred days', 'সব উৎসব ও ব্রত', 'सभी पर्व व व्रत')})"),
         (t3(norm, "Location & Timezone", "স্থান ও সময়ক্ষেত্র", "स्थान व टाइमज़ोन"), f"{city} ({data.get('timezone_name', 'Asia/Kolkata')})"),
         (t3(norm, "Ayanamsa & Tradition", "অয়নাংশ ও ধারা", "अयनांश व परंपरा"), f"{str(data.get('ayanamsa', 'lahiri')).title()} | {tradition}"),
         (t3(norm, "Total Observances", "মোট ব্রত ও উৎসব", "कुल पर्व व व्रत"), f"{data.get('total_count', len(fests))} ({cat_summary})"),
@@ -231,7 +251,7 @@ def generate_festivals_pdf(
         cal_rows = [
             [
                 safe_esc(pick_i18n_dict(f.get("date_formatted"), norm) or f.get("date"), norm),
-                f"<b>{safe_esc(pick_i18n_dict(f.get('name'), norm), norm)}</b>" + (" [Adhika]" if f.get("is_adhika") else ""),
+                f"<b>{safe_esc(pick_i18n_dict(f.get('name'), norm), norm)}</b>" + (f" [{t3(norm, 'Extra month', 'অধিক মাস', 'अधिक मास')}]" if f.get("is_adhika") else ""),
                 safe_esc(pick_i18n_dict(f.get("badge"), norm) or f.get("category"), norm),
                 safe_esc(f"{pick_i18n_dict(f.get('hindu_month'), norm)} | {pick_i18n_dict(f.get('tithi'), norm)}", norm),
                 safe_esc(pick_i18n_dict(f.get("muhurat"), norm) or f.get("tithi_window") or "—", norm),
@@ -240,34 +260,54 @@ def generate_festivals_pdf(
         ]
         parts.append(
             f"<h2>{safe_esc(t3(norm, '1. Complete Chronological Festival & Vrat Table', '১. সম্পূর্ণ উৎসব ও ব্রত সময়সূচি', '1. सम्पूर्ण पर्व एवं व्रत समय तालिका'), norm)}</h2>"
-            + table(["Date", "Festival / Vrat", "Category", "Month & Tithi", "Muhurat / Tithi Window"], cal_rows)
+            + table(
+                t3(
+                    norm,
+                    "Date|Festival / Vrat|Kind|Month & Tithi|Time",
+                    "তারিখ|উৎসব / ব্রত|ধরন|মাস ও তিথি|সময়",
+                    "तिथि|पर्व / व्रत|प्रकार|मास व तिथि|समय",
+                ).split("|"),
+                cal_rows,
+            )
         )
 
         # Detailed Puja Vidhi, Parana & Remedy Dossier cards for top/major/filtered entries
         parts.append(
             f"<h2>{safe_esc(t3(norm, '2. Puja Vidhi, Parana Timing & Mantras', '২. পূজাবিধি, পারণ ও ব্রত মন্ত্র বিবরণ', '2. पूजा विधि, पारण व मंत्र विवरण'), norm)}</h2>"
         )
-        for f in fests[:45]:
-            if not isinstance(f, dict):
+        # Named festivals of the whole year come first; monthly vrats fill what room is left.
+        entries = [f for f in fests if isinstance(f, dict)]
+        named = [f for f in entries if f.get("category") in ("major", "jayanti", "eclipse")]
+        rest = [f for f in entries if f.get("category") not in ("major", "jayanti", "eclipse")]
+        chosen = {id(f) for f in (named + rest)[:45]}
+        for f in entries:
+            if id(f) not in chosen:
                 continue
             rituals = (f.get("rituals") or {}).get(norm) or (f.get("rituals") or {}).get("en") or []
             det_rows: list[tuple[str, str]] = [
-                ("Date & Tithi", f"{pick_i18n_dict(f.get('date_formatted'), norm) or f.get('date')} ({pick_i18n_dict(f.get('day_of_week'), norm)}) | {pick_i18n_dict(f.get('tithi'), norm)}"),
-                ("Muhurat / Window", pick_i18n_dict(f.get("muhurat"), norm) or f.get("tithi_window", "")),
+                (t3(norm, "Date & Tithi", "তারিখ ও তিথি", "दिन व तिथि"), f"{pick_i18n_dict(f.get('date_formatted'), norm) or f.get('date')} ({pick_i18n_dict(f.get('day_of_week'), norm)}) | {pick_i18n_dict(f.get('tithi'), norm)}"),
+                (t3(norm, "Muhurat / Window", "শুভ সময়", "शुभ समय"), pick_i18n_dict(f.get("muhurat"), norm) or f.get("tithi_window", "")),
             ]
             parana = pick_i18n_dict(f.get("parana"), norm)
             if parana:
-                det_rows.append(("Ekadashi / Vrat Parana", parana))
+                det_rows.append((t3(norm, "Ekadashi / Vrat Parana", "পারণ / বিশেষ সময়", "पारण / विशेष समय"), parana))
+            for label, key in (
+                (t3(norm, "Good to Know", "জেনে রাখুন", "जानने योग्य"), "note"),
+                (t3(norm, "Caution", "সতর্কতা", "सावधानी"), "caution"),
+            ):
+                text = pick_i18n_dict(f.get(key), norm)
+                if text:
+                    det_rows.append((label, text))
             if f.get("shloka"):
-                det_rows.append(("Sacred Shloka / Mantra", str(f["shloka"])))
+                det_rows.append((t3(norm, "Sacred Shloka / Mantra", "মন্ত্র", "मंत्र"), mantra_text(f["shloka"], norm)))
             desc = pick_i18n_dict(f.get("desc"), norm)
             if desc:
-                det_rows.append(("Significance", desc))
+                det_rows.append((t3(norm, "Significance", "মাহাত্ম্য", "महत्व"), desc))
             if rituals:
-                det_rows.append(("Puja Vidhi Steps", " | ".join(str(r) for r in rituals[:6])))
+                det_rows.append((t3(norm, "Puja Vidhi Steps", "পূজাবিধি", "पूजा विधि"), " | ".join(str(r) for r in rituals[:6])))
             rem = pick_i18n_dict(f.get("remedy"), norm)
             if rem:
-                det_rows.append(("Remedy / Charity", rem))
+                det_rows.append((t3(norm, "Remedy / Charity", "উপায় ও দান", "उपाय व दान"), rem))
             parts.append(kv_box(pick_i18n_dict(f.get("name"), norm), det_rows, norm))
 
     if parts:

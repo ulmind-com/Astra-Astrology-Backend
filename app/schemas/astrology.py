@@ -2468,6 +2468,39 @@ class AnnualHoroscopeResponse(BaseModel):
     store_recommendations: list[dict[str, Any]] = Field(default_factory=list)
 
 
+class FestivalTime(BaseModel):
+    """One clock time or window of a holy day, as local ISO times with their offset."""
+
+    id: Literal[
+        "tithi",
+        "puja",
+        "parana",
+        "moonrise",
+        "bhadra",
+        "sandhi",
+        "evening_arghya",
+        "morning_arghya",
+        "punya",
+        "ingress",
+        "eclipse",
+        "maximum",
+        "sutak",
+    ]
+    start: str
+    end: str | None = None
+
+
+class FestivalEclipse(BaseModel):
+    kind: Literal["solar", "lunar"]
+    type: Literal["total", "annular", "hybrid", "partial"]
+    visible: bool  # from the chosen place
+    local_type: Literal["total", "annular", "partial"] | None = None
+    magnitude: float = 0.0  # share of the disc's width covered here at most, 1+ when total
+    world_start: str
+    world_maximum: str
+    world_end: str
+
+
 class FestivalItem(BaseModel):
     id: str
     name: dict[str, str]
@@ -2503,6 +2536,13 @@ class FestivalItem(BaseModel):
     shloka: str
     desc: dict[str, str]
     rituals: dict[str, list[str]]
+    times: list[FestivalTime] = Field(default_factory=list)
+    note: dict[str, str] = Field(default_factory=dict)
+    samvat: dict[str, str] = Field(default_factory=dict)
+    tithi_index: int | None = None  # 0-29, 14 is the full moon and 29 the new moon
+    sunrise: str = ""
+    sunset: str = ""
+    eclipse: FestivalEclipse | None = None
     days_remaining: int
     is_today: bool = False
     is_upcoming: bool = False

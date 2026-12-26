@@ -840,3 +840,96 @@ def rise_trans(
     if found is None:
         return -2, (0.0,) * 10
     return 0, (found, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+
+
+# ---------------------------------------------------------------- eclipse geometry
+
+_SUN_RADIUS_KM = 696_000.0
+
+
+def _equatorial_km(body: int, jd_ut: float) -> tuple[tuple[float, float, float], float]:
+    """Geocentric equatorial vector of a body in km, and GAST in degrees."""
+    ra, dec, dist, gast = _body_equatorial(body, jd_ut)
+    r = dist * _AU_KM
+    c = math.cos(dec)
+    return (r * c * math.cos(ra), r * c * math.sin(ra), r * math.sin(dec)), gast
+
+
+def _norm(v: tuple[float, float, float]) -> float:
+    return math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+
+
+def _angle_deg(a: tuple[float, float, float], b: tuple[float, float, float]) -> float:
+    cx = a[1] * b[2] - a[2] * b[1]
+    cy = a[2] * b[0] - a[0] * b[2]
+    cz = a[0] * b[1] - a[1] * b[0]
+    dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+    return math.atan2(math.sqrt(cx * cx + cy * cy + cz * cz), dot) / _DEG
+
+
+def sun_moon_seen_from(
+    jd_ut: float, lat: float, lon: float
+) -> tuple[float, float, float, float, float]:
+    """The Sun and Moon as a person at (lat, lon) sees them, all in degrees.
+
+    Returns (separation, Sun radius, Moon radius, Sun altitude, Moon altitude).
+    Altitudes are of the centres, without refraction.
+    """
+    sun, gast = _equatorial_km(SUN, jd_ut)
+    moon, _ = _equatorial_km(MOON, jd_ut)
+    # Observer on the WGS84 ellipsoid at sea level.
+    phi, theta = lat * _DEG, (gast + lon) * _DEG
+    flat = 1.0 / 298.257223563
+    c = 1.0 / math.sqrt(math.cos(phi) ** 2 + (1.0 - flat) ** 2 * math.sin(phi) ** 2)
+    rxy = _EARTH_EQUATORIAL_KM * c * math.cos(phi)
+    ox, oy = rxy * math.cos(theta), rxy * math.sin(theta)
+    oz = _EARTH_EQUATORIAL_KM * c * (1.0 - flat) ** 2 * math.sin(phi)
+    up = (math.cos(phi) * math.cos(theta), math.cos(phi) * math.sin(theta), math.sin(phi))
+    s = (sun[0] - ox, sun[1] - oy, sun[2] - oz)
+    m = (moon[0] - ox, moon[1] - oy, moon[2] - oz)
+    return (
+        _angle_deg(s, m),
+        math.asin(_SUN_RADIUS_KM / _norm(s)) / _DEG,
+        math.asin(_MOON_RADIUS_KM / _norm(m)) / _DEG,
+        90.0 - _angle_deg(up, s),
+        90.0 - _angle_deg(up, m),
+    )
+
+
+def moon_shadow_on_earth(jd_ut: float) -> tuple[float, float, float, float]:
+    """The Moon's shadow in the plane through the Earth's centre, in Earth radii.
+
+    Returns (axis distance from the centre, penumbra radius, umbra radius, umbra
+    radius on the surface nearest the Moon). A negative umbra means the dark
+    cone reaches that far, so the eclipse is total there; positive is annular.
+    """
+    sun, _ = _equatorial_km(SUN, jd_ut)
+    moon, _ = _equatorial_km(MOON, jd_ut)
+    d = (moon[0] - sun[0], moon[1] - sun[1], moon[2] - sun[2])
+    dist = _norm(d)
+    u = (d[0] / dist, d[1] / dist, d[2] / dist)
+    z = -(moon[0] * u[0] + moon[1] * u[1] + moon[2] * u[2])
+    px, py, pz = moon[0] + z * u[0], moon[1] + z * u[1], moon[2] + z * u[2]
+    re = _EARTH_EQUATORIAL_KM
+    gamma = math.sqrt(px * px + py * py + pz * pz) / re
+    f1 = math.asin((_SUN_RADIUS_KM + _MOON_RADIUS_KM) / dist)
+    f2 = math.asin((_SUN_RADIUS_KM - _MOON_RADIUS_KM) / dist)
+    pen = (z + _MOON_RADIUS_KM / math.sin(f1)) * math.tan(f1) / re
+    umb = (z - _MOON_RADIUS_KM / math.sin(f2)) * math.tan(f2) / re
+    z_top = z - re * math.sqrt(max(0.0, 1.0 - gamma * gamma))
+    umb_top = (z_top - _MOON_RADIUS_KM / math.sin(f2)) * math.tan(f2) / re
+    return gamma, pen, umb, umb_top
+
+
+def moon_in_earth_shadow(jd_ut: float) -> tuple[float, float, float]:
+    """(Moon's distance from the shadow's centre, Moon radius, umbra radius), degrees."""
+    sun, _ = _equatorial_km(SUN, jd_ut)
+    moon, _ = _equatorial_km(MOON, jd_ut)
+    ds, dm = _norm(sun), _norm(moon)
+    par_m = math.asin(_EARTH_EQUATORIAL_KM / dm) / _DEG
+    par_s = math.asin(_EARTH_EQUATORIAL_KM / ds) / _DEG
+    r_s = math.asin(_SUN_RADIUS_KM / ds) / _DEG
+    # The atmosphere widens the shadow by a fiftieth, as almanacs count it.
+    umbra = 1.02 * (0.99834 * par_m + par_s - r_s)
+    sep = _angle_deg((-sun[0], -sun[1], -sun[2]), moon)
+    return sep, math.asin(_MOON_RADIUS_KM / dm) / _DEG, umbra

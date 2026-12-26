@@ -61,6 +61,7 @@ from app.services.astrology.dasha_calculator import calculate_advanced_dasha
 from app.services.astrology.festival_calculator import (
     get_festival_calendar,
     get_upcoming_festivals,
+    in_festival_group,
 )
 from app.services.astrology.muhurat_engine import calculate_muhurat_report
 from app.services.astrology.geocoder import geocode_place
@@ -1804,12 +1805,13 @@ async def get_festivals_endpoint(
     trad_norm = tradition if tradition in ("amanta", "purnimanta") else "amanta"
     ay_norm = (ayanamsa or "lahiri").lower()
     cache_key = (
-        f"ast:festivals:v5:{target_year}:{r_date.isoformat()}:"
+        f"ast:festivals:v6:{target_year}:{r_date.isoformat()}:"
         f"{round(latitude, 2)}:{round(longitude, 2)}:{timezone_name}:{ay_norm}:{trad_norm}:{int(include_all)}"
     )
 
     async def _compute_calendar() -> dict:
-        data = get_festival_calendar(
+        data = await asyncio.to_thread(
+            get_festival_calendar,
             year=year,
             ref_date=r_date,
             city=city,
@@ -1825,6 +1827,7 @@ async def get_festivals_endpoint(
     from app.core.redis import cached_fetch
     calendar_dict = await cached_fetch(cache_key, _compute_calendar, ttl_seconds=3600, l1_ttl_seconds=120)
     calendar_data = FestivalCalendarResponse.model_validate(calendar_dict)
+    calendar_data.city = city  # the saved answer may carry a neighbour's place name
 
     valid_cats = (
         "major",
@@ -1839,50 +1842,9 @@ async def get_festivals_endpoint(
         "eclipse",
     )
     if category and category in valid_cats:
-        if category == "ekadashi":
-            filtered = [
-                f for f in calendar_data.festivals
-                if f.category == "ekadashi" or f.id in ("gita-jayanti", "devutthana-ekadashi")
-            ]
-        elif category == "sankranti":
-            filtered = [
-                f for f in calendar_data.festivals
-                if f.category == "sankranti" or f.id in ("makar-sankranti", "pohela-boishakh", "charak-puja")
-            ]
-        elif category == "purnima":
-            filtered = [
-                f for f in calendar_data.festivals
-                if f.category == "purnima"
-                or f.id in ("hanuman-jayanti", "holi", "guru-purnima", "raksha-bandhan", "kojagari-lakshmi-puja")
-            ]
-        elif category == "amavasya":
-            filtered = [
-                f for f in calendar_data.festivals
-                if f.category == "amavasya"
-                or f.id in ("mahalaya", "diwali", "kali-puja", "vat-savitri")
-            ]
-        elif category == "bengali":
-            bengali_ids = {
-                "pohela-boishakh",
-                "nil-shashthi",
-                "charak-puja",
-                "jamai-shashthi",
-                "jagannath-rath-yatra",
-                "vipattarini-vrat",
-                "vipattarini-vrat-2",
-                "mahalaya",
-                "maha-sashthi",
-                "maha-saptami",
-                "durga-puja",
-                "maha-navami",
-                "dussehra-vijayadashami",
-                "kojagari-lakshmi-puja",
-                "kali-puja",
-                "bhai-dooj",
-            }
-            filtered = [f for f in calendar_data.festivals if f.id in bengali_ids]
-        else:
-            filtered = [f for f in calendar_data.festivals if f.category == category]
+        filtered = [
+            f for f in calendar_data.festivals if in_festival_group(f.id, f.category, category)
+        ]
         calendar_data.festivals = filtered
         calendar_data.total_count = len(filtered)
 
@@ -1923,7 +1885,8 @@ async def get_upcoming_festivals_endpoint(
                 status_code=422, detail="Invalid ref_date format, must be YYYY-MM-DD"
             )
 
-    upcoming = get_upcoming_festivals(
+    upcoming = await asyncio.to_thread(
+        get_upcoming_festivals,
         ref_date=r_date,
         limit=limit,
         latitude=latitude,
@@ -2429,7 +2392,9 @@ async def generate_festivals_pdf_endpoint(
         if payload.category:
             cats = {c.strip().lower() for c in payload.category.split(",") if c.strip()}
             cal_dict["festivals"] = [
-                f for f in cal_dict.get("festivals", []) if str(f.get("category", "")).lower() in cats
+                f
+                for f in cal_dict.get("festivals", [])
+                if any(in_festival_group(str(f["id"]), str(f["category"]), c) for c in cats)
             ]
             cal_dict["total_count"] = len(cal_dict["festivals"])
 

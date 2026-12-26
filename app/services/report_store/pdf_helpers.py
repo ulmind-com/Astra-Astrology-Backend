@@ -123,6 +123,53 @@ def safe_esc(val: Any, lang: str | None = None) -> str:
     return esc(txt)
 
 
+_ROMAN_VOWELS = dict(
+    zip("अआइईउऊऋॠएऐओऔ", ("a", "ā", "i", "ī", "u", "ū", "ṛ", "ṝ", "e", "ai", "o", "au"), strict=True)
+)
+_ROMAN_SIGNS = dict(
+    zip("ािीुूृॄेैोौ", ("ā", "i", "ī", "u", "ū", "ṛ", "ṝ", "e", "ai", "o", "au"), strict=True)
+)
+_ROMAN_CONSONANTS = dict(
+    zip(
+        "कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहळ",
+        (
+            *("k", "kh", "g", "gh", "ṅ", "c", "ch", "j", "jh", "ñ"),
+            *("ṭ", "ṭh", "ḍ", "ḍh", "ṇ", "t", "th", "d", "dh", "n"),
+            *("p", "ph", "b", "bh", "m", "y", "r", "l", "v", "ś", "ṣ", "s", "h", "ḷ"),
+        ),
+        strict=True,
+    )
+)
+_ROMAN_OTHER = {"ं": "ṃ", "ः": "ḥ", "ँ": "ṃ", "ऽ": "'", "ॐ": "Oṃ", "॥": "||", "।": "|", "़": ""}
+
+
+def mantra_text(text: Any, lang: str) -> str:
+    """A Sanskrit verse in the reader's own script: each PDF font holds only one of them."""
+    s = str(text or "")
+    # Both blocks follow the same letter order, 0x80 apart.
+    if lang == "bn":
+        s = s.replace("ॐ", "ওঁ").replace("व", "ब")  # Bengali writes "va" as "ba"
+        s = "".join(
+            chr(ord(c) + 0x80) if "\u0900" <= c <= "\u097f" and c not in "।॥" else c for c in s
+        )
+        return re.sub("(?<=[\u0985-\u09cc])\u09af(?!\u09bc)", "\u09af\u09bc", s)  # "ya" inside a word
+    if _BENGALI_RE.search(s):  # a few verses are kept in Bengali script
+        s = s.replace("ওঁ", "ॐ").replace("\u09df", "य").replace("\u09af\u09bc", "य")
+        s = "".join(chr(ord(c) - 0x80) if "\u0980" <= c <= "\u09ff" else c for c in s)
+    if lang == "hi":
+        return s
+    out: list[str] = []
+    for i, c in enumerate(s):
+        nxt = s[i + 1] if i + 1 < len(s) else ""
+        if c in _ROMAN_CONSONANTS:
+            out.append(_ROMAN_CONSONANTS[c] + ("" if nxt == "्" or nxt in _ROMAN_SIGNS else "a"))
+        elif c == "्":
+            continue
+        else:
+            out.append(_ROMAN_VOWELS.get(c) or _ROMAN_SIGNS.get(c) or _ROMAN_OTHER.get(c, c))
+    return "".join(out)
+
+
 def pick_lang(obj: Any, key: str, lang: str, fallback: str = "") -> str:
     """Resolve localized keys (`key_bn`, `key_hi`, `key_en`, or `{en, bn, hi}` dicts)."""
     if not isinstance(obj, dict):
