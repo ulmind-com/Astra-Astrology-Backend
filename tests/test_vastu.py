@@ -212,7 +212,7 @@ def test_staircase_scores_each_good_zone():
 def test_plan_report_and_cuts():
     from app.services.astrology.vastu_audit import perform_audit
 
-    r = perform_audit(45.0, {"kitchen": "SE", "master_bed": "SW", "puja_room": "NE", "toilet": "W"},
+    r = perform_audit(65.0, {"kitchen": "SE", "master_bed": "SW", "puja_room": "NE", "toilet": "W"},
                       "residential", "en", cuts=[], centre_open=True)
     assert r.plan_score == 100
     r2 = perform_audit(45.0, {"kitchen": "NE"}, "residential", "en", cuts=["NE"], centre_open=False)
@@ -387,3 +387,55 @@ def test_kshetraphala_rounds_half_up():
 
     assert kshetraphala_from(27, 13.5, "feet")[1] == 41  # 40.5 sq yd
     assert kshetraphala_from(11, 13, "yard")[1] == 143
+
+
+# ---------------------------------------------------------------- one verdict per door and room
+def test_a_door_has_the_same_verdict_everywhere():
+    from app.services.astrology.vastu_audit import DOOR_POINTS, perform_audit
+    from app.services.astrology.vastu_entrance_padas import ENTRANCE_PADAS
+
+    word = {"positive": "Auspicious", "neutral": "Neutral", "negative": "Unfavourable"}
+    base = perform_audit(0, {"kitchen": "NE"}, "residential", "en").overall_score  # N5, neutral
+    for pada in PADA_DEFINITIONS:
+        rating = ENTRANCE_PADAS[pada["pada_id"]][0]
+        r = perform_audit(pada["center"], {"kitchen": "SE", "toilet": "NE"}, "residential", "en")
+        assert r.main_entrance_pada.entrance_rating == rating
+        assert r.main_entrance_pada.entrance_effect
+        assert r.entrance_verdict.startswith(word[rating])
+        assert r.plan_score_items[0].points == DOOR_POINTS[rating]
+        assert any("main entrance" in w for w in r.warnings_critical) == (rating == "negative")
+    assert base == perform_audit(0, {"kitchen": "NE"}, "residential", "hi").overall_score
+
+
+def test_rooms_follow_the_zone_table_of_the_compass():
+    from app.services.astrology.vastu_audit import ROOM_TABLE, VERDICT_BAND, ZONES, perform_audit
+    from app.services.astrology.vastu_zone_effects import ZONE_EFFECTS
+
+    for room, table in ROOM_TABLE.items():
+        for zone in ZONES:
+            if zone not in ZONE_EFFECTS[table]:
+                continue
+            low, high, _ = VERDICT_BAND[ZONE_EFFECTS[table][zone][0]]
+            ev = perform_audit(65.0, {room: zone}, "residential", "en").evaluations[0]
+            assert low <= ev.score <= high, (room, zone, ev.score)
+            assert "gives average results" not in ev.impact_bn
+
+
+@pytest.mark.parametrize("lang", ["bn", "hi"])
+def test_audit_sentences_have_no_latin_names(lang):
+    from app.services.astrology.vastu_audit import perform_audit
+
+    r = perform_audit(200, {"kitchen": "NE", "toilet": "N", "living_room": "SW"}, "residential", lang, ["NE"], False,
+                      ["SW"], "health", {"SE": "blue"})
+    latin = __import__("re").compile(r"[A-Za-z]{3,}")
+    for s in [r.entrance_verdict, *r.goal_findings, *r.color_warnings, *(e.category_name for e in r.evaluations)]:
+        assert not latin.search(s), s
+
+
+def test_no_reading_speaks_of_its_sources():
+    from app.services.astrology.vastu_audit import perform_audit
+    from app.services.astrology.vastu_compass import CATEGORY_SLUGS, category_analysis
+
+    r = perform_audit(65, {"living_room": "N", "dining": "S", "locker": "ENE"}, "residential", "en")
+    texts = [*_strings(r.model_dump()), *(z["text"] for s in CATEGORY_SLUGS for z in category_analysis(s, "en")["zones"])]
+    assert not [t for t in texts if "client" in t.lower() or "deepak" in t.lower()]

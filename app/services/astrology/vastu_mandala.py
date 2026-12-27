@@ -9,6 +9,8 @@ Sources from the client's Resource Documents:
 
 from __future__ import annotations
 
+import re
+
 from app.schemas.vastu import (
     DevtaInfo,
     GramarambhaMethodResult,
@@ -29,6 +31,22 @@ def _norm_lang(lang: str | None) -> str:
 
 def _p(t: T3, lang: str) -> str:
     return t[_IDX[_norm_lang(lang)]]
+
+
+_CODE = r"(?:NNE|ENE|ESE|SSE|SSW|WSW|WNW|NNW|NE|SE|SW|NW|N|E|S|W)"
+_CODES = re.compile(rf"(?<![A-Za-z0-9]){_CODE}(?![A-Za-z0-9])")
+
+
+def _zones_in_words(text: str, lang: str) -> str:
+    """'ঈশানে (NE)' and 'SE নিচু হলে' with the directions named in the reader's own language."""
+    if lang == "en":
+        return text
+    from app.services.astrology.vastu_audit import zone_name
+
+    text = re.sub(r"\s*\((?:North|East|South|West)\)", "", text)
+    text = re.sub(r"\b(North|East|South|West)\b", lambda m: zone_name(m.group()[0], lang), text)
+    text = _CODES.sub(lambda m: zone_name(m.group(), lang), text)
+    return re.sub(r"(\S+) \(\1\)", r"\1", text)
 
 
 # ---------------------------------------------------------------------------
@@ -546,7 +564,7 @@ _GOAL_CHECKLISTS: list[tuple[str, T3, list[str], list[T3]]] = [
      ["NNE", "ESE", "WNW", "SSW", "SSE", "Center"],
      [
          ("Audit NNE (immunity), ESE (anxiety), WNW (depression/detox), SSW (wastage) & SSE (strength) for toilets, burners, tanks or dustbins.", "NNE, ESE, WNW, SSW ও SSE জোনে টয়লেট, গ্যাস, ট্যাংক বা ডাস্টবিন থাকলে সংশোধন করুন।", "NNE, ESE, WNW, SSW व SSE में शौचालय, चूल्हा, टंकी या कूड़ादान जाँचें।"),
-         ("Marmasthan Rule (Page 28): Heavy beams, pillars or toilets on Vastu Purusha Mandal Marmasthan points activate matching organ ailments after age 40.", "মর্মস্থান নিয়ম (পৃষ্ঠা ২৮): বাস্তু পুরুষ মণ্ডলের মর্মস্থান বিন্দুতে পিলার বা টয়লেট থাকলে ৪০ বছর বয়সের পর সংশ্লিষ্ট অঙ্গের রোগ দেখা দেয়।", "मर्मस्थान नियम (पृ. 28): वास्तु पुरुष मंडल के मर्मस्थान बिंदुओं पर दोष होने पर 40 वर्ष की आयु के बाद संबंधित अंग रोग सक्रिय होते हैं।"),
+         ("Marmasthan Rule: Heavy beams, pillars or toilets on Vastu Purusha Mandal Marmasthan points activate matching organ ailments after age 40.", "মর্মস্থান নিয়ম: বাস্তু পুরুষ মণ্ডলের মর্মস্থান বিন্দুতে পিলার বা টয়লেট থাকলে ৪০ বছর বয়সের পর সংশ্লিষ্ট অঙ্গের রোগ দেখা দেয়।", "मर्मस्थान नियम: वास्तु पुरुष मंडल के मर्मस्थान बिंदुओं पर दोष होने पर 40 वर्ष की आयु के बाद संबंधित अंग रोग सक्रिय होते हैं।"),
      ]),
 ]
 
@@ -559,9 +577,9 @@ def get_therapies_catalog(language: str = "bn") -> list[VastuTherapyItem]:
             number=num,
             name=_p(name_t3, lang),
             sanskrit_term=skt,
-            focus=_p(foc_t3, lang),
-            application=_p(app_t3, lang),
-            caution=_p(cau_t3, lang),
+            focus=_zones_in_words(_p(foc_t3, lang), lang),
+            application=_zones_in_words(_p(app_t3, lang), lang),
+            caution=_zones_in_words(_p(cau_t3, lang), lang),
         )
         for tid, num, name_t3, skt, foc_t3, app_t3, cau_t3 in _THERAPIES_DATA
     ]
@@ -574,7 +592,7 @@ def get_goal_checklists(language: str = "bn") -> list[VastuGoalChecklist]:
             goal_id=gid,
             title=_p(title_t3, lang),
             key_zones=kz,
-            checkpoints=[_p(cp, lang) for cp in cps],
+            checkpoints=[_zones_in_words(_p(cp, lang), lang) for cp in cps],
         )
         for gid, title_t3, kz, cps in _GOAL_CHECKLISTS
     ]
@@ -620,7 +638,7 @@ def get_plot_vedha_guide(language: str = "bn") -> list[VastuPlotGuideItem]:
             category=cat,  # type: ignore[arg-type]
             name=_p(name_t3, lang),
             status=st,  # type: ignore[arg-type]
-            description=_p(desc_t3, lang),
+            description=_zones_in_words(_p(desc_t3, lang), lang),
         )
         for gid, cat, name_t3, st, desc_t3 in _PLOT_GUIDE_DATA
     ]
@@ -689,6 +707,11 @@ def evaluate_extensions_and_goal(
     lang: str,
 ) -> tuple[list[str], list[str]]:
     """Evaluate extended plot/building zones and optional career/life goal checklist."""
+    from app.services.astrology.vastu_audit import room_name, zone_name
+
+    def names(codes: list[str]) -> str:
+        return ", ".join(zone_name(c, lang) for c in codes)
+
     ext_effects: list[str] = []
     seen_ext: set[str] = set()
     for raw in extensions:
@@ -696,7 +719,7 @@ def evaluate_extensions_and_goal(
         key = z if z in _EXTENSION_EFFECTS else ("NE" if z in ("ENE",) else "SE" if z in ("ESE", "SSE") else "SW" if z in ("WSW",) else "NW" if z in ("WNW", "NNW") else z)
         if key in _EXTENSION_EFFECTS and key not in seen_ext:
             seen_ext.add(key)
-            ext_effects.append(_p(_EXTENSION_EFFECTS[key][1], lang))
+            ext_effects.append(_zones_in_words(_p(_EXTENSION_EFFECTS[key][1], lang), lang))
 
     goal_findings: list[str] = []
     if focus_goal:
@@ -705,9 +728,9 @@ def evaluate_extensions_and_goal(
         if match:
             _gid, gtitle_t3, key_zones, cps = match
             goal_findings.append(_p((
-                f"Investigation Focus — {_p(gtitle_t3, 'en')}: Priority zones {', '.join(key_zones)}",
-                f"লক্ষ্যভিত্তিক তদন্ত — {_p(gtitle_t3, 'bn')}: মূল জোন {', '.join(key_zones)}",
-                f"लक्ष्य-आधारित जाँच — {_p(gtitle_t3, 'hi')}: प्रमुख ज़ोन {', '.join(key_zones)}",
+                f"Investigation Focus — {_p(gtitle_t3, 'en')}: Priority zones {names(key_zones)}",
+                f"লক্ষ্যভিত্তিক তদন্ত — {_p(gtitle_t3, 'bn')}: মূল জোন {names(key_zones)}",
+                f"लक्ष्य-आधारित जाँच — {_p(gtitle_t3, 'hi')}: प्रमुख ज़ोन {names(key_zones)}",
             ), lang))
             if not entrance_auspicious:
                 goal_findings.append(_p((
@@ -717,19 +740,19 @@ def evaluate_extensions_and_goal(
                 ), lang))
             if cuts:
                 goal_findings.append(_p((
-                    f"Cuts detected ({', '.join(cuts)}) weaken foundation support for this goal.",
-                    f"কাটা কোণ ({', '.join(cuts)}) এই লক্ষ্যে পৌঁছানোর শক্তি দুর্বল করছে।",
-                    f"कटे ज़ोन ({', '.join(cuts)}) इस लक्ष्य की आधार शक्ति कम कर रहे हैं।",
+                    f"Cuts detected ({names(cuts)}) weaken foundation support for this goal.",
+                    f"কাটা কোণ ({names(cuts)}) এই লক্ষ্যে পৌঁছানোর শক্তি দুর্বল করছে।",
+                    f"कटे ज़ोन ({names(cuts)}) इस लक्ष्य की आधार शक्ति कम कर रहे हैं।",
                 ), lang))
             for k, z in placements.items():
                 if z in key_zones:
                     goal_findings.append(_p((
-                        f"Your '{k}' is placed in priority zone {z} — verify no anti-element or clutter here.",
-                        f"আপনার '{k}' এই লক্ষ্যের গুরুত্বপূর্ণ {z} জোনে রয়েছে — সেখানে অ্যান্টি-এলিমেন্ট বা জঞ্জাল মুক্ত রাখুন।",
-                        f"आपका '{k}' इस लक्ष्य के प्रमुख ज़ोन {z} में है — यहाँ विपरीत तत्व व कबाड़ न रखें।",
+                        f"Your {room_name(k, lang)} is placed in priority zone {zone_name(z, lang)} — verify no anti-element or clutter here.",
+                        f"আপনার {room_name(k, lang)} এই লক্ষ্যের গুরুত্বপূর্ণ {zone_name(z, lang)} জোনে রয়েছে — সেখানে অ্যান্টি-এলিমেন্ট বা জঞ্জাল মুক্ত রাখুন।",
+                        f"आपका {room_name(k, lang)} इस लक्ष्य के प्रमुख ज़ोन {zone_name(z, lang)} में है — यहाँ विपरीत तत्व व कबाड़ न रखें।",
                     ), lang))
             for cp in cps:
-                goal_findings.append(_p(cp, lang))
+                goal_findings.append(_zones_in_words(_p(cp, lang), lang))
 
     return ext_effects, goal_findings
 
@@ -824,23 +847,42 @@ _PLOT_SLOPE_TEXT: dict[str, T3] = {
 }
 
 
+_COLOR_NAME: dict[str, T3] = {
+    "red": ("red", "লাল", "लाल"),
+    "blue": ("blue", "নীল", "नीला"),
+    "green": ("green", "সবুজ", "हरा"),
+    "yellow": ("yellow", "হলুদ", "पीला"),
+    "white": ("white", "সাদা", "सफ़ेद"),
+    "black": ("black", "কালো", "काला"),
+    "orange": ("orange", "কমলা", "नारंगी"),
+    "pink": ("pink", "গোলাপি", "गुलाबी"),
+    "grey": ("grey", "ধূসর", "स्लेटी"),
+    "gray": ("grey", "ধূসর", "स्लेटी"),
+    "silver": ("silver", "রুপালি", "चाँदी जैसा"),
+}
+
+
 def evaluate_zone_colors_and_plot(
     zone_colors: dict[str, str] | None,
     plot_shape: str | None,
     plot_slope: str | None,
     lang: str,
 ) -> tuple[list[str], str]:
+    from app.services.astrology.vastu_audit import zone_name
+
     warnings: list[str] = []
     for raw_z, raw_c in (zone_colors or {}).items():
         z = (raw_z or "").strip().upper()
         c = (raw_c or "").strip().lower()
         anti = _ZONE_ANTI_COLORS.get(z, set())
         if c and c in anti:
+            place = zone_name(z, lang)
+            paint = _p(_COLOR_NAME[c], lang)
             warnings.append(
                 _p((
-                    f"Anti-colour clash in {z}: '{c}' colour conflicts with this zone's element — repaint in zone self/enhancing colour.",
-                    f"{z} জোনে অ্যান্টি-কালার দোষ: '{c}' রঙ এই জোনের তত্ত্বের বিপরীত — জোনের শুভ রঙে পরিবর্তন করুন।",
-                    f"{z} ज़ोन में विपरीत रंग दोष: '{c}' रंग इस ज़ोन के तत्व के विरुद्ध है — इसे शुभ रंग से बदलें।",
+                    f"{place}: {paint} works against this zone's element. Repaint it in one of the zone's own colours.",
+                    f"{place}: {paint} রং এই জোনের তত্ত্বের বিপরীত। জোনের নিজের শুভ রঙে বদলে নিন।",
+                    f"{place}: {paint} रंग इस ज़ोन के तत्व के विरुद्ध है। इसे ज़ोन के शुभ रंग से बदलें।",
                 ), lang)
             )
     parts: list[str] = []
@@ -848,4 +890,4 @@ def evaluate_zone_colors_and_plot(
         parts.append(_p(_PLOT_SHAPE_TEXT[plot_shape], lang))
     if plot_slope and plot_slope in _PLOT_SLOPE_TEXT:
         parts.append(_p(_PLOT_SLOPE_TEXT[plot_slope], lang))
-    return warnings, " ".join(parts)
+    return warnings, _zones_in_words(" ".join(parts), lang)

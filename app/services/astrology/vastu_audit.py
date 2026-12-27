@@ -12,6 +12,7 @@ Rules come from the client's documents:
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from app.schemas.vastu import (
@@ -25,9 +26,10 @@ from app.schemas.vastu import (
     VastuZoneInfo,
 )
 from app.services.astrology import vastu_engine as ve
-from app.services.astrology.vastu_entrance_padas import entrance_details
+from app.services.astrology.vastu_entrance_padas import ENTRANCE_PADAS, entrance_details
 from app.services.astrology.vastu_i18n import tr, tr_list
 from app.services.astrology.vastu_tips_data import CATEGORY_LABEL, GROUP_LABEL, TIPS
+from app.services.astrology.vastu_zone_effects import ZONE_EFFECTS
 
 T3 = tuple[str, str, str]
 _IDX = {"en": 0, "bn": 1, "hi": 2}
@@ -96,7 +98,27 @@ ZONE_LABEL: dict[str, T3] = {
 
 
 def zone_name(code: str, lang: str) -> str:
+    if code == "Center":
+        return _p(("Centre", "কেন্দ্র", "केंद्र"), lang)
     return _p(ZONE_LABEL[code], lang) if code in ZONE_LABEL else code
+
+
+def _own_name(text: str, lang: str) -> str:
+    """'Soma (সোম / কুবের)' in one language: the bracket, or the Latin name for English."""
+    head, _, tail = text.partition(" (")
+    own = tail.rstrip(")").split(" / ")[0].strip()
+    return head if lang == "en" or not own else own
+
+
+def room_name(cat_id: str, lang: str) -> str:
+    """A room's name in one language, without its English gloss."""
+    if cat_id in PLAN_GOOD:
+        return _p(PLAN_GOOD[cat_id]["label"], lang)
+    rule = ve.ROOM_EVALUATION_RULES.get(cat_id)
+    if not rule:
+        return cat_id
+    name = tr(rule["name"], lang)
+    return name if lang == "en" else re.sub(r"\s*\([^)]*[A-Za-z][^)]*\)", "", name).strip()
 
 
 # --------------------------------------------------------------------------- 100-point plan report
@@ -134,16 +156,8 @@ PLAN_GOOD: dict[str, dict[str, Any]] = {
     "toilet": {"good": ["SW", "W", "NW"], "label": ("Toilet / WC", "টয়লেট", "शौचालय")},
     "puja_room": {"good": ["N", "NE", "E"], "label": ("Temple", "পূজা ঘর", "पूजा घर")},
 }
-GOOD_ENTRANCE_DEITIES = (
-    "Parjanya",
-    "Jayanta",
-    "Indra",
-    "Mukhya",
-    "Bhallat",
-    "Soma",
-    "Pushpadanta",
-    "Varuna",
-)
+# One door has one verdict everywhere: the rating of its pada in the entrance books.
+DOOR_POINTS = {"positive": 10.0, "neutral": 5.0, "negative": 0.0}
 
 CUT_EFFECTS: dict[str, T3] = {
     "SE": (
@@ -223,19 +237,17 @@ def plan_report(
 ) -> tuple[int | None, str, list[PlanScoreItem], list[str]]:
     items: list[PlanScoreItem] = []
     deg_dir = _main_dir_of_degree(entrance_degree)
-    deity_en = entrance.deity.split(" (")[0]
-    door_good = deg_dir == "NE" or any(deity_en.startswith(d) for d in GOOD_ENTRANCE_DEITIES)
     items.append(
         PlanScoreItem(
             key="main_door",
             label=_p(("Main door", "প্রধান দরজা", "मुख्य द्वार"), lang),
             placed=f"{zone_name(deg_dir, lang)} · {entrance.pada_id}",
-            points=10.0 if door_good else 0.0,
+            points=DOOR_POINTS[ENTRANCE_PADAS[entrance.pada_id][0]],
             note=_p(
                 (
-                    "Good: North-East, or the Parjanya, Jayanta, Indra (East), Mukhya, Bhallat, Soma (North), Pushpadanta, Varuna (West) padas.",
-                    "শুভ: উত্তর-পূর্ব, অথবা পর্জন্য, জয়ন্ত, ইন্দ্র (পূর্ব), মুখ্য, ভল্লাট, সোম (উত্তর), পুষ্পদন্ত, বরুণ (পশ্চিম) পদ।",
-                    "शुभ: उत्तर-पूर्व, या पर्जन्य, जयंत, इंद्र (पूर्व), मुख्य, भल्लाट, सोम (उत्तर), पुष्पदंत, वरुण (पश्चिम) पद।",
+                    "Good door padas: N3, N4, N8, E3, E4, S2, S3, S4, W3, W4. N5 is neutral.",
+                    "শুভ দরজার পদ: N3, N4, N8, E3, E4, S2, S3, S4, W3, W4। N5 মধ্যম।",
+                    "शुभ द्वार पद: N3, N4, N8, E3, E4, S2, S3, S4, W3, W4। N5 मध्यम है।",
                 ),
                 lang,
             ),
@@ -460,6 +472,73 @@ RATING_LABEL: dict[str, T3] = {
 PLAN_ONLY_ROOMS = ("living_room", "dining", "children_bed", "guest_bed", "bathroom")
 
 
+# The 16-zone table that speaks about the same room as an audit room. The compass reads the
+# same tables, so the two can never disagree.
+ROOM_TABLE: dict[str, str] = {
+    "kitchen": "kitchen",
+    "master_bed": "bedroom",
+    "toilet": "toilet",
+    "puja_room": "temple",
+    "underground_water": "borewell",
+    "overhead_tank": "water-tank",
+    "staircase": "staircase",
+    "living_room": "living-room",
+    "dining": "dining-hall",
+    "guest_bed": "guest-room",
+    "dustbin": "dustbin",
+    "washing_machine": "washing-area",
+    "study_room": "study-room",
+    "septic_tank": "septic-tank",
+    "inverter": "inverter",
+    "medicine_box": "medicine-box",
+    "bar": "bar",
+    "servant_room": "staff-servants",
+    "store_room": "store-room",
+    "ac_cooler": "ac",
+    "crockery": "crockery",
+    "pet_place": "pet-place",
+    "security_room": "security-room",
+    "tv_music": "television-music-system",
+    "heater": "heater",
+}
+# The scores each verdict allows, and the score of a zone the room rules leave out.
+VERDICT_BAND: dict[str, tuple[int, int, int]] = {
+    "best": (90, 100, 95),
+    "good": (75, 89, 80),
+    "neutral": (60, 74, 65),
+    "avoid": (0, 45, 30),
+}
+
+
+def room_reading(cat_id: str, zone: str, lang: str) -> tuple[int, str | None]:
+    """Score out of 100 and effect of a room in a zone; no effect when no rule speaks of it.
+
+    A room rule keeps its own score and words only while they agree with the zone table.
+    """
+    rule = ve.ROOM_EVALUATION_RULES.get(cat_id, {})
+    own = rule.get("scores", {}).get(zone)
+    if own is None and cat_id in PLAN_ONLY_ROOMS:
+        # Out of its best directions such a room is only "not recommended", never a serious defect.
+        own = max(30, int(round(_plan_points(PLAN_GOOD[cat_id]["good"], zone) * 10)))
+    words = rule.get("impacts", {}).get(zone)
+    cell = ZONE_EFFECTS.get(ROOM_TABLE.get(cat_id, ""), {}).get(zone)
+    if cell is None:
+        return (50 if own is None else int(own)), (tr(words, lang) if words else None)
+    low, high, usual = VERDICT_BAND[cell[0]]
+    if own is None:
+        return usual, cell[_IDX[lang] + 1]
+    if low <= own <= high:
+        return int(own), (tr(words, lang) if words else cell[_IDX[lang] + 1])
+    return min(max(int(own), low), high), cell[_IDX[lang] + 1]
+
+
+def _good_zones(cat_id: str, lang: str) -> str:
+    """The zones a room does well in, best first, for a room that should be moved."""
+    ranked = sorted(ZONES, key=lambda z: -room_reading(cat_id, z, lang)[0])
+    best = [z for z in ranked if room_reading(cat_id, z, lang)[0] >= 75][:4]
+    return ", ".join(zone_name(z, lang) for z in best)
+
+
 def _rating(score: int) -> str:
     if score >= 90:
         return "Excellent"
@@ -490,7 +569,9 @@ def perform_audit(
     cuts = cuts or []
     extensions = extensions or []
     entrance_bn = ve.resolve_entrance_pada(main_entrance_degree)
-    entrance = _loc(entrance_bn, lang)
+    entrance = _with_entrance(_loc(entrance_bn, lang), lang)
+    door = ENTRANCE_PADAS[entrance_bn.pada_id][0]
+    door_name = f"{entrance.pada_id}, {_own_name(entrance.deity, lang)}"
 
     clean: dict[str, str] = {}
     for cat_id, zone_code in placements.items():
@@ -505,94 +586,89 @@ def perform_audit(
     total = 0.0
     max_total = 0.0
 
-    if not entrance_bn.is_auspicious:
+    if door == "negative":
         warnings.append(
             _p(
                 (
-                    f"The main entrance {entrance.pada_id} ({entrance.deity}) is not auspicious. Challenge: {entrance.challenge}.",
-                    f"মূল প্রবেশদ্বার {entrance_bn.pada_id} ({entrance_bn.deity}) শুভ নয়। চ্যালেঞ্জ: {entrance_bn.challenge}।",
-                    f"मुख्य प्रवेश द्वार {entrance.pada_id} ({entrance.deity}) शुभ नहीं है। चुनौती: {entrance.challenge}।",
+                    f"The main entrance ({door_name}) is not auspicious. {entrance.entrance_effect}",
+                    f"মূল প্রবেশদ্বার ({door_name}) শুভ নয়। {entrance.entrance_effect}",
+                    f"मुख्य प्रवेश द्वार ({door_name}) शुभ नहीं है। {entrance.entrance_effect}",
                 ),
                 lang,
             )
         )
 
     for cat_id, z in clean.items():
-        if cat_id in PLAN_ONLY_ROOMS:
-            rule = PLAN_GOOD[cat_id]
-            score = int(round(_plan_points(rule["good"], z) * 10))
-            name = _p(rule["label"], lang)
-            good_txt = ", ".join(zone_name(g, lang) for g in rule["good"])
+        rule = ve.ROOM_EVALUATION_RULES.get(cat_id, {})
+        name = room_name(cat_id, lang)
+        score, effect = room_reading(cat_id, z, lang)
+        remedies = rule.get("remedies", {})
+        if effect:
+            impact = effect
+        elif cat_id in PLAN_ONLY_ROOMS:
+            impact = _p(
+                (
+                    f"{name} suits the {zone_name(z, 'en')}.",
+                    f"{name} {zone_name(z, 'bn')} দিকে শুভ।",
+                    f"{name} {zone_name(z, 'hi')} दिशा में शुभ है।",
+                )
+                if score >= 75
+                else (
+                    f"{name} is not recommended in the {zone_name(z, 'en')}.",
+                    f"{name} {zone_name(z, 'bn')} দিকে রাখার পরামর্শ দেওয়া হয় না।",
+                    f"{name} {zone_name(z, 'hi')} दिशा में रखने की सलाह नहीं है।",
+                ),
+                lang,
+            )
+        else:
+            meaning = tr(ve.ZONE_METADATA[z]["life_aspect"], lang)
             if score >= 75:
                 impact = _p(
                     (
-                        f"{name} in the {zone_name(z, 'en')} is a direction the client's Advanced Vastu recommends.",
-                        f"{name} {zone_name(z, 'bn')} দিকে — ক্লায়েন্টের অ্যাডভান্সড বাস্তু অনুযায়ী শুভ দিক।",
-                        f"{name} {zone_name(z, 'hi')} दिशा में — क्लाइंट की एडवांस्ड वास्तु के अनुसार शुभ दिशा।",
+                        f"A good zone for it. This zone governs: {meaning}",
+                        f"এর জন্য শুভ জোন। এই জোনের বিষয়: {meaning}",
+                        f"इसके लिए शुभ ज़ोन। इस ज़ोन का विषय: {meaning}",
                     ),
                     lang,
                 )
-                remedy = _p(
+            elif score < 50:
+                impact = _p(
                     (
-                        "No special remedy is needed.",
-                        "কোনো বিশেষ প্রতিকারের প্রয়োজন নেই।",
-                        "किसी विशेष उपाय की आवश्यकता नहीं।",
+                        f"Not a suitable zone for it. This zone governs: {meaning}",
+                        f"এর জন্য উপযুক্ত জোন নয়। এই জোনের বিষয়: {meaning}",
+                        f"इसके लिए उपयुक्त ज़ोन नहीं। इस ज़ोन का विषय: {meaning}",
                     ),
                     lang,
                 )
             else:
                 impact = _p(
                     (
-                        f"{name} in the {zone_name(z, 'en')} is not a recommended direction.",
-                        f"{name} {zone_name(z, 'bn')} দিকে — প্রস্তাবিত দিক নয়।",
-                        f"{name} {zone_name(z, 'hi')} दिशा में — अनुशंसित दिशा नहीं है।",
+                        f"Neither recommended nor forbidden here. This zone governs: {meaning}",
+                        f"এখানে বিশেষ শুভ বা বর্জনীয় নয়। এই জোনের বিষয়: {meaning}",
+                        f"यहाँ न विशेष शुभ, न वर्जित। इस ज़ोन का विषय: {meaning}",
                     ),
                     lang,
                 )
-                remedy = (
-                    _p(
-                        ("Move it to a good direction: ", "শুভ দিকে সরান: ", "शुभ दिशा में ले जाएँ: "),
-                        lang,
-                    )
-                    + good_txt
-                )
-            metal = None
-        else:
-            rule = ve.ROOM_EVALUATION_RULES[cat_id]
-            score = int(rule.get("scores", {}).get(z, 50))
-            name = tr(rule["name"], lang)
-            impacts = rule.get("impacts", {})
-            remedies = rule.get("remedies", {})
-            if z in impacts:
-                impact = tr(impacts[z], lang)
-            else:
-                impact = _p(
-                    (
-                        f"{name} in the {zone_name(z, 'en')} zone gives average results.",
-                        f"{zone_name(z, 'bn')} জোনে {rule['name']} সাধারণ মানের ফলপ্রসূ।",
-                        f"{zone_name(z, 'hi')} ज़ोन में {name} सामान्य फल देता है।",
-                    ),
-                    lang,
-                )
-            if score >= 75 and z not in remedies:
-                remedy = _p(
-                    (
-                        "No special remedy is needed.",
-                        "কোনো বিশেষ প্রতিকারের প্রয়োজন নেই।",
-                        "किसी विशेष उपाय की आवश्यकता नहीं।",
-                    ),
-                    lang,
-                )
-            else:
-                remedy = tr(
-                    remedies.get(z, remedies.get("default", "কোনো বিশেষ প্রতিকারের প্রয়োজন নেই।")),
-                    lang,
-                )
-            metal = (
-                tr(rule.get("metal_strip"), lang)
-                if score < 60 and rule.get("metal_strip")
-                else None
+        if score >= 75:
+            remedy = _p(
+                (
+                    "No special remedy is needed.",
+                    "কোনো বিশেষ প্রতিকারের প্রয়োজন নেই।",
+                    "किसी विशेष उपाय की आवश्यकता नहीं।",
+                ),
+                lang,
             )
+        elif remedies:
+            remedy = tr(
+                remedies.get(z, remedies.get("default", "কোনো বিশেষ প্রতিকারের প্রয়োজন নেই।")), lang
+            )
+        else:
+            remedy = _p(
+                ("Better zones for it: ", "এর জন্য ভালো জোন: ", "इसके लिए बेहतर ज़ोन: "), lang
+            ) + _good_zones(cat_id, lang)
+        metal = (
+            tr(rule["metal_strip"], lang) if score < 60 and rule.get("metal_strip") else None
+        )
 
         w = weights.get(cat_id, 1.0)
         total += score * w
@@ -601,16 +677,7 @@ def perform_audit(
         if score < 60:
             faulty.append((cat_id, z))
         if score <= 20:
-            warnings.append(
-                _p(
-                    (
-                        f"{name} in the {zone_name(z, 'en')} zone is a serious Vastu defect: {impact}",
-                        f"{name} {zone_name(z, 'bn')} জোনে মারাত্মক বাস্তু দোষ সৃষ্টি করছে: {impact}",
-                        f"{name} {zone_name(z, 'hi')} ज़ोन में गंभीर वास्तु दोष बना रहा है: {impact}",
-                    ),
-                    lang,
-                )
-            )
+            warnings.append(f"{name}, {zone_name(z, lang)}: {impact}")
         evaluations.append(
             PlacementEvaluationItem(
                 category_id=cat_id,
@@ -635,7 +702,10 @@ def perform_audit(
         )
 
     final = int(round(total / max_total * 100)) if max_total else 75
-    final = max(final - 15, 20) if not entrance_bn.is_auspicious else min(final + 5, 100)
+    if door == "positive":
+        final = min(final + 5, 100)
+    elif door == "negative":
+        final = max(final - 15, 20)
     if clean.get("generator") in ("N", "NNE", "NE", "E"):
         final = max(final - 5, 0)
 
@@ -691,24 +761,26 @@ def perform_audit(
             lang,
         )
 
-    if entrance_bn.is_auspicious:
-        verdict = _p(
-            (
-                f"Very auspicious entrance ({entrance.pada_id} - {entrance.deity}).",
-                f"অত্যন্ত শুভ ও বরকতময় প্রবেশদ্বার ({entrance_bn.pada_id} - {entrance_bn.deity})।",
-                f"अत्यंत शुभ प्रवेश द्वार ({entrance.pada_id} - {entrance.deity})।",
+    verdict = _p(
+        {
+            "positive": (
+                f"Auspicious entrance ({door_name}).",
+                f"শুভ প্রবেশদ্বার ({door_name})।",
+                f"शुभ प्रवेश द्वार ({door_name})।",
             ),
-            lang,
-        )
-    else:
-        verdict = _p(
-            (
-                f"Unfavourable entrance ({entrance.pada_id} - {entrance.deity}). A remedy is needed.",
-                f"প্রতিকূল প্রবেশদ্বার ({entrance_bn.pada_id} - {entrance_bn.deity})। দোষ নিবারক প্রতিকার আবশ্যক।",
-                f"प्रतिकूल प्रवेश द्वार ({entrance.pada_id} - {entrance.deity})। दोष निवारक उपाय आवश्यक है।",
+            "neutral": (
+                f"Neutral entrance ({door_name}): neither a fault nor a special gain.",
+                f"মধ্যম প্রবেশদ্বার ({door_name}): দোষ নেই, বিশেষ লাভও নেই।",
+                f"मध्यम प्रवेश द्वार ({door_name}): न दोष, न विशेष लाभ।",
             ),
-            lang,
-        )
+            "negative": (
+                f"Unfavourable entrance ({door_name}). A remedy is needed.",
+                f"প্রতিকূল প্রবেশদ্বার ({door_name})। প্রতিকার প্রয়োজন।",
+                f"प्रतिकूल प्रवेश द्वार ({door_name})। उपाय आवश्यक है।",
+            ),
+        }[door],
+        lang,
+    )
 
     # Element balance from the zones that were scored.
     counts = {"Water": 0, "Air/Wood": 0, "Fire": 0, "Earth": 0, "Space/Metal": 0}
@@ -834,7 +906,7 @@ def perform_audit(
     ext_effects, goal_findings = vm.evaluate_extensions_and_goal(
         extensions=extensions,
         placements=clean,
-        entrance_auspicious=entrance_bn.is_auspicious,
+        entrance_auspicious=door != "negative",
         cuts=cuts,
         focus_goal=focus_goal,
         lang=lang,

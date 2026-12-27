@@ -102,9 +102,9 @@ _ZONE_NAME = {
 # Fixed lines the screens show alongside a verdict.
 _TEXT: dict[str, tuple[str, str, str]] = {
     "zone_meaning_lead": (
-        "The client's Vastu books give no specific rule for this item here. This zone governs: ",
-        "ক্লায়েন্টের বাস্তু গ্রন্থে এখানে এই জিনিসের নির্দিষ্ট নিয়ম নেই। এই জোনের বিষয়: ",
-        "क्लाइंट की वास्तु पुस्तकों में यहाँ इस वस्तु का विशेष नियम नहीं है। इस ज़ोन का विषय: ",
+        "There is no special rule for this item in this zone. The zone governs: ",
+        "এই জোনে এই জিনিসের জন্য বিশেষ নিয়ম নেই। জোনের বিষয়: ",
+        "इस ज़ोन में इस वस्तु के लिए विशेष नियम नहीं है। ज़ोन का विषय: ",
     ),
     "no_rule_here": (
         "No specific rule for this zone. The zone governs: ",
