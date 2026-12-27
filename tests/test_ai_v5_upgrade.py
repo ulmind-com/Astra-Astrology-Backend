@@ -38,12 +38,16 @@ def test_knowledge_bundle_v5_completeness():
     with gzip.open(BUNDLE_PATH, "rt", encoding="utf-8") as fh:
         payload = json.load(fh)
 
-    assert payload.get("version") == 5
+    assert payload.get("version") == 6
     docs = payload.get("docs", [])
-    assert len(docs) >= 6000
+    assert len(docs) >= 6400
 
     sources = {str(d.get("source_file", "")) for d in docs}
     categories = {str(d.get("category", "")) for d in docs}
+    assert not any(
+        d.get("source_file") == "siddh-jyotish-sutra-evam-upay.txt" and d.get("category") == "general"
+        for d in docs
+    ), "siddh-jyotish-sutra-evam-upay.txt must not leak into category='general'"
 
     # Previously missing / excluded client source books must all be ingested
     expected_source_substrings = (
@@ -65,6 +69,12 @@ def test_knowledge_bundle_v5_completeness():
         "app/services/astrology/festival_calculator.py",
         "app/services/astrology/gochar.py",
         "app/services/astrology/muhurat_engine.py",
+        "app/data/foreign_travel_text.py",
+        "app/services/astrology/kp_extensions.py",
+        "app/services/astrology/vastu_compass.py",
+        "app/services/astrology/tajika.py",
+        "app/services/astrology/dasha_extensions.py",
+        "app/services/astrology/name_correction.py",
     )
     for substr in expected_source_substrings:
         assert any(substr in s for s in sources), f"Missing source containing {substr!r}"
@@ -78,7 +88,16 @@ def test_category_aliases_and_retrieval_synonyms():
     assert _CATEGORY_ALIASES["ekadashi"] == "festival"
     assert _CATEGORY_ALIASES["sade_sati"] == "gochar"
 
-    for q in ("একাদশী পারণ কখন?", "चौघड़िया मुहूर्त कब है?", "Ashtakavarga SAV points in gochar", "Devtas in Brahmasthan Vastu"):
+    for q in (
+        "একাদশী পারণ কখন?",
+        "चौघड़िया मुहूर्त कब है?",
+        "Ashtakavarga SAV points in gochar",
+        "Devtas in Brahmasthan Vastu",
+        "মুন্থা ও বর্ষেশ ফলাফল কী?",
+        "विदेश यात्रा व पीआर के लिए हस्तरेखा चिह्न?",
+        "KP 43 day remedy and medical pathy",
+        "Best ATM or mobile PIN for money and career",
+    ):
         verdict = retrieval.is_answerable(q)
         assert verdict.answerable, f"Rejected valid query: {q} ({verdict})"
 
@@ -91,6 +110,44 @@ def test_router_selects_new_tools_properly():
     assert "calculate_vastu_tool" in vastu_tools
     assert "calculate_kundli_tool" not in vastu_tools
     assert "calculate_kp_tool" in router.select_tool_names("KP 7th cusp sublord for marriage timing")
+    assert "calculate_kp_tool" in router.select_tool_names("KP 43 day remedy and medical pathy")
+    assert "calculate_numerology_tool" in router.select_tool_names("Best mobile PIN for career promotion")
+
+
+@pytest.mark.asyncio
+async def test_v6_cross_lingual_rag_retrieval():
+    from app.services.ai import knowledge_service
+
+    with gzip.open(BUNDLE_PATH, "rt", encoding="utf-8") as fh:
+        payload = json.load(fh)
+    corpus = [
+        knowledge_service._CorpusDoc(
+            id=f"v6_{idx}",
+            title=d.get("title", ""),
+            category=d.get("category", "general"),
+            content=d.get("content", ""),
+            tags=list(d.get("tags") or []),
+            source_file=d.get("source_file", ""),
+        )
+        for idx, d in enumerate(payload.get("docs", []))
+    ]
+    snap = knowledge_service._build_corpus_snapshot(corpus)
+
+    for query, expected_cats in (
+        ("foreign settlement moon mount fork visa", {"palmistry", "bnn_nadi", "kundli"}),
+        ("বিদেশ যাত্রা চন্দ্র পর্বত ভিসা", {"palmistry", "bnn_nadi", "kundli"}),
+        ("KP 43 day remedy flowing water jaggery", {"kundli"}),
+        ("Tajika Muntha Mudda Dasha Saham", {"kundli"}),
+        ("32 entrance pada N3 N4 element color metal", {"vastu"}),
+        ("Purpose ATM PIN foreign travel 6357", {"numerology"}),
+    ):
+        terms = retrieval.expand(retrieval.tokenize(query), bidirectional=True)
+        cands = knowledge_service._snapshot_candidates(snap, terms, None)
+        assert cands, f"Zero RAG candidates for {query!r}"
+        ranked = retrieval.hybrid_rank(query, cands, top_k=5, max_per_source=2)
+        assert ranked and any(s.doc.category in expected_cats for s in ranked), (
+            f"Expected {expected_cats} for {query!r}, got {[s.doc.category for s in ranked]}"
+        )
 
 
 @pytest.mark.asyncio

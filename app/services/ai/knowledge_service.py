@@ -175,14 +175,25 @@ async def seed_initial_knowledge_from_resources(force_reseed: bool = False) -> i
     gochar_count = await AIKnowledgeDoc.find(
         AIKnowledgeDoc.category == "gochar", AIKnowledgeDoc.is_active == True
     ).count()
+    v6_sentinel = await AIKnowledgeDoc.find_one(
+        AIKnowledgeDoc.source_file == "app/services/astrology/name_correction.py",
+        AIKnowledgeDoc.is_active == True,
+    )
+    general_leak = await AIKnowledgeDoc.find_one(
+        AIKnowledgeDoc.source_file == "siddh-jyotish-sutra-evam-upay.txt",
+        AIKnowledgeDoc.category == "general",
+        AIKnowledgeDoc.is_active == True,
+    )
 
     needs_upgrade = (
-        existing_count < 5500
+        existing_count < 6350
         or tarot_count == 0
         or lal_kitab_count < 600
         or bnn_count < 100
         or panchang_count == 0
         or gochar_count == 0
+        or v6_sentinel is None
+        or general_leak is not None
     )
     if not force_reseed and not needs_upgrade:
         await _seed_default_custom_rules(force_reseed=False)
@@ -1128,6 +1139,9 @@ _CATEGORY_ALIASES: dict[str, str] = {
     "dasha": "kundli",
     "siddh_sutras": "kundli",
     "jaimini": "kundli",
+    "tajika": "kundli",
+    "muntha": "kundli",
+    "foreign_travel": "palmistry",
     "remedy": "lal_kitab",
     "remedies": "lal_kitab",
     "varshphal": "lal_kitab",
@@ -1190,7 +1204,7 @@ def invalidate_corpus_cache() -> None:
     _CORPUS_SNAPSHOT = None
     _vocabulary_cache = None
     retrieval.clear_index_cache()
-    invalidate_l1("ai_kb_v4:")
+    invalidate_l1("ai_kb_v6:")
 
 
 def _build_corpus_snapshot(docs: Sequence[_CorpusDoc]) -> _CorpusSnapshot:
@@ -1480,7 +1494,7 @@ async def search_knowledge(
     cache_digest = hashlib.sha1(
         f"{norm_q}|{norm_cat or '*'}|{top_k}|{tags_sig}".encode()
     ).hexdigest()[:20]
-    cache_key = f"ai_kb_v4:{cache_digest}"
+    cache_key = f"ai_kb_v6:{cache_digest}"
 
     async def _compute() -> list[dict[str, Any]]:
         snap = await _get_corpus_snapshot()

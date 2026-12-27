@@ -82,6 +82,21 @@ from app.services.astrology.lal_kitab_rules import (  # noqa: E402
     PLANET_ATTRIBUTES as LK_PLANET_ATTRS,
     RELATIONS as LK_RELATIONS,
 )
+from app.data import foreign_travel_text as ftt, palm_rules_extra as pre  # noqa: E402
+from app.services.astrology import (  # noqa: E402
+    bnn_natal_engine as bnn_mod,
+    dasha_extensions as dasha_ext,
+    foreign_yoga,
+    kp_extensions as kp_ext,
+    kundli_enrichment as k_enrich,
+    name_correction as name_corr,
+    numerology_advanced as num_adv,
+    numerology_digits as num_dig,
+    numerology_profiles as num_prof,
+    tajika as tajika_mod,
+    vastu_compass as v_comp,
+    vastu_entrance_padas as v_padas,
+)
 from app.services.astrology.muhurat_engine import (  # noqa: E402
     CHOGHADIYA_META,
     DAY_CHOGHADIYA_ORDER,
@@ -94,14 +109,11 @@ from app.services.astrology.nakshatra_rules import (  # noqa: E402
 )
 from app.services.astrology.numerology_engine import (  # noqa: E402
     AUSPICIOUS_SOUNDS,
-    BHAGYANK_MASTER,
     COMPOUND_NAMES,
     FRIENDSHIP_TABLE,
     INAUSPICIOUS_SOUNDS,
     LETTER_PROFILES,
-    MISSING_REMEDIES,
     MULANK_MASTER,
-    REPETITION_EFFECTS,
 )
 from app.services.astrology.rashi_rules import (  # noqa: E402
     DASHA_YEARS,
@@ -149,7 +161,7 @@ from app.services.astrology.vedic_numerology import (  # noqa: E402
 )
 from app.services.tarot.cards_data import ALL_TAROT_CARDS  # noqa: E402
 
-BUNDLE_VERSION = 5
+BUNDLE_VERSION = 6
 BUNDLE_PATH = BACKEND_ROOT / "app" / "data" / "ai_knowledge_bundle.json.gz"
 VECTORS_PATH = BACKEND_ROOT / "app" / "data" / "ai_knowledge_vectors.npz"
 
@@ -351,10 +363,15 @@ def _infer_extracted_category(rel_str: str) -> str:
     low = rel_str.lower()
     category_map = [
         ("bnn", "bnn_nadi"),
+        ("siddh", "kundli"),
         ("lal-kitab", "lal_kitab"),
         ("lal_kitab", "lal_kitab"),
         ("kp", "kundli"),
         ("kaal-purusha", "kundli"),
+        ("gochar", "gochar"),
+        ("panchang", "panchang"),
+        ("muhurat", "panchang"),
+        ("tarot", "tarot"),
         ("nakshatra", "nakshatra"),
         ("kundli", "kundli"),
         ("rashi", "rashi"),
@@ -1013,32 +1030,47 @@ def build_bundle() -> tuple[list[dict[str, Any]], dict[str, int]]:
             f"Metal={m_d.get('metal', '')}, Gem={m_d.get('gemstone', '')}, Colors={m_d.get('colors', '')}, "
             f"Lucky={m_d.get('lucky_numbers', '')}, Unlucky={m_d.get('unlucky_numbers', '')}, Mantra={m_d.get('beej_mantra', '')}, Daan={m_d.get('grains_daan', '')}."
         )
-    for b_k, b_d in sorted(BHAGYANK_MASTER.items()):
+    for n_k, prof_meta in sorted(num_prof.PROFILE_FACTS.items()):
+        m_dict = num_prof.MULANK_TEXT.get(n_k, {})
+        y_tri = num_prof.YEAR_TEXT.get(n_k, ("", "", ""))
+        deity_tri = m_dict.get("deity", ("", "", ""))
+        health_tri = m_dict.get("health", ("", "", ""))
+        prof_tri = m_dict.get("profession", ("", "", ""))
+        daan_tri = m_dict.get("daan", ("", "", ""))
         num_blocks.append(
-            f"Bhagyank (Destiny) {b_k} ({b_d.get('planet', '')}): {b_d.get('summary', '')} Lessons: {b_d.get('karmic_lessons', '')}"
+            f"Mulank / Personal Profile {n_k}: Deity={deity_tri[0]} ({deity_tri[1]}), "
+            f"Colors={prof_meta.get('colors')}, Unlucky={prof_meta.get('unlucky_colors')}, "
+            f"LuckyNums={prof_meta.get('lucky_numbers')}, Days={prof_meta.get('lucky_days')}, Dates={prof_meta.get('lucky_dates')}, "
+            f"Years={prof_meta.get('lucky_years')}, Mantra={prof_meta.get('beej_mantra')} ({prof_meta.get('jap_count')}x), Daan={daan_tri[0]} ({daan_tri[1]}).\n"
+            f"Health Tendencies: {health_tri[0]} ({health_tri[1]})\n"
+            f"Careers & Professions: {prof_tri[0]} ({prof_tri[1]})\n"
+            f"Personal Year {n_k} (EN/BN/HI): {y_tri[0]} ({y_tri[1]} / {y_tri[2]})"
         )
+    for d_k, cnt_map in sorted(num_dig.READ.items()):
+        w_tri = num_dig.WORK.get(d_k, ("", "", ""))
+        h_tri = num_dig.HEALTH.get(d_k, ("", "", ""))
+        r_tri = num_dig.REMEDY.get(d_k, ("", "", ""))
+        freq_parts = " | ".join(f"{c}x: {t[0]} ({t[1]})" for c, t in sorted(cnt_map.items()))
+        num_blocks.append(
+            f"Birth Grid Digit {d_k}: {freq_parts}\n"
+            f"Work={w_tri[0]} ({w_tri[1]}) | Health={h_tri[0]} ({h_tri[1]}) | Remedy={r_tri[0]} ({r_tri[1]})"
+        )
+    for row_k, row_tri in num_dig.EMPTY_ROW.items():
+        num_blocks.append(f"Vedic Grid Empty Row '{row_k}': {row_tri[0]} ({row_tri[1]} / {row_tri[2]})")
     for ch, lp in sorted(LETTER_PROFILES.items()):
         num_blocks.append(
             f"Letter {ch} (Graha={lp.get('ruling_graha', '')}, Element={lp.get('element', '')}, Dir={lp.get('direction', '')}): "
             f"{lp.get('archetype', '')} — {lp.get('vibration', '')} Vastu: {lp.get('vastu', '')} Health: {lp.get('health', '')}"
-        )
-    for rep_d, rep_map in REPETITION_EFFECTS.items():
-        num_blocks.append(
-            f"Digit {rep_d} Frequency in Vedic/Lo-Shu Grid: " + " | ".join(f"{cnt}x: {txt}" for cnt, txt in rep_map.items())
-        )
-    for mis_d, mis_m in MISSING_REMEDIES.items():
-        num_blocks.append(
-            f"Missing Digit {mis_d} ({mis_m.get('element', '')}): Impact={mis_m.get('impact', '')} "
-            f"Remedy={mis_m.get('remedy', '')} Rudraksha={mis_m.get('rudraksha', '')} Crystal={mis_m.get('crystal', '')}."
         )
     for snd, s_m in AUSPICIOUS_SOUNDS.items():
         num_blocks.append(f"Auspicious Name Sound '{snd}' ({s_m.get('category', '')}, {s_m.get('power', '')}): {s_m.get('meaning', '')}")
     for snd, s_m in INAUSPICIOUS_SOUNDS.items():
         num_blocks.append(f"Inauspicious Name Sound '{snd}' ({s_m.get('category', '')}): {s_m.get('hazard', '')} Remedy: {s_m.get('remedy', '')}")
     for c_k, c_m in VEDIC_CELL_META.items():
+        r_tri = num_dig.REMEDY.get(c_k, ("", "", ""))
         num_blocks.append(
             f"Vedic Grid Number {c_k} ({c_m['planet_en']} / {c_m['planet_bn']} / {c_m['planet_hi']}, {c_m['dir_en']}): "
-            f"{c_m['trait_en']} ({c_m['trait_bn']}). Remedy: {c_m['remedy_en']} ({c_m['remedy_bn']})."
+            f"{c_m['trait_en']} ({c_m['trait_bn']} / {c_m['trait_hi']}). Remedy: {r_tri[0]} ({r_tri[1]})."
         )
     for yog in VEDIC_YOGAS_DEF:
         num_blocks.append(
@@ -1340,6 +1372,244 @@ def build_bundle() -> tuple[list[dict[str, Any]], dict[str, int]]:
         text="\n\n".join(gochar_lines),
         tags=["gochar", "transit", "sade_sati", "dhaiya", "vedha", "ashtakavarga", "bav"],
         source_file="app/services/astrology/gochar.py",
+        chunk_size=750,
+        overlap=80,
+    )
+
+    # 21. Foreign Travel (Palm + Kundli Yogas) & Extended Palmistry Rules
+    ft_lines: list[str] = []
+    for k, (lbl, desc, src) in ftt.PALM_SIGNS.items():
+        ft_lines.append(
+            f"Foreign Travel Palm Sign [{k}] ({src}): {lbl[0]} ({lbl[1]} / {lbl[2]}) — "
+            f"{desc[0]} ({desc[1]})"
+        )
+    for lbl, desc, src in ftt.CHECK_BY_EYE:
+        ft_lines.append(
+            f"Foreign Travel Palm Visual Check ({src}): {lbl[0]} ({lbl[1]} / {lbl[2]}) — "
+            f"{desc[0]} ({desc[1]})"
+        )
+    for k, (lbl, desc) in ftt.KUNDLI_RULES.items():
+        pts = foreign_yoga.RULE_POINTS.get(k, 0)
+        ft_lines.append(
+            f"Foreign Settlement Kundli Yoga [{k}, score={pts}]: {lbl[0]} ({lbl[1]} / {lbl[2]}) — "
+            f"{desc[0]} ({desc[1]} / {desc[2]})"
+        )
+    for k, p_tri in ftt.PERIODS.items():
+        ft_lines.append(f"Foreign Travel Timing [{k}]: {p_tri[0]} ({p_tri[1]} / {p_tri[2]})")
+    for k, d_tri in ftt.DIRECTIONS.items():
+        ft_lines.append(f"Travel Line Slope [{k}]: {d_tri[0]} ({d_tri[1]} / {d_tri[2]})")
+    for k, c_tri in ftt.CAUTIONS.items():
+        ft_lines.append(f"Travel Caution / Visa Delay [{k}]: {c_tri[0]} ({c_tri[1]} / {c_tri[2]})")
+    for k, r_tri in ftt.REMEDIES.items():
+        ft_lines.append(f"Foreign Travel Remedy [{k}]: {r_tri[0]} ({r_tri[1]} / {r_tri[2]})")
+    for r in pre.SEED:
+        opt = str(r.get("option", ""))
+        b_h = pre.BN_HI.get(opt)
+        bn_lbl = b_h[0] if b_h else ""
+        hi_lbl = b_h[2] if b_h else ""
+        ft_lines.append(
+            f"Extended Palm Rule [{r.get('feature')}/{opt}] ({r.get('area')}): "
+            f"{r.get('label')} ({bn_lbl} / {hi_lbl}) — {r.get('meaning')} "
+            f"{(b_h[1] if b_h else '')}"
+        )
+    b.add_chunked(
+        base_title="Foreign Travel Palmistry, Kundli Yogas, Visa Timing & Extended Palm Signs",
+        category="palmistry",
+        text="\n\n".join(ft_lines),
+        tags=["palmistry", "foreign_travel", "visa", "pr", "moon_mount", "loops", "marriage_cards"],
+        source_file="app/data/foreign_travel_text.py",
+        chunk_size=750,
+        overlap=80,
+    )
+
+    # 22. KP Astrology Extensions (43-Day Remedies, Gayatri, Pathy, Property 4th CSL, Career)
+    kp_ext_lines: list[str] = []
+    for g in kp_ext.PLANET_GAYATRI_9:
+        kp_ext_lines.append(
+            f"KP Planet Gayatri Mantra — {g['planet']}: {g['mantra_en']} ({g['mantra_bn']} / {g['mantra_hi']})"
+        )
+    for pr in kp_ext.SPECIAL_KP_PROTOCOLS:
+        _, t_en, t_bn, t_hi = pr["key"]
+        d_en, d_bn, d_hi = pr["desc"]
+        kp_ext_lines.append(f"KP Special Protocol — {t_en} ({t_bn} / {t_hi}): {d_en} ({d_bn})")
+    for row in kp_ext.PLANET_43DAY_BOOK_DATA:
+        kp_ext_lines.append(
+            f"KP 43-Day Remedy — {row['planet']}: Diseases={row['diseases'][0]} ({row['diseases'][1]}). "
+            f"Remedy={row['remedy'][0]} ({row['remedy'][1]} / {row['remedy'][2]})."
+        )
+    for pl, dis_tri in kp_ext.DISEASE_PART_P22.items():
+        pathy_tri = kp_ext.PATHY_P24.get(pl, ("", "", ""))
+        prop_tri = kp_ext.PROPERTY_4CSL_P42_44.get(pl, ("", "", ""))
+        kp_ext_lines.append(
+            f"KP Medical & Property (6th/4th CSL {pl}): Body Part={dis_tri[0]} ({dis_tri[1]}); "
+            f"Recommended Medical Pathy={pathy_tri[0]} ({pathy_tri[1]} / {pathy_tri[2]}); "
+            f"4th CSL Property Source={prop_tri[0]} ({prop_tri[1]} / {prop_tri[2]})."
+        )
+    for h_num, (k_tag, k_en, k_bn, k_hi) in kp_ext.KARMA_GST_P15.items():
+        kp_ext_lines.append(
+            f"KP Karma Alignment (Dusthana House {h_num} {k_tag}): {k_en} ({k_bn} / {k_hi})"
+        )
+    for h_num, car_tri in kp_ext.GOLDEN_CAREER_P27.items():
+        kp_ext_lines.append(
+            f"KP Golden Career by House {h_num}: {car_tri[0]} ({car_tri[1]} / {car_tri[2]})"
+        )
+    b.add_chunked(
+        base_title="KP Astrology Extensions: 43-Day Remedies, Gayatri, Pathy, 4th CSL Property & Career",
+        category="kundli",
+        text="\n\n".join(kp_ext_lines),
+        tags=["kp", "kp_extensions", "43_day_remedy", "pathy", "property_4csl", "gayatri", "karma_gst"],
+        source_file="app/services/astrology/kp_extensions.py",
+        chunk_size=750,
+        overlap=80,
+    )
+
+    # 23. Vastu Compass 38 Categories & 32 Entrance Padas (Element/Color/Metal Kits)
+    vc_lines: list[str] = []
+    for elem_key, (e_tri, c_tri, m_tri) in v_padas.ELEMENT_KIT.items():
+        vc_lines.append(
+            f"Vastu Pada Element Kit [{elem_key}]: Element={e_tri[0]} ({e_tri[1]}/{e_tri[2]}), "
+            f"Balance Color={c_tri[0]} ({c_tri[1]}/{c_tri[2]}), Strip Metal={m_tri[0]} ({m_tri[1]}/{m_tri[2]})."
+        )
+    for pid, (rating, elem, eff_tri, rel_tri) in v_padas.ENTRANCE_PADAS.items():
+        vc_lines.append(
+            f"32 Vastu Entrance Pada {pid} ({rating}, element={elem}): "
+            f"Effect={eff_tri[0]} ({eff_tri[1]}). Relationships={rel_tri[0]} ({rel_tri[1]})."
+        )
+    for slug, names, grp, _icon, _route, _key, _rule in v_comp._CATALOG:
+        en_a = v_comp.category_analysis(slug, "en")
+        bn_a = v_comp.category_analysis(slug, "bn")
+        best_z = ", ".join(en_a.get("best_directions", []))
+        avoid_z = ", ".join(en_a.get("avoid_directions", []))
+        vc_lines.append(
+            f"Vastu Compass 38-Category Placement — {names[0]} ({names[1]} / {names[2]}) [{grp}]: "
+            f"Best={best_z or 'balanced'}; Avoid={avoid_z or 'none'}. "
+            f"{en_a.get('headline', '')} ({bn_a.get('headline', '')})"
+        )
+    b.add_chunked(
+        base_title="Vastu Compass 38 Categories & 32 Entrance Padas (Element/Color/Metal Kits)",
+        category="vastu",
+        text="\n\n".join(vc_lines),
+        tags=["vastu", "vastu_compass", "38_categories", "entrance_padas", "32_padas", "element_kit"],
+        source_file="app/services/astrology/vastu_compass.py",
+        chunk_size=750,
+        overlap=80,
+    )
+
+    # 24. Tajika Varshphal, Muntha, Panchadhikari & Annual Horoscope Rules
+    taj_lines: list[str] = [
+        f"Tajika Varshphal Method: {tajika_mod.METHOD_NOTE}",
+        f"Tajika Muntha Auspicious Houses: {sorted(tajika_mod.MUNTHA_GOOD_HOUSES)} | "
+        f"Friendly Tajika Aspects (3,5,9,11): {sorted(tajika_mod.TAJIKA_FRIENDLY)} | "
+        f"Inimical Tajika Aspects (1,4,7,10): {sorted(tajika_mod.TAJIKA_INIMICAL)}.",
+        "Annual Panchang Day Quality: Strong favorable days combine Chandra Bala (Moon in 1,3,6,7,10,11 from birth Moon) "
+        "with good Tara Bala (2,4,6,8,9 from birth Nakshatra); avoid combined 4/8/12 Moon + 3/5/7 Tara.",
+        "Varshphal Life Areas & Sahams: Career -> 10th house / Rajya Saham; Finance -> 2nd / Artha Saham; "
+        "Health -> 1st / Roga Saham; Love/Marriage -> 7th / Vivaha Saham; Family -> 4th / Putra Saham; Luck -> 9th / Punya Saham.",
+    ]
+    for pl, (fr, en_s) in tajika_mod.FRIENDS.items():
+        taj_lines.append(
+            f"Tajika Panchavargiya Dignity & Friendship — {pl}: Exaltation={tajika_mod.EXALTATION.get(pl)} deg, "
+            f"Tajika Friends={sorted(fr)}, Enemies={sorted(en_s)}."
+        )
+    b.add_chunked(
+        base_title="Tajika Varshphal (Muntha, Mudda Dasha, Panchadhikari, Sahams) & Annual Forecast Rules",
+        category="kundli",
+        text="\n\n".join(taj_lines),
+        tags=["varshphal", "tajika", "muntha", "mudda_dasha", "saham", "annual_horoscope", "panchadhikari"],
+        source_file="app/services/astrology/tajika.py",
+        chunk_size=750,
+        overlap=80,
+    )
+
+    # 25. Dasha Planet Remedies, BNN Medical Triggers, Manglik Exemptions & Kaal Purusha Anatomy
+    med_lines: list[str] = []
+    for pl, dm in dasha_ext.PLANET_REMEDY_DATA.items():
+        med_lines.append(
+            f"Dasha Planet Remedy & Organ — {pl} ({dm['day'][0]} / {dm['day'][1]}): "
+            f"Mantra={dm['mantra_en']} ({dm['mantra_dev']} / {dm['mantra_bn']}). "
+            f"Charity={dm['charity'][0]} ({dm['charity'][1]}). "
+            f"Anatomical Trigger={dm['organ'][0]} ({dm['organ'][1]})."
+        )
+    for pl, ret_tri in dasha_ext._RETRO_KARMA_BNN.items():
+        med_lines.append(f"BNN Retrograde Past Karma — {pl}: {ret_tri[0]} ({ret_tri[1]} / {ret_tri[2]})")
+    for s_idx, r_tri in dasha_ext._RASHI_MEDICAL_ZONES.items():
+        med_lines.append(f"Rashi Medical Zone Sign #{s_idx + 1}: {r_tri[0]} ({r_tri[1]} / {r_tri[2]})")
+    for pl, houses in bnn_mod.MEDICAL_CRITICAL_HOUSES.items():
+        p_tri = bnn_mod._MEDICAL_PLANETS.get(pl, ("", "", ""))
+        med_lines.append(
+            f"BNN Medical Critical Houses for {pl} {houses}: {p_tri[0]} ({p_tri[1]})"
+        )
+    for s_num, m_tri in bnn_mod._MEDICAL_SIGNS.items():
+        kp_organ, kp_dom = k_enrich.KAAL_PURUSHA_BODY_PARTS[s_num]
+        med_lines.append(
+            f"Kaal Purusha Sign {s_num} Anatomy & Signification: Organs={kp_organ[0]} ({kp_organ[1]} / {kp_organ[2]}); "
+            f"Domain={kp_dom[0]}. Medical Detail={m_tri[0]}"
+        )
+    for d_k, dm in k_enrich.DIGIT_PLANET_META.items():
+        med_lines.append(
+            f"Kaal Purusha Digit-Planet Metadata {d_k} ({dm['planet']}): Gem={dm['gem'][0]}, "
+            f"Color={dm['color'][0]}, Day={dm['day'][0]} ({dm['day'][1]}), Direction={dm['dir'][0]}."
+        )
+    med_lines.append(
+        "Classical Manglik Bhanga (Cancellation Rules): Manglik dosha does not take effect when Mars occupies own sign "
+        "(Aries or Scorpio) or exaltation (Capricorn), sits in house-exempt signs (H1 Aries/Scorpio/Cancer/Capricorn, "
+        "H2 Gemini/Virgo, H4 Aries/Scorpio, H7/H8 Cancer/Capricorn, H12 Taurus/Libra), or is conjunct/aspected by Jupiter (5/7/9 aspect)."
+    )
+    b.add_chunked(
+        base_title="Dasha Planet Remedies, BNN Medical Triggers, Manglik Exemptions & Kaal Purusha Anatomy",
+        category="bnn_nadi",
+        text="\n\n".join(med_lines),
+        tags=["bnn_nadi", "medical_astrology", "dasha_remedy", "manglik", "kaal_purusha", "retrograde"],
+        source_file="app/services/astrology/dasha_extensions.py",
+        chunk_size=750,
+        overlap=80,
+    )
+
+    # 26. Mobile PIN Numerology, Repetition Matrix & Royal Name Correction Rules
+    nc_lines: list[str] = []
+    for h_from, h_to, fa_en, fa_bn, fa_hi in num_adv.FOURTH_ASPECT_RULES:
+        nc_lines.append(f"Mobile Pair 4th Aspect Rule ({h_from} -> {h_to}): {fa_en} ({fa_bn} / {fa_hi})")
+    for pr_str, pr_tri in num_adv.AVOID_EXTRA_PAIRS_INFO.items():
+        nc_lines.append(f"Mobile Pair Caution '{pr_str}': {pr_tri[0]} ({pr_tri[1]} / {pr_tri[2]})")
+    for d_k, (two_tri, three_tri) in num_adv.MOBILE_REPETITION_RULES.items():
+        four_tri = num_adv.EXTREME_REPETITION_4PLUS_03.get(d_k, ("", "", ""))
+        nc_lines.append(
+            f"Mobile Digit {d_k} Repetition: 2x={two_tri[0]} ({two_tri[1]}) | "
+            f"3x+={three_tri[0]} ({three_tri[1]}) | 4x+ Warning={four_tri[0]} ({four_tri[1]})"
+        )
+    for prof_k, prof_m in num_adv.PROFESSION_COMBINATIONS_03.items():
+        lbl = prof_m["label"]
+        nc_lines.append(
+            f"Mobile Profession Combination [{prof_k}] ({lbl[0]} / {lbl[1]}): Recommended Pairs/Digits={prof_m['combos']} (digits={prof_m['digits']})."
+        )
+    for p_item in num_adv.PURPOSE_PIN_CATALOG_03:
+        p_tri = p_item["purpose"]
+        nc_lines.append(
+            f"Purpose ATM/Mobile PIN — {p_tri[0]} ({p_tri[1]} / {p_tri[2]}): Suggested 4-digit PINs={p_item['pins']}."
+        )
+    for s_k, s_tri in num_adv.SINGLE_DIGIT_NAME_RULES.items():
+        nc_lines.append(f"Single-Root Name Rule {s_k}: {s_tri[0]} ({s_tri[1]} / {s_tri[2]})")
+    for cmp_val, rule in sorted(name_corr.RULES.items()):
+        flags = ", ".join(f for f in ("unlucky" if rule.unlucky else "", "weak" if rule.weak else "", "health" if rule.health else "") if f) or "balanced"
+        nc_lines.append(
+            f"Name Correction Compound {cmp_val} [{flags}]: OnlyFor={sorted(rule.only) or 'all'}, AvoidFor={sorted(rule.avoid) or 'none'}, "
+            f"DayOnly={sorted(rule.day_only) or 'none'}, GoodDates={sorted(rule.good_dates) or 'none'}, Initials={rule.initials or 'any'}."
+        )
+    nc_lines.append(
+        f"Royal Name Correction Targets: All auspicious={list(name_corr.TARGETS)}; "
+        f"Universal For Everyone (Mercury 5/6 harmony)={sorted(name_corr.FOR_EVERYONE)}; "
+        f"Prime Royal Compounds={sorted(name_corr.PRIME)}."
+    )
+    for mk, m_tri in sorted(name_corr._MISSING.items()):
+        nc_lines.append(f"Missing Lo-Shu Number {mk} Caution in Name Correction: {m_tri[0]} ({m_tri[1]} / {m_tri[2]})")
+    for sk, s_tri in sorted(name_corr._SUTRA_TITLE.items()):
+        nc_lines.append(f"Name Correction Classical Sutra #{sk}: {s_tri[0]} ({s_tri[1]} / {s_tri[2]})")
+    b.add_chunked(
+        base_title="Mobile PIN Combinations, Repetition Effects & Royal Name Correction Canon",
+        category="numerology",
+        text="\n\n".join(nc_lines),
+        tags=["numerology", "name_correction", "mobile_pin", "chaldean", "royal_compound", "repetition"],
+        source_file="app/services/astrology/name_correction.py",
         chunk_size=750,
         overlap=80,
     )

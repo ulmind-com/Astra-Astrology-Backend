@@ -50,9 +50,9 @@ _TRIGGERS: dict[str, tuple[str, ...]] = {
     ),
     "calculate_numerology_tool": (
         "numerology", "mulank", "bhagyank", "number", "numbers", "name",
-        "mobile", "phone", "chaldean", "ank", "loshu", "compound", "royal", "harmonizer",
-        "সংখ্যাতত্ত্ব", "মূলাঙ্ক", "ভাগ্যাঙ্ক", "সংখ্যা", "নাম", "মোবাইল", "নম্বর", "রাজকীয়",
-        "अंक", "मूलांक", "भाग्यांक", "संख्या", "नाम", "मोबाइल", "नंबर", "कैल्डियन",
+        "mobile", "phone", "pin", "chaldean", "ank", "loshu", "compound", "royal", "harmonizer",
+        "সংখ্যাতত্ত্ব", "মূলাঙ্ক", "ভাগ্যাঙ্ক", "সংখ্যা", "নাম", "মোবাইল", "নম্বর", "পিন", "রাজকীয়",
+        "अंक", "मूलांक", "भाग्यांक", "संख्या", "नाम", "मोबाइल", "नंबर", "पिन", "कैल्डियन",
     ),
     "calculate_matchmaking_tool": (
         "matching", "match", "milan", "compatibility", "guna", "gun",
@@ -98,7 +98,9 @@ _CHARTLESS = (
     "finger", "fingers", "thumb", "nail", "nails", "lunula", "suwon", "valaya", "loop", "loops",
     "face", "physiognomy", "samudrik", "samudrika", "mukh", "forehead",
     "vastu", "vaastu", "mahavastu", "ayadi", "direction", "disha", "compass", "kitchen", "entrance",
-    "bedroom", "brahmasthan", "pada", "zone",
+    "bedroom", "brahmasthan", "pada", "zone", "staircase", "locker", "pujaghar", "septic",
+    "পুজোঘর", "পূজাঘর", "সিঁড়ি", "লকার",
+    "सीढ़ी", "लॉकर", "पूजाघर", "शौचालय",
     "tarot", "arcana", "wands", "cups", "swords", "pentacles",
     # The day's panchang and the festival calendar read the sky over a place,
     # not anyone's birth chart.
