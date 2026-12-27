@@ -2916,7 +2916,11 @@ def _build_personalized_panchang(
     }
 
 
-_DAILY_HOROSCOPE_CACHE: dict[str, DailyHoroscopeResponse] = {}
+from app.core.lru import TTLLRUCache
+
+_DAILY_HOROSCOPE_CACHE: TTLLRUCache[str, DailyHoroscopeResponse] = TTLLRUCache(
+    maxsize=24, ttl_seconds=300.0
+)
 
 
 def _planet_in(name: str, lang: str) -> str:
@@ -3005,8 +3009,9 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
         f"{payload.birth_latitude}:{payload.birth_longitude}:{payload.birth_timezone}:"
         f"{payload.birth_rashi_index}:{payload.birth_lagna_index}:{payload.gender}"
     )
-    if cache_key in _DAILY_HOROSCOPE_CACHE:
-        return _DAILY_HOROSCOPE_CACHE[cache_key]
+    cached_dh = _DAILY_HOROSCOPE_CACHE.get(cache_key)
+    if cached_dh is not None:
+        return cached_dh.model_copy()
 
     try:
         # Set requested Sidereal Ayanamsha mode (always reset in finally)
@@ -4051,10 +4056,8 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
             },
         )
 
-        if len(_DAILY_HOROSCOPE_CACHE) > 500:
-            _DAILY_HOROSCOPE_CACHE.clear()
-        _DAILY_HOROSCOPE_CACHE[cache_key] = response
+        _DAILY_HOROSCOPE_CACHE.set(cache_key, response)
 
-        return response
+        return response.model_copy()
     finally:
         swe.set_sid_mode(swe.SIDM_LAHIRI)

@@ -111,9 +111,13 @@ def _product_out(p: Product) -> ProductOut:
 # Category Management
 # ===========================================================================
 
+from app.core.lru import TTLLRUCache
+
 _CATEGORIES_CACHE: dict[bool, tuple[float, list[ProductCategoryOut]]] = {}
-_PUBLIC_PRODUCTS_CACHE: dict[tuple[Any, ...], tuple[float, ProductListResponse]] = {}
 _SHOP_CATALOG_CACHE_TTL_SECONDS = 25.0
+_PUBLIC_PRODUCTS_CACHE: TTLLRUCache[tuple[Any, ...], ProductListResponse] = TTLLRUCache(
+    maxsize=128, ttl_seconds=_SHOP_CATALOG_CACHE_TTL_SECONDS
+)
 
 
 def invalidate_shop_catalog_cache() -> None:
@@ -366,11 +370,10 @@ async def list_products(
         limit,
         sort_by,
     )
-    now = time.monotonic()
     if is_public_catalog:
         cached = _PUBLIC_PRODUCTS_CACHE.get(cache_key)
-        if cached is not None and (now - cached[0]) < _SHOP_CATALOG_CACHE_TTL_SECONDS:
-            return cached[1]
+        if cached is not None:
+            return cached
 
     query = Product.find(*filters) if filters else Product.find_all()
     total, items = await asyncio.gather(
@@ -386,9 +389,7 @@ async def list_products(
         has_more=(skip + len(items)) < total,
     )
     if is_public_catalog:
-        if len(_PUBLIC_PRODUCTS_CACHE) >= 100:
-            _PUBLIC_PRODUCTS_CACHE.clear()
-        _PUBLIC_PRODUCTS_CACHE[cache_key] = (now, result)
+        _PUBLIC_PRODUCTS_CACHE.set(cache_key, result)
     return result
 
 

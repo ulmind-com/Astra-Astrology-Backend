@@ -11,6 +11,7 @@ from loguru import logger
 from pydantic import BaseModel, Field
 
 from app.api.dependencies import OptionalUser
+from app.core import cache_keys
 from app.core.client_ip import client_ip as read_client_ip
 from app.core.exceptions import AppError, BadRequestError, ConflictError, ServiceUnavailableError
 from app.core.redis import cached_fetch
@@ -202,6 +203,74 @@ async def finalize_feature_charge(
     return cost, balance
 
 
+async def _cached_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse:
+    """Pure Tier-B (L1 + gzipped L2) Kundli compute without any billing or preview state."""
+    key = cache_keys.kundli_cache_key(payload)
+    res = await cached_fetch(
+        key,
+        lambda: _guard_async(calculate_kundli, payload, "kundli"),
+        ttl_seconds=7200,
+        l1_ttl_seconds=180,
+        model_cls=KundliCalculateResponse,
+    )
+    if payload.place and res.astronomical_info.place != payload.place:
+        res = res.model_copy(
+            update={"astronomical_info": res.astronomical_info.model_copy(update={"place": payload.place})}
+        )
+    return res
+
+
+async def _cached_matching(payload: KundliMatchingRequest) -> KundliMatchingResponse:
+    """Tier-C L1-only cache absorbing Preview -> Login -> Unlock retries cleanly."""
+    key = cache_keys.kundli_matching_cache_key(payload)
+    return await cached_fetch(
+        key,
+        lambda: _guard_async(calculate_kundli_matching, payload, "kundli-matching"),
+        ttl_seconds=0,
+        l1_ttl_seconds=180,
+        use_l2=False,
+        model_cls=KundliMatchingResponse,
+    )
+
+
+async def _cached_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeResponse:
+    """Shared Tier-A (public L1+gzip L2) / Tier-C (personalized L1-only) horoscope engine."""
+    key, use_l2 = cache_keys.daily_horoscope_cache_spec(payload)
+    return await cached_fetch(
+        key,
+        lambda: _guard_async(calculate_daily_horoscope, payload, "daily-horoscope"),
+        ttl_seconds=21600,
+        l1_ttl_seconds=300,
+        use_l2=use_l2,
+        model_cls=DailyHoroscopeResponse,
+    )
+
+
+async def _cached_muhurat(payload: MuhuratRequest) -> MuhuratResponse:
+    """Tier-A Muhurat cache with live `is_active` refresh so badges never drift."""
+    key = cache_keys.muhurat_cache_key(payload)
+    res = await cached_fetch(
+        key,
+        lambda: _guard_async(calculate_muhurat_report, payload, "muhurat"),
+        ttl_seconds=43200,
+        l1_ttl_seconds=300,
+        model_cls=MuhuratResponse,
+    )
+    return cache_keys.refresh_muhurat_live_flags(res, payload.timezone)
+
+
+async def _cached_gochar(payload: GocharCalculateRequest) -> GocharCalculateResponse:
+    """Tier-B Natal Gochar cache (unredacted; caller applies `redact_gochar_kundli_preview`)."""
+    key = cache_keys.gochar_natal_cache_key(payload)
+    return await cached_fetch(
+        key,
+        lambda: _guard_async(calculate_gochar_report, payload, "gochar"),
+        ttl_seconds=21600,
+        l1_ttl_seconds=180,
+        model_cls=GocharCalculateResponse,
+    )
+
+
 async def _capture_request(request: Request) -> Request:
     return request
 
@@ -367,7 +436,7 @@ async def get_kundli(
     if not need_preview and not paid_before:
         cost = await prepare_feature_charge("kundli", "Kundli (Birth Chart)", user)
 
-    result = _guard(calculate_kundli, payload, "kundli")
+    result = await _cached_kundli(payload)
 
     if need_preview:
         redacted = preview_gate.redact_kundli_preview(
@@ -435,7 +504,7 @@ async def unlock_kundli(
     paid_before = bool(ukey and await wallet_service._existing_transaction(ukey) is not None)
     cost = 0 if paid_before else await check_feature_access("kundli", "Kundli (Birth Chart)", user)
 
-    result = _guard(calculate_kundli, payload, "kundli")
+    result = await _cached_kundli(payload)
     await _apply_topic_gating(result, payload, user)
 
     balance: int | None = None
@@ -493,7 +562,7 @@ async def unlock_kundli_topic(
     else:
         cost = await check_feature_access("kundli_topic", feature_name, user)
 
-    result = _guard(calculate_kundli, payload, "kundli")
+    result = await _cached_kundli(payload)
     matched = next((t for t in result.topic_reports if t.topic_key == topic_key), None)
     if matched is None:
         raise BadRequestError(f"Unknown life topic: {topic_key}")
@@ -760,7 +829,7 @@ async def get_kundli_matching(
     if not need_preview and not paid_before:
         cost = await prepare_feature_charge("kundli_matching", "Kundli Matching", user)
 
-    result = _guard(calculate_kundli_matching, payload, "kundli-matching")
+    result = await _cached_matching(payload)
 
     if need_preview:
         redacted = preview_gate.redact_matching_preview(
@@ -827,7 +896,7 @@ async def unlock_kundli_matching(
     paid_before = bool(ukey and await wallet_service._existing_transaction(ukey) is not None)
     cost = 0 if paid_before else await check_feature_access("kundli_matching", "Kundli Matching", user)
 
-    result = _guard(calculate_kundli_matching, payload, "kundli-matching")
+    result = await _cached_matching(payload)
     balance: int | None = None
     if cost > 0 and user is not None and ukey is not None:
         balance = await debit_feature(
@@ -946,7 +1015,14 @@ async def get_kp(
     feature_key = "dasha_calculator" if feature == "dasha_calculator" else "kp_calculator"
     feature_name = "Dasha Calculator" if feature_key == "dasha_calculator" else "KP Astrology"
     cost = await prepare_feature_charge(feature_key, feature_name, user)
-    result = _guard(calculate_kp, payload, "kp")
+    result = await cached_fetch(
+        cache_keys.kp_cache_key(payload),
+        lambda: _guard_async(calculate_kp, payload, "kp"),
+        ttl_seconds=0,
+        l1_ttl_seconds=45,
+        use_l2=False,
+        model_cls=KPCalculateResponse,
+    )
     charged, balance = await finalize_feature_charge(feature_key, feature_name, user, cost)
     msg = f"Calculated {feature_name} for {result.name}: Asc {result.panchang.ascendant_sign}, Moon in {result.panchang.moon_rashi}"
     if charged > 0:
@@ -965,7 +1041,13 @@ async def get_dasha(
 ) -> ApiResponse[KPCalculateResponse]:
     """Calculates Vimshottari Dasha planetary periods."""
     cost = await prepare_feature_charge("dasha_calculator", "Dasha Calculator", user)
-    result = _guard(calculate_advanced_dasha, payload, "dasha")
+    result = await cached_fetch(
+        cache_keys.dasha_cache_key(payload),
+        lambda: _guard_async(calculate_advanced_dasha, payload, "dasha"),
+        ttl_seconds=7200,
+        l1_ttl_seconds=180,
+        model_cls=KPCalculateResponse,
+    )
     charged, balance = await finalize_feature_charge("dasha_calculator", "Dasha Calculator", user, cost)
     msg = f"Calculated Vimshottari Dasha for {result.name}"
     if charged > 0:
@@ -986,7 +1068,14 @@ async def get_rashi(
     and returns comprehensive characteristics, warnings, and remedies.
     """
     cost = await prepare_feature_charge("rashi_calculator", "Rashi Calculator", user)
-    result = _guard(calculate_rashi, payload, "rashi")
+    result = await cached_fetch(
+        cache_keys.rashi_nakshatra_cache_key("rsh", payload),
+        lambda: _guard_async(calculate_rashi, payload, "rashi"),
+        ttl_seconds=0,
+        l1_ttl_seconds=120,
+        use_l2=False,
+        model_cls=RashiCalculateResponse,
+    )
     charged, balance = await finalize_feature_charge("rashi_calculator", "Rashi Calculator", user, cost)
     msg = f"Calculated Moon Sign: {result.rashi_name_en} ({result.rashi_name_hi})"
     if charged > 0:
@@ -999,8 +1088,9 @@ async def get_rashi(
     response_model=ApiResponse[list[dict]],
     summary="Get all 12 Rashis overview",
 )
-async def list_rashis() -> ApiResponse[list[dict]]:
+async def list_rashis(response: Response) -> ApiResponse[list[dict]]:
     """Returns overview list of all 12 Rashis and their key attributes."""
+    response.headers["Cache-Control"] = "public, max-age=3600, s-maxage=86400"
     return ApiResponse(message="12 Rashis fetched.", data=RASHIS_DATA)
 
 
@@ -1017,7 +1107,14 @@ async def get_nakshatra(
     KP Sub-Lord, Avakahada Chakra, Tarabala, and sacred deity/tree/mantra.
     """
     cost = await prepare_feature_charge("nakshatra_calculator", "Nakshatra Calculator", user)
-    result = _guard(calculate_nakshatra, payload, "nakshatra")
+    result = await cached_fetch(
+        cache_keys.rashi_nakshatra_cache_key("nak", payload),
+        lambda: _guard_async(calculate_nakshatra, payload, "nakshatra"),
+        ttl_seconds=0,
+        l1_ttl_seconds=120,
+        use_l2=False,
+        model_cls=NakshatraCalculateResponse,
+    )
     charged, balance = await finalize_feature_charge("nakshatra_calculator", "Nakshatra Calculator", user, cost)
     msg = f"Calculated Janma Nakshatra: {result.nakshatra_name_en} ({result.nakshatra_name_bn}) Pada {result.pada}"
     if charged > 0:
@@ -1030,8 +1127,9 @@ async def get_nakshatra(
     response_model=ApiResponse[list[dict]],
     summary="Get all 27 Nakshatras overview",
 )
-async def list_nakshatras() -> ApiResponse[list[dict]]:
+async def list_nakshatras(response: Response) -> ApiResponse[list[dict]]:
     """Returns overview list of all 27 Nakshatras, deities, symbols, and padas."""
+    response.headers["Cache-Control"] = "public, max-age=3600, s-maxage=86400"
     return ApiResponse(message="27 Nakshatras fetched.", data=NAKSHATRAS_MASTER)
 
 
@@ -1374,7 +1472,7 @@ async def get_daily_horoscope_post(
     # Daily Horoscope is a free, public feature: it is the homepage teaser, shown
     # to signed-out visitors, so it must never require sign-in or coins. Paid
     # features (annual, kundli, …) still go through _charge_feature.
-    result = _guard(calculate_daily_horoscope, payload, "daily-horoscope")
+    result = await _cached_daily_horoscope(payload)
     msg = f"Calculated Daily Horoscope for {result.date} ({result.day_of_week})"
     return ApiResponse(message=msg, data=result)
 
@@ -1417,7 +1515,7 @@ async def get_daily_horoscope_get(
         birth_nakshatra_index=birth_nakshatra_index,
         birth_rashi_index=birth_rashi_index,
     )
-    result = _guard(calculate_daily_horoscope, req, "daily-horoscope")
+    result = await _cached_daily_horoscope(req)
     msg = f"Daily Horoscope for {result.date} ({result.day_of_week})"
     return ApiResponse(message=msg, data=result)
 
@@ -1764,6 +1862,7 @@ async def unlock_lal_kitab(
     summary="Get dynamic 100% accurate Vedic Festival Calendar calculated via NASA JPL ephemeris",
 )
 async def get_festivals_endpoint(
+    response: Response,
     year: int | None = Query(
         default=None,
         ge=1900,
@@ -1787,8 +1886,15 @@ async def get_festivals_endpoint(
         default=True,
         description="Include all 24 Ekadashis, Pradosh, Sankashti, Sankrantis & Eclipses",
     ),
+    user: OptionalUser = None,
 ) -> ApiResponse[FestivalCalendarResponse]:
     """Calculates authentic Drik Vedic Festivals, Ekadashis, Pradosh, Sankrantis & Eclipses."""
+    if user is None:
+        response.headers["Cache-Control"] = (
+            "public, max-age=300, s-maxage=1800, stale-while-revalidate=3600"
+        )
+    else:
+        response.headers["Cache-Control"] = "private, no-store"
     from datetime import date as dt_date, datetime as dt_datetime
     from zoneinfo import ZoneInfo
 
@@ -1868,6 +1974,7 @@ async def get_festivals_endpoint(
     summary="Get upcoming Vedic Festivals relative to current date (rolling year window)",
 )
 async def get_upcoming_festivals_endpoint(
+    response: Response,
     ref_date: str | None = Query(
         default=None, description="Optional reference ISO date YYYY-MM-DD (defaults to today)"
     ),
@@ -1880,8 +1987,15 @@ async def get_upcoming_festivals_endpoint(
     ayanamsa: str = Query(default="lahiri"),
     tradition: str = Query(default="amanta"),
     include_all: bool = Query(default=False),
+    user: OptionalUser = None,
 ) -> ApiResponse[list[FestivalItem]]:
     """Returns dynamic upcoming festivals strictly starting from today or ref_date."""
+    if user is None:
+        response.headers["Cache-Control"] = (
+            "public, max-age=300, s-maxage=1800, stale-while-revalidate=3600"
+        )
+    else:
+        response.headers["Cache-Control"] = "private, no-store"
     from datetime import date as dt_date
 
     r_date: dt_date | None = None
@@ -1914,6 +2028,7 @@ async def get_upcoming_festivals_endpoint(
     summary="Get 100% NASA JPL ephemeris Vedic Daily Panchang",
 )
 async def get_daily_panchang_endpoint(
+    response: Response,
     target_date: str | None = Query(default=None, alias="date", description="Target ISO date YYYY-MM-DD"),
     latitude: float = Query(default=22.5726, ge=-90.0, le=90.0),
     longitude: float = Query(default=88.3639, ge=-180.0, le=180.0),
@@ -1922,8 +2037,15 @@ async def get_daily_panchang_endpoint(
     ayanamsa: str = Query(default="lahiri"),
     birth_nakshatra_index: int | None = Query(default=None, ge=0, le=26),
     birth_rashi_index: int | None = Query(default=None, ge=0, le=11),
+    user: OptionalUser = None,
 ) -> ApiResponse[DailyPanchangSummary]:
     """Calculates 100% NASA JPL ephemeris Vedic Daily Panchang (Tithi, Nakshatra, Yoga, Karana, Vara, Horas, Choghadiyas)."""
+    if birth_nakshatra_index is None and birth_rashi_index is None and user is None:
+        response.headers["Cache-Control"] = (
+            "public, max-age=300, s-maxage=1800, stale-while-revalidate=3600"
+        )
+    else:
+        response.headers["Cache-Control"] = "private, no-store"
     lang = language if language in ("en", "bn", "hi") else "en"
     ayan = ayanamsa if ayanamsa in ("lahiri", "krishnamurti", "bv_raman", "yukteshwar", "true_pushya") else "lahiri"
     payload = DailyHoroscopeRequest(
@@ -1936,7 +2058,7 @@ async def get_daily_panchang_endpoint(
         birth_nakshatra_index=birth_nakshatra_index,
         birth_rashi_index=birth_rashi_index,
     )
-    horo_response = calculate_daily_horoscope(payload)
+    horo_response = await _cached_daily_horoscope(payload)
     return ApiResponse(
         message=f"Vedic Panchang for {horo_response.panchang.vara} ({horo_response.date})",
         data=horo_response.panchang,
@@ -2019,6 +2141,7 @@ async def verify_annual_report_endpoint(
     summary="Get Vedic Muhurat & Core Kaal Windows (GET query params)",
 )
 async def get_muhurat_endpoint(
+    response: Response,
     target_date: str | None = Query(
         default=None, alias="date", description="Target ISO date YYYY-MM-DD (defaults to today)"
     ),
@@ -2026,6 +2149,7 @@ async def get_muhurat_endpoint(
     longitude: float = Query(default=88.3639, ge=-180.0, le=180.0, description="Observer longitude"),
     timezone: float = Query(default=5.5, ge=-12.0, le=14.0, description="Observer timezone offset in hours"),
     language: str = Query(default="en", description="Preferred response language: 'en', 'bn', or 'hi'"),
+    user: OptionalUser = None,
 ) -> ApiResponse[MuhuratResponse]:
     """Calculates 100% NASA JPL ephemeris Vedic Muhurat, Core Kaal Windows (Abhijit, Rahu, Yamaganda,
     Gulika, Brahma, Vijaya, Godhuli), 16 Choghadiyas, 24 Planetary Horas, and Milestone Guidance.
@@ -2038,7 +2162,22 @@ async def get_muhurat_endpoint(
         timezone=timezone,
         language=lang,
     )
-    data = calculate_muhurat_report(payload)
+    data = await _cached_muhurat(payload)
+    from datetime import datetime as _dt, timedelta as _timedelta, timezone as _tz
+
+    local_today = _dt.now(_tz(_timedelta(hours=timezone))).date().isoformat()
+    has_active_window = any(w.is_active for w in (data.core_windows or [])) or any(
+        c.is_active for c in (data.choghadiyas or [])
+    )
+    is_live_day = target_date is None or data.date == local_today or has_active_window
+    if user is not None:
+        response.headers["Cache-Control"] = "private, no-store"
+    elif is_live_day:
+        response.headers["Cache-Control"] = (
+            "public, max-age=30, s-maxage=60, stale-while-revalidate=30"
+        )
+    else:
+        response.headers["Cache-Control"] = "public, max-age=3600, s-maxage=43200"
     msg = f"Vedic Muhurat calculated for {data.date} ({data.weekday.get(lang, data.weekday.get('en'))})"
     return ApiResponse(message=msg, data=data)
 
@@ -2052,7 +2191,7 @@ async def post_muhurat_endpoint(
     payload: MuhuratRequest,
 ) -> ApiResponse[MuhuratResponse]:
     """Calculates 100% NASA JPL ephemeris Vedic Muhurat from POST payload."""
-    data = calculate_muhurat_report(payload)
+    data = await _cached_muhurat(payload)
     lang = payload.language if payload.language in ("en", "bn", "hi") else "en"
     msg = f"Vedic Muhurat calculated for {data.date} ({data.weekday.get(lang, data.weekday.get('en'))})"
     return ApiResponse(message=msg, data=data)
@@ -2070,7 +2209,7 @@ async def calculate_gochar_endpoint(
     """Calculates NASA JPL ephemeris Gochar transits, Phaladeepika Vedha, BPHS 337-bindu
     Ashtakavarga strength, Sade Sati/Dhaiya periods, and upcoming sign ingresses.
     """
-    data = _guard(calculate_gochar_report, payload, "gochar")
+    data = await _cached_gochar(payload)
     if getattr(payload, "kundli_preview", False):
         from app.services import feature_pricing, preview_gate
         from app.services import settings as settings_service
@@ -2095,6 +2234,7 @@ async def calculate_gochar_endpoint(
     summary="Get Live Planetary Transit (Gochar) Chart & Positions Right Now",
 )
 async def get_live_gochar_endpoint(
+    response: Response,
     transit_date: str | None = Query(default=None, description="YYYY-MM-DD (defaults to today)"),
     transit_time: str | None = Query(default=None, description="HH:MM or HH:MM:SS (defaults to now)"),
     timezone_name: str = Query(default="Asia/Kolkata", description="IANA timezone name"),
@@ -2103,23 +2243,46 @@ async def get_live_gochar_endpoint(
     ingress_days: int = Query(default=180, ge=30, le=365, description="Upcoming ingress window in days"),
     language: str = Query(default="en", description="Response localization: en, bn, or hi"),
     birth_nakshatra: int | None = Query(default=None, ge=0, le=26, description="Optional Janma Nakshatra index (0-26) for Tara Bala"),
+    user: OptionalUser = None,
 ) -> ApiResponse[LiveGocharResponse]:
     """Returns real-time NASA JPL ephemeris planetary transit positions, exact DMS,
     Nakshatra/Pada, upcoming sign ingresses, and optional Rashi-relative Gochar & Vedha.
     """
-    data = _guard(
-        lambda _unused: calculate_live_gochar(
-            transit_date=transit_date,
-            transit_time=transit_time,
-            timezone_name=timezone_name,
-            ayanamsa=ayanamsa,
-            rashi=rashi,
-            ingress_days=ingress_days,
-            language=language,
-            birth_nakshatra=birth_nakshatra,
+    if user is not None:
+        response.headers["Cache-Control"] = "private, no-store"
+    elif transit_date and transit_time:
+        response.headers["Cache-Control"] = "public, max-age=1800, s-maxage=21600"
+    else:
+        response.headers["Cache-Control"] = "public, max-age=30, s-maxage=60"
+    live_key, l2_ttl, l1_ttl = cache_keys.gochar_live_cache_spec(
+        transit_date=transit_date,
+        transit_time=transit_time,
+        timezone_name=timezone_name,
+        ayanamsa=ayanamsa,
+        rashi=rashi,
+        ingress_days=ingress_days,
+        language=language,
+        birth_nakshatra=birth_nakshatra,
+    )
+    data = await cached_fetch(
+        live_key,
+        lambda: _guard_async(
+            lambda _unused: calculate_live_gochar(
+                transit_date=transit_date,
+                transit_time=transit_time,
+                timezone_name=timezone_name,
+                ayanamsa=ayanamsa,
+                rashi=rashi,
+                ingress_days=ingress_days,
+                language=language,
+                birth_nakshatra=birth_nakshatra,
+            ),
+            None,
+            "gochar_live",
         ),
-        None,
-        "gochar_live",
+        ttl_seconds=l2_ttl,
+        l1_ttl_seconds=l1_ttl,
+        model_cls=LiveGocharResponse,
     )
     msg = f"Live Gochar calculated for {data.local_at} ({data.ayanamsa})"
     return ApiResponse(message=msg, data=data)

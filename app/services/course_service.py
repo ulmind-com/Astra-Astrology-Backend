@@ -16,6 +16,7 @@ import httpx
 from loguru import logger
 
 from app.core.config import settings
+from app.core.lru import TTLLRUCache
 from app.core.exceptions import (
     BadRequestError,
     ForbiddenError,
@@ -144,8 +145,10 @@ class CourseService:
         return credited >= required
 
 
-    _courses_cache: dict[tuple[Any, ...], tuple[float, list[Course]]] = {}
     _COURSES_CACHE_TTL_SECONDS: float = 30.0
+    _courses_cache: TTLLRUCache[tuple[Any, ...], list[Course]] = TTLLRUCache(
+        maxsize=64, ttl_seconds=_COURSES_CACHE_TTL_SECONDS
+    )
 
     @classmethod
     def invalidate_courses_cache(cls) -> None:
@@ -160,11 +163,10 @@ class CourseService:
         skip: int = 0,
     ) -> list[Course]:
         """Returns active, published courses with optional filtering and high-speed in-memory caching."""
-        now = time.monotonic()
         cache_key = (category or "", level or "", (search or "").strip().lower(), limit, skip)
         cached = CourseService._courses_cache.get(cache_key)
-        if cached is not None and (now - cached[0]) < CourseService._COURSES_CACHE_TTL_SECONDS:
-            return cached[1]
+        if cached is not None:
+            return cached
 
         query: dict[str, Any] = {"is_published": True, "is_deleted": False}
         if category and category != "all":
@@ -186,9 +188,7 @@ class CourseService:
             .limit(min(max(1, limit), 100))
             .to_list()
         )
-        if len(CourseService._courses_cache) >= 50:
-            CourseService._courses_cache.clear()
-        CourseService._courses_cache[cache_key] = (now, courses)
+        CourseService._courses_cache.set(cache_key, courses)
         return courses
 
     @staticmethod

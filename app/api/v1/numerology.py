@@ -1,5 +1,6 @@
 """FastAPI router for Vedic, Chaldean, Name, and Mobile Numerology endpoints."""
 
+import asyncio
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -12,6 +13,8 @@ from app.api.v1.astrology import (
     finalize_feature_charge,
     prepare_feature_charge,
 )
+from app.core import cache_keys
+from app.core.redis import cached_fetch
 from app.schemas.common import ApiResponse
 from app.schemas.numerology import (
     BirthNumbersRequest,
@@ -71,6 +74,29 @@ class MobileOnlyRequest(BirthNumbersRequest):
     language: Literal["en", "bn", "hi"] = Field(default="bn")
 
 
+async def _cached_numerology(payload: NumerologyCalculateRequest) -> NumerologyCalculateResponse:
+    """Tier-C L1-only cache (1.2ms engine) absorbing Preview -> Login -> Unlock safely."""
+    key = cache_keys.numerology_cache_key(payload)
+    return await cached_fetch(
+        key,
+        lambda: asyncio.to_thread(
+            calculate_full_numerology,
+            full_name=payload.full_name,
+            birth_date_str=payload.birth_date,
+            gender=payload.gender,
+            mobile_number=payload.mobile_number,
+            prediction_year=payload.prediction_year,
+            calling_names_count=payload.calling_names_count,
+            calling_names=payload.calling_names,
+            language=payload.language,
+        ),
+        ttl_seconds=0,
+        l1_ttl_seconds=180,
+        use_l2=False,
+        model_cls=NumerologyCalculateResponse,
+    )
+
+
 @router.post(
     "/calculate",
     response_model=ApiResponse[NumerologyCalculateResponse],
@@ -122,16 +148,7 @@ async def calculate_numerology_endpoint(
         cost = await prepare_feature_charge("numerology", "Numerology", user)
 
     try:
-        data = calculate_full_numerology(
-            full_name=payload.full_name,
-            birth_date_str=payload.birth_date,
-            gender=payload.gender,
-            mobile_number=payload.mobile_number,
-            prediction_year=payload.prediction_year,
-            calling_names_count=payload.calling_names_count,
-            calling_names=payload.calling_names,
-            language=payload.language,
-        )
+        data = await _cached_numerology(payload)
     except HTTPException:
         raise
     except ValueError as exc:
@@ -208,16 +225,7 @@ async def unlock_numerology_endpoint(
     cost = 0 if paid_before else await check_feature_access("numerology", "Numerology", user)
 
     try:
-        data = calculate_full_numerology(
-            full_name=payload.full_name,
-            birth_date_str=payload.birth_date,
-            gender=payload.gender,
-            mobile_number=payload.mobile_number,
-            prediction_year=payload.prediction_year,
-            calling_names_count=payload.calling_names_count,
-            calling_names=payload.calling_names,
-            language=payload.language,
-        )
+        data = await _cached_numerology(payload)
     except ValueError as exc:
         raise _bad_input(exc) from exc
 

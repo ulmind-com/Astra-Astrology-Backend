@@ -7,7 +7,6 @@ neither" rule as registration applies here, with the same rollback.
 
 import asyncio
 import secrets
-import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -394,9 +393,13 @@ async def update_availability(profile: Astrologer, payload: AvailabilityUpdate) 
 # must clear it — see `update_profile` and the admin deactivate route.
 MAX_GALLERY_IMAGES = 12
 
-_DIRECTORY_CACHE: dict[tuple[str, int, int], tuple[float, Paginated[AstrologerPublic]]] = {}
+from app.core.lru import TTLLRUCache
+
 _DIRECTORY_CACHE_TTL_SECONDS = 10.0
 _DIRECTORY_CACHE_MAX_ENTRIES = 100
+_DIRECTORY_CACHE: TTLLRUCache[tuple[str, int, int], Paginated[AstrologerPublic]] = TTLLRUCache(
+    maxsize=_DIRECTORY_CACHE_MAX_ENTRIES, ttl_seconds=_DIRECTORY_CACHE_TTL_SECONDS
+)
 _HYDRATED_STATS_IDS: set[str] = set()
 
 
@@ -590,11 +593,10 @@ async def list_public(
     """The directory: whoever is online comes first, then the featured ones."""
     from app.services import settings as settings_service
 
-    now = time.monotonic()
     cache_key = (filters.model_dump_json(), page, limit)
     cached = _DIRECTORY_CACHE.get(cache_key)
-    if cached is not None and (now - cached[0]) < _DIRECTORY_CACHE_TTL_SECONDS:
-        return cached[1]
+    if cached is not None:
+        return cached
 
     platform = await settings_service.get_settings()
     window_astrologer_ids = None
@@ -627,9 +629,7 @@ async def list_public(
         page,
         limit,
     )
-    if len(_DIRECTORY_CACHE) >= _DIRECTORY_CACHE_MAX_ENTRIES:
-        _DIRECTORY_CACHE.clear()
-    _DIRECTORY_CACHE[cache_key] = (now, result)
+    _DIRECTORY_CACHE.set(cache_key, result)
     return result
 
 
