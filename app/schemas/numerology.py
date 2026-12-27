@@ -4,7 +4,7 @@ from datetime import date, datetime
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
 
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, model_validator
 
 
 def _real_birth_date(text: str) -> str:
@@ -25,6 +25,28 @@ BirthDate = Annotated[str, AfterValidator(_real_birth_date)]
 OptionalBirthDate = Annotated[
     str | None, AfterValidator(lambda v: _real_birth_date(v.strip()) if v and v.strip() else None)
 ]
+
+
+def _root(number: int) -> int:
+    return (number - 1) % 9 + 1
+
+
+class BirthNumbersRequest(BaseModel):
+    """A tool that reads something for one person. A birth date, when given, decides both numbers."""
+
+    mulank: int = Field(default=1, ge=1, le=9)
+    bhagyank: int = Field(default=1, ge=1, le=9)
+    birth_date: OptionalBirthDate = Field(
+        default=None, description="Optional DOB YYYY-MM-DD. When given, it decides mulank and bhagyank"
+    )
+
+    @model_validator(mode="after")
+    def _numbers_of_the_birth_date(self) -> "BirthNumbersRequest":
+        if self.birth_date:
+            self.mulank = _root(int(self.birth_date[8:]))
+            self.bhagyank = _root(sum(int(ch) for ch in self.birth_date if ch.isdigit()))
+        return self
+
 
 # ---------------------------------------------------------------------------
 # Core Vedic & Lo Shu Schemas
@@ -551,12 +573,9 @@ class NameCorrectionResponse(BaseModel):
 # Mobile Sim Comparison Suite Schemas
 # ---------------------------------------------------------------------------
 
-class MobileCompareRequest(BaseModel):
+class MobileCompareRequest(BirthNumbersRequest):
     numbers: list[str] = Field(..., min_length=1, max_length=6, description="List of mobile numbers to compare")
-    mulank: int = Field(default=1, ge=1, le=9)
-    bhagyank: int = Field(default=1, ge=1, le=9)
     profession: str | None = Field(default=None, description="Native's profession e.g. 'it', 'business', 'medicine'")
-    birth_date: OptionalBirthDate = Field(default=None, description="Optional DOB YYYY-MM-DD")
     language: Literal["en", "bn", "hi"] = Field(default="bn", description="Output language: en, bn, or hi")
 
 
@@ -659,11 +678,8 @@ class CoupleNumerologyResponse(BaseModel):
     summary: str
 
 
-class MobilePinAuditRequest(BaseModel):
+class MobilePinAuditRequest(BirthNumbersRequest):
     pin: str = Field(..., min_length=4, max_length=8)
-    mulank: int = Field(default=1, ge=1, le=9)
-    bhagyank: int = Field(default=1, ge=1, le=9)
-    birth_date: OptionalBirthDate = None
     language: Literal["en", "bn", "hi"] = Field(default="bn")
 
 
@@ -682,11 +698,8 @@ class MobilePinAuditResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-class MobileCorrectionRequest(BaseModel):
+class MobileCorrectionRequest(BirthNumbersRequest):
     mobile_number: str = Field(..., min_length=10, max_length=20)
-    mulank: int = Field(default=1, ge=1, le=9)
-    bhagyank: int = Field(default=1, ge=1, le=9)
-    birth_date: OptionalBirthDate = Field(default=None, description="Optional DOB YYYY-MM-DD")
     profession: str | None = Field(
         default=None,
         description="Optional profession e.g. 'it', 'business'",

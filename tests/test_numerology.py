@@ -658,3 +658,31 @@ def test_each_language_uses_its_own_script():
                         path,
                         text[:60],
                     )
+
+
+def test_birth_date_decides_the_numbers_of_every_tool() -> None:
+    """14 May 1998 is mulank 5 and bhagyank 1, also when the caller sends only the date."""
+    from app.api.v1.numerology import MobileOnlyRequest, NameOnlyRequest, correct_mobile_endpoint
+    from app.schemas.numerology import (
+        MobileCompareRequest,
+        MobileCorrectionRequest,
+        MobilePinAuditRequest,
+    )
+
+    born = {"birth_date": "1998-05-14"}
+    for made in (
+        NameOnlyRequest(name="Rahul", **born),
+        MobileOnlyRequest(mobile_number="9830012345", **born),
+        MobileCompareRequest(numbers=["9830012345"], **born),
+        MobilePinAuditRequest(pin="3673", **born),
+        MobileCorrectionRequest(mobile_number="9830012345", mulank=3, **born),
+    ):
+        assert (made.mulank, made.bhagyank) == (5, 1)
+    without = MobileOnlyRequest(mobile_number="9830012345", mulank=7, bhagyank=2)
+    assert (without.mulank, without.bhagyank) == (7, 2)
+
+    answer = correct_mobile_endpoint(
+        MobileCorrectionRequest(mobile_number="9830012345", language="en", **born)
+    ).data
+    assert answer is not None
+    assert all("numbers 5 and 1" in s.why_lucky for s in answer.suggestions)

@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from app.api.dependencies import OptionalUser
 from app.api.v1.astrology import (
@@ -14,6 +14,7 @@ from app.api.v1.astrology import (
 )
 from app.schemas.common import ApiResponse
 from app.schemas.numerology import (
+    BirthNumbersRequest,
     BusinessNumerologyRequest,
     BusinessNumerologyResponse,
     CoupleNumerologyRequest,
@@ -31,7 +32,6 @@ from app.schemas.numerology import (
     NameCorrectionResponse,
     NumerologyCalculateRequest,
     NumerologyCalculateResponse,
-    OptionalBirthDate,
     VehicleBankAuditRequest,
     VehicleBankAuditResponse,
 )
@@ -58,24 +58,16 @@ def _bad_input(exc: ValueError) -> HTTPException:
     return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
 
-class NameOnlyRequest(BaseModel):
+class NameOnlyRequest(BirthNumbersRequest):
     name: str = Field(..., min_length=1, max_length=100)
-    mulank: int = Field(default=1, ge=1, le=9)
-    bhagyank: int = Field(default=1, ge=1, le=9)
     calling_names_count: int = Field(
         default=1, ge=1, le=10, description="Number of pet/calling names native is addressed by"
-    )
-    birth_date: OptionalBirthDate = Field(
-        default=None, description="Optional birth date YYYY-MM-DD for dasha/sutra checks"
     )
     language: Literal["en", "bn", "hi"] = Field(default="bn")
 
 
-class MobileOnlyRequest(BaseModel):
+class MobileOnlyRequest(BirthNumbersRequest):
     mobile_number: str = Field(..., min_length=10, max_length=20)
-    mulank: int = Field(default=1, ge=1, le=9)
-    bhagyank: int = Field(default=1, ge=1, le=9)
-    birth_date: OptionalBirthDate = Field(default=None, description="Optional birth date YYYY-MM-DD for resonance")
     language: Literal["en", "bn", "hi"] = Field(default="bn")
 
 
