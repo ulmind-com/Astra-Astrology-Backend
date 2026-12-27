@@ -19,23 +19,33 @@ class _InterceptHandler(logging.Handler):
 
         msg = record.getMessage()
 
-        # Demote internal PyMongo background pool maintenance / cancellation logs
-        # PyMongo handles these internally by reconnecting on the next tick; logging them
-        # as ERROR causes false-positive Sentry crash alerts.
-        if (
+        # Demote background pool cancellation & telemetry exporter noise so transient
+        # upstream blips (e.g. Grafana OTLP 500 or shutdown timeout) do not fire
+        # Sentry ERROR alerts or loop back into the OTLP log exporter.
+        is_pymongo_noise = (
             record.name.startswith("pymongo")
             or "MongoClient background task encountered an error" in msg
             or "_OperationCancelled" in msg
-        ):
-            if level in ("ERROR", "CRITICAL", 40, 50):
-                level = "WARNING"
+        )
+        is_otel_noise = (
+            record.name.startswith(("opentelemetry", "sentry_sdk"))
+            or "Failed to export " in msg
+            or "otlp-gateway" in msg
+            or ("Transient error" in msg and "exporting" in msg)
+        )
+        if (is_pymongo_noise or is_otel_noise) and level in ("ERROR", "CRITICAL", 40, 50):
+            level = "WARNING"
 
-        frame, depth = logging.currentframe(), 2
-        while frame and frame.f_code.co_filename == logging.__file__:
+        frame, depth = logging.currentframe(), 0
+        while frame and (
+            depth == 0 or frame.f_code.co_filename in (logging.__file__, __file__)
+        ):
             frame = frame.f_back
             depth += 1
 
-        logger.opt(depth=depth, exception=record.exc_info).log(level, msg)
+        skip_otel = is_otel_noise or record.name.startswith("urllib3")
+        bound = logger.bind(otel_skip=True) if skip_otel else logger
+        bound.opt(depth=depth, exception=record.exc_info).log(level, msg)
 
 
 def setup_logging() -> None:
@@ -66,11 +76,14 @@ def setup_logging() -> None:
         "pymongo.topology",
         "pymongo.pool",
         "pymongo.serverSelection",
+        "opentelemetry",
+        "opentelemetry.exporter",
+        "opentelemetry.sdk",
     ):
         std_logger = logging.getLogger(name)
         std_logger.handlers = [_InterceptHandler()]
         std_logger.propagate = False
-        if name.startswith("pymongo"):
+        if name.startswith(("pymongo", "opentelemetry")):
             std_logger.setLevel(logging.WARNING)
 
     if settings.loki_configured:

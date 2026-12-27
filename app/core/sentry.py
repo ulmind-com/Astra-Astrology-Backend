@@ -48,9 +48,13 @@ def _before_send(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any] 
         if exc_val and "connection is closing" in str(exc_val).lower():
             return None
 
-    # 2. Ignore OpenTelemetry exporter shutdown/timeout batch warnings
-    logger_name = event.get("logger", "")
-    if "opentelemetry" in logger_name or "metric_exporter" in logger_name:
+    # 2. Ignore OpenTelemetry exporter transient HTTP/timeout/shutdown batch noise
+    # (stdlib logs routed through _InterceptHandler arrive with logger="logging")
+    logger_name = str(event.get("logger", "") or "").lower()
+    if any(
+        tok in logger_name
+        for tok in ("opentelemetry", "metric_exporter", "log_exporter", "trace_exporter")
+    ):
         return None
 
     log_entry = event.get("logentry", {})
@@ -59,7 +63,14 @@ def _before_send(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any] 
         or log_entry.get("formatted", "")
         or str(event.get("message", ""))
     )
-    if "Failed to export metrics batch" in message:
+    if (
+        "Failed to export metrics batch" in message
+        or "Failed to export logs batch" in message
+        or "Failed to export spans batch" in message
+        or "Failed to export batch" in message
+        or "otlp-gateway" in message
+        or ("Transient error" in message and "exporting" in message)
+    ):
         return None
 
     # 3. Suppress PyMongo background pool maintenance / cancellation false alerts
@@ -94,6 +105,7 @@ def _before_send(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any] 
             exc_t in ("_OperationCancelled", "OperationCancelled")
             or "pymongo.network_layer" in module_name
             or "pymongo.periodic_executor" in module_name
+            or module_name.startswith("opentelemetry.")
         ):
             return None
         if "MongoClient background task" in exc_v or (

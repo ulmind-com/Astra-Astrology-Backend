@@ -12,7 +12,7 @@ from app.core.exceptions import register_exception_handlers
 from app.core.logging import setup_logging
 from app.core.middleware import register_middleware
 from app.core.sentry import init_sentry
-from app.core.telemetry import flush_telemetry, init_telemetry
+from app.core.telemetry import init_telemetry, shutdown_telemetry
 from app.db.mongodb import close_mongo_connection, connect_to_mongo
 from app.services.firebase import init_firebase
 from app.services.storage import configure_cloudinary
@@ -255,7 +255,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
             except (asyncio.CancelledError, Exception):
                 pass
 
-    flush_telemetry()
+    shutdown_telemetry()
     try:
         from app.services.astrology.geocoder import close_http_client
 
