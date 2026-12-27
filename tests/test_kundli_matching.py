@@ -388,3 +388,97 @@ def test_matching_non_lahiri_and_historical_schema_and_milan_pdf() -> None:
         assert len(pdf_bytes) > 25000
 
 
+
+
+def _person(name: str, d: int, m: int, y: int, h: int, mi: int, **extra: object) -> KundliMatchingPersonInput:
+    base: dict[str, object] = dict(
+        name=name, day=d, month=m, year=y, hour=h, minute=mi, period="24H",
+        place="Kolkata", latitude=22.5726, longitude=88.3639, timezone_name="Asia/Kolkata",
+    )
+    base.update(extra)
+    return KundliMatchingPersonInput(**base)
+
+
+def test_rajju_follows_the_classical_climb_from_feet_to_head_and_back() -> None:
+    from app.services.astrology.kundli_matching_service import NAKSHATRAS
+
+    groups: dict[str, set[str]] = {}
+    for nak in NAKSHATRAS:
+        groups.setdefault(nak["rajjoo"], set()).add(nak["name"])
+    assert groups == {
+        "Pada": {"Ashwini", "Ashlesha", "Magha", "Jyeshtha", "Mula", "Revati"},
+        "Kati": {"Bharani", "Pushya", "Purva Phalguni", "Anuradha", "Purva Ashadha", "Uttara Bhadrapada"},
+        "Udara": {"Krittika", "Punarvasu", "Uttara Phalguni", "Vishakha", "Uttara Ashadha", "Purva Bhadrapada"},
+        "Kantha": {"Rohini", "Ardra", "Hasta", "Swati", "Shravana", "Shatabhisha"},
+        "Shiro": {"Mrigashira", "Chitra", "Dhanishta"},
+    }
+
+
+def test_karana_matches_the_shared_panchang_rule() -> None:
+    from app.services.astrology.kundli_matching_service import _calculate_person_chart
+    from app.services.astrology.panchang import calculate_karana
+
+    for day in range(1, 30):
+        data = _calculate_person_chart(_person("A", day, 5, 1998, 10, 30))
+        expected = calculate_karana(data["sun_lon"], data["moon_lon"])["name_en"]
+        assert data["karana"] == expected.replace("Kimstughna", "Kintughna")
+
+
+def test_guru_bala_years_skip_months_already_gone_and_prefer_joint_years() -> None:
+    from datetime import UTC, datetime
+
+    from app.services.astrology.kundli_matching_service import _guru_bala_years
+
+    late = datetime(2026, 12, 27, tzinfo=UTC)
+    for boy in range(12):
+        for girl in range(12):
+            shown, joint = _guru_bala_years(boy, girl, late)
+            assert 2026 not in shown
+            assert shown == sorted(shown) and len(shown) <= 3
+            assert not joint or shown == joint[:3]
+
+
+def test_verdict_grade_and_remedies_agree_and_texts_stay_in_the_chosen_language() -> None:
+    import re
+
+    seen: set[str] = set()
+    for i in range(24):
+        groom = _person("ক", 1 + i, 1 + i % 12, 1990 + i % 6, 6 + i % 12, 20)
+        bride = _person("খ", 28 - i, 12 - i % 12, 1994 + i % 5, 5 + i % 14, 45)
+        en = calculate_kundli_matching(KundliMatchingRequest(groom=groom, bride=bride, language="en"))
+        seen.add(en.compatibility_grade)
+        assert en.is_compatible == (not en.verdict.startswith("Caution"))
+        assert en.is_compatible == (not en.compatibility_grade.startswith("Caution"))
+        bhakoot = next(c for c in en.cancellations if c.dosha_name == "Bhakoot Dosha")
+        assert en.forecast is not None
+        # A cancelled Bhakoot is named as cancelled, never as an auspicious position.
+        assert ("Bhakoot Cancelled" in en.forecast.financial_prosperity_verdict) == bhakoot.is_cancelled
+        for lang in ("bn", "hi"):
+            res = calculate_kundli_matching(KundliMatchingRequest(groom=groom, bride=bride, language=lang))
+            texts = [res.verdict, res.compatibility_grade, res.classical_recommendation]
+            texts += [c.cancellation_reason + c.remedy for c in res.cancellations]
+            texts += [i.description for i in res.dashakoot.items]
+            assert res.rajju_detail is not None
+            texts.append(res.rajju_detail.classical_impact)
+            syn = res.advanced_synastry
+            assert syn and all(syn[k] for k in ("bnn", "kp", "d9_jaimini", "siddh_sutras", "lal_kitab", "numerology"))
+            texts += [w["date_range"] for w in syn["bnn"]["joint_timing_windows"]]
+            texts += syn["lal_kitab"]["stri_or_putra_rin"] + [link["detail"] for link in syn["bnn"]["links"]]
+            for text in texts:
+                assert not re.search(r"[A-Za-z]{3,}", text.replace("BNN", "")), text
+    assert len(seen) >= 3
+
+
+def test_matching_pdf_keeps_the_chosen_ayanamsa_and_seconds() -> None:
+    from app.api.v1.astrology import _matching_person_to_report
+    from app.services.report_store.milan_pdf import build_milan_data
+
+    groom = _person("A", 14, 11, 1994, 9, 30, second=20, ayanamsa="bv_raman", house_system="whole_sign")
+    bride = _person("B", 14, 5, 1998, 10, 30, ayanamsa="bv_raman", house_system="whole_sign")
+    screen = calculate_kundli_matching(KundliMatchingRequest(groom=groom, bride=bride))
+    pdf = build_milan_data(
+        _matching_person_to_report(groom, "male"), _matching_person_to_report(bride, "female"), "en"
+    )["matching"]
+    assert pdf["total_received"] == screen.total_received
+    assert pdf["groom"]["planets_table"] == [r.model_dump(mode="json") for r in screen.groom.planets_table]
+    assert pdf["bride"]["planets_table"] == [r.model_dump(mode="json") for r in screen.bride.planets_table]

@@ -46,6 +46,7 @@ from app.schemas.astrology import (
 )
 from app.services.astrology.house_utils import sidereal_houses
 from app.services.astrology.doshas import assess_manglik
+from app.services.astrology.panchang import calculate_karana
 from app.services.astrology.timezone_resolver import resolve as resolve_timezone
 
 UTC = dt_timezone.utc
@@ -117,11 +118,6 @@ YOGAS_LIST = [
     "Dhriti", "Shula", "Ganda", "Vriddhi", "Dhruva", "Vyaghata", "Harshana", "Vajra",
     "Siddhi", "Vyatipata", "Variyan", "Parigha", "Shiva", "Siddha", "Sadhya", "Shubha",
     "Shukla", "Brahma", "Indra", "Vaidhriti"
-]
-
-KARANAS_LIST = [
-    "Bava", "Balava", "Kaulava", "Taitila", "Gara", "Vanija", "Vishti (Bhadra)",
-    "Shakuni", "Chatushpada", "Naga", "Kintughna"
 ]
 
 DAYS_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -1815,7 +1811,7 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
     yoga_diff = (moon_lon + sun_lon) % 360.0
     yoga_name = YOGAS_LIST[int(yoga_diff / (360.0 / 27.0)) % 27]
 
-    karana_name = KARANAS_LIST[int((diff_tithi / 6.0) % 11)]
+    karana_name = calculate_karana(sun_lon, moon_lon)["name_en"].replace("Kimstughna", "Kintughna")
 
     weekday_idx = birth_dt.weekday()  # 0=Monday .. 6=Sunday
     day_name = DAYS_EN[weekday_idx]

@@ -115,6 +115,30 @@ def _pl(name: str, lang: str) -> str:
     return _pick(lang, *t) if t else name
 
 
+_ORD_EN = {1: "1st", 2: "2nd", 3: "3rd"}
+_ORD_BN = ("১ম", "২য়", "৩য়", "৪র্থ", "৫ম", "৬ষ্ঠ", "৭ম", "৮ম", "৯ম", "১০ম", "১১শ", "১২শ")
+_ORD_HI = ("पहले", "दूसरे", "तीसरे", "चौथे", "पांचवें", "छठे", "सातवें", "आठवें", "नौवें", "दसवें", "ग्यारहवें", "बारहवें")
+_ORD_HI_M = ("पहला", "दूसरा", "तीसरा", "चौथा", "पांचवां", "छठा", "सातवां", "आठवां", "नौवां", "दसवां", "ग्यारहवां", "बारहवां")
+_MONTHS = {
+    "en": ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
+    "bn": ("জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"),
+    "hi": ("जनवरी", "फरवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"),
+}
+
+
+def _ord(n: int, lang: str) -> str:
+    """Ordinal for a house or distance 1..12."""
+    table = {"bn": _ORD_BN, "hi": _ORD_HI, "hi_m": _ORD_HI_M}.get(lang)
+    return table[(n - 1) % 12] if table else _ORD_EN.get(n, f"{n}th")
+
+
+def _month_range(start: datetime, end: datetime, lang: str) -> str:
+    names = _MONTHS.get(lang, _MONTHS["en"])
+    first = f"{names[start.month - 1]} {start.year}"
+    last = f"{names[end.month - 1]} {end.year}"
+    return first if first == last else f"{first} – {last}"
+
+
 def _dist(from_sign: int, to_sign: int) -> int:
     return ((to_sign - from_sign) % 12) + 1
 
@@ -205,8 +229,8 @@ def _bnn_couple_synastry(
                 "detail": _pick(
                     lang,
                     f"Groom's Venus ({_sign_name(b_ven, 'en')}) and Bride's Mars ({_sign_name(g_mar, 'en')}) fall in a 1-5-9/7 axis (distance {ven_mar_dist}), giving natural romantic & karmic magnetism.",
-                    f"বরের শুক্র ({_sign_name(b_ven, 'bn')}) ও কনের মঙ্গল ({_sign_name(g_mar, 'bn')}) পরস্পর {ven_mar_dist}-ম স্থানে (ত্রিকোণ/১-৭ অক্ষ) থাকায় স্বাভাবিক দাম্পত্য আকর্ষণ ও মধুর বন্ধন নির্দেশ করে।",
-                    f"वर का शुक्र ({_sign_name(b_ven, 'hi')}) और वधू का मंगल ({_sign_name(g_mar, 'hi')}) {ven_mar_dist}वें (त्रिकोण/1-7 अक्ष) संबंध में हैं, जो प्रबल दांपत्य आकर्षण देता है।",
+                    f"বরের শুক্র ({_sign_name(b_ven, 'bn')}) ও কনের মঙ্গল ({_sign_name(g_mar, 'bn')}) পরস্পর {_ord(ven_mar_dist, 'bn')} স্থানে (ত্রিকোণ/১-৭ অক্ষ) থাকায় স্বাভাবিক দাম্পত্য আকর্ষণ ও মধুর বন্ধন নির্দেশ করে।",
+                    f"वर का शुक्र ({_sign_name(b_ven, 'hi')}) और वधू का मंगल ({_sign_name(g_mar, 'hi')}) {_ord(ven_mar_dist, 'hi')} (त्रिकोण/1-7 अक्ष) संबंध में हैं, जो प्रबल दांपत्य आकर्षण देता है।",
                 ),
             }
         )
@@ -218,9 +242,9 @@ def _bnn_couple_synastry(
                 "tone": "neutral",
                 "detail": _pick(
                     lang,
-                    f"Groom's Venus and Bride's Mars stand at {ven_mar_dist}th distance, showing supportive growth through shared household effort.",
-                    f"বরের শুক্র ও কনের মঙ্গল {ven_mar_dist}-ম স্থানে থাকায় যৌথ প্রচেষ্টায় সংসার-সমৃদ্ধির যোগ রয়েছে।",
-                    f"वर का शुक्र व वधू का मंगल {ven_mar_dist}वें भाव में होने से साझा प्रयासों से उन्नति होती है।",
+                    f"Groom's Venus and Bride's Mars stand at {_ord(ven_mar_dist, 'en')} distance, showing supportive growth through shared household effort.",
+                    f"বরের শুক্র ও কনের মঙ্গল {_ord(ven_mar_dist, 'bn')} স্থানে থাকায় যৌথ প্রচেষ্টায় সংসার-সমৃদ্ধির যোগ রয়েছে।",
+                    f"वर का शुक्र व वधू का मंगल {_ord(ven_mar_dist, 'hi')} भाव में होने से साझा प्रयासों से उन्नति होती है।",
                 ),
             }
         )
@@ -232,9 +256,9 @@ def _bnn_couple_synastry(
                 "tone": "caution",
                 "detail": _pick(
                     lang,
-                    f"Groom's Venus ({_sign_name(b_ven, 'en')}) and Bride's Mars ({_sign_name(g_mar, 'en')}) are in {ven_mar_dist}th axis (6/8/4/10); mutual patience & Jupiter blessings keep harmony intact.",
-                    f"বরের শুক্র ({_sign_name(b_ven, 'bn')}) ও কনের মঙ্গল ({_sign_name(g_mar, 'bn')}) {ven_mar_dist}-ম অক্ষে থাকায় প্রত্যাশা সামলাতে ধৈর্য প্রয়োজন।",
-                    f"वर का शुक्र ({_sign_name(b_ven, 'hi')}) और वधू का मंगल ({_sign_name(g_mar, 'hi')}) {ven_mar_dist}वें अक्ष में हैं; संयम व संवाद बनाए रखें।",
+                    f"Groom's Venus ({_sign_name(b_ven, 'en')}) and Bride's Mars ({_sign_name(g_mar, 'en')}) are in {_ord(ven_mar_dist, 'en')} axis (6/8/4/10); mutual patience & Jupiter blessings keep harmony intact.",
+                    f"বরের শুক্র ({_sign_name(b_ven, 'bn')}) ও কনের মঙ্গল ({_sign_name(g_mar, 'bn')}) {_ord(ven_mar_dist, 'bn')} অক্ষে থাকায় প্রত্যাশা সামলাতে ধৈর্য প্রয়োজন।",
+                    f"वर का शुक्र ({_sign_name(b_ven, 'hi')}) और वधू का मंगल ({_sign_name(g_mar, 'hi')}) {_ord(ven_mar_dist, 'hi')} अक्ष में हैं; संयम व संवाद बनाए रखें।",
                 ),
             }
         )
@@ -254,8 +278,8 @@ def _bnn_couple_synastry(
             "detail": _pick(
                 lang,
                 f"Active mutual Guru shields: {guru_shields}/2 (Groom Jupiter→Bride Mars dist {b_jup_g_mar}; Bride Jupiter→Groom Venus dist {g_jup_b_ven}).",
-                f"উভয়ের বৃহস্পতি সুরক্ষা: {guru_shields}/২টি (বরের বৃহস্পতি→কনের মঙ্গল {b_jup_g_mar}ম, কনের বৃহস্পতি→বরের শুক্র {g_jup_b_ven}ম) — সঙ্কটে সম্পর্ক রক্ষাকারী বল।",
-                f"दोनों के बृहस्पति की रक्षा स्थिति: {guru_shields}/2 (वर गुरु→वधू मंगल {b_jup_g_mar}वां, वधू गुरु→वर शुक्र {g_jup_b_ven}वां)।",
+                f"উভয়ের বৃহস্পতি সুরক্ষা: {guru_shields}/২টি (বরের বৃহস্পতি→কনের মঙ্গল {_ord(b_jup_g_mar, 'bn')}, কনের বৃহস্পতি→বরের শুক্র {_ord(g_jup_b_ven, 'bn')}) — সঙ্কটে সম্পর্ক রক্ষাকারী বল।",
+                f"दोनों के बृहस्पति की रक्षा स्थिति: {guru_shields}/2 (वर गुरु→वधू मंगल {_ord(b_jup_g_mar, 'hi_m')}, वधू गुरु→वर शुक्र {_ord(g_jup_b_ven, 'hi_m')})।",
             ),
         }
     )
@@ -326,9 +350,9 @@ def _bnn_couple_synastry(
         nature_tags.append(
             _pick(
                 lang,
-                "Unconventional / Inter-Caste or Foreign/NRI Affinity (Rahu linked to Venus/Mars)",
-                "অপ্রথাগত / ভিন্ন সংস্কৃতি বা বিদেশি/NRI সঙ্গী যোগ (শুক্র/মঙ্গলের সাথে রাহু)",
-                "अपरंपरागत / अंतर-सांस्कृतिक या विदेश/NRI जीवनसाथी योग (राहु संयोग)",
+                "Unconventional / Inter-Caste or Foreign Affinity (Rahu linked to Venus/Mars)",
+                "অপ্রথাগত / ভিন্ন সংস্কৃতি বা বিদেশি সঙ্গী যোগ (শুক্র/মঙ্গলের সাথে রাহু)",
+                "अपरंपरागत / अंतर-सांस्कृतिक या विदेशी जीवनसाथी योग (राहु संयोग)",
             )
         )
     if _dist(b_mar_k, b_moo) in (1, 5, 7, 9) or _dist(g_mar_k, g_moo) in (1, 5, 7, 9):
@@ -421,7 +445,7 @@ def _bnn_couple_synastry(
             else:
                 joint_timing_windows.append(
                     {
-                        "date_range": f"{grp_start:%b %Y} – {grp_end:%b %Y}" if grp_start.strftime("%b %Y") != grp_end.strftime("%b %Y") else f"{grp_start:%b %Y}",
+                        "date_range": _month_range(grp_start, grp_end, lang),
                         "strength": _pick(lang, grp_kind, "ডাবল-ট্রানজিট শীর্ষ যোগ" if "Double" in grp_kind else "যৌথ গুরু বল উইন্ডো", "डबल-ट्रांजिट शिखर योग" if "Double" in grp_kind else "संयुक्त गुरु बल अवधि"),
                         "detail": _pick(
                             lang,
@@ -434,7 +458,7 @@ def _bnn_couple_synastry(
                 grp_start, grp_end, grp_kind, grp_j, grp_s = dt, dt, kind, js, ss
         joint_timing_windows.append(
             {
-                "date_range": f"{grp_start:%b %Y} – {grp_end:%b %Y}" if grp_start.strftime("%b %Y") != grp_end.strftime("%b %Y") else f"{grp_start:%b %Y}",
+                "date_range": _month_range(grp_start, grp_end, lang),
                 "strength": _pick(lang, grp_kind, "ডাবল-ট্রানজিট শীর্ষ যোগ" if "Double" in grp_kind else "যৌথ গুরু বল উইন্ডো", "डबल-ट्रांजिट शिखर योग" if "Double" in grp_kind else "संयुक्त गुरु बल अवधि"),
                 "detail": _pick(
                     lang,
@@ -461,19 +485,19 @@ def _bnn_couple_synastry(
     progeny_summary = _pick(
         lang,
         (
-            f"Strong BNN progeny promise verified across both charts (Bride: Sun at {g_sun_rel}th & Venus at {g_ven_rel}th from Jupiter; Groom: Sun at {b_sun_rel}th & Venus at {b_ven_rel}th)."
+            f"Strong BNN progeny promise verified across both charts (Bride: Sun at {_ord(g_sun_rel, 'en')} & Venus at {_ord(g_ven_rel, 'en')} from Jupiter; Groom: Sun at {_ord(b_sun_rel, 'en')} & Venus at {_ord(b_ven_rel, 'en')})."
             if progeny_ok
             else f"Progeny requires Jupiter transit blessing or timing patience (Bride Sun/Venus at {g_sun_rel}/{g_ven_rel} from Jupiter; Groom at {b_sun_rel}/{b_ven_rel})."
         ),
         (
-            f"দুজনের কুণ্ডলীতেই BNN সন্তান প্রমিস শুভ (কনে: বৃহস্পতি থেকে সূর্য {g_sun_rel}-ম ও শুক্র {g_ven_rel}-ম; বর: সূর্য {b_sun_rel}-ম ও শুক্র {b_ven_rel}-ম)।"
+            f"দুজনের কুণ্ডলীতেই BNN সন্তান প্রমিস শুভ (কনে: বৃহস্পতি থেকে সূর্য {_ord(g_sun_rel, 'bn')} ও শুক্র {_ord(g_ven_rel, 'bn')}; বর: সূর্য {_ord(b_sun_rel, 'bn')} ও শুক্র {_ord(b_ven_rel, 'bn')})।"
             if progeny_ok
-            else f"সন্তান যোগ সক্রিয় হতে বৃহস্পতির গোচর বল ও অনুকূল সময়ের অপেক্ষা প্রয়োজন (কনের সূর্য/শুক্র বৃহস্পতি থেকে {g_sun_rel}/{g_ven_rel}-ম)।"
+            else f"সন্তান যোগ সক্রিয় হতে বৃহস্পতির গোচর বল ও অনুকূল সময়ের অপেক্ষা প্রয়োজন (কনের সূর্য/শুক্র বৃহস্পতি থেকে {_ord(g_sun_rel, 'bn')}/{_ord(g_ven_rel, 'bn')})।"
         ),
         (
-            f"दोनों कुंडलियों में BNN संतान योग शुभ है (वधू: गुरु से सूर्य {g_sun_rel}वें व शुक्र {g_ven_rel}वें; वर: सूर्य {b_sun_rel}वें व शुक्र {b_ven_rel}वें)।"
+            f"दोनों कुंडलियों में BNN संतान योग शुभ है (वधू: गुरु से सूर्य {_ord(g_sun_rel, 'hi')} व शुक्र {_ord(g_ven_rel, 'hi')}; वर: सूर्य {_ord(b_sun_rel, 'hi')} व शुक्र {_ord(b_ven_rel, 'hi')})।"
             if progeny_ok
-            else f"संतान योग के लिए गुरु गोचर का बल और धैर्य अपेक्षित है (वधू सूर्य/शुक्र गुरु से {g_sun_rel}/{g_ven_rel}वें)।"
+            else f"संतान योग के लिए गुरु गोचर का बल और धैर्य अपेक्षित है (वधू सूर्य/शुक्र गुरु से {_ord(g_sun_rel, 'hi')}/{_ord(g_ven_rel, 'hi')})।"
         ),
     )
 
@@ -584,9 +608,9 @@ def _kp_person_marriage(data: dict[str, Any], placidus_cusps: list[float], lang:
 
     # KP Age Gap rule (KP Hidden Secrets p.49)
     if c7_sub == "Saturn":
-        age_gap = _pick(lang, "Larger age difference (7th CSL Saturn)", "বয়সের বড় ব্যবধানের যোগ (৭ম CSL শনি)", "बड़ा आयु अंतर संभावित (7वां CSL शनि)")
+        age_gap = _pick(lang, "Larger age difference (7th CSL Saturn)", "বয়সের বড় ব্যবধানের যোগ (৭ম সাব-লর্ড শনি)", "बड़ा आयु अंतर संभावित (7वां उपस्वामी शनि)")
     elif c7_sub in ("Rahu", "Ketu"):
-        age_gap = _pick(lang, "Unconventional / inter-background match (7th CSL Rahu/Ketu)", "ভিন্ন সংস্কৃতি/পরিবেশ থেকে সঙ্গী (৭ম CSL রাহু/কেতু)", "अपरंपरागत / भिन्न पृष्ठभूमि योग (7वां CSL राहु/केतु)")
+        age_gap = _pick(lang, "Unconventional / inter-background match (7th CSL Rahu/Ketu)", "ভিন্ন সংস্কৃতি/পরিবেশ থেকে সঙ্গী (৭ম সাব-লর্ড রাহু/কেতু)", "अपरंपरागत / भिन्न पृष्ठभूमि योग (7वां उपस्वामी राहु/केतु)")
     else:
         age_gap = _pick(lang, "Normal age difference ~3–4 years", "স্বাভাবিক বয়সের ব্যবধান (~৩–৪ বছর)", "सामान्य आयु अंतर (~3–4 वर्ष)")
 
@@ -607,8 +631,8 @@ def _kp_person_marriage(data: dict[str, Any], placidus_cusps: list[float], lang:
     prof_note = _pick(
         lang,
         f"4th CSL {_pl(c4_sub, 'en')} links houses {', '.join(str(x) for x in sorted(c4_sigs))}" + (" — indicates an earning/working spouse." if working_partner else " — domestic & career balance supported."),
-        f"৪র্থ CSL {_pl(c4_sub, 'bn')} ({', '.join(str(x) for x in sorted(c4_sigs))} ভাব)" + (" — কর্মজীবী বা উপার্জনশীল জীবনসঙ্গীর যোগ।" if working_partner else " — গৃহ ও কর্মজীবনের সুন্দর ভারসাম্য।"),
-        f"चौथा CSL {_pl(c4_sub, 'hi')} ({', '.join(str(x) for x in sorted(c4_sigs))} भाव)" + (" — कार्यरत/कमाने वाले जीवनसाथी का योग।" if working_partner else " — घर व करियर में संतुलन।"),
+        f"৪র্থ সাব-লর্ড {_pl(c4_sub, 'bn')} ({', '.join(str(x) for x in sorted(c4_sigs))} ভাব)" + (" — কর্মজীবী বা উপার্জনশীল জীবনসঙ্গীর যোগ।" if working_partner else " — গৃহ ও কর্মজীবনের সুন্দর ভারসাম্য।"),
+        f"चौथा उपस्वामी {_pl(c4_sub, 'hi')} ({', '.join(str(x) for x in sorted(c4_sigs))} भाव)" + (" — कार्यरत/कमाने वाले जीवनसाथी का योग।" if working_partner else " — घर व करियर में संतुलन।"),
     )
 
     # KP Dual-Sign Second Marriage / Delay / Breakup Guard (p.46-48)
@@ -620,7 +644,7 @@ def _kp_person_marriage(data: dict[str, Any], placidus_cusps: list[float], lang:
     if 4 in planet_sigs.get(star_of_csl or "", set()):
         risk_flags.append(_pick(lang, "Pre-marriage proposal hesitation (4th in star)", "বিয়ের আগে প্রস্তাব বা সম্পর্কে দ্বিধা (নক্ষত্রে ৪র্থ)", "विवाह पूर्व अड़चन सतर्कता (नक्षत्र में चौथा)"))
     if all(h in c5_sigs for h in (6, 12)):
-        risk_flags.append(_pick(lang, "5th CSL 6-12 romance test", "প্রেম সম্পর্কে ধৈর্যের পরীক্ষা (৫ম CSL ৬-১২)", "प्रेम संबंध परीक्षा (पांचवाँ CSL 6-12)"))
+        risk_flags.append(_pick(lang, "5th CSL 6-12 romance test", "প্রেম সম্পর্কে ধৈর্যের পরীক্ষা (৫ম সাব-লর্ড ৬-১২)", "प्रेम संबंध परीक्षा (पांचवाँ उपस्वामी 6-12)"))
     if dual_c7 and all(h in csl_sigs for h in (6, 10, 12)):
         risk_flags.append(_pick(lang, "Dual-sign/Mercury + 6-10-12: careful counseling", "দ্বৈত/বুধ + ৬-১০-১২: পারস্পরিক বোঝাপড়া জরুরি", "द्विस्वभाव/बुध + 6-10-12: परामर्श आवश्यक"))
 
@@ -650,15 +674,15 @@ def _kp_person_marriage(data: dict[str, Any], placidus_cusps: list[float], lang:
         reunion_note = _pick(
             lang,
             "Strong stability & patch-up potential (7th CSL activates 2 & 11; star lord direct).",
-            "দাম্পত্য স্থায়িত্ব ও পুনর্মিলন শক্তি প্রবল (৭ম CSL ২ ও ১১ ভাব সক্রিয়, নক্ষত্রপতি মার্গী)।",
-            "दांपत्य स्थायित्व व सुलह योग प्रबल (7वां CSL 2 व 11 भाव सक्रिय, नक्षत्र स्वामी मार्गी)।",
+            "দাম্পত্য স্থায়িত্ব ও পুনর্মিলন শক্তি প্রবল (৭ম সাব-লর্ড ২ ও ১১ ভাব সক্রিয়, নক্ষত্রপতি মার্গী)।",
+            "दांपत्य स्थायित्व व सुलह योग प्रबल (7वां उपस्वामी 2 व 11 भाव सक्रिय, नक्षत्र स्वामी मार्गी)।",
         )
     elif star_is_retro and (6 in csl_sigs or 12 in csl_sigs):
         reunion_note = _pick(
             lang,
             "7th CSL is in star of a retrograde planet — conscious patience prevents unresolved separation triggers.",
-            "৭ম CSL বক্রী গ্রহের নক্ষত্রে — ভুল বোঝাবুঝি দ্রুত মিটিয়ে নেওয়াই স্থায়িত্বের চাবিকাঠি।",
-            "7वां CSL वक्री ग्रह के नक्षत्र में है — संवाद व धैर्य से अलगाव टालें।",
+            "৭ম সাব-লর্ড বক্রী গ্রহের নক্ষত্রে — ভুল বোঝাবুঝি দ্রুত মিটিয়ে নেওয়াই স্থায়িত্বের চাবিকাঠি।",
+            "7वां उपस्वामी वक्री ग्रह के नक्षत्र में है — संवाद व धैर्य से अलगाव टालें।",
         )
     else:
         reunion_note = _pick(
@@ -765,16 +789,16 @@ def _d9_jaimini_synastry(boy_data: dict[str, Any], girl_data: dict[str, Any], la
         "d1_lagna_distance": lagna_dist,
         "lagna_synastry_note": _pick(
             lang,
-            f"Groom Lagna {_sign_name(b_asc, 'en')} & Bride Lagna {_sign_name(g_asc, 'en')} sit at {lagna_dist}th axis ({'Harmonious' if lagna_good else 'Effort-based'} lifestyle alignment).",
-            f"বরের লগ্ন ({_sign_name(b_asc, 'bn')}) ও কনের লগ্ন ({_sign_name(g_asc, 'bn')}) পরস্পর {lagna_dist}-ম স্থানে — {'জীবনধারায় চমৎকার ছন্দ' if lagna_good else 'দৈনন্দিন অভ্যাস মানিয়ে নিতে হবে'}।",
-            f"वर लग्न ({_sign_name(b_asc, 'hi')}) व वधू लग्न ({_sign_name(g_asc, 'hi')}) {lagna_dist}वें अक्ष में हैं — {'जीवनशैली में उत्तम तालमेल' if lagna_good else 'दिनचर्या में सामंजस्य रखें'}।",
+            f"Groom Lagna {_sign_name(b_asc, 'en')} & Bride Lagna {_sign_name(g_asc, 'en')} sit at {_ord(lagna_dist, 'en')} axis ({'Harmonious' if lagna_good else 'Effort-based'} lifestyle alignment).",
+            f"বরের লগ্ন ({_sign_name(b_asc, 'bn')}) ও কনের লগ্ন ({_sign_name(g_asc, 'bn')}) পরস্পর {_ord(lagna_dist, 'bn')} স্থানে — {'জীবনধারায় চমৎকার ছন্দ' if lagna_good else 'দৈনন্দিন অভ্যাস মানিয়ে নিতে হবে'}।",
+            f"वर लग्न ({_sign_name(b_asc, 'hi')}) व वधू लग्न ({_sign_name(g_asc, 'hi')}) {_ord(lagna_dist, 'hi')} अक्ष में हैं — {'जीवनशैली में उत्तम तालमेल' if lagna_good else 'दिनचर्या में सामंजस्य रखें'}।",
         ),
         "groom_darakaraka": f"{_pl(b_dk, lang)} ({_sign_name(b_dk_sign, lang)}, {b_dk_deg}°)",
         "bride_darakaraka": f"{_pl(g_dk, lang)} ({_sign_name(g_dk_sign, lang)}, {g_dk_deg}°)",
         "groom_upapada": _sign_name(b_ul, lang),
         "bride_upapada": _sign_name(g_ul, lang),
-        "groom_d9_7th_lord": f"{_pl(b_d9_7_lord, lang)} (D9 H{b_d9_7_lord_h}, {_sign_name(b_d9_7_lord_sign, lang)})",
-        "bride_d9_7th_lord": f"{_pl(g_d9_7_lord, lang)} (D9 H{g_d9_7_lord_h}, {_sign_name(g_d9_7_lord_sign, lang)})",
+        "groom_d9_7th_lord": f"{_pl(b_d9_7_lord, lang)} ({_ord(b_d9_7_lord_h, lang)} {_pick(lang, 'house', 'ভাব', 'भाव')}, {_sign_name(b_d9_7_lord_sign, lang)})",
+        "bride_d9_7th_lord": f"{_pl(g_d9_7_lord, lang)} ({_ord(g_d9_7_lord_h, lang)} {_pick(lang, 'house', 'ভাব', 'भाव')}, {_sign_name(g_d9_7_lord_sign, lang)})",
         "dk_partner_sync": _pick(
             lang,
             f"Darakaraka ↔ Partner Lagna/Moon sync: {'Active Karmic Trine/1-7' if (groom_dk_bride_link and bride_dk_groom_link) else ('Partial Bond' if (groom_dk_bride_link or bride_dk_groom_link) else 'Independent Paths')}.",
@@ -785,9 +809,9 @@ def _d9_jaimini_synastry(boy_data: dict[str, Any], girl_data: dict[str, Any], la
         "d9_venus_mars_distance": d9_dist,
         "d9_note": _pick(
             lang,
-            f"Navamsa (D9) 7th Lords in H{b_d9_7_lord_h}/H{g_d9_7_lord_h}; Groom Venus ({_sign_name(b_d9_ven, 'en')}) & Bride Mars ({_sign_name(g_d9_mar, 'en')}) at {d9_dist}th axis ({'supportive' if d9_good else 'needs warmth'}).",
-            f"নবাংশ (D9) ৭ম পতি H{b_d9_7_lord_h}/H{g_d9_7_lord_h} ভাবে; বরের শুক্র ({_sign_name(b_d9_ven, 'bn')}) ও কনের মঙ্গল ({_sign_name(g_d9_mar, 'bn')}) {d9_dist}-ম স্থানে ({'আত্মিক সামঞ্জস্য শুভ' if d9_good else 'আন্তরিকতা জরুরি'})।",
-            f"नवांश (D9) 7वें स्वामी H{b_d9_7_lord_h}/H{g_d9_7_lord_h} में; वर शुक्र ({_sign_name(b_d9_ven, 'hi')}) व वधू मंगल ({_sign_name(g_d9_mar, 'hi')}) {d9_dist}वें अक्ष में ({'आंतरिक सामंजस्य शुभ' if d9_good else 'संवाद बनाए रखें'})।",
+            f"Navamsa (D9) 7th lords in the {_ord(b_d9_7_lord_h, 'en')} (groom) and {_ord(g_d9_7_lord_h, 'en')} (bride) house; Groom Venus ({_sign_name(b_d9_ven, 'en')}) & Bride Mars ({_sign_name(g_d9_mar, 'en')}) at {_ord(d9_dist, 'en')} axis ({'supportive' if d9_good else 'needs warmth'}).",
+            f"নবাংশ (D9) ৭ম পতি {_ord(b_d9_7_lord_h, 'bn')} (বর) ও {_ord(g_d9_7_lord_h, 'bn')} (কনে) ভাবে; বরের শুক্র ({_sign_name(b_d9_ven, 'bn')}) ও কনের মঙ্গল ({_sign_name(g_d9_mar, 'bn')}) {_ord(d9_dist, 'bn')} স্থানে ({'আত্মিক সামঞ্জস্য শুভ' if d9_good else 'আন্তরিকতা জরুরি'})।",
+            f"नवांश (D9) 7वें स्वामी {_ord(b_d9_7_lord_h, 'hi')} (वर) व {_ord(g_d9_7_lord_h, 'hi')} (वधू) भाव में; वर शुक्र ({_sign_name(b_d9_ven, 'hi')}) व वधू मंगल ({_sign_name(g_d9_mar, 'hi')}) {_ord(d9_dist, 'hi')} अक्ष में ({'आंतरिक सामंजस्य शुभ' if d9_good else 'संवाद बनाए रखें'})।",
         ),
     }
 
@@ -888,7 +912,7 @@ def _lal_kitab_couple(boy_data: dict[str, Any], girl_data: dict[str, Any], lang:
             key_remedies.append(rem)
 
     stri_putra_flags: list[str] = []
-    for role_lbl, d_list in (("Groom", b_debts), ("Bride", g_debts)):
+    for role_lbl, d_list in ((_pick(lang, "Groom", "বর", "वर"), b_debts), (_pick(lang, "Bride", "কনে", "वधू"), g_debts)):
         for d in d_list:
             did = str(d.get("id") or "").lower()
             if did in ("stri", "putra", "matri", "pitri"):
@@ -904,7 +928,7 @@ def _lal_kitab_couple(boy_data: dict[str, Any], girl_data: dict[str, Any], lang:
     )
     sleeping_7th_note = _pick(
         lang,
-        f"7th house — Groom: {', '.join(_pl(x, 'en') for x in b_7) or 'Empty (Soya H7)'}; Bride: {', '.join(_pl(x, 'en') for x in g_7) or 'Empty (Soya H7)'}. {sleep_flag}",
+        f"7th house — Groom: {', '.join(_pl(x, 'en') for x in b_7) or 'empty (asleep)'}; Bride: {', '.join(_pl(x, 'en') for x in g_7) or 'empty (asleep)'}. {sleep_flag}",
         f"৭ম ভাব — বর: {', '.join(_pl(x, 'bn') for x in b_7) or 'খালি (সুপ্ত ৭ম ভাব)'}; কনে: {', '.join(_pl(x, 'bn') for x in g_7) or 'খালি (সুপ্ত ৭ম ভাব)'}। {sleep_flag}",
         f"7वाँ भाव — वर: {', '.join(_pl(x, 'hi') for x in b_7) or 'रिक्त (सुप्त सप्तम)'}; वधू: {', '.join(_pl(x, 'hi') for x in g_7) or 'रिक्त (सुप्त सप्तम)'}। {sleep_flag}",
     )

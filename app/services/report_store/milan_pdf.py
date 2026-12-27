@@ -138,7 +138,22 @@ def _person_payload(person: ReportPerson) -> dict[str, Any]:
         "longitude": person.longitude,
         "timezone_name": person.timezone_name,
         "timezone": person.timezone,
+        "second": person.second,
+        "ayanamsa": person.ayanamsa,
+        "house_system": person.house_system,
     }
+
+
+_AYANAMSA_NAMES = {
+    "lahiri": ("Lahiri", "লাহিড়ী", "लाहिड़ी"),
+    "krishnamurti": ("Krishnamurti (KP)", "কৃষ্ণমূর্তি (কেপি)", "कृष्णमूर्ति (केपी)"),
+    "bv_raman": ("B. V. Raman", "বি. ভি. রমন", "बी. वी. रमन"),
+    "yukteshwar": ("Yukteshwar", "যুক্তেশ্বর", "युक्तेश्वर"),
+}
+
+
+def _ayanamsa_name(person: ReportPerson, lang: str) -> str:
+    return _t(lang, *_AYANAMSA_NAMES.get(person.ayanamsa, _AYANAMSA_NAMES["lahiri"]))
 
 
 def _age(person: ReportPerson) -> int:
@@ -248,7 +263,7 @@ def _cover(pdf: ReportPdf, r: Any, groom: ReportPerson, bride: ReportPerson) -> 
         f"<p style='margin-top:6pt;'>{dk_line}"
         f"{esc(_t(lang, 'Manglik', 'মাঙ্গলিক', 'मांगलिक'))}: "
         f"{esc(num(f'{float(md.groom_percentage):g}% / {float(md.bride_percentage):g}%', lang))}</p>"
-        f"<p>{esc(r.verdict)}</p></div>",
+        f"<p>{esc(num(r.verdict, lang))}</p></div>",
     )
     y += 190
     pdf.html_box(
@@ -258,14 +273,14 @@ def _cover(pdf: ReportPdf, r: Any, groom: ReportPerson, bride: ReportPerson) -> 
         + esc(
             _t(
                 lang,
-                "Prepared by the DivinLink Vedic engine from the birth details you gave: Lahiri ayanamsa, "
+                f"Prepared by the DivinLink Vedic engine from the birth details you gave: {_ayanamsa_name(groom, lang)} ayanamsa, "
                 "NASA JPL ephemeris positions, classical Ashtakoot and Dashakoot rules. The same details always "
                 "give the same report. Astrology is guidance, not a guarantee; for a decision as important as "
                 "marriage, please also speak with an astrologer and your family.",
-                "আপনার দেওয়া জন্মতথ্য থেকে DivinLink-এর বৈদিক ইঞ্জিন এই রিপোর্ট তৈরি করেছে: লাহিড়ী অয়নাংশ, "
+                f"আপনার দেওয়া জন্মতথ্য থেকে DivinLink-এর বৈদিক ইঞ্জিন এই রিপোর্ট তৈরি করেছে: {_ayanamsa_name(groom, lang)} অয়নাংশ, "
                 "নাসা জেপিএল এফিমেরিস গ্রহস্থিতি, শাস্ত্রীয় অষ্টকূট ও দশকূট নিয়ম। একই তথ্য দিলে সবসময় একই রিপোর্ট আসবে। "
                 "জ্যোতিষ পথনির্দেশ, নিশ্চয়তা নয়; বিবাহের মতো বড় সিদ্ধান্তে একজন জ্যোতিষী ও পরিবারের সঙ্গেও কথা বলুন।",
-                "यह रिपोर्ट आपके दिए जन्म विवरण से DivinLink के वैदिक इंजन ने बनाई है: लाहिड़ी अयनांश, "
+                f"यह रिपोर्ट आपके दिए जन्म विवरण से DivinLink के वैदिक इंजन ने बनाई है: {_ayanamsa_name(groom, lang)} अयनांश, "
                 "नासा जेपीएल एफ़ेमेरिस ग्रह स्थिति, शास्त्रीय अष्टकूट और दशकूट नियम। एक ही विवरण पर हमेशा एक ही रिपोर्ट बनेगी। "
                 "ज्योतिष मार्गदर्शन है, गारंटी नहीं; विवाह जैसे बड़े निर्णय में ज्योतिषी और परिवार से भी बात करें।",
             )
@@ -437,10 +452,10 @@ def _story_html(
         (r.groom.name, dc.groom_dasha, getattr(dc, "groom_sookshma", "")),
         (r.bride.name, dc.bride_dasha, getattr(dc, "bride_sookshma", "")),
     ) if dc else ():
-        sookshma_tail = f" › {esc(tr(sookshma, lang))}" if sookshma else ""
+        sookshma_tail = f" &gt; {esc(tr(sookshma, lang))}" if sookshma else ""
         parts.append(
-            f"<h3>{esc(name)}</h3><p>{esc(T('Running now (MD › AD › PD › Sookshma)', 'বর্তমানে চলছে (মহা › অন্তর › প্রত্যন্তর › সূক্ষ্ম)', 'वर्तमान में (महा › अंतर › प्रत्यंतर › सूक्ष्म)'))}: "
-            f"<b>{esc(tr(d.current_mahadasha, lang))}</b> › {esc(tr(d.current_antardasha, lang))} › {esc(tr(d.current_pratyantardasha, lang))}{sookshma_tail}</p>"
+            f"<h3>{esc(name)}</h3><p>{esc(T('Running now (MD > AD > PD > Sookshma)', 'বর্তমানে চলছে (মহা > অন্তর > প্রত্যন্তর > সূক্ষ্ম)', 'वर्तमान में (महा > अंतर > प्रत्यंतर > सूक्ष्म)'))}: "
+            f"<b>{esc(tr(d.current_mahadasha, lang))}</b> &gt; {esc(tr(d.current_antardasha, lang))} &gt; {esc(tr(d.current_pratyantardasha, lang))}{sookshma_tail}</p>"
         )
         parts.append(
             table(
@@ -614,7 +629,7 @@ def _story_html(
         )
     )
     parts.append(
-        f"<div class='box'><span class='{cls}'>{esc(band)}</span><p>{esc(r.verdict)}</p></div>"
+        f"<div class='box'><span class='{cls}'>{esc(band)}</span><p>{esc(num(r.verdict, lang))}</p></div>"
     )
 
     # 6. Dashakoot
@@ -658,7 +673,7 @@ def _story_html(
     )
     parts.append(
         f"<div class='box'>{esc(T('Score', 'প্রাপ্ত', 'प्राप्तांक'))}: <b>{esc(num(f'{float(dk.total_received):g} / {float(dk.total_out_of):g}', lang))}</b>"
-        f"<p>{esc(dk.verdict)}</p></div>"
+        f"<p>{esc(num(dk.verdict, lang))}</p></div>"
     )
 
     # 7. Doshas and cancellations
@@ -1064,14 +1079,14 @@ def _story_html(
         "<p class='small'>"
         + esc(
             T(
-                "Planet positions: NASA JPL ephemeris, sidereal with Lahiri ayanamsa, mean nodes. Ashtakoot and Dashakoot by the "
+                f"Planet positions: NASA JPL ephemeris, sidereal with {_ayanamsa_name(groom, lang)} ayanamsa, mean nodes. Ashtakoot and Dashakoot by the "
                 "classical tables, with cancellations from Muhurta Chintamani, Brihat Parashara Hora Shastra and Phaladeepika. "
                 "Marriage readings from the Bhrigu Nandi Nadi rules and remedies from the Lal Kitab collection in the DivinLink library. "
                 "Birth time accuracy matters: a few minutes can change the Ascendant and the Navamsa.",
-                "গ্রহস্থিতি: নাসা জেপিএল এফিমেরিস, লাহিড়ী অয়নাংশে নিরয়ন, মধ্য রাহু-কেতু। অষ্টকূট ও দশকূট শাস্ত্রীয় সারণি অনুযায়ী, খণ্ডন মুহূর্ত চিন্তামণি, "
+                f"গ্রহস্থিতি: নাসা জেপিএল এফিমেরিস, {_ayanamsa_name(groom, lang)} অয়নাংশে নিরয়ন, মধ্য রাহু-কেতু। অষ্টকূট ও দশকূট শাস্ত্রীয় সারণি অনুযায়ী, খণ্ডন মুহূর্ত চিন্তামণি, "
                 "বৃহৎ পরাশর হোরা শাস্ত্র ও ফলদীপিকা থেকে। বিবাহ বিচার ভৃগু নন্দী নাড়ী নিয়মে, প্রতিকার DivinLink-এর লাল কিতাব সংগ্রহ থেকে। "
                 "জন্মসময় সঠিক হওয়া জরুরি: কয়েক মিনিটের তফাতে লগ্ন ও নবাংশ বদলে যেতে পারে।",
-                "ग्रह स्थिति: नासा जेपीएल एफ़ेमेरिस, लाहिड़ी अयनांश से निरयन, मध्य राहु-केतु। अष्टकूट और दशकूट शास्त्रीय तालिकाओं से, परिहार मुहूर्त चिंतामणि, "
+                f"ग्रह स्थिति: नासा जेपीएल एफ़ेमेरिस, {_ayanamsa_name(groom, lang)} अयनांश से निरयन, मध्य राहु-केतु। अष्टकूट और दशकूट शास्त्रीय तालिकाओं से, परिहार मुहूर्त चिंतामणि, "
                 "बृहत् पराशर होरा शास्त्र और फलदीपिका से। विवाह विचार भृगु नंदी नाड़ी नियमों से, उपाय DivinLink के लाल किताब संग्रह से। "
                 "जन्म समय की शुद्धता ज़रूरी है: कुछ मिनट का अंतर लग्न और नवांश बदल सकता है।",
             )

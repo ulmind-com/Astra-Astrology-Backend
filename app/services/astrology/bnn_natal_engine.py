@@ -1064,12 +1064,12 @@ def evaluate_bnn_natal_analysis(
             spec_flags_hi.append("गोद लेने का योग (गुरु से 5वें भाव में चंद्र/कर्क)")
         if (moo == fifth_from_jup and mar == fifth_from_jup) or (_bnn_connected(jup, mar) and sat and _bnn_connected(jup, sat)):
             spec_flags_en.append("Assisted conception / IVF friendliness (Mars linking Moon/Jupiter)")
-            spec_flags_bn.append("আধুনিক চিকিৎসা / IVF সহায়ক যোগ (মঙ্গল-চন্দ্র-বৃহস্পতি)")
-            spec_flags_hi.append("IVF / आधुनिक चिकित्सा सहायता योग (मंगल-चंद्र-गुरु)")
+            spec_flags_bn.append("আধুনিক চিকিৎসা / আইভিএফ সহায়ক যোগ (মঙ্গল-চন্দ্র-বৃহস্পতি)")
+            spec_flags_hi.append("आईवीएफ / आधुनिक चिकित्सा सहायता योग (मंगल-चंद्र-गुरु)")
         if mar and _bnn_strong(jup, mar):
             spec_flags_en.append("Cesarean / surgical delivery readiness (direct Jupiter–Mars link)")
             spec_flags_bn.append("সিজারিয়ান বা অস্ত্রোপচারের মাধ্যমে সন্তান প্রসবের সম্ভাবনা (বৃহস্পতি-মঙ্গল সংযোগ)")
-            spec_flags_hi.append("सीजेरियन (C-Section) डिलीवरी संकेत (गुरु-मंगल सीधा संबंध)")
+            spec_flags_hi.append("सीजेरियन डिलीवरी संकेत (गुरु-मंगल सीधा संबंध)")
         if sun and rah and sun == rah:
             spec_flags_en.append("Sun+Rahu note: twins/two-son potential alongside extra prenatal medical monitoring")
             spec_flags_bn.append("সূর্য+রাহু যুতি: যমজ সন্তান বা বিশেষ প্রসবকালীন চিকিৎসা যত্নের নির্দেশ")
@@ -1077,7 +1077,7 @@ def evaluate_bnn_natal_analysis(
         if spec_flags_en:
             child_insights.append(item(
                 ("Special Childbirth Notes", "বিশেষ প্রসব ও চিকিৎসা সূত্র", "विशेष प्रसव व चिकित्सा संकेत"),
-                ("Delivery Mode, IVF / Twins & Prenatal Care", "প্রসবের ধরন, যমজ বা চিকিৎসা পরামর্শ", "डिलीवरी, IVF / जुड़वां व स्वास्थ्य निर्देश"),
+                ("Delivery Mode, IVF / Twins & Prenatal Care", "প্রসবের ধরন, যমজ বা চিকিৎসা পরামর্শ", "डिलीवरी, आईवीएफ / जुड़वां व स्वास्थ्य निर्देश"),
                 ("; ".join(spec_flags_en) + ".", "। ".join(spec_flags_bn) + "।", "। ".join(spec_flags_hi) + "।"),
             ))
 

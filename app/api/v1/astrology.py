@@ -873,12 +873,15 @@ def _matching_person_to_report(p: Any, gender: Literal["male", "female"]) -> Any
         year=p.year,
         hour=hour24,
         minute=int(p.minute or 0),
+        second=int(p.second or 0),
         time_known=True,
         place=p.place or "Kolkata, West Bengal, India",
         latitude=float(p.latitude if p.latitude is not None else 22.5726),
         longitude=float(p.longitude if p.longitude is not None else 88.3639),
         timezone=float(p.timezone),
         timezone_name=p.timezone_name or "Asia/Kolkata",
+        ayanamsa=p.ayanamsa,
+        house_system=p.house_system,
     )
 
 

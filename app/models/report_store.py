@@ -139,6 +139,10 @@ class ReportPerson(BaseModel):
     timezone: float = 5.5
     #: 10-digit mobile number, for the numerology report only.
     mobile: str | None = None
+    #: Seconds and chart settings chosen on the Kundli Matching screen; store orders use the defaults.
+    second: int = 0
+    ayanamsa: str = "lahiri"
+    house_system: str = "placidus"
 
 
 class ReportOrder(TimestampedDocument):

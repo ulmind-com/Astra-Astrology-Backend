@@ -114,6 +114,11 @@ _PLANET_I18N: dict[str, dict[str, str]] = {
 }
 
 
+# House ordinals in the form used before "house" ("in the eighth house").
+_ORD_BN = ("", "১ম", "২য়", "৩য়", "৪র্থ", "৫ম", "৬ষ্ঠ", "৭ম", "৮ম", "৯ম", "১০ম", "১১শ", "১২শ")
+_ORD_HI = ("", "पहले", "दूसरे", "तीसरे", "चौथे", "पांचवें", "छठे", "सातवें", "आठवें", "नौवें", "दसवें", "ग्यारहवें", "बारहवें")
+
+
 @dataclass
 class DoshaFactor:
     """One thing in the chart that contributes to the dosha."""
@@ -128,12 +133,12 @@ class DoshaFactor:
         p_name = _PLANET_I18N.get(self.planet, {}).get(lang, self.planet)
         if lang == "bn":
             where = "লগ্ন থেকে" if self.reference == "lagna" else "চন্দ্র থেকে"
-            verb = "তম ভাবে অবস্থান করছে" if self.basis == "occupies" else "তম ভাবে দৃষ্টি দিচ্ছে"
-            return f"{p_name} {where} {self.house}{verb}"
+            verb = " ভাবে অবস্থান করছে" if self.basis == "occupies" else " ভাবে দৃষ্টি দিচ্ছে"
+            return f"{p_name} {where} {_ORD_BN[self.house]}{verb}"
         if lang == "hi":
             where = "लग्न से" if self.reference == "lagna" else "चंद्र से"
-            verb = "वें भाव में स्थित है" if self.basis == "occupies" else "वें भाव पर दृष्टि डाल रहा है"
-            return f"{p_name} {where} {self.house}{verb}"
+            verb = " भाव में स्थित है" if self.basis == "occupies" else " भाव पर दृष्टि डाल रहा है"
+            return f"{p_name} {where} {_ORD_HI[self.house]}{verb}"
         where = "from the ascendant" if self.reference == "lagna" else "from the Moon"
         verb = "is placed in" if self.basis == "occupies" else "aspects"
         return f"{self.planet} {verb} house {self.house} {where}"
@@ -210,8 +215,8 @@ def _cancellations(
     if mars_sign in allowed:
         found.append({
             "en": f"Mars sits in house {mars_house_lagna} in a sign that is exempt there, so the affliction is not counted.",
-            "bn": f"মঙ্গল {mars_house_lagna}ম ভাবে শাস্ত্রীয় ছাড়প্রাপ্ত রাশিতে থাকায় দোষ গণ্য হচ্ছে না।",
-            "hi": f"मंगल {mars_house_lagna}वें भाव में दोष-मुक्त राशि में स्थित है, अतः दोष मान्य नहीं है।",
+            "bn": f"মঙ্গল {_ORD_BN[mars_house_lagna]} ভাবে শাস্ত্রীয় ছাড়প্রাপ্ত রাশিতে থাকায় দোষ গণ্য হচ্ছে না।",
+            "hi": f"मंगल {_ORD_HI[mars_house_lagna]} भाव में दोष-मुक्त राशि में स्थित है, अतः दोष मान्य नहीं है।",
         }.get(lang, f"Mars sits in house {mars_house_lagna} in a sign that is exempt there, so the affliction is not counted."))
 
     # Jupiter's aspect on Mars, or conjunction with it, is the classical relief.

@@ -45,6 +45,7 @@ from app.services.astrology.house_utils import sidereal_houses
 from app.services.astrology.doshas import assess_manglik, manglik_match
 from app.services.astrology.kp_calculator import _get_star_and_sub_lord
 from app.services.astrology.kundli_matching_synastry import _pl, build_couple_advanced_synastry
+from app.services.astrology.panchang import calculate_karana
 from app.services.astrology.timezone_resolver import resolve as resolve_timezone
 
 UTC = dt_timezone.utc
@@ -66,34 +67,36 @@ RASHIS = [
 ]
 
 # 27 Nakshatras Attributes (Yoni, Gana, Nadi, Rajjoo, Lord)
+# Rajju climbs from the feet to the head and back down in every nine stars:
+# Pada, Kati, Udara, Kantha, Shiro, Kantha, Udara, Kati, Pada.
 NAKSHATRAS = [
     {"name": "Ashwini", "lord": "Ketu", "lord_code": "Ke", "yoni": "Ashwa (Horse)", "yoni_id": 0, "gana": "Deva", "nadi": "Adi", "rajjoo": "Pada"},
     {"name": "Bharani", "lord": "Venus", "lord_code": "Ve", "yoni": "Gaja (Elephant)", "yoni_id": 1, "gana": "Manushya", "nadi": "Madhya", "rajjoo": "Kati"},
     {"name": "Krittika", "lord": "Sun", "lord_code": "Su", "yoni": "Mesha (Sheep)", "yoni_id": 2, "gana": "Rakshasa", "nadi": "Antya", "rajjoo": "Udara"},
     {"name": "Rohini", "lord": "Moon", "lord_code": "Mo", "yoni": "Sarpa (Serpent)", "yoni_id": 3, "gana": "Manushya", "nadi": "Antya", "rajjoo": "Kantha"},
     {"name": "Mrigashira", "lord": "Mars", "lord_code": "Ma", "yoni": "Sarpa (Serpent)", "yoni_id": 3, "gana": "Deva", "nadi": "Madhya", "rajjoo": "Shiro"},
-    {"name": "Ardra", "lord": "Rahu", "lord_code": "Ra", "yoni": "Shwana (Dog)", "yoni_id": 4, "gana": "Manushya", "nadi": "Adi", "rajjoo": "Shiro"},
+    {"name": "Ardra", "lord": "Rahu", "lord_code": "Ra", "yoni": "Shwana (Dog)", "yoni_id": 4, "gana": "Manushya", "nadi": "Adi", "rajjoo": "Kantha"},
     {"name": "Punarvasu", "lord": "Jupiter", "lord_code": "Ju", "yoni": "Marjara (Cat)", "yoni_id": 5, "gana": "Deva", "nadi": "Adi", "rajjoo": "Udara"},
-    {"name": "Pushya", "lord": "Saturn", "lord_code": "Sa", "yoni": "Mesha (Sheep)", "yoni_id": 2, "gana": "Deva", "nadi": "Madhya", "rajjoo": "Kantha"},
-    {"name": "Ashlesha", "lord": "Mercury", "lord_code": "Me", "yoni": "Marjara (Cat)", "yoni_id": 5, "gana": "Rakshasa", "nadi": "Antya", "rajjoo": "Kati"},
-    {"name": "Magha", "lord": "Ketu", "lord_code": "Ke", "yoni": "Mushaka (Rat)", "yoni_id": 6, "gana": "Rakshasa", "nadi": "Antya", "rajjoo": "Kati"},
-    {"name": "Purva Phalguni", "lord": "Venus", "lord_code": "Ve", "yoni": "Mushaka (Rat)", "yoni_id": 6, "gana": "Manushya", "nadi": "Madhya", "rajjoo": "Kantha"},
+    {"name": "Pushya", "lord": "Saturn", "lord_code": "Sa", "yoni": "Mesha (Sheep)", "yoni_id": 2, "gana": "Deva", "nadi": "Madhya", "rajjoo": "Kati"},
+    {"name": "Ashlesha", "lord": "Mercury", "lord_code": "Me", "yoni": "Marjara (Cat)", "yoni_id": 5, "gana": "Rakshasa", "nadi": "Antya", "rajjoo": "Pada"},
+    {"name": "Magha", "lord": "Ketu", "lord_code": "Ke", "yoni": "Mushaka (Rat)", "yoni_id": 6, "gana": "Rakshasa", "nadi": "Antya", "rajjoo": "Pada"},
+    {"name": "Purva Phalguni", "lord": "Venus", "lord_code": "Ve", "yoni": "Mushaka (Rat)", "yoni_id": 6, "gana": "Manushya", "nadi": "Madhya", "rajjoo": "Kati"},
     {"name": "Uttara Phalguni", "lord": "Sun", "lord_code": "Su", "yoni": "Gau (Cow)", "yoni_id": 7, "gana": "Manushya", "nadi": "Adi", "rajjoo": "Udara"},
     {"name": "Hasta", "lord": "Moon", "lord_code": "Mo", "yoni": "Mahisha (Buffalo)", "yoni_id": 8, "gana": "Deva", "nadi": "Adi", "rajjoo": "Kantha"},
     {"name": "Chitra", "lord": "Mars", "lord_code": "Ma", "yoni": "Vyaghra (Tiger)", "yoni_id": 9, "gana": "Rakshasa", "nadi": "Madhya", "rajjoo": "Shiro"},
-    {"name": "Swati", "lord": "Rahu", "lord_code": "Ra", "yoni": "Mahisha (Buffalo)", "yoni_id": 8, "gana": "Deva", "nadi": "Antya", "rajjoo": "Pada"},
+    {"name": "Swati", "lord": "Rahu", "lord_code": "Ra", "yoni": "Mahisha (Buffalo)", "yoni_id": 8, "gana": "Deva", "nadi": "Antya", "rajjoo": "Kantha"},
     {"name": "Vishakha", "lord": "Jupiter", "lord_code": "Ju", "yoni": "Vyaghra (Tiger)", "yoni_id": 9, "gana": "Rakshasa", "nadi": "Antya", "rajjoo": "Udara"},
-    {"name": "Anuradha", "lord": "Saturn", "lord_code": "Sa", "yoni": "Mriga (Deer)", "yoni_id": 10, "gana": "Deva", "nadi": "Madhya", "rajjoo": "Kantha"},
-    {"name": "Jyeshtha", "lord": "Mercury", "lord_code": "Me", "yoni": "Mriga (Deer)", "yoni_id": 10, "gana": "Rakshasa", "nadi": "Adi", "rajjoo": "Kati"},
-    {"name": "Mula", "lord": "Ketu", "lord_code": "Ke", "yoni": "Shwana (Dog)", "yoni_id": 4, "gana": "Rakshasa", "nadi": "Adi", "rajjoo": "Kati"},
-    {"name": "Purva Ashadha", "lord": "Venus", "lord_code": "Ve", "yoni": "Vanara (Monkey)", "yoni_id": 11, "gana": "Manushya", "nadi": "Madhya", "rajjoo": "Kantha"},
+    {"name": "Anuradha", "lord": "Saturn", "lord_code": "Sa", "yoni": "Mriga (Deer)", "yoni_id": 10, "gana": "Deva", "nadi": "Madhya", "rajjoo": "Kati"},
+    {"name": "Jyeshtha", "lord": "Mercury", "lord_code": "Me", "yoni": "Mriga (Deer)", "yoni_id": 10, "gana": "Rakshasa", "nadi": "Adi", "rajjoo": "Pada"},
+    {"name": "Mula", "lord": "Ketu", "lord_code": "Ke", "yoni": "Shwana (Dog)", "yoni_id": 4, "gana": "Rakshasa", "nadi": "Adi", "rajjoo": "Pada"},
+    {"name": "Purva Ashadha", "lord": "Venus", "lord_code": "Ve", "yoni": "Vanara (Monkey)", "yoni_id": 11, "gana": "Manushya", "nadi": "Madhya", "rajjoo": "Kati"},
     {"name": "Uttara Ashadha", "lord": "Sun", "lord_code": "Su", "yoni": "Nakula (Mongoose)", "yoni_id": 12, "gana": "Manushya", "nadi": "Antya", "rajjoo": "Udara"},
     {"name": "Shravana", "lord": "Moon", "lord_code": "Mo", "yoni": "Vanara (Monkey)", "yoni_id": 11, "gana": "Deva", "nadi": "Antya", "rajjoo": "Kantha"},
     {"name": "Dhanishta", "lord": "Mars", "lord_code": "Ma", "yoni": "Simha (Lion)", "yoni_id": 13, "gana": "Rakshasa", "nadi": "Madhya", "rajjoo": "Shiro"},
-    {"name": "Shatabhisha", "lord": "Rahu", "lord_code": "Ra", "yoni": "Ashwa (Horse)", "yoni_id": 0, "gana": "Rakshasa", "nadi": "Adi", "rajjoo": "Pada"},
+    {"name": "Shatabhisha", "lord": "Rahu", "lord_code": "Ra", "yoni": "Ashwa (Horse)", "yoni_id": 0, "gana": "Rakshasa", "nadi": "Adi", "rajjoo": "Kantha"},
     {"name": "Purva Bhadrapada", "lord": "Jupiter", "lord_code": "Ju", "yoni": "Simha (Lion)", "yoni_id": 13, "gana": "Manushya", "nadi": "Adi", "rajjoo": "Udara"},
-    {"name": "Uttara Bhadrapada", "lord": "Saturn", "lord_code": "Sa", "yoni": "Gau (Cow)", "yoni_id": 7, "gana": "Manushya", "nadi": "Madhya", "rajjoo": "Kantha"},
-    {"name": "Revati", "lord": "Mercury", "lord_code": "Me", "yoni": "Gaja (Elephant)", "yoni_id": 1, "gana": "Deva", "nadi": "Antya", "rajjoo": "Kati"},
+    {"name": "Uttara Bhadrapada", "lord": "Saturn", "lord_code": "Sa", "yoni": "Gau (Cow)", "yoni_id": 7, "gana": "Manushya", "nadi": "Madhya", "rajjoo": "Kati"},
+    {"name": "Revati", "lord": "Mercury", "lord_code": "Me", "yoni": "Gaja (Elephant)", "yoni_id": 1, "gana": "Deva", "nadi": "Antya", "rajjoo": "Pada"},
 ]
 
 # Graha Maitri (Friendship Matrix)
@@ -190,19 +193,14 @@ YOGAS = [
     "Brahma", "Indra", "Vaidhriti",
 ]
 
-# 11 Karanas
-KARANAS = [
-    "Bava", "Balava", "Kaulava", "Taitila", "Gara", "Vanija", "Vishti",
-    "Shakuni", "Chatushpada", "Naga", "Kintughna",
-]
 
 # Rajju classification & anatomical associations
 RAJJU_ANATOMY = {
-    "Shiro": {"part": "Head", "impact": "Longevity of husband", "bn": "শিরো রজ্জু (মস্তক: স্বামীর আয়ু ও সুস্থতা)"},
-    "Kantha": {"part": "Neck", "impact": "Longevity of wife", "bn": "কণ্ঠ রজ্জু (কণ্ঠ: স্ত্রীর সৌভাগ্য ও স্বাস্থ্য)"},
-    "Udara": {"part": "Stomach", "impact": "Progeny & children's vitality", "bn": "উদর রজ্জু (উদর: সন্তান ও বংশবৃদ্ধি)"},
-    "Kati": {"part": "Waist", "impact": "Financial stability", "bn": "কটি রজ্জু (কোমর: অর্থ ও স্থিতি)"},
-    "Pada": {"part": "Feet", "impact": "Domestic instability & wandering", "bn": "পাদ রজ্জু (পদতল: অহেতুক বিচরণ)"},
+    "Shiro": {"part": "Head", "impact": "Longevity of husband", "bn": "শিরো রজ্জু (মস্তক: স্বামীর আয়ু ও সুস্থতা)", "hi": "शिरो रज्जु (मस्तक: पति की आयु व स्वास्थ्य)", "name_bn": "শিরো", "name_hi": "शिरो"},
+    "Kantha": {"part": "Neck", "impact": "Longevity of wife", "bn": "কণ্ঠ রজ্জু (কণ্ঠ: স্ত্রীর সৌভাগ্য ও স্বাস্থ্য)", "hi": "कंठ रज्जु (कंठ: पत्नी का सौभाग्य व स्वास्थ्य)", "name_bn": "কণ্ঠ", "name_hi": "कंठ"},
+    "Udara": {"part": "Stomach", "impact": "Progeny & children's vitality", "bn": "উদর রজ্জু (উদর: সন্তান ও বংশবৃদ্ধি)", "hi": "उदर रज्जु (उदर: संतान व वंशवृद्धि)", "name_bn": "উদর", "name_hi": "उदर"},
+    "Kati": {"part": "Waist", "impact": "Financial stability", "bn": "কটি রজ্জু (কোমর: অর্থ ও স্থিতি)", "hi": "कटि रज्जु (कमर: धन व स्थिरता)", "name_bn": "কটি", "name_hi": "कटि"},
+    "Pada": {"part": "Feet", "impact": "Domestic instability & wandering", "bn": "পাদ রজ্জু (পদতল: অহেতুক বিচরণ)", "hi": "पाद रज्जु (पैर: अनावश्यक भटकाव)", "name_bn": "পাদ", "name_hi": "पाद"},
 }
 
 # Vimshottari Dasha spans in years
@@ -313,6 +311,10 @@ def _format_full_degree(lon: float) -> str:
         m = 0
         d += 1
     return f"{d}° {m} ' {s}\""
+
+
+def _tri(lang: str, en: str, bn: str, hi: str) -> str:
+    return {"bn": bn, "hi": hi}.get(lang, en)
 
 
 def _effective_vashya(sign_idx: int, deg_in_sign: float, default_vashya: str) -> str:
@@ -480,7 +482,7 @@ def _calculate_person_chart(p: KundliMatchingPersonInput, lang: str = "en") -> d
     yoga_diff = (m_lon + sun_lon) % 360.0
     yoga_name = YOGAS[int(yoga_diff / nak_span) % 27]
 
-    karana_name = KARANAS[int((diff_tithi / 6.0) % 11)]
+    karana_name = calculate_karana(sun_lon, m_lon)["name_en"].replace("Kimstughna", "Kintughna")
 
     # Yunja
     if nak_idx <= 8:
@@ -1134,7 +1136,7 @@ def _calculate_dashakoot(boy_data: dict[str, Any], girl_data: dict[str, Any], la
             out_of=5.0,
             received=rasyadhipati_sc,
             description="Reflects intellectual alignment, respect and natural friendship.",
-            status="Favorable" if rasyadhipati_sc >= 4.0 else "Unfavorable",
+            status="Favorable" if rasyadhipati_sc >= 4.0 else ("Neutral" if rasyadhipati_sc >= 3.0 else "Unfavorable"),
         )
     )
 
@@ -1244,7 +1246,7 @@ def _calculate_dashakoot(boy_data: dict[str, Any], girl_data: dict[str, Any], la
                 "রাশি-স্বামীর মৈত্রী ও যৌথ জীবনের বন্ধন বিচার করে।",
                 "राशि स्वामी की मित्रता व वैवाहिक स्थायित्व दर्शाता है।",
             ),
-            "Rajjoo": (
+            "Rajju": (
                 "দাম্পত্যের দীর্ঘস্থায়িত্ব ও শারীরিক সুরক্ষা বিচারের প্রধান পরুথাম।",
                 "दांपत्य दीर्घायु और पारिवारिक सुरक्षा का प्रमुख पोरुथम है।",
             ),
@@ -1276,13 +1278,13 @@ def _calculate_dashakoot(boy_data: dict[str, Any], girl_data: dict[str, Any], la
 
     if lang == "bn":
         verdict = (
-            "দক্ষিণ ভারতীয় দশকূট মিলন অত্যন্ত শুভ ও অনুকূল।"
+            "দক্ষিণ ভারতীয় দশকূট মিলন অনুকূল।"
             if is_favorable
             else "দক্ষিণ ভারতীয় দশকূট স্কোর মধ্যম। মূল পরুথামগুলোর জন্য বৈদিক শান্তি উপায় বাঞ্ছনীয়।"
         )
     elif lang == "hi":
         verdict = (
-            "दक्षिण भारतीय दशकूट मिलान अत्यंत शुभ एवं अनुकूल है।"
+            "दक्षिण भारतीय दशकूट मिलान अनुकूल है।"
             if is_favorable
             else "दक्षिण भारतीय दशकूट प्राप्तांक मध्यम है। मुख्य पोरुथम हेतु वैदिक शांति उपाय अनुशंसित हैं।"
         )
@@ -1393,9 +1395,9 @@ def _evaluate_dosha_cancellations(
         elif PLANET_FRIENDSHIP.get(b_lord, {}).get(g_lord, 0) == 5 and PLANET_FRIENDSHIP.get(g_lord, {}).get(b_lord, 0) == 5:
             bhakoot_cancelled = True
             bhakoot_reason = (
-                f"উভয়ের রাশিনাথ {b_lord} ও {g_lord} পরস্পরের মিত্র হওয়ায় ভকূট দোষ প্রশমিত হয়েছে।"
+                f"উভয়ের রাশিনাথ {_pl(b_lord, 'bn')} ও {_pl(g_lord, 'bn')} পরস্পরের মিত্র হওয়ায় ভকূট দোষ প্রশমিত হয়েছে।"
                 if lang == "bn"
-                else f"दोनों के राशि स्वामी {b_lord} एवं {g_lord} परस्पर प्राकृतिक मित्र होने के कारण भकूट दोष शांत हो गया है।"
+                else f"दोनों के राशि स्वामी {_pl(b_lord, 'hi')} एवं {_pl(g_lord, 'hi')} परस्पर प्राकृतिक मित्र होने के कारण भकूट दोष शांत हो गया है।"
                 if lang == "hi"
                 else f"Bhakoot Dosha is neutralized because sign lords {b_lord} and {g_lord} are natural friends."
             )
@@ -1528,9 +1530,9 @@ def _evaluate_dosha_cancellations(
     )
 
     rajju_canc_reason = (
-        ("উভয়ের রজ্জু ভিন্ন হওয়ায় কোনো রজ্জু দোষ নেই; দীর্ঘায়ু নিশ্চিত।" if not has_rajju_dosha else ("রাশিপতির পরম মৈত্রী, শুভ ভকূট ও নাড়ী অনুকূল থাকায় রজ্জু দোষ ভঙ্গ হয়েছে।" if rajju_cancelled else f"উভয়েই {b_rajjoo} রজ্জুভুক্ত, যা দাম্পত্যের অঙ্গ সামঞ্জস্যকে প্রভাবিত করে।"))
+        ("উভয়ের রজ্জু ভিন্ন হওয়ায় কোনো রজ্জু দোষ নেই; দীর্ঘায়ু নিশ্চিত।" if not has_rajju_dosha else ("রাশিপতির পরম মৈত্রী, শুভ ভকূট ও নাড়ী অনুকূল থাকায় রজ্জু দোষ ভঙ্গ হয়েছে।" if rajju_cancelled else f"উভয়েই {rajju_info.get('name_bn', b_rajjoo)} রজ্জুভুক্ত, যা দাম্পত্যের অঙ্গ সামঞ্জস্যকে প্রভাবিত করে।"))
         if lang == "bn"
-        else ("दोनों की रज्जू भिन्न होने से रज्जू दोष अनुपस्थित है; दांपत्य दीर्घायु सुरक्षित है।" if not has_rajju_dosha else ("राशि स्वामी की पूर्ण मैत्री, शुभ भकूट व नाड़ी के कारण रज्जू दोष भंग हो गया है।" if rajju_cancelled else f"दोनों {b_rajjoo} रज्जू से संबंधित हैं जो दांपत्य जीवन के अंग संतुलन को प्रभावित करती है।"))
+        else ("दोनों की रज्जू भिन्न होने से रज्जू दोष अनुपस्थित है; दांपत्य दीर्घायु सुरक्षित है।" if not has_rajju_dosha else ("राशि स्वामी की पूर्ण मैत्री, शुभ भकूट व नाड़ी के कारण रज्जू दोष भंग हो गया है।" if rajju_cancelled else f"दोनों {rajju_info.get('name_hi', b_rajjoo)} रज्जू से संबंधित हैं जो दांपत्य जीवन के अंग संतुलन को प्रभावित करती है।"))
         if lang == "hi"
         else ("Both partners belong to different Rajjus, ensuring long marital longevity." if not has_rajju_dosha else (f"Rajju Dosha ({b_rajjoo}) is classically cancelled by mutual sign-lord friendship (Maitri) and auspicious Bhakoot/Nadi alignment." if rajju_cancelled else f"Both belong to {b_rajjoo} Rajju affecting {rajju_info['part']}."))
     )
@@ -1957,60 +1959,69 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
 
     is_compatible = (total_score >= 18.0) and manglik_match_bool and (not rajju_active) and (not nadi_active)
 
-    if rajju_active or nadi_active or not manglik_match_bool or total_score < 18.0:
-        compatibility_grade = (
-            "সতর্কতা (নির্দিষ্ট প্রতিকার আবশ্যক)" if payload.language == "bn"
-            else "सतर्कता (विशेष उपाय आवश्यक)" if payload.language == "hi"
-            else "Caution (Specific Remedies Required)"
+    # Points that never block a match but should be named: the verdict, the grade and the
+    # remedies all read this one list, so they cannot disagree.
+    care_points: list[str] = [
+        _tri(payload.language, *names)
+        for active, names in (
+            (bhakoot_active, ("Bhakoot Dosha", "ভকূট দোষ", "भकूट दोष")),
+            (gana_active, ("Gana Dosha", "গণ দোষ", "गण दोष")),
+            (rajju_active is False and vedha_dosha, ("Vedha Dosha", "বেধ দোষ", "वेध दोष")),
+            (not papa_balanced_pre, ("uneven Papasamya", "অসম পাপসাম্য", "असमान पापसाम्य")),
         )
-    elif total_score >= 28.0 and (not vedha_dosha) and papa_balanced_pre and (not bhakoot_active):
-        compatibility_grade = (
-            "উত্তম ও শ্রেষ্ঠ যোটক (Excellent)" if payload.language == "bn"
-            else "उत्तम एवं श्रेष्ठ मिलान (Excellent)" if payload.language == "hi"
-            else "Excellent"
+        if active
+    ]
+    blockers: list[str] = [
+        _tri(payload.language, *names)
+        for active, names in (
+            (rajju_active, ("Uncancelled Rajju Dosha", "অখণ্ডিত রজ্জু দোষ", "अखंडित रज्जु दोष")),
+            (nadi_active, ("Uncancelled Nadi Dosha", "অখণ্ডিত নাড়ী দোষ", "अखंडित नाड़ी दोष")),
+            (not manglik_match_bool, ("Manglik Mismatch", "মাঙ্গলিক অমিল", "मांगलिक असमानता")),
+            (total_score < 18.0, ("Ashtakoot below 18", "১৮-র কম গুণ", "18 से कम गुण")),
         )
-    elif total_score >= 24.0 and (not vedha_dosha) and papa_balanced_pre:
-        compatibility_grade = (
-            "অত্যন্ত শুভ (Good)" if payload.language == "bn"
-            else "अत्यंत शुभ (Good)" if payload.language == "hi"
-            else "Good"
-        )
-    else:
-        compatibility_grade = (
-            "নির্দিষ্ট প্রতিকার সহ এগোনো শুভ (Proceed with Remedies)" if payload.language == "bn"
-            else "विशिष्ट उपायों के साथ शुभ (Proceed with Remedies)" if payload.language == "hi"
-            else "Proceed with Specific Remedies"
-        )
+        if active
+    ]
 
-    active_blockers_en: list[str] = []
-    if rajju_active:
-        active_blockers_en.append("Uncancelled Rajju Dosha")
-    if nadi_active:
-        active_blockers_en.append("Uncancelled Nadi Dosha")
-    if not manglik_match_bool:
-        active_blockers_en.append("Manglik Mismatch")
-    if total_score < 18.0:
-        active_blockers_en.append("Ashtakoot below 18")
-
-    if payload.language == "bn":
-        verdict_summary = (
-            "যোটক বিচারে সমস্ত বৈদিক উপাদান শুভ ও অনুকূল। বর ও কনে পারস্পরিক সম্প্রীতি ও দীর্ঘস্থায়ী দাম্পত্য সুখের সাথে বিবাহ বন্ধনে আবদ্ধ হতে পারেন।"
-            if is_compatible
-            else "যোটক বিচারে মহারজ্জু/নাড়ী/মাঙ্গলিক দোষ বা গুণ-স্বল্পতা বিদ্যমান। বিবাহ চূড়ান্ত করার পূর্বে শাস্ত্রীয় শান্তি ও অভিজ্ঞ জ্যোতিষীর পরামর্শ নেওয়া আবশ্যক।"
-        )
-    elif payload.language == "hi":
-        verdict_summary = (
-            "कुंडली मिलान के सभी वैदिक घटक शुभ एवं अनुकूल हैं। वर-वधू आपसी सामंजस्य, सौहार्द तथा दीर्घकालिक दांपत्य सुख के साथ विवाह बंधन में बंध सकते हैं।"
-            if is_compatible
-            else "कुंडली मिलान में रज्जू/नाड़ी/मांगलिक दोष अथवा गुण न्यूनता विद्यमान है। विवाह संस्कार से पूर्व शास्त्रीय शांति उपाय एवं विद्वान ज्योतिषी का परामर्श आवश्यक है।"
-        )
+    if blockers:
+        grade = ("Caution (Specific Remedies Required)", "সতর্কতা (নির্দিষ্ট প্রতিকার আবশ্যক)", "सतर्कता (विशेष उपाय आवश्यक)")
+    elif care_points:
+        grade = ("Proceed with Specific Remedies", "নির্দিষ্ট প্রতিকার সহ এগোনো শুভ", "विशिष्ट उपायों के साथ शुभ")
+    elif total_score >= 28.0:
+        grade = ("Excellent", "উত্তম ও শ্রেষ্ঠ যোটক", "उत्तम एवं श्रेष्ठ मिलान")
+    elif total_score >= 24.0:
+        grade = ("Good", "অত্যন্ত শুভ", "अत्यंत शुभ")
     else:
-        verdict_summary = (
+        grade = ("Acceptable", "গ্রহণযোগ্য মিল", "स्वीकार्य मिलान")
+    compatibility_grade = _tri(payload.language, *grade)
+
+    guna_text = f"{total_score:g}"
+    joined = ", ".join(blockers or care_points)
+    if blockers:
+        verdict = (
+            f"Caution advised due to: {joined}. Perform prescribed Vedic remedies and consult a qualified astrologer before finalizing.",
+            f"সতর্কতার কারণ: {joined}। বিবাহ চূড়ান্ত করার পূর্বে শাস্ত্রীয় শান্তি ও অভিজ্ঞ জ্যোতিষীর পরামর্শ নেওয়া আবশ্যক।",
+            f"सतर्कता का कारण: {joined}। विवाह से पूर्व शास्त्रीय शांति उपाय एवं विद्वान ज्योतिषी का परामर्श आवश्यक है।",
+        )
+    elif care_points:
+        verdict = (
+            f"The match can go ahead: {guna_text} of 36 gunas and no blocking dosha. Take care of: {joined}. The remedies given here are for this.",
+            f"এই মিলনে এগোনো যায়: ৩৬-এর মধ্যে {guna_text} গুণ মিলেছে, কোনো বাধাদায়ক দোষ নেই। যেদিকে যত্ন দরকার: {joined}। দেওয়া প্রতিকারগুলি এরই জন্য।",
+            f"यह मिलान आगे बढ़ सकता है: 36 में से {guna_text} गुण मिले हैं और कोई बाधक दोष नहीं है। ध्यान देने योग्य: {joined}। दिए गए उपाय इसी के लिए हैं।",
+        )
+    elif total_score >= 24.0:
+        verdict = (
             "All factors are conducive for the match. The couple can go ahead with this alliance "
-            "with mutual harmony and long-term domestic fulfillment."
-            if is_compatible
-            else f"Caution advised due to: {', '.join(active_blockers_en)}. Perform prescribed Vedic remedies and consult a qualified astrologer before finalizing."
+            "with mutual harmony and long-term domestic fulfillment.",
+            "যোটক বিচারে সমস্ত বৈদিক উপাদান শুভ ও অনুকূল। বর ও কনে পারস্পরিক সম্প্রীতি ও দীর্ঘস্থায়ী দাম্পত্য সুখের সাথে বিবাহ বন্ধনে আবদ্ধ হতে পারেন।",
+            "कुंडली मिलान के सभी वैदिक घटक शुभ एवं अनुकूल हैं। वर-वधू आपसी सामंजस्य, सौहार्द तथा दीर्घकालिक दांपत्य सुख के साथ विवाह बंधन में बंध सकते हैं।",
         )
+    else:
+        verdict = (
+            f"An acceptable match: {guna_text} of 36 gunas (18 are needed) and no active dosha stands in the way.",
+            f"গ্রহণযোগ্য মিলন: ৩৬-এর মধ্যে {guna_text} গুণ মিলেছে (১৮ হলেই চলে), কোনো সক্রিয় দোষ বাধা দিচ্ছে না।",
+            f"स्वीकार्य मिलान: 36 में से {guna_text} गुण मिले हैं (18 पर्याप्त हैं) और कोई सक्रिय दोष बाधक नहीं है।",
+        )
+    verdict_summary = _tri(payload.language, *verdict)
 
     doshas = KundliMatchingDoshas(
         ashtakoot_score=total_score,
@@ -2095,15 +2106,15 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
     b_traits = _get_rashi_traits(boy_data["rashi_idx"] + 1, payload.language)
     g_traits = _get_rashi_traits(girl_data["rashi_idx"] + 1, payload.language)
 
-    if payload.language == "bn":
-        comp_summary = f"এই সম্পর্ক {boy_data['rashi_info']['name_bn']}-র নির্ভীক স্বভাবের সাথে {girl_data['rashi_info']['name_bn']}-র কমনীয়তার ভারসাম্য রক্ষা করে একটি সুন্দর দাম্পত্যের বিকাশ ঘটায়।"
-    elif payload.language == "hi":
-        comp_summary = f"यह संबंध {boy_data['rashi_info'].get('name_hi', boy_data['rashi_info']['name_en'])} के साहसी स्वभाव एवं {girl_data['rashi_info'].get('name_hi', girl_data['rashi_info']['name_en'])} की सौम्यता का संतुलन स्थापित कर एक सुदृढ़ साझेदारी बनाता है।"
-    else:
-        comp_summary = (
-            f"The alliance balances {boy_data['rashi_info']['name_en']}'s {b_traits['pos'][0].lower()} nature with "
-            f"{girl_data['rashi_info']['name_en']}'s {g_traits['pos'][0].lower()} grace, creating a resilient partnership."
-        )
+    b_sign, g_sign = boy_data["rashi_info"], girl_data["rashi_info"]
+    b_trait, g_trait = b_traits["pos"][0], g_traits["pos"][0]
+    comp_summary = _tri(
+        payload.language,
+        f"The groom's {b_sign['name_en']} Moon is {b_trait.lower()} and the bride's {g_sign['name_en']} Moon is {g_trait.lower()}; "
+        "each can lean on the other's strength.",
+        f"বরের চন্দ্র {b_sign['name_bn']} রাশিতে, মূল গুণ: {b_trait}। কনের চন্দ্র {g_sign['name_bn']} রাশিতে, মূল গুণ: {g_trait}। একজনের শক্তি অন্যজনের ভরসা হতে পারে।",
+        f"वर का चंद्र {b_sign['name_hi']} राशि में है, मुख्य गुण: {b_trait}। वधू का चंद्र {g_sign['name_hi']} राशि में है, मुख्य गुण: {g_trait}। एक की शक्ति दूसरे का सहारा बन सकती है।",
+    )
 
     personality = PersonalityTraitReport(
         groom_positive_traits=b_traits["pos"],
@@ -2147,6 +2158,20 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
             if is_compatible
             else "While there are areas of mutual goodwill, careful remedial precautions (particularly concerning dosha balance) "
             "are recommended before formalizing this partnership."
+        )
+    if is_compatible and not care_points and total_score < 24.0:
+        classical_recommendation = _tri(
+            payload.language,
+            "The two charts support this alliance and no dosha stands in the way. The gunas are middling, so patience and open talk matter more here than rituals.",
+            "দুটি কুণ্ডলীই এই সম্পর্ককে সমর্থন করে, কোনো দোষ বাধা দিচ্ছে না। গুণ-সংখ্যা মাঝারি, তাই এখানে আচারের চেয়ে ধৈর্য ও খোলা মনে কথা বলা বেশি জরুরি।",
+            "दोनों कुंडलियां इस संबंध का साथ देती हैं और कोई दोष बाधक नहीं है। गुण संख्या मध्यम है, इसलिए यहां विधि से अधिक धैर्य और खुला संवाद ज़रूरी है।",
+        )
+    if is_compatible and care_points:
+        classical_recommendation = _tri(
+            payload.language,
+            f"The two charts support each other well enough to go ahead. First observe the remedies for {joined}, ideally before the wedding, and settle the date with an astrologer.",
+            f"দুটি কুণ্ডলী পরস্পরকে যথেষ্ট সহায়তা করে, তাই এগোনো যায়। আগে {joined}-এর প্রতিকার পালন করুন, সম্ভব হলে বিবাহের পূর্বেই, আর তারিখ জ্যোতিষীর সঙ্গে ঠিক করুন।",
+            f"दोनों कुंडलियां एक-दूसरे का पर्याप्त साथ देती हैं, इसलिए आगे बढ़ा जा सकता है। पहले {joined} के उपाय करें, संभव हो तो विवाह से पूर्व, और तिथि ज्योतिषी के साथ तय करें।",
         )
 
     forecast = _calculate_marriage_life_forecast(
@@ -2199,6 +2224,47 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
         classical_recommendation=classical_recommendation,
         advanced_synastry=advanced_synastry,
     )
+
+
+_GURU_BALA_HOUSES = frozenset({2, 5, 7, 9, 11})
+
+
+def _jupiter_sign(moment: datetime) -> int:
+    """Sidereal (Lahiri) sign index of transiting Jupiter."""
+    if HAS_SWISSEPH and swe is not None:
+        swe.set_sid_mode(swe.SIDM_LAHIRI)
+        pos, _ = swe.calc_ut(
+            swe.julday(moment.year, moment.month, moment.day, 12.0), swe.JUPITER, swe.FLG_SIDEREAL
+        )
+        return int((pos[0] % 360.0) / 30.0) % 12
+    days = (moment - datetime(2000, 1, 1, 12, 0, tzinfo=UTC)).total_seconds() / 86400.0
+    return int(((34.351 + 0.0830853 * days) % 360.0) / 30.0) % 12
+
+
+def _guru_bala_years(
+    boy_rashi: int, girl_rashi: int, now: datetime, *, span: int = 5, min_months: int = 3
+) -> tuple[list[int], list[int]]:
+    """(years to show, years good for both), counting only months that are still ahead."""
+    joint: list[int] = []
+    single: list[int] = []
+    for year in range(now.year, now.year + span + 1):
+        both = either = 0
+        for month in range(1, 13):
+            mid = datetime(year, month, 15, 12, 0, tzinfo=UTC)
+            if mid < now:
+                continue
+            sign = _jupiter_sign(mid)
+            b_good = ((sign - boy_rashi) % 12) + 1 in _GURU_BALA_HOUSES
+            g_good = ((sign - girl_rashi) % 12) + 1 in _GURU_BALA_HOUSES
+            both += b_good and g_good
+            either += b_good or g_good
+        if both >= min_months:
+            joint.append(year)
+        elif either >= min_months:
+            single.append(year)
+    if joint:
+        return joint[:3], joint
+    return single[:3], []
 
 
 def _calculate_marriage_life_forecast(
@@ -2264,55 +2330,33 @@ def _calculate_marriage_life_forecast(
             "en": "26 – 30 years (Mature wisdom and unshakable partnership)",
         }
 
-    # Auspicious Marriage Years (Jupiter Transit Gochar)
-    current_year = datetime.now(UTC).year
-    test_years = [current_year, current_year + 1, current_year + 2, current_year + 3, current_year + 4]
-    auspicious_years: list[int] = []
-
-    b_rashi_idx = boy_data.get("rashi_idx", 0)
-    g_rashi_idx = girl_data.get("rashi_idx", 0)
-
-    for y in test_years:
-        if HAS_SWISSEPH and swe is not None:
-            try:
-                swe.set_sid_mode(swe.SIDM_LAHIRI)
-                tjd_y = swe.julday(y, 7, 1, 12.0)
-                res_jup, _ = swe.calc_ut(tjd_y, swe.JUPITER, swe.FLG_SIDEREAL)
-                jup_lon = res_jup[0] % 360.0
-            except Exception:
-                days_from_j2000 = (datetime(y, 7, 1, 12, 0, tzinfo=UTC) - datetime(2000, 1, 1, 12, 0, tzinfo=UTC)).total_seconds() / 86400.0
-                jup_lon = (34.351 + 0.0830853 * days_from_j2000) % 360.0
-            finally:
-                swe.set_sid_mode(swe.SIDM_LAHIRI)
-        else:
-            days_from_j2000 = (datetime(y, 7, 1, 12, 0, tzinfo=UTC) - datetime(2000, 1, 1, 12, 0, tzinfo=UTC)).total_seconds() / 86400.0
-            jup_lon = (34.351 + 0.0830853 * days_from_j2000) % 360.0
-
-        jup_sign = int(jup_lon / 30.0) % 12
-        b_h = ((jup_sign - b_rashi_idx) % 12) + 1
-        g_h = ((jup_sign - g_rashi_idx) % 12) + 1
-
-        b_good = b_h in (1, 2, 5, 7, 9, 11)
-        g_good = g_h in (1, 2, 5, 7, 9, 11)
-
-        if b_good and g_good:
-            auspicious_years.append(y)
-        elif b_good or g_good:
-            if len(auspicious_years) < 3:
-                auspicious_years.append(y)
-
-    if not auspicious_years:
-        auspicious_years = [current_year, current_year + 1]
-
-    yrs_str_bn = " ও ".join(str(yr) for yr in auspicious_years[:2])
-    yrs_str_hi = " और ".join(str(yr) for yr in auspicious_years[:2])
-    yrs_str_en = " and ".join(str(yr) for yr in auspicious_years[:2])
-
-    years_text = {
-        "bn": f"বৃহস্পতির গোচর (গুরু বল) অনুযায়ী {yrs_str_bn} সাল বিবাহ অনুষ্ঠানের জন্য অত্যন্ত অনুকূল। এই সময় বিবাহের শুভ প্রভাব উভয়ের ভাগ্যোন্নতিকে ত্বরান্বিত করবে।",
-        "hi": f"गुरु गोचर (गुरु बल) के अनुसार वर्ष {yrs_str_hi} विवाह संस्कार हेतु सर्वाधिक शुभ हैं।",
-        "en": f"According to Jupiter's transit (Guru Bala), years {yrs_str_en} provide the most auspicious planetary alignment for solemnizing marriage.",
-    }
+    # Marriage years by Jupiter's transit (Guru Bala: 2, 5, 7, 9, 11 from the Moon). Jupiter
+    # changes sign inside a year, so every remaining month is checked, not one day of it.
+    auspicious_years, joint_years = _guru_bala_years(
+        boy_data.get("rashi_idx", 0), girl_data.get("rashi_idx", 0), datetime.now(UTC)
+    )
+    named = joint_years[:2] or auspicious_years[:2]
+    yrs_en, yrs_bn, yrs_hi = (sep.join(str(y) for y in named) for sep in (" and ", " ও ", " और "))
+    if not named:
+        years_text = {
+            "bn": "আগামী পাঁচ বছরে দুজনের কারও রাশিতেই দীর্ঘ গুরু বল নেই; জ্যোতিষীর সঙ্গে দশা দেখে তারিখ ঠিক করুন।",
+            "hi": "अगले पांच वर्षों में दोनों में से किसी की राशि को लंबा गुरु बल नहीं है; दशा देखकर ज्योतिषी के साथ तिथि तय करें।",
+            "en": "Neither Moon sign has a long spell of Guru Bala in the next five years; settle the date from the dashas with an astrologer.",
+        }
+    elif joint_years:
+        years_text = {
+            "bn": f"বৃহস্পতির গোচর (গুরু বল) অনুযায়ী {yrs_bn} সালে দুজনের রাশিই একসঙ্গে বৃহস্পতির বল পায়; বিবাহের জন্য এই সময় সবচেয়ে অনুকূল।",
+            "hi": f"गुरु गोचर (गुरु बल) के अनुसार {yrs_hi} में दोनों की राशियों को एक साथ गुरु का बल मिलता है; विवाह के लिए यह समय सबसे अनुकूल है।",
+            "en": f"By Jupiter's transit (Guru Bala), {yrs_en} support both Moon signs together, the most favourable time for the wedding."
+            if len(named) > 1
+            else f"By Jupiter's transit (Guru Bala), {yrs_en} supports both Moon signs together, the most favourable time for the wedding.",
+        }
+    else:
+        years_text = {
+            "bn": f"{yrs_bn} সালে দুজনের একজনের রাশি বৃহস্পতির বল (গুরু বল) পায়। একসঙ্গে দুজনের বল আগামী পাঁচ বছরে নেই, তাই তারিখ জ্যোতিষীর সঙ্গে ঠিক করুন।",
+            "hi": f"{yrs_hi} में दोनों में से एक की राशि को गुरु बल मिलता है। अगले पांच वर्षों में दोनों को एक साथ बल नहीं है, इसलिए तिथि ज्योतिषी के साथ तय करें।",
+            "en": f"In {yrs_en} Jupiter (Guru Bala) supports one of the two Moon signs. There is no spell for both together in the next five years, so settle the date with an astrologer.",
+        }
 
     # Marital Harmony
     koota_map = {k.attribute: k.received for k in kootas}
@@ -2405,7 +2449,7 @@ def _calculate_marriage_life_forecast(
         }
 
     # Financial Prosperity (honors classical Bhakoot Bhanga)
-    bhakoot_rec = koota_map.get("Bhakoot", 7.0)
+    bhakoot_rec = koota_map.get("Bhakut", 7.0)
     if not bhakoot_active:
         fin_sc = 92 if bhakoot_rec >= 7.0 else 86
         f_verdict = (
@@ -2524,7 +2568,7 @@ def _calculate_marriage_life_forecast(
     return MarriageLifeForecast(
         ideal_marriage_age_groom=b_age.get(lang, b_age["en"]),
         ideal_marriage_age_bride=g_age.get(lang, g_age["en"]),
-        auspicious_marriage_years=auspicious_years[:3],
+        auspicious_marriage_years=auspicious_years,
         auspicious_marriage_years_text=years_text.get(lang, years_text["en"]),
         marital_harmony_score=harmony_sc,
         marital_harmony_verdict=h_verdict.get(lang, h_verdict["en"]),

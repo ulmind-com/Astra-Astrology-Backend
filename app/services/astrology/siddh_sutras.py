@@ -1207,7 +1207,7 @@ def evaluate_kundli_siddh_sutras(
     # --- 7. Universal & Chart-Triggered Astro-Vastu Correlates ---
     add_vastu(
         "vastu_ne_jupiter",
-        ("North-East (Ishan Kon) = Jupiter & Health Purity", "ঈশান কোণ (North-East) = বৃহস্পতি ও স্বাস্থ্যের শুদ্ধতা", "ईशान कोण (North-East) = गुरु और स्वास्थ्य शुद्धता"),
+        ("North-East (Ishan Kon) = Jupiter & Health Purity", "ঈশান কোণ = বৃহস্পতি ও স্বাস্থ্যের শুদ্ধতা", "ईशान कोण = गुरु और स्वास्थ्य शुद्धता"),
         (
             "Keep clean drinking water/purifier in the North-East to support Jupiter & wealth flow; never store medicines, heavy stairs (#523), or shoes in the North-East.",
             "ঈশান কোণে পরিষ্কার পানীয় জল/পিউরিফায়ার রাখলে বৃহস্পতি ও ধনপ্রবাহ বাড়ে; ঈশান কোণে ওষুধ বা ভারী সিঁড়ি রাখবেন না।",
