@@ -2027,6 +2027,7 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
         ashtakoot_score=total_score,
         ashtakoot_total=36.0,
         rajjoo_dosha=rajjoo_dosha,
+        rajjoo_cancelled=rajjoo_dosha and not rajju_active,
         rajjoo_text=rajjoo_text,
         vedha_dosha=vedha_dosha,
         vedha_text=vedha_text,

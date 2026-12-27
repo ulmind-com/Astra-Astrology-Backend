@@ -278,6 +278,26 @@ def test_rajju_bhanga_neutralizes_rajju_and_graduated_verdict() -> None:
     assert flags["rajju_cancelled"] is True
 
 
+def test_a_cancelled_rajju_is_marked_so_even_in_the_free_preview() -> None:
+    from app.services.preview_gate import redact_matching_preview
+
+    kolkata = {
+        "place": "Kolkata", "latitude": 22.5726, "longitude": 88.3639,
+        "timezone": 5.5, "timezone_name": "Asia/Kolkata",
+    }
+    # Uttara Bhadrapada and Anuradha share the Kati Rajju; their sign lords Jupiter and Mars are friends.
+    full = calculate_kundli_matching(
+        KundliMatchingRequest(
+            groom={**kolkata, "name": "A", "day": 14, "month": 11, "year": 1994, "hour": 9, "minute": 30, "period": "AM"},
+            bride={**kolkata, "name": "B", "day": 22, "month": 5, "year": 1997, "hour": 4, "minute": 15, "period": "PM"},
+        )
+    )
+    preview = redact_matching_preview(full, unlock_coins=50, pdf_coins=50)
+    assert preview.doshas.rajjoo_dosha is True
+    assert preview.doshas.rajjoo_cancelled is True
+    assert preview.is_compatible is True
+
+
 def test_vedha_three_way_and_degree_aware_vashya() -> None:
     from app.services.astrology.kundli_matching_service import (
         VEDHA_PAIRS,

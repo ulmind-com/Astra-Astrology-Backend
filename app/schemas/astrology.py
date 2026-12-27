@@ -1901,6 +1901,8 @@ class KundliMatchingDoshas(BaseModel):
     ashtakoot_total: float = 36.0
     rajjoo_dosha: bool
     rajjoo_text: str  # "Yes" / "No"
+    # The rules cancel the Rajju that is there, so it does not count against the match.
+    rajjoo_cancelled: bool = False
     vedha_dosha: bool
     vedha_text: str  # "Yes" / "No"
     manglik_match: bool
