@@ -16,81 +16,57 @@ from __future__ import annotations
 import calendar
 from datetime import date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
+
+from app.services.astrology import numerology_digits as nd
 
 VEDIC_GRID_ORDER: list[int] = [3, 1, 9, 6, 7, 5, 2, 8, 4]
 
 VEDIC_CELL_META: dict[int, dict[str, Any]] = {
     3: {
         "planet_en": "Jupiter", "planet_bn": "বৃহস্পতি", "planet_hi": "गुरु",
-        "dir_en": "North-East", "dir_bn": "ঈশান", "dir_hi": "ईशान (North-East)",
+        "dir_en": "North-East", "dir_bn": "ঈশান", "dir_hi": "ईशान",
         "trait_en": "Wisdom, Knowledge", "trait_bn": "জ্ঞান, প্রজ্ঞা ও শিক্ষা", "trait_hi": "ज्ञान, बुद्धि और आशावाद",
-        "remedy_en": "Apply saffron/turmeric tilak, keep North-East clean, respect teachers & elders.",
-        "remedy_bn": "কেশর বা হলুদের তিলক লাগান, ঈশান কোণ পরিষ্কার রাখুন ও গুরুজনদের সম্মান করুন।",
-        "remedy_hi": "केसर/हल्दी का तिलक लगाएं, ईशान कोण स्वच्छ रखें और गुरुजनों का सम्मान करें।",
     },
     1: {
         "planet_en": "Sun", "planet_bn": "সূর্য", "planet_hi": "सूर्य",
-        "dir_en": "East", "dir_bn": "পূর্ব", "dir_hi": "पूर्व (East)",
+        "dir_en": "East", "dir_bn": "পূর্ব", "dir_hi": "पूर्व",
         "trait_en": "Leadership, Soul, Ego", "trait_bn": "নেতৃত্ব, আত্মা ও সম্মান", "trait_hi": "नेतृत्व, अहंकार और अभिव्यक्ति",
-        "remedy_en": "Offer water to rising Sun in copper vessel, keep East clutter-free, respect father.",
-        "remedy_bn": "তামার পাত্রে সূর্যকে জল অর্ঘ্য দিন, পূর্ব দিক পরিষ্কার রাখুন ও পিতার সেবা করুন।",
-        "remedy_hi": "तांबे के लोटे से सूर्य को जल दें, पूर्व दिशा साफ रखें और पिता का सम्मान करें।",
     },
     9: {
         "planet_en": "Mars", "planet_bn": "মঙ্গল", "planet_hi": "मंगल",
-        "dir_en": "South-East", "dir_bn": "আগ্নেয়", "dir_hi": "आग्नेय (South-East)",
+        "dir_en": "South-East", "dir_bn": "আগ্নেয়", "dir_hi": "आग्नेय",
         "trait_en": "Energy, Courage, Action", "trait_bn": "শক্তি, সাহস ও পরাক্রম", "trait_hi": "ऊर्जा, साहस, पराक्रम",
-        "remedy_en": "Recite Hanuman Chalisa/Sundarkand on Tuesdays, donate jaggery & chana, maintain SE warmth.",
-        "remedy_bn": "মঙ্গলবার হনুমান চালিসা পাঠ করুন, গুড় ও ছোলা দান করুন এবং আগ্নেয় কোণ সক্রিয় রাখুন।",
-        "remedy_hi": "मंगलवार सुंदरकांड/हनुमान चालीसा पाठ करें, गुड़-चना दान करें और आग्नेय कोण संतुलित रखें।",
     },
     6: {
         "planet_en": "Venus", "planet_bn": "শুক্র", "planet_hi": "शुक्र",
-        "dir_en": "North", "dir_bn": "উত্তর", "dir_hi": "उत्तर (North)",
+        "dir_en": "North", "dir_bn": "উত্তর", "dir_hi": "उत्तर",
         "trait_en": "Luxury, Harmony, Art", "trait_bn": "বৈভব, প্রেম ও শিল্প", "trait_hi": "लग्ज़री, प्रेम और कला",
-        "remedy_en": "Use natural perfume, keep living space neat & fragrant, respect women, keep North clean.",
-        "remedy_bn": "সুগন্ধি ব্যবহার করুন, ঘর পরিষ্কার-পরিচ্ছন্ন রাখুন ও উত্তর দিক দোষমুক্ত রাখুন।",
-        "remedy_hi": "इत्र का उपयोग करें, घर साफ-सुथरा व सुगंधित रखें और उत्तर दिशा स्वच्छ रखें।",
     },
     7: {
         "planet_en": "Ketu", "planet_bn": "কেতু", "planet_hi": "केतु",
         "dir_en": "Center (Brahma)", "dir_bn": "কেন্দ্র (ব্রহ্মস্থান)", "dir_hi": "केंद्र (ब्रह्मस्थान)",
         "trait_en": "Intuition, Spirituality", "trait_bn": "অন্তর্দৃষ্টি, গবেষণা ও আধ্যাত্মিকতা", "trait_hi": "अध्यात्म, शोध और अंतर्ज्ञान",
-        "remedy_en": "Feed stray dogs, practice daily meditation, keep the center (Brahmasthan) of home open.",
-        "remedy_bn": "কুকুরকে খাবার দিন, প্রতিদিন ধ্যান করুন এবং ঘরের কেন্দ্রস্থল (ব্রহ্মস্থান) খোলা রাখুন।",
-        "remedy_hi": "कुत्तों को रोटी खिलाएं, ध्यान करें और घर का केंद्र (ब्रह्मस्थान) खाली रखें।",
     },
     5: {
         "planet_en": "Mercury", "planet_bn": "বুধ", "planet_hi": "बुध",
-        "dir_en": "South", "dir_bn": "দক্ষিণ", "dir_hi": "दक्षिण (South)",
+        "dir_en": "South", "dir_bn": "দক্ষিণ", "dir_hi": "दक्षिण",
         "trait_en": "Intellect, Communication", "trait_bn": "বুদ্ধি, বাণী ও ভারসাম্য", "trait_hi": "संतुलन, बुद्धि और संवाद",
-        "remedy_en": "Feed green fodder to cows or green moong to birds, wear green on Wednesdays.",
-        "remedy_bn": "গরুকে সবুজ ঘাস বা পাখিকে সবুজ মুগ খাওয়ান এবং বুধবার সবুজ পোশাক পরুন।",
-        "remedy_hi": "गाय को हरा चारा या पक्षियों को हरी मूंग खिलाएं, बुधवार को हरा रंग अपनाएं।",
     },
     2: {
         "planet_en": "Moon", "planet_bn": "চন্দ্র", "planet_hi": "चंद्र",
-        "dir_en": "North-West", "dir_bn": "বায়ব্য", "dir_hi": "वायव्य (North-West)",
+        "dir_en": "North-West", "dir_bn": "বায়ব্য", "dir_hi": "वायव्य",
         "trait_en": "Emotions, Mind", "trait_bn": "মন, আবেগ ও সংবেদনশীলতা", "trait_hi": "मन, भावनाएं और संवेदनशीलता",
-        "remedy_en": "Drink water from a silver glass, keep white items in North-West, honor mother.",
-        "remedy_bn": "রুপোর পাত্রে জল পান করুন, বায়ব্য কোণে সাদা বস্তু রাখুন ও মায়ের আশীর্বাদ নিন।",
-        "remedy_hi": "चांदी के पात्र में जल पिएं, वायव्य कोण में सफेद वस्तुएं रखें और माता का सम्मान करें।",
     },
     8: {
         "planet_en": "Saturn", "planet_bn": "শনি", "planet_hi": "शनि",
-        "dir_en": "West", "dir_bn": "পশ্চিম", "dir_hi": "पश्चिम (West)",
+        "dir_en": "West", "dir_bn": "পশ্চিম", "dir_hi": "पश्चिम",
         "trait_en": "Discipline, Hard Work", "trait_bn": "কর্ম, শৃঙ্খলা ও ন্যায়", "trait_hi": "कर्म, अनुशासन और धैर्य",
-        "remedy_en": "Light mustard oil lamp on Saturdays, treat workers kindly, keep West organized.",
-        "remedy_bn": "শনিবার সরিষার তেলের প্রদীপ জ্বালান, কর্মচারীদের সাহায্য করুন ও পশ্চিম দিক গোছানো রাখুন।",
-        "remedy_hi": "शनिवार को सरसों के तेल का दीपक जलाएं, श्रमिकों की मदद करें और पश्चिम दिशा व्यवस्थित रखें।",
     },
     4: {
         "planet_en": "Rahu", "planet_bn": "রাহু", "planet_hi": "राहु",
-        "dir_en": "South-West", "dir_bn": "নৈঋত্য", "dir_hi": "नैऋत्य (South-West)",
+        "dir_en": "South-West", "dir_bn": "নৈঋত", "dir_hi": "नैऋत्य",
         "trait_en": "Illusion, Ambition, Vision", "trait_bn": "প্রযুক্তি, বাস্তবতা ও উচ্চাকাঙ্ক্ষা", "trait_hi": "तकनीक, व्यावहारिकता और महत्वाकांक्षा",
-        "remedy_en": "Worship Lord Ganesha, keep South-West heavy & clean, avoid shortcuts & excess blue/black.",
-        "remedy_bn": "গণেশ পূজা করুন, নৈঋত্য কোণ ভারী ও পরিষ্কার রাখুন এবং শর্টকাট এড়িয়ে চলুন।",
-        "remedy_hi": "गणेश जी की पूजा करें, नैऋत्य कोण भारी व साफ रखें और शॉर्टकट से बचें।",
     },
 }
 
@@ -177,32 +153,6 @@ VEDIC_FRIENDSHIP: dict[int, dict[str, set[int]]] = {
 }
 
 
-def _freq_verdict(digit: int, count: int) -> tuple[str, str, str]:
-    if count == 0:
-        return (
-            f"Missing {digit}: area requiring conscious cultivation and remedial balance.",
-            f"অনুপস্থিত {digit}: এই গুণের বিকাশে সচেতন প্রচেষ্টা ও প্রতিকার প্রয়োজন।",
-            f"अनुपस्थित {digit}: इस गुण के विकास हेतु सचेत अभ्यास एवं उपाय आवश्यक हैं।",
-        )
-    if count == 1:
-        return (
-            f"1x {digit}: Balanced, natural expression of {VEDIC_CELL_META[digit]['trait_en']}.",
-            f"১ বার {digit}: {VEDIC_CELL_META[digit]['trait_bn']}-এর সুষম প্রকাশ।",
-            f"1 बार {digit}: {VEDIC_CELL_META[digit]['trait_hi']} का संतुलित प्रभाव।",
-        )
-    if count == 2:
-        return (
-            f"2x {digit}: Amplified talent and heightened focus in {VEDIC_CELL_META[digit]['trait_en']}.",
-            f"২ বার {digit}: {VEDIC_CELL_META[digit]['trait_bn']}-এ বিশেষ দক্ষতা ও প্রাবল্য।",
-            f"2 बार {digit}: {VEDIC_CELL_META[digit]['trait_hi']} में प्रबल क्षमता और विशेष रुचि।",
-        )
-    return (
-        f"{count}x {digit}: Very strong intensity; practice mindfulness to avoid over-expression.",
-        f"{count} বার {digit}: অত্যধিক প্রাবল্য; ভারসাম্য বজায় রাখতে সংযম ও সচেতনতা প্রয়োজন।",
-        f"{count} बार {digit}: अत्यधिक प्रभाव; संतुलन बनाए रखने हेतु संयम आवश्यक है।",
-    )
-
-
 def _synergy_label(md: int, ad: int) -> tuple[str, str, str]:
     rel_set = VEDIC_FRIENDSHIP.get(md, {})
     if ad == md or ad in rel_set.get("friend", set()):
@@ -231,7 +181,7 @@ def calculate_vedic_numerology(
     dob_digits = [int(ch) for ch in f"{b_day:02d}{b_month:02d}{b_year:04d}" if ch.isdigit() and ch != "0"]
     all_digits = dob_digits + [mulank, bhagyank]
 
-    counts: dict[int, int] = {d: 0 for d in range(1, 10)}
+    counts: dict[int, int] = dict.fromkeys(range(1, 10), 0)
     for d in all_digits:
         if 1 <= d <= 9:
             counts[d] += 1
@@ -241,7 +191,7 @@ def calculate_vedic_numerology(
     for d in VEDIC_GRID_ORDER:
         meta = VEDIC_CELL_META[d]
         cnt = counts[d]
-        v_en, v_bn, v_hi = _freq_verdict(d, cnt)
+        verdict, work, health, remedy = nd.reading(d, cnt), nd.WORK[d], nd.HEALTH[d], nd.REMEDY[d]
         if cnt == 0:
             missing_numbers.append({
                 "digit": d,
@@ -249,9 +199,11 @@ def calculate_vedic_numerology(
                 "planet_bn": meta["planet_bn"],
                 "planet_hi": meta["planet_hi"],
                 "direction_en": meta["dir_en"],
-                "remedy_en": meta["remedy_en"],
-                "remedy_bn": meta["remedy_bn"],
-                "remedy_hi": meta["remedy_hi"],
+                "direction_bn": meta["dir_bn"],
+                "direction_hi": meta["dir_hi"],
+                "remedy_en": remedy[0],
+                "remedy_bn": remedy[1],
+                "remedy_hi": remedy[2],
             })
         grid_cells.append({
             "digit": d,
@@ -266,15 +218,25 @@ def calculate_vedic_numerology(
             "trait_en": meta["trait_en"],
             "trait_bn": meta["trait_bn"],
             "trait_hi": meta["trait_hi"],
-            "verdict_en": v_en,
-            "verdict_bn": v_bn,
-            "verdict_hi": v_hi,
+            "verdict_en": verdict[0],
+            "verdict_bn": verdict[1],
+            "verdict_hi": verdict[2],
+            "work_en": work[0],
+            "work_bn": work[1],
+            "work_hi": work[2],
+            "health_en": health[0],
+            "health_bn": health[1],
+            "health_hi": health[2],
+            "remedy_en": remedy[0],
+            "remedy_bn": remedy[1],
+            "remedy_hi": remedy[2],
         })
 
     yogas = []
     for yg in VEDIC_YOGAS_DEF:
         present = [d for d in yg["digits"] if counts[d] > 0]
         missing = [d for d in yg["digits"] if counts[d] == 0]
+        empty = nd.EMPTY_ROW.get(yg["code"], ("", "", "")) if not present else ("", "", "")
         yogas.append({
             "code": yg["code"],
             "type": yg["type"],
@@ -289,10 +251,13 @@ def calculate_vedic_numerology(
             "desc_en": yg["desc_en"],
             "desc_bn": yg["desc_bn"],
             "desc_hi": yg["desc_hi"],
+            "empty_en": empty[0],
+            "empty_bn": empty[1],
+            "empty_hi": empty[2],
         })
 
     # 45-Year Vedic Numerology Dasha Cycle (2 cycles = 90 years from birth)
-    ref_today = today or datetime.now().date()
+    ref_today = today or datetime.now(ZoneInfo("Asia/Kolkata")).date()
     birth_dt = date(b_year, b_month, b_day)
     dashas = []
     cur_start = birth_dt

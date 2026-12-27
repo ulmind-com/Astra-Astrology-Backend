@@ -14,11 +14,9 @@ Codifies client resource modules previously unbuilt or partially built:
 
 from __future__ import annotations
 
-import re
 from datetime import datetime, timedelta
 from typing import Any
-
-from app.services.report_store import numerology_text as nt
+from zoneinfo import ZoneInfo
 
 Lang = str
 
@@ -59,7 +57,7 @@ FOURTH_ASPECT_RULES: list[tuple[int, int, str, str, str]] = [
         5,
         2,
         "Sharp memory, healing hands, intuition, occult/astrology talent, and strong foreign travel fortune.",
-        "তীক্ষ্ণ স্মৃতিশক্তি, নিরাময় ক্ষমতা (Healing), প্রখর অন্তর্দৃষ্টি, জ্যোতিষ প্রতিভা এবং বিদেশ ভ্রমণের যোগ।",
+        "তীক্ষ্ণ স্মৃতিশক্তি, নিরাময় ক্ষমতা, প্রখর অন্তর্দৃষ্টি, জ্যোতিষ প্রতিভা এবং বিদেশ ভ্রমণের যোগ।",
         "तीक्ष्ण स्मरण शक्ति, हीलिंग व अंतर्ज्ञान, ज्योतिष प्रतिभा तथा विदेश यात्रा के प्रबल योग।",
     ),
     (
@@ -102,34 +100,34 @@ FOURTH_ASPECT_RULES: list[tuple[int, int, str, str, str]] = [
 # `01.pdf` Neutral combos that are ALSO on the strict "Avoid / Don't select" list
 AVOID_EXTRA_PAIRS_INFO: dict[str, tuple[str, str, str]] = {
     "36": (
-        "High principles & deep knowledge, yet struggles in verbal presentation and education continuity (in 01.pdf Avoid List).",
-        "উচ্চ নীতিবোধ ও গভীর জ্ঞান থাকলেও শিক্ষায় বাধা এবং বক্তব্য উপস্থাপনায় জড়তা আসে (০১.পিডিএফ পরিহারযোগ্য তালিকা)।",
-        "उच्च सिद्धांत व ज्ञान होने पर भी शिक्षा में बाधा और प्रस्तुति में कठिनाई (01.pdf परिहार्य सूची)।",
+        "High principles & deep knowledge, yet struggles in verbal presentation and education continuity.",
+        "উচ্চ নীতিবোধ ও গভীর জ্ঞান থাকলেও শিক্ষায় বাধা এবং বক্তব্য উপস্থাপনায় জড়তা আসে।",
+        "उच्च सिद्धांत व ज्ञान होने पर भी शिक्षा में बाधा और प्रस्तुति में कठिनाई।",
     ),
     "63": (
-        "Rigid academic principles with communication friction and delayed recognition (in 01.pdf Avoid List).",
-        "কঠোর আদর্শবাদী স্বভাব, কিন্তু জনসমক্ষে নিজের যোগ্যতা প্রকাশে বাধা তৈরি করে (০১.পিডিএফ পরিহারযোগ্য তালিকা)।",
-        "कठोर आदर्शवादी स्वभाव, पर अपनी बात प्रभावी ढंग से रखने में बाधा (01.pdf परिहार्य सूची)।",
+        "Rigid academic principles with communication friction and delayed recognition.",
+        "কঠোর আদর্শবাদী স্বভাব, কিন্তু জনসমক্ষে নিজের যোগ্যতা প্রকাশে বাধা তৈরি করে।",
+        "कठोर आदर्शवादी स्वभाव, पर अपनी बात प्रभावी ढंग से रखने में बाधा।",
     ),
     "49": (
-        "Drawn to high-risk pursuits or uniform services; sudden conflicts & harshness risk (in 01.pdf Avoid List).",
-        "ঝুঁকিপূর্ণ কাজ বা ইউনিফর্ম পেশার প্রতি ঝোঁক, তবে আকস্মিক সংঘাত ও বিতর্কের ঝুঁকি থাকে (০১.পিডিএফ পরিহারযোগ্য তালিকা)।",
-        "जोखिम भरे कार्य या वर्दी सेवा की ओर झुकाव, पर अचानक विवाद का जोखिम (01.pdf परिहार्य सूची)।",
+        "Drawn to high-risk pursuits or uniform services; sudden conflicts & harshness risk.",
+        "ঝুঁকিপূর্ণ কাজ বা ইউনিফর্ম পেশার প্রতি ঝোঁক, তবে আকস্মিক সংঘাত ও বিতর্কের ঝুঁকি থাকে।",
+        "जोखिम भरे कार्य या वर्दी सेवा की ओर झुकाव, पर अचानक विवाद का जोखिम।",
     ),
     "94": (
-        "Daring & impulsive mentality; vulnerable to abrupt conflicts or legal risk (in 01.pdf Avoid List).",
-        "দুঃসাহসিক মানসিকতা, তবে অহেতুক সংঘাত ও আইনি বিপত্তির ঝুঁকি বাড়ায় (০১.পিডিএফ পরিহারযোগ্য তালিকা)।",
-        "दुस्साहसी मानसिकता, जो अचानक विवाद या कानूनी जोखिम बढ़ाती है (01.pdf परिहार्य सूची)।",
+        "Daring & impulsive mentality; vulnerable to abrupt conflicts or legal risk.",
+        "দুঃসাহসিক মানসিকতা, তবে অহেতুক সংঘাত ও আইনি বিপত্তির ঝুঁকি বাড়ায়।",
+        "दुस्साहसी मानसिकता, जो अचानक विवाद या कानूनी जोखिम बढ़ाती है।",
     ),
     "58": (
-        "Deals in large monetary sums yet suffers stuck payments & blocked cashflow (in 01.pdf Avoid List).",
-        "বড় অঙ্কের আর্থিক লেনদেনে যুক্ত থাকলেও টাকা আটকে যাওয়া বা পেমেন্ট জটের প্রবণতা (০১.পিডিএফ পরিহারযোগ্য তালিকা)।",
-        "बड़े पैसों के लेन-देन के बावजूद भुगतान अटकने व नकदी रुकावट का योग (01.pdf परिहार्य सूची)।",
+        "Deals in large monetary sums yet suffers stuck payments & blocked cashflow.",
+        "বড় অঙ্কের আর্থিক লেনদেনে যুক্ত থাকলেও টাকা আটকে যাওয়া বা পেমেন্ট জটের প্রবণতা।",
+        "बड़े पैसों के लेन-देन के बावजूद भुगतान अटकने व नकदी रुकावट का योग।",
     ),
     "85": (
-        "Shrewd financial calculation weighed down by delayed receivables & frozen funds (in 01.pdf Avoid List).",
-        "অর্থনৈতিক হিসাব-নিকাশে তীক্ষ্ণ হলেও পাওনা টাকা আদায়ে বিলম্ব ঘটায় (০১.পিডিএফ পরিহারযোগ্য তালিকা)।",
-        "तेज़ वित्तीय गणित के बावजूद बकाया धन मिलने में अत्यधिक विलंब (01.pdf परिहार्य सूची)।",
+        "Shrewd financial calculation weighed down by delayed receivables & frozen funds.",
+        "অর্থনৈতিক হিসাব-নিকাশে তীক্ষ্ণ হলেও পাওনা টাকা আদায়ে বিলম্ব ঘটায়।",
+        "तेज़ वित्तीय गणित के बावजूद बकाया धन मिलने में अत्यधिक विलंब।",
     ),
 }
 
@@ -174,9 +172,9 @@ MOBILE_REPETITION_RULES: dict[int, tuple[tuple[str, str, str], tuple[str, str, s
     ),
     4: (
         (
-            "44 (2x — Avoid): Recurring delays, struggle & headaches (avoid 44 at all cost per 02.pdf).",
-            "৪৪ (২ বার — বর্জনীয়): অহেতুক বিলম্ব, সংগ্রাম ও মাথাব্যথার কারণ (০২.পিডিএফ মতে ৪৪ বর্জনীয়)।",
-            "44 (2 बार — सख्त वर्जित): अनावश्यक देरी, संघर्ष और सिरदर्द (02.pdf अनुसार 44 टालें)।",
+            "44 (2x — Avoid): Recurring delays, struggle & headaches — avoid 44 at all cost.",
+            "৪৪ (২ বার — বর্জনীয়): অহেতুক বিলম্ব, সংগ্রাম ও মাথাব্যথার কারণ — ৪৪ একেবারেই এড়িয়ে চলুন।",
+            "44 (2 बार — सख्त वर्जित): अनावश्यक देरी, संघर्ष और सिरदर्द — 44 से पूरी तरह बचें।",
         ),
         (
             "444 (3x+ — Avoid): Severe instability, mental fog & unpredictable career shocks.",
@@ -210,9 +208,9 @@ MOBILE_REPETITION_RULES: dict[int, tuple[tuple[str, str, str], tuple[str, str, s
     ),
     7: (
         (
-            "77 (2x — Mixed/Avoid): Deep research/networking intuition, but 01.pdf flags anxiety & mood swings.",
-            "৭৭ (২ বার — সতর্কতা): অন্তর্দৃষ্টি ও নেটওয়ার্কিং দিলেও ০১.পিডিএফ মতে মানসিক অস্থিরতা ও উদ্বেগ আনে।",
-            "77 (2 बार — सावधानी): आध्यात्मिक अंतर्ज्ञान देता है पर 01.pdf अनुसार चिंता व मूड स्विंग बढ़ाता है।",
+            "77 (2x — Mixed/Avoid): Deep research/networking intuition, but it brings anxiety & mood swings.",
+            "৭৭ (২ বার — সতর্কতা): অন্তর্দৃষ্টি ও নেটওয়ার্কিং দিলেও মানসিক অস্থিরতা ও উদ্বেগ আনে।",
+            "77 (2 बार — सावधानी): आध्यात्मिक अंतर्ज्ञान देता है पर चिंता व मूड स्विंग बढ़ाता है।",
         ),
         (
             "777 (3x+ — Caution): Chronic anxiety & disruption of close social circles.",
@@ -222,7 +220,7 @@ MOBILE_REPETITION_RULES: dict[int, tuple[tuple[str, str, str], tuple[str, str, s
     ),
     8: (
         (
-            "88 (2x — Avoid): Relentless struggle, karmic delays & slow returns per 01.pdf/02.pdf.",
+            "88 (2x — Avoid): Relentless struggle, karmic delays & slow returns.",
             "৮৮ (২ বার — বর্জনীয়): ক্রমাগত সংগ্রাম, কাজে বিলম্ব ও বাধাবিপত্তি তৈরি করে।",
             "88 (2 बार — वर्जित): निरंतर संघर्ष, हर कार्य में देरी और बाधाएँ देता है।",
         ),
@@ -234,9 +232,9 @@ MOBILE_REPETITION_RULES: dict[int, tuple[tuple[str, str, str], tuple[str, str, s
     ),
     9: (
         (
-            "99 (2x — Caution): High ambition & fire, yet 01.pdf notes debt, temper & blood sensitivity.",
+            "99 (2x — Caution): High ambition & fire, yet debt, temper & blood sensitivity are risks.",
             "৯৯ (২ বার — সতর্কতা): উচ্চাকাঙ্ক্ষা ও উদ্যম দিলেও ঋণ, রাগ ও রক্তচাপের ঝুঁকি বাড়ায়।",
-            "99 (2 बार — सावधानी): उच्च ऊर्जा व महत्वाकांक्षा, पर 01.pdf अनुसार क्रोध, कर्ज व रक्त-विकार का जोखिम।",
+            "99 (2 बार — सावधानी): उच्च ऊर्जा व महत्वाकांक्षा, पर क्रोध, कर्ज व रक्त-विकार का जोखिम।",
         ),
         (
             "999 (3x+ — Avoid): Excessive aggression, legal fights & energy drained in disputes.",
@@ -248,15 +246,15 @@ MOBILE_REPETITION_RULES: dict[int, tuple[tuple[str, str, str], tuple[str, str, s
 
 # Charging Direction by Birth Day (1..31) from `03.pdf` p.163
 _CHARGING_DIR_GROUPS: list[tuple[set[int], tuple[str, str, str]]] = [
-    ({1, 10, 19, 28}, ("North", "উত্তর দিক (North)", "उत्तर दिशा (North)")),
-    ({2, 11, 20, 29}, ("South-West", "নৈঋত্য কোণ / দক্ষিণ-পশ্চিম (South-West)", "नैऋत्य कोण / दक्षिण-पश्चिम (South-West)")),
-    ({3, 12, 21, 30}, ("East", "পূর্ব দিক (East)", "पूर्व दिशा (East)")),
-    ({4, 13, 22, 31}, ("South-East", "আগ্নেয় কোণ / দক্ষিণ-পূর্ব (South-East)", "आग्नेय कोण / दक्षिण-पूर्व (South-East)")),
-    ({5, 14, 23}, ("South-West", "নৈঋত্য কোণ / দক্ষিণ-পশ্চিম (South-West)", "नैऋत्य कोण / दक्षिण-पश्चिम (South-West)")),
-    ({6, 15, 24}, ("North-West", "বায়ব্য কোণ / উত্তর-পশ্চিম (North-West)", "वायव्य कोण / उत्तर-पश्चिम (North-West)")),
-    ({7, 16, 25}, ("West", "পশ্চিম দিক (West)", "पश्चिम दिशा (West)")),
-    ({8, 17, 26}, ("North-East", "ঈশান কোণ / উত্তর-পূর্ব (North-East)", "ईशान कोण / उत्तर-पूर्व (North-East)")),
-    ({9, 18, 27}, ("South", "দক্ষিণ দিক (South)", "दक्षिण दिशा (South)")),
+    ({1, 10, 19, 28}, ("North", "উত্তর দিক", "उत्तर दिशा")),
+    ({2, 11, 20, 29}, ("South-West", "দক্ষিণ-পশ্চিম (নৈঋত কোণ)", "दक्षिण-पश्चिम (नैऋत्य कोण)")),
+    ({3, 12, 21, 30}, ("East", "পূর্ব দিক", "पूर्व दिशा")),
+    ({4, 13, 22, 31}, ("South-East", "দক্ষিণ-পূর্ব (অগ্নি কোণ)", "दक्षिण-पूर्व (आग्नेय कोण)")),
+    ({5, 14, 23}, ("South-West", "দক্ষিণ-পশ্চিম (নৈঋত কোণ)", "दक्षिण-पश्चिम (नैऋत्य कोण)")),
+    ({6, 15, 24}, ("North-West", "উত্তর-পশ্চিম (বায়ু কোণ)", "उत्तर-पश्चिम (वायव्य कोण)")),
+    ({7, 16, 25}, ("West", "পশ্চিম দিক", "पश्चिम दिशा")),
+    ({8, 17, 26}, ("North-East", "উত্তর-পূর্ব (ঈশান কোণ)", "उत्तर-पूर्व (ईशान कोण)")),
+    ({9, 18, 27}, ("South", "দক্ষিণ দিক", "दक्षिण दिशा")),
 ]
 
 # Enemy PIN totals by BN/Mulank (`03.pdf` p.171)
@@ -300,14 +298,14 @@ PROFESSION_COMBINATIONS_03: dict[str, dict[str, Any]] = {
 
 # `03.pdf` pp. 173-176 Purpose-Specific Mobile / ATM PIN Library
 PURPOSE_PIN_CATALOG_03: list[dict[str, Any]] = [
-    {"purpose": ("Good Married Life", "সুখী দাম্পত্য জীবন", "सुखी दांपत्य जीवन"), "pins": ["5666", "5667"], "root": 5},
-    {"purpose": ("Foreign Travel & Visa", "বিদেশ যাত্রা ও ভিসা", "विदेश यात्रा व वीज़ा"), "pins": ["6357", "1113", "3759", "6375"], "root": 3},
-    {"purpose": ("Good Health & Vitality", "সুস্বাস্থ্য ও নিরোগ জীবন", "उत्तम स्वास्थ्य व ऊर्जा"), "pins": ["3569"], "root": 5},
-    {"purpose": ("Career Promotion", "চাকরিতে পদোন্নতি", "नौकरी में पदोन्नति"), "pins": ["1356"], "root": 6},
-    {"purpose": ("Money Attraction & Cashflow", "অর্থ আকর্ষণ ও আয় বৃদ্ধি", "धन आकर्षण व आय वृद्धि"), "pins": ["1356", "1355"], "root": 5},
-    {"purpose": ("Business Growth", "ব্যবসায়িক সমৃদ্ধি", "व्यापारिक उन्नति"), "pins": ["5559", "1569"], "root": 3},
-    {"purpose": ("Property & House", "বাড়ি ও সম্পত্তি লাভ", "संपत्ति व गृह निर्माण"), "pins": ["2588", "4568"], "root": 5},
-    {"purpose": ("Peace of Mind & Harmony", "মানসিক শান্তি ও সম্প্রীতি", "मानसिक शांति व सद्भाव"), "pins": ["5151", "3569"], "root": 3},
+    {"purpose": ("Good Married Life", "সুখী দাম্পত্য জীবন", "सुखी दांपत्य जीवन"), "pins": ["5666", "5667"]},
+    {"purpose": ("Foreign Travel & Visa", "বিদেশ যাত্রা ও ভিসা", "विदेश यात्रा व वीज़ा"), "pins": ["6357", "1113", "3759", "6375"]},
+    {"purpose": ("Good Health & Vitality", "সুস্বাস্থ্য ও নিরোগ জীবন", "उत्तम स्वास्थ्य व ऊर्जा"), "pins": ["3569"]},
+    {"purpose": ("Career Promotion", "চাকরিতে পদোন্নতি", "नौकरी में पदोन्नति"), "pins": ["1356"]},
+    {"purpose": ("Money Attraction & Cashflow", "অর্থ আকর্ষণ ও আয় বৃদ্ধি", "धन आकर्षण व आय वृद्धि"), "pins": ["1356", "1355"]},
+    {"purpose": ("Business Growth", "ব্যবসায়িক সমৃদ্ধি", "व्यापारिक उन्नति"), "pins": ["5559", "1569"]},
+    {"purpose": ("Property & House", "বাড়ি ও সম্পত্তি লাভ", "संपत्ति व गृह निर्माण"), "pins": ["2588", "4568"]},
+    {"purpose": ("Peace of Mind & Harmony", "মানসিক শান্তি ও সম্প্রীতি", "मानसिक शांति व सद्भाव"), "pins": ["5151", "3569"]},
 ]
 
 # `03.pdf` pp. 158-159 Exact 4x+ Repetition Warning Library
@@ -358,6 +356,14 @@ EXTREME_REPETITION_4PLUS_03: dict[int, tuple[str, str, str]] = {
         "4+ बार 9 (9999+): कठोर वाणी, चोट/सर्जरी सावधानी व अत्यधिक क्रोध।",
     ),
 }
+
+
+def _root(n: int) -> int:
+    return (n - 1) % 9 + 1 if n > 0 else 0
+
+
+def _list(digits: Any) -> str:
+    return ", ".join(map(str, digits))
 
 
 def compute_mobile_advanced_insights(
@@ -428,23 +434,23 @@ def compute_mobile_advanced_insights(
     if last_two == "00" or ("0" in last_two and last_two not in good_end_zeros):
         last_two_alert = t3(
             lang,
-            f"Last two digits ({last_two}) contain an unsupported zero — `03.pdf` advises avoiding trailing zeros (only 10, 30, 50, 60, 90 are positive).",
-            f"শেষ দুটি অঙ্ক ({last_two})-এ শূন্য রয়েছে — ০৩.পিডিএফ মতে শেষ ২ ডিজিটে দুর্বল শূন্য এড়ানো উচিত (শুধু ১০, ৩০, ৫০, ৬০, ৯০ শুভ)।",
-            f"अंतिम दो अंक ({last_two}) में शून्य है — 03.pdf अनुसार अंतिम 2 अंकों में कमज़ोर शून्य टालें (केवल 10, 30, 50, 60, 90 शुभ)।",
+            f"Last two digits ({last_two}) hold a weak zero. Only 10, 30, 50, 60 and 90 are good endings with a zero.",
+            f"শেষ দুটি অঙ্ক ({last_two})-এ দুর্বল শূন্য আছে। শূন্য দিয়ে শেষ হলে শুধু ১০, ৩০, ৫০, ৬০ ও ৯০ শুভ।",
+            f"अंतिम दो अंक ({last_two}) में कमज़ोर शून्य है। शून्य वाले अंत में केवल 10, 30, 50, 60 और 90 शुभ हैं।",
         )
     else:
         last_two_alert = t3(
             lang,
-            f"Last two digits ({last_two}) pass the zero-safety check (`03.pdf` p.165).",
-            f"শেষ দুটি অঙ্ক ({last_two}) শূন্য-সতর্কতা পরীক্ষায় উত্তীর্ণ (০৩.পিডিএফ পৃ.১৬৫)।",
-            f"अंतिम दो अंक ({last_two}) शून्य-सुरक्षा नियम में अनुकूल हैं (03.pdf पृ.165)।",
+            f"Last two digits ({last_two}) have no weak zero. Good.",
+            f"শেষ দুটি অঙ্ক ({last_two})-এ দুর্বল শূন্য নেই, ভালো।",
+            f"अंतिम दो अंक ({last_two}) में कमज़ोर शून्य नहीं है, अच्छा है।",
         )
 
     last_six_summary = t3(
         lang,
-        f"High-Impact Last 6 Digits: {last_six} (carries primary daily manifestation weightage vs first 4 digits per 03.pdf p.162).",
-        f"সর্বোচ্চ প্রভাবশালী শেষ ৬ ডিজিট: {last_six} (০৩.পিডিএফ পৃ.১৬২ অনুযায়ী প্রথম ৪ ডিজিটের চেয়ে শেষ ৬টির প্রভাব সর্বাধিক)।",
-        f"सर्वाधिक प्रभावशाली अंतिम 6 अंक: {last_six} (03.pdf पृ.162 के अनुसार शुरुआती 4 अंकों से अधिक प्रभाव)।",
+        f"The last six digits, {last_six}, affect daily life more than the first four.",
+        f"শেষ ছয়টি অঙ্ক {last_six}: প্রথম চারটির চেয়ে এদের প্রভাব প্রতিদিনের জীবনে বেশি।",
+        f"अंतिम छह अंक {last_six}: पहले चार अंकों से इनका असर रोज़मर्रा के जीवन पर अधिक है।",
     )
 
     # 4. Charging Direction (`03.pdf` p.163)
@@ -455,49 +461,42 @@ def compute_mobile_advanced_insights(
                 charging_dir = t3(lang, *tri)
                 break
 
-    # 5. Lucky 4-Digit & 6-Digit Mobile/ATM PIN Suggestions (`03.pdf` pp.169-171)
-    lucky_pool = [d for d in (1, 3, 5, 6, 9, 2, 7) if d not in _ENEMY_PIN_TOTALS.get(mulank, set()) and d not in _ENEMY_PIN_TOTALS.get(bhagyank, set())]
-    prioritized = [d for d in dob_missing if d not in _ENEMY_PIN_TOTALS.get(mulank, set()) and d not in {4, 8}]
-    seed_digits = []
-    for d in prioritized + lucky_pool + [1, 3, 5, 6]:
-        if d not in seed_digits and d != 0:
-            seed_digits.append(d)
-
-    # Find harmonious totals (prefer 1, 3, 5, 6 not in enemy PIN totals)
-    allowed_roots = [r for r in (5, 1, 3, 6) if r not in _ENEMY_PIN_TOTALS.get(mulank, set())] or [5]
+    # 5. Lucky 4- and 6-digit PINs: friendly digits, and a total neither birth number dislikes.
+    enemy_totals = _ENEMY_PIN_TOTALS.get(mulank, set()) | _ENEMY_PIN_TOTALS.get(bhagyank, set())
+    prioritized = [d for d in dob_missing if d not in enemy_totals and d not in (4, 8)]
+    seed_digits = list(dict.fromkeys(
+        prioritized + [d for d in (1, 3, 5, 6, 9, 2, 7) if d not in enemy_totals] + [1, 3, 5, 6]
+    ))
+    allowed_roots = [r for r in (5, 1, 3, 6) if r not in enemy_totals] or [5]
     lucky_pins: list[dict[str, Any]] = []
-    target_root = allowed_roots[0]
     for length in (4, 6):
-        base = list((seed_digits * 2)[: length - 1])
-        cur_sum = sum(base)
-        last_d = next((d for d in seed_digits if ((cur_sum + d - 1) % 9) + 1 in allowed_roots), None)
-        if last_d is None:
-            needed = (target_root - (cur_sum % 9)) % 9 or 9
-            if needed == 4 or needed == 8:
-                needed = 5
-            last_d = needed
-        pin_digits = base + [last_d]
-        pin_str = "".join(str(x) for x in pin_digits)
-        pin_root = ((sum(pin_digits) - 1) % 9) + 1
+        base = (seed_digits * 2)[: length - 1]
+        last_d = next(
+            d
+            for d in [*seed_digits, 9, 7, 2, 4, 8]
+            if _root(sum(base) + d) in allowed_roots
+        )
+        pin_digits = [*base, last_d]
+        pin_root = _root(sum(pin_digits))
         lucky_pins.append({
             "length": length,
-            "pin_suggestion": pin_str,
+            "pin_suggestion": "".join(map(str, pin_digits)),
             "root_total": pin_root,
             "missing_dob_included": [d for d in prioritized if d in pin_digits],
             "note": t3(
                 lang,
-                f"Uses lucky non-inimical digits summing to harmonious root {pin_root}.",
-                f"মিত্র ও অনুপস্থিত শুভ অঙ্কের সমন্বয়ে মোট রুট {pin_root}-এ গঠিত।",
-                f"मित्र एवं अनुपस्थित शुभ अंकों से निर्मित, कुल योग मूल {pin_root}।",
+                f"Made of digits that suit you; the total comes to {pin_root}.",
+                f"আপনার উপযুক্ত অঙ্ক দিয়ে তৈরি, মোট যোগফল {pin_root}।",
+                f"आपके अनुकूल अंकों से बना है, कुल योग {pin_root}।",
             ),
         })
 
     switching_protocol = [
         t3(
             lang,
-            "1. Activate Call Forwarding from old number to the new number during transition (03.pdf p.149).",
-            "১. নতুন নম্বরে যাওয়ার সময় পুরোনো নম্বর থেকে কল ফরোয়ার্ডিং (Call Forwarding) চালু রাখুন (০৩.পিডিএফ পৃ.১৪৯)।",
-            "1. नंबर बदलते समय पुराने से नए नंबर पर कॉल फॉरवर्डिंग चालू रखें (03.pdf पृ.149)।",
+            "1. Activate Call Forwarding from old number to the new number during the change.",
+            "১. নতুন নম্বরে যাওয়ার সময় পুরোনো নম্বর থেকে কল ফরোয়ার্ডিং চালু রাখুন।",
+            "1. नंबर बदलते समय पुराने से नए नंबर पर कॉल फॉरवर्डिंग चालू रखें।",
         ),
         t3(
             lang,
@@ -513,22 +512,28 @@ def compute_mobile_advanced_insights(
         ),
     ]
 
-    purpose_pins = [
-        {
+    purpose_pins = []
+    for item in PURPOSE_PIN_CATALOG_03:
+        rated = [
+            {"pin": p, "root": r, "suits": r not in enemy_totals}
+            for p in item["pins"]
+            for r in (_root(sum(map(int, p))),)
+        ]
+        rated.sort(key=lambda x: not x["suits"])
+        purpose_pins.append({
             "purpose": t3(lang, *item["purpose"]),
-            "pins": item["pins"],
-            "root": item["root"],
-            "friendly_for_mulank": item["root"] not in _ENEMY_PIN_TOTALS.get(mulank, set()),
-        }
-        for item in PURPOSE_PIN_CATALOG_03
-    ]
+            "pins": [x["pin"] for x in rated],
+            "root": rated[0]["root"],
+            "friendly_for_mulank": rated[0]["suits"],
+            "details": rated,
+        })
 
     dob_unknown_note = (
         t3(
             lang,
-            "DOB Unknown Rule (03.pdf p.167): When birth date is unknown, always choose a mobile total reducing to 5 (Mercury — friendly to all 9 planets).",
-            "জন্মতারিখ অজানা নিয়ম (০৩.পিডিএফ পৃ.১৬৭): জন্মতারিখ জানা না থাকলে সর্বদা মোট যোগফল ৫ (বুধ — সর্বমিত্র) রাখুন।",
-            "अज्ञात जन्म तिथि नियम (03.pdf पृ.167): जन्म तिथि अज्ञात होने पर सदैव मोबाइल कुल योग 5 (बुध — सर्वमित्र) चुनें।",
+            "When the birth date is not known, choose a mobile number whose total comes to 5. Mercury is friendly to every planet.",
+            "জন্মতারিখ জানা না থাকলে এমন নম্বর নিন যার মোট যোগফল ৫। বুধ সব গ্রহের বন্ধু।",
+            "जन्म तिथि पता न हो तो ऐसा नंबर चुनें जिसका कुल योग 5 हो। बुध सभी ग्रहों का मित्र है।",
         )
         if not dob_present
         else None
@@ -562,10 +567,19 @@ def audit_mobile_pin(
 ) -> dict[str, Any]:
     """Audits an existing 4-digit or 6-digit Mobile/ATM PIN per `03.pdf` pp. 169-174."""
     lang = get_lang(lang)
-    clean_pin = re.sub(r"[^0-9]", "", pin)
+    clean_pin = "".join(str(int(c)) for c in pin if c.isdecimal())
+    if len(clean_pin) not in (4, 6):
+        raise ValueError(
+            t3(
+                lang,
+                "Enter a PIN of 4 or 6 digits.",
+                "৪ বা ৬ অঙ্কের পিন লিখুন।",
+                "4 या 6 अंकों का पिन लिखें।",
+            )
+        )
     digits = [int(c) for c in clean_pin]
     total = sum(digits)
-    root = ((total - 1) % 9) + 1 if total > 0 else 1
+    root = _root(total)
 
     enemy_m = root in _ENEMY_PIN_TOTALS.get(mulank, set())
     enemy_b = root in _ENEMY_PIN_TOTALS.get(bhagyank, set())
@@ -591,24 +605,34 @@ def audit_mobile_pin(
     notes = [
         t3(
             lang,
-            f"PIN {clean_pin} totals {total} -> Root {root}. Per 03.pdf pp.172-174, digits 4/8/9/7 are allowed inside PINs and adjacent pairs do not apply.",
-            f"পিন {clean_pin}-এর মোট মান {total} → রুট {root}। ০৩.পিডিএফ পৃ.১৭২-১৭৪ মতে পিনের ভেতর ৪/৮/৯/৭ ও জোড়ার নিয়ম প্রযোজ্য নয় — মোট মান ও মিসিং সংখ্যা প্রাধান্য পায়।",
-            f"पिन {clean_pin} का कुल योग {total} → मूल {root}। 03.pdf पृ.172-174 अनुसार पिन में 4/8/9/7 मान्य हैं तथा जोड़ों के नियम लागू नहीं होते।",
-        ),
-        t3(
-            lang,
-            f"DOB missing digits activated in PIN: {missing_activated or 'None'}.",
-            f"জন্ম-গ্রিডের যে অনুপস্থিত অঙ্ক এই পিনে সক্রিয়: {missing_activated or 'একটিও নয়'}।",
-            f"इस पिन द्वारा सक्रिय जन्म ग्रिड के लुप्त अंक: {missing_activated or 'कोई नहीं'}।",
-        ),
+            f"The PIN adds up to {total}, which gives {root}. Inside a PIN the digits 4, 7, 8 and 9 do no harm and the pair rules do not apply; the total is what counts.",
+            f"পিনের যোগফল {total}, তা থেকে {root}। পিনের ভেতরে ৪, ৭, ৮ ও ৯ থাকলে ক্ষতি নেই, জোড়ার নিয়মও খাটে না; আসল হলো মোট যোগফল।",
+            f"पिन का योग {total} है, जिससे {root} बनता है। पिन के भीतर 4, 7, 8 और 9 से हानि नहीं होती और जोड़ों के नियम लागू नहीं होते; असल बात कुल योग है।",
+        )
     ]
+    if dob_missing:
+        notes.append(
+            t3(
+                lang,
+                f"It brings in numbers missing from your birth date: {_list(missing_activated)}.",
+                f"আপনার জন্মতারিখে নেই এমন সংখ্যা এতে আছে: {_list(missing_activated)}।",
+                f"इसमें आपकी जन्म तिथि के अनुपस्थित अंक हैं: {_list(missing_activated)}।",
+            )
+            if missing_activated
+            else t3(
+                lang,
+                f"It has none of the numbers missing from your birth date ({_list(dob_missing)}).",
+                f"আপনার জন্মতারিখে যে সংখ্যাগুলো নেই ({_list(dob_missing)}), তার একটিও এতে নেই।",
+                f"आपकी जन्म तिथि में जो अंक नहीं हैं ({_list(dob_missing)}), उनमें से कोई इसमें नहीं है।",
+            )
+        )
     if zero_present:
         notes.append(
             t3(
                 lang,
-                "Avoid digit '0' in PIN where possible (03.pdf p.174 uses digits 1-9).",
-                "০৩.পিডিএফ পৃ.১৭৪ অনুযায়ী পিনে ১ থেকে ৯ পর্যন্ত অঙ্ক ব্যবহার করে শূন্য এড়ানো উত্তম।",
-                "03.pdf पृ.174 अनुसार पिन में 1-9 अंक ही उपयोग करें, 0 टालें।",
+                "Avoid 0 in a PIN; use digits from 1 to 9.",
+                "পিনে ০ এড়িয়ে চলুন, ১ থেকে ৯ অঙ্ক নিন।",
+                "पिन में 0 से बचें, 1 से 9 के अंक लें।",
             )
         )
 
@@ -689,8 +713,8 @@ def compute_name_components(
         return [], ""
 
     roles_en = ["First Name", "Middle Name", "Surname / Last Name"]
-    roles_bn = ["প্রথম নাম (First)", "মধ্য নাম (Middle)", "পদবি (Surname)"]
-    roles_hi = ["प्रथम नाम (First)", "मध्य नाम (Middle)", "उपनाम (Surname)"]
+    roles_bn = ["প্রথম নাম", "মধ্য নাম", "পদবি"]
+    roles_hi = ["प्रथम नाम", "मध्य नाम", "उपनाम"]
 
     m_friends = set(friendship_table.get(mulank, {}).get("friends", []))
     m_enemies = set(friendship_table.get(mulank, {}).get("enemies", []))
@@ -708,7 +732,7 @@ def compute_name_components(
             else t3(lang, "Aligned", "সামঞ্জস্যপূর্ণ", "अनुकूल")
         )
         components.append({
-            "role": t3(lang, "Initials", "আদ্যক্ষরসমূহ (Initials)", "प्रथमाक्षर (Initials)"),
+            "role": t3(lang, "Initials", "আদ্যক্ষর", "प्रथमाक्षर"),
             "text": ".".join(initials_str),
             "compound": init_val,
             "root": init_root,
@@ -729,7 +753,7 @@ def compute_name_components(
         c_root = ((c_sum - 1) % 9) + 1 if c_sum > 0 else 0
         if c_root in m_enemies or c_root in b_enemies:
             h_txt = t3(lang, "Tension", "সংঘাত", "तनाव")
-        elif c_root in m_friends:
+        elif c_root == mulank or c_root in m_friends:
             h_txt = t3(lang, "Friendly", "মিত্র", "मित्र")
         else:
             h_txt = t3(lang, "Neutral", "সম/নিরপেক্ষ", "सम")
@@ -821,7 +845,7 @@ def compute_active_dasha_deep_insight(
     from app.services.astrology.vedic_numerology import _anniversary
 
     b_date = datetime.strptime(birth_date_str, "%Y-%m-%d").date()
-    ref_dt = today_dt or datetime.now()
+    ref_dt = today_dt or datetime.now(ZoneInfo("Asia/Kolkata")).replace(tzinfo=None)
     ref_date = ref_dt.date()
 
     # Locate MD
@@ -867,33 +891,36 @@ def compute_active_dasha_deep_insight(
 
     r_md_ad = _rel(md_num, ad_num)
     r_md_sd = _rel(md_num, sd_num)
-    if r_md_ad == "friend" and r_md_sd == "friend":
-        band_pct, band_lbl = 100, t3(
-            lang,
-            "Great Synergy (~100% Unobstructed Flow: Friend + Friend + Friend)",
-            "উত্তম সমন্বয় (~১০০% নির্বিঘ্ন সাফল্য: মিত্র + মিত্র + মিত্র)",
-            "उत्तम समन्वय (~100% निर्बाध सफलता: मित्र + मित्र + मित्र)",
-        )
-    elif r_md_ad == "neutral" and r_md_sd != "enemy":
-        band_pct, band_lbl = 75, t3(
-            lang,
-            "Good Synergy (70–80% Steady Results: Friend + Neutral)",
-            "শুভ সমন্বয় (৭০–৮০% ধারাবাহিক ফল: মিত্র + সম)",
-            "अच्छा समन्वय (70–80% क्रमिक परिणाम: मित्र + सम)",
-        )
+    # The client's three-level rule: all friends 100%, a neutral in the chain 70-80%,
+    # an enemy antardasha eased by a friendly sukshma 50%.
+    if "enemy" not in (r_md_ad, r_md_sd):
+        if "neutral" not in (r_md_ad, r_md_sd):
+            band_pct, band_lbl = 100, t3(
+                lang,
+                "Full support: all the running periods are friends",
+                "পুরো সমর্থন: চলমান সব দশাই পরস্পরের মিত্র",
+                "पूरा साथ: चल रही सभी दशाएँ आपस में मित्र हैं",
+            )
+        else:
+            band_pct, band_lbl = 75, t3(
+                lang,
+                "Good support: friendly and neutral periods together",
+                "ভালো সমর্থন: মিত্র ও সম দশা একসঙ্গে",
+                "अच्छा साथ: मित्र और सम दशाएँ साथ हैं",
+            )
     elif r_md_ad == "enemy" and r_md_sd == "friend":
-        band_pct, band_lbl = 55, t3(
+        band_pct, band_lbl = 50, t3(
             lang,
-            "Fluctuating Synergy (~50–55%: AD creates friction, relief arrives inside friendly SD windows)",
-            "মিশ্র সমন্বয় (~৫০–৫৫%: অন্তর্দশায় চাপ থাকলেও শুভ সূক্ষ্মদশা ঘণ্টায় স্বস্তি মিলবে)",
-            "मिश्रित समन्वय (~50–55%: अंतर्दशा में दबाव, पर मित्र सूक्ष्मदशा में राहत मिलेगी)",
+            "Mixed: the sub-period brings strain, and this friendly window brings relief",
+            "মিশ্র: অন্তর্দশায় চাপ আছে, তবে এখনকার মিত্র সূক্ষ্ম দশায় স্বস্তি মেলে",
+            "मिश्रित: अंतर्दशा में दबाव है, पर अभी की मित्र सूक्ष्म दशा में राहत है",
         )
     else:
         band_pct, band_lbl = 45, t3(
             lang,
-            "Cautious Synergy (~45%: Practice patience & targeted planetary remedies)",
-            "সতর্ক সময় (~৪৫%: ধৈর্য ও সংশ্লিষ্ট গ্রহের প্রতিকার পালন জরুরি)",
-            "सावधानी काल (~45%: धैर्य रखें एवं संबंधित ग्रह के उपाय अपनाएं)",
+            "Go carefully: be patient and follow the remedies of the ruling planet",
+            "সাবধানে চলুন: ধৈর্য রাখুন ও সংশ্লিষ্ট গ্রহের প্রতিকার পালন করুন",
+            "सावधानी रखें: धैर्य रखें और संबंधित ग्रह के उपाय करें",
         )
 
     pair_key = (min(md_num, ad_num), max(md_num, ad_num))
@@ -993,14 +1020,14 @@ def evaluate_couple_numerology(
     lang = get_lang(lang)
 
     def _parse(name: str, dob: str) -> dict[str, Any]:
-        from app.services.astrology.numerology_engine import _indic_to_latin_phonetic
+        from app.services.astrology.numerology_engine import read_name
 
-        y, m, d = [int(x) for x in dob.split("-")]
+        d = int(dob.split("-")[2])
         mul = ((d - 1) % 9) + 1
         all_d = [int(c) for c in dob if c.isdigit() and c != "0"]
         bha = ((sum(all_d) - 1) % 9) + 1 if all_d else mul
         grid_digits = set(all_d) | {mul, bha}
-        clean_n = re.sub(r"[^A-Za-z]", "", name).upper() or _indic_to_latin_phonetic(name)
+        clean_n = "".join(read_name(name, lang)[0])
         n_comp = sum(chaldean_map.get(c, 0) for c in clean_n)
         n_root = ((n_comp - 1) % 9) + 1 if n_comp > 0 else 1
         return {"name": name, "dob": dob, "mulank": mul, "bhagyank": bha, "name_root": n_root, "grid_digits": grid_digits}
@@ -1015,9 +1042,15 @@ def evaluate_couple_numerology(
             return "enemy"
         return "neutral"
 
-    m_rel = _rel(a["mulank"], b["mulank"])
-    d_rel = _rel(a["bhagyank"], b["bhagyank"])
-    n_rel = _rel(a["name_root"], b["name_root"])
+    def _both(x: int, y: int) -> str:
+        """The bond seen from both sides, so the result is the same whoever is entered first."""
+        points = {"friend": 1, "neutral": 0, "enemy": -1}
+        total = points[_rel(x, y)] + points[_rel(y, x)]
+        return "friend" if total > 0 else ("enemy" if total < 0 else "neutral")
+
+    m_rel = _both(a["mulank"], b["mulank"])
+    d_rel = _both(a["bhagyank"], b["bhagyank"])
+    n_rel = _both(a["name_root"], b["name_root"])
 
     score = 62
     score += 18 if m_rel == "friend" else (-22 if m_rel == "enemy" else 5)
@@ -1040,9 +1073,9 @@ def evaluate_couple_numerology(
     )
 
     rel_labels = {
-        "friend": t3(lang, "Friendly (Mitra)", "মিত্র সম্পর্ক", "मित्र"),
-        "neutral": t3(lang, "Neutral (Sama)", "সম সম্পর্ক", "सम"),
-        "enemy": t3(lang, "Inimical (Shatru)", "শত্রু সম্পর্ক", "शत्रु"),
+        "friend": t3(lang, "Friendly", "মিত্র সম্পর্ক", "मित्र"),
+        "neutral": t3(lang, "Neutral", "সম সম্পর্ক", "सम"),
+        "enemy": t3(lang, "Inimical", "শত্রু সম্পর্ক", "शत्रु"),
     }
 
     profession_note: str | None = None
@@ -1056,17 +1089,50 @@ def evaluate_couple_numerology(
             if len(matched) >= 2:
                 profession_note = t3(
                     lang,
-                    f"Profession Alignment ({p_label}): Couple's combined chart activates key digits {matched} — supportive partnership for joint ventures.",
-                    f"পেশাগত সামঞ্জস্য ({p_label}): যুগল চার্টে সহায়ক অঙ্ক {matched} সক্রিয় রয়েছে — যৌথ কাজে অনুকূল।",
-                    f"व्यवसाय तालमेल ({p_label}): दोनों की कुंडली में सहायक अंक {matched} सक्रिय हैं — संयुक्त कार्य हेतु अनुकूल।",
+                    f"Profession Alignment ({p_label}): Couple's combined chart activates key digits {_list(matched)} — supportive partnership for joint ventures.",
+                    f"পেশাগত সামঞ্জস্য ({p_label}): যুগল চার্টে সহায়ক অঙ্ক {_list(matched)} সক্রিয় রয়েছে — যৌথ কাজে অনুকূল।",
+                    f"व्यवसाय तालमेल ({p_label}): दोनों की कुंडली में सहायक अंक {_list(matched)} सक्रिय हैं — संयुक्त कार्य हेतु अनुकूल।",
                 )
             else:
                 profession_note = t3(
                     lang,
-                    f"Profession Alignment ({p_label}): Target digits {sorted(req_d)} need boosting via harmonized name/mobile vibrations.",
-                    f"পেশাগত সামঞ্জস্য ({p_label}): অনুকূল অঙ্ক {sorted(req_d)} শক্তিশালী করতে নাম বা মোবাইলে সামঞ্জস্য আনুন।",
-                    f"व्यवसाय तालमेल ({p_label}): शुभ अंक {sorted(req_d)} को मजबूत करने हेतु नाम या मोबाइल में सुधार करें।",
+                    f"Profession Alignment ({p_label}): Target digits {_list(sorted(req_d))} need boosting via harmonized name/mobile vibrations.",
+                    f"পেশাগত সামঞ্জস্য ({p_label}): অনুকূল অঙ্ক {_list(sorted(req_d))} শক্তিশালী করতে নাম বা মোবাইলে সামঞ্জস্য আনুন।",
+                    f"व्यवसाय तालमेल ({p_label}): शुभ अंक {_list(sorted(req_d))} को मजबूत करने हेतु नाम या मोबाइल में सुधार करें।",
                 )
+
+    def _gives(giver: str, taker: str, digits: list[int]) -> str:
+        return t3(
+            lang,
+            f"{giver} brings the numbers missing from {taker}'s grid: {_list(digits)}.",
+            f"{taker}-এর গ্রিডে যে সংখ্যা নেই, {giver} তা পূরণ করেন: {_list(digits)}।",
+            f"{taker} के ग्रिड में जो अंक नहीं हैं, {giver} उन्हें पूरा करते हैं: {_list(digits)}।",
+        )
+
+    gifts = [
+        _gives(giver, taker, digits)
+        for giver, taker, digits in (
+            (b["name"], a["name"], b_fills_a),
+            (a["name"], b["name"], a_fills_b),
+        )
+        if digits
+    ] or [
+        t3(
+            lang,
+            "Neither fills the numbers missing from the other's grid.",
+            "একে অপরের গ্রিডের অনুপস্থিত সংখ্যা কেউ পূরণ করেন না।",
+            "दोनों में से कोई भी दूसरे के ग्रिड के अनुपस्थित अंक पूरे नहीं करता।",
+        )
+    ]
+    summary = " ".join([
+        t3(
+            lang,
+            f"{a['name']} and {b['name']} score {score} out of 100.",
+            f"{a['name']} ও {b['name']}: ১০০-এর মধ্যে {score}।",
+            f"{a['name']} और {b['name']}: 100 में से {score}।",
+        ),
+        *gifts,
+    ])
 
     return {
         "partner_a": {
@@ -1091,10 +1157,5 @@ def evaluate_couple_numerology(
         "partner_b_fills_a_missing": b_fills_a,
         "partner_a_fills_b_missing": a_fills_b,
         "profession_note": profession_note,
-        "summary": t3(
-            lang,
-            f"{a['name']} (M:{a['mulank']}/D:{a['bhagyank']}) & {b['name']} (M:{b['mulank']}/D:{b['bhagyank']}) score {score}/100. Partner B brings missing digits {b_fills_a or ['—']} and Partner A brings {a_fills_b or ['—']}.",
-            f"{a['name']} (মূলাঙ্ক {a['mulank']}/ভাগ্যাঙ্ক {a['bhagyank']}) ও {b['name']} (মূলাঙ্ক {b['mulank']}/ভাগ্যাঙ্ক {b['bhagyank']})-এর স্কোর {score}/১০০। পারস্পরিক গ্রিডে {b['name']} পূরণ করেন {b_fills_a or ['—']} এবং {a['name']} পূরণ করেন {a_fills_b or ['—']}।",
-            f"{a['name']} (मूलांक {a['mulank']}/भाग्यांक {a['bhagyank']}) व {b['name']} (मूलांक {b['mulank']}/भाग्यांक {b['bhagyank']}) का स्कोर {score}/100 है।",
-        ),
+        "summary": summary,
     }

@@ -14,6 +14,8 @@ Rules for this file:
 
 from __future__ import annotations
 
+from app.services.astrology.numerology_profiles import MULANK_TEXT, YEAR_TEXT
+
 T = tuple[str, str, str]
 
 _IDX = {"en": 0, "bn": 1, "hi": 2}
@@ -92,6 +94,11 @@ COLOR: dict[str, T] = {
     "Turquoise": ("Turquoise", "ফিরোজা", "फ़िरोज़ी"),
     "White": ("White", "সাদা", "सफ़ेद"),
     "Yellow": ("Yellow", "হলুদ", "पीला"),
+    "Blue": ("Blue", "নীল", "नीला"),
+    "Violet": ("Violet", "বেগুনি", "बैंगनी"),
+    "Sandal": ("Sandal", "চন্দন রং", "चंदनी"),
+    "Mixed": ("Mixed colours", "মিশ্র রং", "मिश्रित रंग"),
+    "Rose": ("Rose", "গোলাপি-লাল", "गुलाबी लाल"),
 }
 
 RELATION: dict[str, T] = {
@@ -123,205 +130,7 @@ ELEMENT: dict[str, T] = {
 
 # -------------------------------------------------------- mulank (NEW NUMRO)
 
-MULANK: dict[int, dict[str, T]] = {
-    1: {
-        "deity": ("Lord Surya", "সূর্য দেব", "सूर्य देव"),
-        "metal": ("Gold, copper", "স্বর্ণ, তামা", "सोना, तांबा"),
-        "direction": ("East", "পূর্ব", "पूर्व"),
-        "gemstone": ("Ruby", "চুনি (মানিক্য)", "माणिक्य"),
-        "daan": (
-            "Wheat, jaggery, copper, red cloth, red flowers and red sandalwood",
-            "গম, গুড়, তামা, লাল বস্ত্র, লাল ফুল ও রক্তচন্দন",
-            "गेहूँ, गुड़, तांबा, लाल वस्त्र, लाल फूल और रक्तचंदन",
-        ),
-        "health": (
-            "Take care with blood pressure, heart trouble, eye ailments, bile disorders and headaches.",
-            "রক্তচাপ, হৃদরোগ, চক্ষু পীড়া, পিত্ত বিকার এবং শিরঃপীড়ায় সতর্কতা প্রয়োজন।",
-            "रक्तचाप, हृदय रोग, नेत्र पीड़ा, पित्त विकार और सिरदर्द में सावधानी आवश्यक है।",
-        ),
-        "profession": (
-            "Administrative service (IAS/IPS), government, management, technology, politics and top leadership.",
-            "প্রশাসনিক সেবা (IAS/IPS), সরকার, ম্যানেজমেন্ট, প্রযুক্তি, রাজনীতি ও শীর্ষ নেতৃত্ব।",
-            "प्रशासनिक सेवा (IAS/IPS), सरकार, प्रबंधन, प्रौद्योगिकी, राजनीति और शीर्ष नेतृत्व।",
-        ),
-    },
-    2: {
-        "deity": ("Lord Shiva", "ভগবান শিব", "भगवान शिव"),
-        "metal": ("Silver, white bronze", "রূপা, শ্বেত কাঁসা", "चाँदी, सफ़ेद कांसा"),
-        "direction": ("North-West", "বায়ু কোণ (উত্তর-পশ্চিম)", "वायव्य कोण (उत्तर-पश्चिम)"),
-        "gemstone": ("Pearl or moonstone", "মুক্তা বা মুনস্টোন", "मोती या मूनस्टोन"),
-        "daan": (
-            "Rice, milk, curd, sugar, white cloth, camphor and silver",
-            "চাল, দুধ, দই, চিনি, শ্বেত বস্ত্র, কর্পূর ও রূপা",
-            "चावल, दूध, दही, चीनी, श्वेत वस्त्र, कपूर और चाँदी",
-        ),
-        "health": (
-            "Take care with restlessness of mind, low mood, stomach trouble, blood pressure and water-borne illness.",
-            "মানসিক অস্থিরতা, বিষণ্নতা, পেটের সমস্যা, রক্তচাপ ও জলবাহিত রোগে সতর্কতা।",
-            "मानसिक अस्थिरता, अवसाद, पेट की समस्या, रक्तचाप और जलजनित रोगों में सावधानी।",
-        ),
-        "profession": (
-            "Psychology, music, art, dairy and beverage trade, nursing, human resources and counselling.",
-            "মনোবিজ্ঞান, সঙ্গীত, শিল্প, দুগ্ধ ও পানীয় বাণিজ্য, নার্সিং, মানবসম্পদ ও পরামর্শদান।",
-            "मनोविज्ञान, संगीत, कला, दुग्ध और पेय व्यापार, नर्सिंग, मानव संसाधन और परामर्श।",
-        ),
-    },
-    3: {
-        "deity": ("Lord Vishnu / Brihaspati", "ভগবান বিষ্ণু / গুরু", "भगवान विष्णु / बृहस्पति"),
-        "metal": ("Gold, brass", "স্বর্ণ, পিতল", "सोना, पीतल"),
-        "direction": ("North-East", "ঈশান কোণ (উত্তর-পূর্ব)", "ईशान कोण (उत्तर-पूर्व)"),
-        "gemstone": ("Yellow sapphire or citrine", "পোখরাজ বা সিট্রিন", "पुखराज या सिट्रीन"),
-        "daan": (
-            "Chana dal, yellow cloth, yellow flowers, turmeric, raw gold and religious books",
-            "ছোলা ডাল, হলুদ বস্ত্র, হলুদ ফুল, হলুদ, কাঁচা সোনা ও ধর্মীয় গ্রন্থ",
-            "चने की दाल, पीला वस्त्र, पीले फूल, हल्दी, कच्चा सोना और धार्मिक ग्रंथ",
-        ),
-        "health": (
-            "Take care with the liver, diabetes, weight, cholesterol and circulation.",
-            "লিভার, বহুমূত্র (ডায়াবেটিস), স্থূলতা, কোলেস্টেরল ও রক্ত সঞ্চালনে সতর্কতা।",
-            "लिवर, मधुमेह, मोटापा, कोलेस्ट्रॉल और रक्त संचार में सावधानी।",
-        ),
-        "profession": (
-            "Law, the judiciary, teaching, astrology, religious bodies, banking, finance and senior advisory roles.",
-            "আইন, বিচারক, অধ্যাপনা, জ্যোতিষ, ধর্মীয় সংগঠন, ব্যাংকিং, ফিনান্স ও উচ্চপদস্থ উপদেষ্টা।",
-            "कानून, न्यायाधीश, अध्यापन, ज्योतिष, धार्मिक संगठन, बैंकिंग, वित्त और उच्च पद के सलाहकार।",
-        ),
-    },
-    4: {
-        "deity": ("Lord Bhairav / Goddess Saraswati", "কালভৈরব / মা সরস্বতী", "काल भैरव / माँ सरस्वती"),
-        "metal": ("Mixed metal, lead", "মিশ্র ধাতু, সিসা", "मिश्र धातु, सीसा"),
-        "direction": ("South-West", "নৈঋত কোণ (দক্ষিণ-পশ্চিম)", "नैऋत्य कोण (दक्षिण-पश्चिम)"),
-        "gemstone": ("Hessonite (gomed)", "গোমেদ", "गोमेद"),
-        "daan": (
-            "Urad dal, black sesame, a blanket, an iron vessel and bluish cloth",
-            "উড়দ ডাল, কালো তিল, কম্বল, লোহার পাত্র ও নীলাভ বস্ত্র",
-            "उड़द दाल, काले तिल, कंबल, लोहे का पात्र और नीला वस्त्र",
-        ),
-        "health": (
-            "Sudden injuries, nervous weakness, sleeplessness, dizziness and illnesses hard to diagnose.",
-            "হঠাৎ আঘাত, স্নায়বিক দৌর্বল্য, অনিদ্রা, মাথা ঘোরা ও অজ্ঞাত রোগ।",
-            "अचानक चोट, स्नायु दुर्बलता, अनिद्रा, चक्कर और अज्ञात रोग।",
-        ),
-        "profession": (
-            "IT, software, research, space science, the stock market, intelligence agencies and electronics.",
-            "আইটি, সফটওয়্যার, গবেষণা, মহাকাশ বিজ্ঞান, শেয়ার বাজার, গোয়েন্দা সংস্থা ও ইলেকট্রনিক্স।",
-            "आईटी, सॉफ़्टवेयर, शोध, अंतरिक्ष विज्ञान, शेयर बाज़ार, गुप्तचर संस्थाएँ और इलेक्ट्रॉनिक्स।",
-        ),
-    },
-    5: {
-        "deity": ("Lord Ganesha / Vishnu", "ভগবান গণেশ / নারায়ণ", "भगवान गणेश / नारायण"),
-        "metal": ("Bronze, bell metal", "কাঁসা, ব্রোঞ্জ", "कांसा, ब्रॉन्ज़"),
-        "direction": ("North", "উত্তর", "उत्तर"),
-        "gemstone": ("Emerald or peridot", "পান্না বা পেরিডট", "पन्ना या पेरिडॉट"),
-        "daan": (
-            "Moong dal, green cloth, grass, a bronze vessel and green fruit",
-            "মুগ ডাল, সবুজ বস্ত্র, ঘাস, ব্রোঞ্জের পাত্র ও সবুজ ফল",
-            "मूँग दाल, हरा वस्त्र, घास, कांसे का पात्र और हरे फल",
-        ),
-        "health": (
-            "Nervous strain, skin trouble, stammering, allergies and a sensitive respiratory system.",
-            "স্নায়বিক চাপ, ত্বকের সমস্যা, তোতলামি, এলার্জি ও শ্বাসযন্ত্রীয় সংবেদনশীলতা।",
-            "स्नायविक तनाव, त्वचा रोग, हकलाना, एलर्जी और श्वसन संबंधी संवेदनशीलता।",
-        ),
-        "profession": (
-            "Business, journalism, public relations, chartered accountancy, banking, data analytics and international trade.",
-            "ব্যবসা, সাংবাদিকতা, জনসংযোগ, সিএ, ব্যাংকিং, ডেটা এনালিটিক্স ও আন্তর্জাতিক বাণিজ্য।",
-            "व्यापार, पत्रकारिता, जनसंपर्क, सीए, बैंकिंग, डेटा एनालिटिक्स और अंतरराष्ट्रीय व्यापार।",
-        ),
-    },
-    6: {
-        "deity": ("Goddess Mahalakshmi", "মা মহালক্ষ্মী", "माँ महालक्ष्मी"),
-        "metal": ("Silver, platinum, white gold", "রূপা, প্লাটিনাম, সাদা সোনা", "चाँदी, प्लैटिनम, सफ़ेद सोना"),
-        "direction": ("South-East", "অগ্নি কোণ (দক্ষিণ-পূর্ব)", "आग्नेय कोण (दक्षिण-पूर्व)"),
-        "gemstone": (
-            "Diamond, or white zircon / opal",
-            "হীরা বা সাদা জারকন / ওপাল",
-            "हीरा या सफ़ेद ज़िरकॉन / ओपल",
-        ),
-        "daan": (
-            "Rice, semolina, pure ghee, white sandalwood, perfume and white cloth",
-            "চাল, সুজি, খাঁটি ঘি, সাদা চন্দন, সুগন্ধি আতর ও শ্বেত বস্ত্র",
-            "चावल, सूजी, शुद्ध घी, सफ़ेद चंदन, सुगंधित इत्र और श्वेत वस्त्र",
-        ),
-        "health": (
-            "Take care with diabetes, the reproductive glands, kidneys, bladder and thyroid.",
-            "ডায়াবেটিস, প্রজনন গ্রন্থি, কিডনি, মূত্রাশয় ও গলগণ্ডের সমস্যায় সতর্কতা।",
-            "मधुमेह, प्रजनन ग्रंथि, किडनी, मूत्राशय और थायरॉइड की समस्या में सावधानी।",
-        ),
-        "profession": (
-            "Media, fashion, cinema, hotels, luxury goods, cosmetics and the arts.",
-            "মিডিয়া, ফ্যাশন, সিনেমা, হোটেল, বিলাসবহুল দ্রব্য, প্রসাধন ও শিল্পকলা।",
-            "मीडिया, फ़ैशन, सिनेमा, होटल, विलासिता की वस्तुएँ, सौंदर्य प्रसाधन और कला।",
-        ),
-    },
-    7: {
-        "deity": (
-            "Lord Ganesha / Matsya avatar",
-            "ভগবান গণেশ / মৎস্য অবতার",
-            "भगवान गणेश / मत्स्य अवतार",
-        ),
-        "metal": ("Iron, mixed metal (panchdhatu)", "লোহা, পঞ্চধাতু", "लोहा, पंचधातु"),
-        "direction": ("North-East / centre", "ঈশান / কেন্দ্র", "ईशान / केंद्र"),
-        "gemstone": ("Cat's eye (lehsunia)", "বৈদূর্যমণি (লহসুনিয়া)", "लहसुनिया (वैदूर्य)"),
-        "daan": (
-            "Seven kinds of grain (saptadhanya), a black-and-white blanket and sesame",
-            "সাত রকমের শস্য (সপ্তধান্য), কালো-সাদা কম্বল ও তিল",
-            "सात प्रकार के अनाज (सप्तधान्य), काला-सफ़ेद कंबल और तिल",
-        ),
-        "health": (
-            "Joint pain, skin disease, intestinal worms, urinary trouble and loneliness of mind.",
-            "জয়েন্ট পেইন, চর্মরোগ, পেটের কৃমি, প্রস্রাবের জটিলতা ও মানসিক একাকীত্ব।",
-            "जोड़ों का दर्द, चर्म रोग, पेट के कीड़े, मूत्र संबंधी जटिलता और मानसिक अकेलापन।",
-        ),
-        "profession": (
-            "Spiritual practice, healing, research, astrology, philosophy, translation and social reform.",
-            "আধ্যাত্মিক সাধনা, হিলিং, গবেষণা, জ্যোতিষ, দর্শন, অনুবাদ ও সমাজ সংস্কার।",
-            "आध्यात्मिक साधना, हीलिंग, शोध, ज्योतिष, दर्शन, अनुवाद और समाज सुधार।",
-        ),
-    },
-    8: {
-        "deity": ("Lord Hanuman / Shani Dev", "হনুমান জি / শনি দেব", "हनुमान जी / शनि देव"),
-        "metal": ("Iron, steel", "লোহা, ইস্পাত", "लोहा, इस्पात"),
-        "direction": ("West", "পশ্চিম", "पश्चिम"),
-        "gemstone": ("Blue sapphire or amethyst", "নীলা বা অ্যামেথিস্ট", "नीलम या एमेथिस्ट"),
-        "daan": (
-            "Black sesame, mustard oil, iron, black shoes, leather goods and black arhar dal",
-            "কালো তিল, সরিষার তেল, লোহা, কালো জুতো, চামড়ার সামগ্রী ও কালো অড়হর",
-            "काले तिल, सरसों का तेल, लोहा, काले जूते, चमड़े का सामान और काली अरहर",
-        ),
-        "health": (
-            "Rheumatism, gout, dental disease, paralysis and long-lasting chronic illness.",
-            "বাত, গেঁটে বাত, দাঁতের রোগ, পক্ষাঘাত ও দীর্ঘস্থায়ী ক্রনিক ব্যাধি।",
-            "वात, गठिया, दाँतों के रोग, लकवा और लंबे समय तक चलने वाले रोग।",
-        ),
-        "profession": (
-            "Mining, heavy industry, real estate, law, oil and petroleum, agriculture and civil construction.",
-            "খনন, ভারী শিল্প, রিয়েল এস্টেট, আইন, তেল ও পেট্রোলিয়াম, কৃষি ও সিভিল কনস্ট্রাকশন।",
-            "खनन, भारी उद्योग, रियल एस्टेट, कानून, तेल और पेट्रोलियम, कृषि और सिविल निर्माण।",
-        ),
-    },
-    9: {
-        "deity": ("Lord Hanuman / Kartikeya", "হনুমান জি / কার্তিকেয়", "हनुमान जी / कार्तिकेय"),
-        "metal": ("Copper, red gold (panchdhatu)", "তামা, পঞ্চধাতু", "तांबा, पंचधातु"),
-        "direction": ("South", "দক্ষিণ", "दक्षिण"),
-        "gemstone": ("Red coral", "রক্ত প্রবাল", "मूँगा"),
-        "daan": (
-            "Masoor dal, jaggery, copper, red sweets and sindoor",
-            "মসুর ডাল, গুড়, তামা, লাল মিষ্টি ও সিঁদুর",
-            "मसूर दाल, गुड़, तांबा, लाल मिठाई और सिंदूर",
-        ),
-        "health": (
-            "High blood pressure, boils, surgery, blood disorders and burns.",
-            "উচ্চ রক্তচাপ, ফোড়া, অস্ত্রোপচার, রক্ত সংক্রান্ত ব্যাধি ও পোড়া আঘাত।",
-            "उच्च रक्तचाप, फोड़े, शल्य चिकित्सा, रक्त विकार और जलने की चोट।",
-        ),
-        "profession": (
-            "Army, police, surgery, sport, fire service and engineering.",
-            "সেনাবাহিনী, পুলিশ, শল্যচিকিৎসক (সার্জন), ক্রীড়াবিদ, অগ্নিনির্বাপক ও প্রকৌশলী।",
-            "सेना, पुलिस, शल्य चिकित्सक (सर्जन), खिलाड़ी, अग्निशमन और इंजीनियर।",
-        ),
-    },
-}
+MULANK: dict[int, dict[str, T]] = MULANK_TEXT
 
 # ------------------------------------------------------------- bhagyank
 
@@ -488,53 +297,7 @@ BHAGYANK: dict[int, dict[str, T | tuple[tuple[str, ...], tuple[str, ...], tuple[
 
 # ------------------------------------------------------- personal year
 
-YEAR: dict[int, T] = {
-    1: (
-        "A year of new beginnings and ventures: the right time to start plans, lead and show confidence.",
-        "নতুন সূচনা ও উদ্যোগের বছর। নতুন পরিকল্পনা বাস্তবায়ন, নেতৃত্ব ও আত্মবিশ্বাস প্রদর্শনের উপযুক্ত সময়।",
-        "नई शुरुआत और उद्यम का वर्ष। नई योजनाएँ लागू करने, नेतृत्व और आत्मविश्वास दिखाने का उचित समय।",
-    ),
-    2: (
-        "A year of cooperation, relationships and peace: joint efforts, patience and diplomacy will help you grow.",
-        "সহযোগিতা, সম্পর্ক ও শান্তির বছর। যৌথ উদ্যোগ, ধৈর্য এবং কূটনৈতিক দৃষ্টিভঙ্গি আপনাকে সমৃদ্ধ করবে।",
-        "सहयोग, संबंध और शांति का वर्ष। संयुक्त प्रयास, धैर्य और कूटनीतिक दृष्टि आपको समृद्ध करेगी।",
-    ),
-    3: (
-        "A year of creativity, self-expression and social contact; especially good for learning, travel and the arts.",
-        "সৃজনশীলতা, আত্মপ্রকাশ ও সামাজিক যোগাযোগের বছর। জ্ঞান বৃদ্ধি, ভ্রমণ এবং শিল্পকলার ক্ষেত্রে বিশেষ শুভ।",
-        "रचनात्मकता, आत्म-अभिव्यक्ति और सामाजिक संपर्क का वर्ष। ज्ञान, यात्रा और कला के लिए विशेष शुभ।",
-    ),
-    4: (
-        "A year of hard work, laying foundations and discipline: build the ground for future success with patience.",
-        "কঠোর শ্রম, ভিত্তিপ্রস্তর স্থাপন ও শৃঙ্খলার বছর। ধৈর্য ধরে ভবিষ্যৎ সাফল্যের শক্ত জমিন তৈরি করার সময়।",
-        "कठोर परिश्रम, नींव रखने और अनुशासन का वर्ष। धैर्य से भविष्य की सफलता की मज़बूत ज़मीन तैयार करने का समय।",
-    ),
-    5: (
-        "A year of lively change and freedom, with strong chances of new openings, business growth and travel.",
-        "গতিশীল রূপান্তর ও স্বাধীনতার বছর। নতুন সুযোগ, ব্যবসা সম্প্রসারণ ও ভ্রমণের প্রবল সম্ভাবনা।",
-        "गतिशील परिवर्तन और स्वतंत्रता का वर्ष। नए अवसर, व्यापार विस्तार और यात्रा की प्रबल संभावना।",
-    ),
-    6: (
-        "A year of family, marriage and home happiness: family duties, beauty and sweeter relationships.",
-        "পরিবার, দাম্পত্য ও গৃহসুখের বছর। পারিবারিক দায়িত্ব পালন, সৌন্দর্য বৃদ্ধি ও সম্পর্কে মধুরতা আসবে।",
-        "परिवार, दांपत्य और गृह-सुख का वर्ष। पारिवारिक दायित्व, सौंदर्य और रिश्तों में मधुरता आएगी।",
-    ),
-    7: (
-        "A year of reflection, research and spiritual growth: slow down on material rush and turn inward.",
-        "আত্মদর্শন, গবেষণা ও আধ্যাত্মিক উন্নতির বছর। বস্তুগত তাড়াহুড়ো ত্যাগ করে আত্মচিন্তায় নিমগ্ন হওয়ার সময়।",
-        "आत्म-चिंतन, शोध और आध्यात्मिक उन्नति का वर्ष। भौतिक भागदौड़ छोड़कर आत्म-चिंतन में डूबने का समय।",
-    ),
-    8: (
-        "A year when work is judged, money arrives and social standing grows; past effort pays off financially.",
-        "কর্মের মূল্যায়ন, অর্থপ্রাপ্তি ও সামাজিক কর্তৃত্বের বছর। বিগত বছরের শ্রমের চূড়ান্ত অর্থনৈতিক পুরস্কার মিলবে।",
-        "कर्म के मूल्यांकन, धन-प्राप्ति और सामाजिक अधिकार का वर्ष। पिछले परिश्रम का आर्थिक फल मिलेगा।",
-    ),
-    9: (
-        "A year of completion, endings and humane service: let go of what is no longer needed and prepare for a new phase.",
-        "সম্পূর্ণতা, সমাপ্তি ও মানবিক সেবার বছর। পুরাতন অপ্রয়োজনীয় বিষয় বিসর্জন দিয়ে নতুন যুগের প্রস্তুতি নিন।",
-        "पूर्णता, समापन और मानवीय सेवा का वर्ष। पुरानी अनावश्यक बातों को छोड़कर नए दौर की तैयारी करें।",
-    ),
-}
+YEAR: dict[int, T] = YEAR_TEXT
 
 # ------------------------------------------------- missing-number aids
 
@@ -1448,28 +1211,28 @@ MOBILE_PAIR: dict[str, tuple[str, str]] = {
         "भाइयों में विवाद, अत्यधिक क्रोध और लंबा वात-दर्द।",
     ),
     "36": (
-        "High principles and deep knowledge, yet struggles in verbal presentation and studies (01.pdf Avoid list).",
-        "उच्च सिद्धांत व ज्ञान होने पर भी शिक्षा में बाधा और प्रस्तुति में कठिनाई (01.pdf परिहार्य सूची)।",
+        "High principles and deep knowledge, yet struggles in verbal presentation and studies.",
+        "उच्च सिद्धांत व ज्ञान होने पर भी शिक्षा में बाधा और प्रस्तुति में कठिनाई।",
     ),
     "63": (
-        "Rigid principles with obstacles in communicating knowledge effectively (01.pdf Avoid list).",
-        "कठोर आदर्शवादी स्वभाव, पर अपनी बात प्रभावी ढंग से रखने में बाधा (01.pdf परिहार्य सूची)।",
+        "Rigid principles with obstacles in communicating knowledge effectively.",
+        "कठोर आदर्शवादी स्वभाव, पर अपनी बात प्रभावी ढंग से रखने में बाधा।",
     ),
     "49": (
-        "Drawn to high-risk pursuits or uniform service; abrupt conflicts and controversy risk (01.pdf Avoid list).",
-        "जोखिम भरे कार्य या वर्दी सेवा की ओर झुकाव, पर अचानक विवाद का जोखिम (01.pdf परिहार्य सूची)।",
+        "Drawn to high-risk pursuits or uniform service; abrupt conflicts and controversy risk.",
+        "जोखिम भरे कार्य या वर्दी सेवा की ओर झुकाव, पर अचानक विवाद का जोखिम।",
     ),
     "94": (
-        "Daring mentality vulnerable to sudden friction or legal disputes (01.pdf Avoid list).",
-        "दुस्साहसी मानसिकता, जो अचानक विवाद या कानूनी जोखिम बढ़ाती है (01.pdf परिहार्य सूची)।",
+        "Daring mentality vulnerable to sudden friction or legal disputes.",
+        "दुस्साहसी मानसिकता, जो अचानक विवाद या कानूनी जोखिम बढ़ाती है।",
     ),
     "58": (
-        "Deals in large sums yet experiences stuck payments and cashflow lockups (01.pdf Avoid list).",
-        "बड़े पैसों के लेन-देन के बावजूद भुगतान अटकने व नकदी रुकावट का योग (01.pdf परिहार्य सूची)।",
+        "Deals in large sums yet experiences stuck payments and cashflow lockups.",
+        "बड़े पैसों के लेन-देन के बावजूद भुगतान अटकने व नकदी रुकावट का योग।",
     ),
     "85": (
-        "Shrewd financial calculation weighed down by delayed receivables (01.pdf Avoid list).",
-        "तेज़ वित्तीय गणित के बावजूद बकाया धन मिलने में अत्यधिक विलंब (01.pdf परिहार्य सूची)।",
+        "Shrewd financial calculation weighed down by delayed receivables.",
+        "तेज़ वित्तीय गणित के बावजूद बकाया धन मिलने में अत्यधिक विलंब।",
     ),
 }
 
@@ -1478,6 +1241,55 @@ MOBILE_NEUTRAL: T = (
     "মিশ্র ফলপ্রসূ জোড়া ({a} ও {b}): ৬০% প্রভাব {a}-এর এবং ৪০% প্রভাব {b}-এর।",
     "मिश्रित फल देने वाला जोड़ा ({a} और {b}): 60% प्रभाव {a} का और 40% प्रभाव {b} का।",
 )
+
+#: Mixed pairs that have a meaning of their own in the client's file.
+MOBILE_NEUTRAL_PAIR: dict[str, T] = {
+    **dict.fromkeys(("17", "71"), (
+        "A government or large-company job, work from home and money that keeps coming. Avoid it if 7 already repeats in your birth date or 2, 5 and 6 are missing: marriage can suffer.",
+        "সরকারি বা বড় কোম্পানির চাকরি, ঘরে বসে কাজ, টাকার প্রবাহ থামে না। জন্মতারিখে ৭ বারবার থাকলে বা ২, ৫, ৬ না থাকলে এড়িয়ে চলুন, দাম্পত্যে সমস্যা হতে পারে।",
+        "सरकारी या बड़ी कंपनी की नौकरी, घर से काम और लगातार धन। जन्म तिथि में 7 बार-बार हो या 2, 5, 6 न हों तो इससे बचें, वैवाहिक जीवन प्रभावित हो सकता है।",
+    )),
+    **dict.fromkeys(("19", "91"), (
+        "High standing, achieving on your own and a love of freedom.",
+        "উচ্চ মর্যাদা, নিজের চেষ্টায় সাফল্য ও স্বাধীনচেতা স্বভাব।",
+        "ऊँचा दर्जा, अपने दम पर सफलता और स्वतंत्र स्वभाव।",
+    )),
+    "21": (
+        "An attractive personality, but too much spending and money leaking away.",
+        "আকর্ষণীয় ব্যক্তিত্ব, তবে অতিরিক্ত খরচ ও টাকা বেরিয়ে যাওয়ার প্রবণতা।",
+        "आकर्षक व्यक्तित्व, पर अधिक खर्च और धन का रिसाव।",
+    ),
+    **dict.fromkeys(("24", "42"), (
+        "A very active, planning mind; patience is needed. Negative thoughts can come just before a new start.",
+        "খুব সক্রিয় ও পরিকল্পনাপ্রিয় মন, ধৈর্য দরকার। নতুন কাজ শুরুর ঠিক আগে নেতিবাচক চিন্তা আসতে পারে।",
+        "बहुत सक्रिय, योजना बनाने वाला मन; धैर्य चाहिए। नया काम शुरू करने से ठीक पहले नकारात्मक विचार आ सकते हैं।",
+    )),
+    **dict.fromkeys(("35", "53"), (
+        "Success away from home and a sound base, but ready cash stays tight. Respect for a strict father pushes you ahead.",
+        "বাড়ি থেকে দূরে সাফল্য ও মজবুত ভিত্তি, তবে হাতে নগদ টাকা কম থাকে। বাবার শাসন আপনাকে এগিয়ে দেয়।",
+        "घर से दूर सफलता और मज़बूत आधार, पर हाथ में नकदी कम रहती है। पिता का अनुशासन आगे बढ़ाता है।",
+    )),
+    **dict.fromkeys(("39", "93"), (
+        "A liking for show and a changeable nature, with sudden gains and losses.",
+        "লোক দেখানোর ঝোঁক ও বদলানো স্বভাব, সঙ্গে হঠাৎ লাভ ও ক্ষতি।",
+        "दिखावे की प्रवृत्ति और बदलता स्वभाव, साथ में अचानक लाभ और हानि।",
+    )),
+    **dict.fromkeys(("56", "65"), (
+        "A business mind, often living near a big market or temple. You hesitate to ask for your own money back.",
+        "ব্যবসায়িক বুদ্ধি, প্রায়ই বড় বাজার বা মন্দিরের কাছে বাস। নিজের পাওনা টাকা চাইতে সংকোচ হয়।",
+        "व्यापारिक बुद्धि, अक्सर बड़े बाज़ार या मंदिर के पास निवास। अपना ही पैसा वापस माँगने में संकोच होता है।",
+    )),
+    **dict.fromkeys(("59", "95"), (
+        "A sharp mind for science and trade, but harsh words can hurt close relationships.",
+        "বিজ্ঞান ও ব্যবসায় তীক্ষ্ণ বুদ্ধি, তবে কড়া কথায় কাছের সম্পর্কে আঘাত লাগতে পারে।",
+        "विज्ञान और व्यापार में तेज़ दिमाग, पर कड़वे शब्द करीबी रिश्तों को चोट पहुँचा सकते हैं।",
+    )),
+    **dict.fromkeys(("79", "97"), (
+        "Success comes after living or working apart from the father.",
+        "বাবার থেকে দূরে থাকা বা আলাদা কাজ করার পর সাফল্য আসে।",
+        "पिता से अलग रहने या अलग काम करने के बाद सफलता मिलती है।",
+    )),
+}
 
 #: (en, hi) by shape code; the Bengali is the engine's.
 L_SHAPE: dict[str, tuple[str, str]] = {

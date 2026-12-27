@@ -336,10 +336,9 @@ def _varsha_for(varshas: list[dict[str, Any]], when: datetime) -> dict[str, Any]
 
 
 def _personal_year(person: ReportPerson, year: int) -> int:
-    n = sum(int(c) for c in f"{person.day}{person.month}{year}")
-    while n > 9:
-        n = sum(int(c) for c in str(n))
-    return n
+    from app.services.astrology.numerology_engine import personal_year_number
+
+    return personal_year_number(person.month, person.day, year)
 
 
 def _date(dt: datetime, person: ReportPerson, lang: str, with_time: bool = False) -> str:

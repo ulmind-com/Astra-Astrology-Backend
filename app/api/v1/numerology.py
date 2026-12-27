@@ -31,6 +31,7 @@ from app.schemas.numerology import (
     NameCorrectionResponse,
     NumerologyCalculateRequest,
     NumerologyCalculateResponse,
+    OptionalBirthDate,
     VehicleBankAuditRequest,
     VehicleBankAuditResponse,
 )
@@ -52,6 +53,11 @@ from app.services.astrology.numerology_engine import (
 router = APIRouter(prefix="/numerology", tags=["Numerology"])
 
 
+def _bad_input(exc: ValueError) -> HTTPException:
+    """The engine's own message, already in the caller's language."""
+    return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
 class NameOnlyRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     mulank: int = Field(default=1, ge=1, le=9)
@@ -59,8 +65,8 @@ class NameOnlyRequest(BaseModel):
     calling_names_count: int = Field(
         default=1, ge=1, le=10, description="Number of pet/calling names native is addressed by"
     )
-    birth_date: str = Field(
-        default="", description="Optional birth date YYYY-MM-DD for dasha/sutra checks"
+    birth_date: OptionalBirthDate = Field(
+        default=None, description="Optional birth date YYYY-MM-DD for dasha/sutra checks"
     )
     language: Literal["en", "bn", "hi"] = Field(default="bn")
 
@@ -69,7 +75,7 @@ class MobileOnlyRequest(BaseModel):
     mobile_number: str = Field(..., min_length=10, max_length=20)
     mulank: int = Field(default=1, ge=1, le=9)
     bhagyank: int = Field(default=1, ge=1, le=9)
-    birth_date: str = Field(default="", description="Optional birth date YYYY-MM-DD for resonance")
+    birth_date: OptionalBirthDate = Field(default=None, description="Optional birth date YYYY-MM-DD for resonance")
     language: Literal["en", "bn", "hi"] = Field(default="bn")
 
 
@@ -136,6 +142,8 @@ async def calculate_numerology_endpoint(
         )
     except HTTPException:
         raise
+    except ValueError as exc:
+        raise _bad_input(exc) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -207,16 +215,19 @@ async def unlock_numerology_endpoint(
     paid_before = bool(ukey and await wallet_service._existing_transaction(ukey) is not None)
     cost = 0 if paid_before else await check_feature_access("numerology", "Numerology", user)
 
-    data = calculate_full_numerology(
-        full_name=payload.full_name,
-        birth_date_str=payload.birth_date,
-        gender=payload.gender,
-        mobile_number=payload.mobile_number,
-        prediction_year=payload.prediction_year,
-        calling_names_count=payload.calling_names_count,
-        calling_names=payload.calling_names,
-        language=payload.language,
-    )
+    try:
+        data = calculate_full_numerology(
+            full_name=payload.full_name,
+            birth_date_str=payload.birth_date,
+            gender=payload.gender,
+            mobile_number=payload.mobile_number,
+            prediction_year=payload.prediction_year,
+            calling_names_count=payload.calling_names_count,
+            calling_names=payload.calling_names,
+            language=payload.language,
+        )
+    except ValueError as exc:
+        raise _bad_input(exc) from exc
 
     balance: int | None = None
     if cost > 0 and user is not None and ukey is not None:
@@ -275,10 +286,7 @@ async def download_numerology_pdf_endpoint(
     paid_before = bool(pkey and await wallet_service._existing_transaction(pkey) is not None)
     cost = 0 if paid_before else await check_feature_access("numerology_pdf", "Numerology PDF Report", user)
 
-    try:
-        bd = dt_date.fromisoformat(payload.birth_date)
-    except ValueError:
-        bd = dt_date(1995, 1, 1)
+    bd = dt_date.fromisoformat(payload.birth_date)  # a real date: the schema checked it
 
     person = ReportPerson(
         name=payload.full_name,
@@ -296,14 +304,17 @@ async def download_numerology_pdf_endpoint(
         "calling_names": payload.calling_names,
         "prediction_year": payload.prediction_year,
     }
-    num_data = await asyncio.to_thread(
-        numerology_pdf.build_numerology_data,
-        person,
-        payload.mobile_number,
-        payload.language,
-        year=payload.prediction_year,
-        options=opts,
-    )
+    try:
+        num_data = await asyncio.to_thread(
+            numerology_pdf.build_numerology_data,
+            person,
+            payload.mobile_number,
+            payload.language,
+            year=payload.prediction_year,
+            options=opts,
+        )
+    except ValueError as exc:
+        raise _bad_input(exc) from exc
     pdf_bytes = await asyncio.to_thread(
         numerology_pdf.render_numerology_pdf_from_data,
         person,
@@ -334,13 +345,15 @@ def analyze_name_endpoint(payload: NameOnlyRequest) -> ApiResponse[NameAnalysisR
             name=payload.name,
             mulank=payload.mulank,
             bhagyank=payload.bhagyank,
-            birth_date_str=payload.birth_date,
+            birth_date_str=payload.birth_date or "",
             calling_names_count=payload.calling_names_count,
             language=payload.language,
         )
         return ApiResponse(
             success=True, data=data, message="Name numerology analyzed successfully."
         )
+    except ValueError as exc:
+        raise _bad_input(exc) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -360,12 +373,14 @@ def analyze_mobile_endpoint(payload: MobileOnlyRequest) -> ApiResponse[MobileAna
             payload.mobile_number,
             payload.mulank,
             payload.bhagyank,
-            payload.birth_date,
+            payload.birth_date or "",
             language=payload.language,
         )
         return ApiResponse(
             success=True, data=data, message="Mobile numerology audited successfully."
         )
+    except ValueError as exc:
+        raise _bad_input(exc) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -434,6 +449,8 @@ def compare_mobile_endpoint(payload: MobileCompareRequest) -> ApiResponse[Mobile
             language=payload.language,
         )
         return ApiResponse(success=True, data=data, message="Mobile numbers compared successfully.")
+    except ValueError as exc:
+        raise _bad_input(exc) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -449,7 +466,7 @@ def compare_mobile_endpoint(payload: MobileCompareRequest) -> ApiResponse[Mobile
 def correct_mobile_endpoint(
     payload: MobileCorrectionRequest,
 ) -> ApiResponse[MobileCorrectionResponse]:
-    """Generates lucky replacement mobile suffixes and non-change remedies per 01/02/03.pdf."""
+    """Generates lucky replacement mobile suffixes and non-change remedies."""
     try:
         data = correct_mobile_number(
             payload.mobile_number,
@@ -463,6 +480,8 @@ def correct_mobile_endpoint(
         return ApiResponse(
             success=True, data=data, message="Mobile correction suggestions generated."
         )
+    except ValueError as exc:
+        raise _bad_input(exc) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -490,6 +509,8 @@ def evaluate_business_endpoint(
         return ApiResponse(
             success=True, data=data, message="Business numerology evaluated successfully."
         )
+    except ValueError as exc:
+        raise _bad_input(exc) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -517,6 +538,8 @@ def audit_vehicle_bank_endpoint(
         return ApiResponse(
             success=True, data=data, message=f"{payload.audit_type.title()} audited successfully."
         )
+    except ValueError as exc:
+        raise _bad_input(exc) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -545,6 +568,8 @@ def couple_compatibility_endpoint(
         return ApiResponse(
             success=True, data=data, message="Couple compatibility evaluated successfully."
         )
+    except ValueError as exc:
+        raise _bad_input(exc) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -555,7 +580,7 @@ def couple_compatibility_endpoint(
 @router.post(
     "/pin-audit",
     response_model=ApiResponse[MobilePinAuditResponse],
-    summary="Audit an existing 4-digit or 6-digit Mobile / ATM PIN (03.pdf pp.169-174)",
+    summary="Audit an existing 4-digit or 6-digit Mobile / ATM PIN",
 )
 def audit_mobile_pin_endpoint(
     payload: MobilePinAuditRequest,
@@ -570,6 +595,8 @@ def audit_mobile_pin_endpoint(
             language=payload.language,
         )
         return ApiResponse(success=True, data=data, message="Mobile/ATM PIN audited successfully.")
+    except ValueError as exc:
+        raise _bad_input(exc) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

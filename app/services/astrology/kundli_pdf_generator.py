@@ -78,6 +78,7 @@ from app.services.astrology.tajika import calculate_varshaphala
 from app.services.astrology.jaimini import compute_jaimini_chara_karakas, jaimini_report
 from app.services.astrology.north_chart_layout import fit_labels, sign_position, stack_labels
 from app.services.astrology.numerology_engine import calculate_full_numerology
+from app.services.report_store.numerology_text import PLANET
 
 
 # =============================================================================
@@ -1101,6 +1102,12 @@ def generate_comprehensive_kundli_pdf(
     dashad = dict(data_bundle.get("dasha") or {})
     annual_rep = dict(data_bundle.get("annual") or {})
     nd = dict(data_bundle.get("numerology") or {})
+    if nd.get("mulank"):
+        # The pages below read these four names.
+        nd["psychic_number"] = nd["mulank"]["number"]
+        nd["destiny_number"] = nd["bhagyank"]["number"]
+        nd["name_number"] = nd["name_analysis"]["single_number"]
+        nd["ruling_planet"] = PLANET[nd["psychic_number"]][0]
 
     birth_dt_str = f"{payload.year:04d}-{payload.month:02d}-{payload.day:02d}"
     birth_tm_str = f"{(payload.hour or 12):02d}:{(payload.minute or 0):02d}"
@@ -3289,7 +3296,7 @@ def generate_comprehensive_kundli_pdf(
         [Paragraph("Psychic Number (Mulank)", table_cell_bold), Paragraph(str(nd.get("psychic_number", "5")), table_cell_bold), Paragraph("Governs day-to-day choices, natural desires, and personality facade", table_cell_left)],
         [Paragraph("Destiny Number (Bhagyank)", table_cell_bold), Paragraph(str(nd.get("destiny_number", "8")), table_cell_bold), Paragraph("Governs life mission, ultimate career destiny, and karmic lessons", table_cell_left)],
         [Paragraph("Name Number (Namank)", table_cell_bold), Paragraph(str(nd.get("name_number", "1")), table_cell_bold), Paragraph("Public charisma, resonance in signatures, and commercial magnetism", table_cell_left)],
-        [Paragraph("Ruling Planet", table_cell_bold), Paragraph(str(nd.get("ruling_planet", "Mercury")), table_cell), Paragraph("Intellectual adaptability, eloquence, trade, and strategic communication", table_cell_left)],
+        [Paragraph("Ruling Planet", table_cell_bold), Paragraph(str(nd.get("ruling_planet", "Mercury")), table_cell), Paragraph("The planet of your birth number; it colours your nature and daily habits", table_cell_left)],
     ]
     t_num = Table(num_data, colWidths=[120, 70, 330])
     t_num.setStyle(TableStyle([

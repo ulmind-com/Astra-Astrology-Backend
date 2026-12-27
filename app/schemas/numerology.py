@@ -1,9 +1,30 @@
 """Pydantic schemas for Vedic, Chaldean, Name, and Mobile Numerology."""
 
-from datetime import date
-from typing import Any, Literal
+from datetime import date, datetime
+from typing import Annotated, Any, Literal
+from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
+
+
+def _real_birth_date(text: str) -> str:
+    """YYYY-MM-DD, a day that exists, from 1800 up to today in India."""
+    try:
+        born = date.fromisoformat(text)
+    except ValueError as exc:
+        raise ValueError("The date of birth does not exist.") from exc
+    if len(text) != 10 or born.year < 1800:
+        raise ValueError("Enter the date of birth as YYYY-MM-DD.")
+    if born > datetime.now(ZoneInfo("Asia/Kolkata")).date():
+        raise ValueError("The date of birth is in the future.")
+    return text
+
+
+BirthDate = Annotated[str, AfterValidator(_real_birth_date)]
+#: Tools that also work without a birth date: a blank text means "not given".
+OptionalBirthDate = Annotated[
+    str | None, AfterValidator(lambda v: _real_birth_date(v.strip()) if v and v.strip() else None)
+]
 
 # ---------------------------------------------------------------------------
 # Core Vedic & Lo Shu Schemas
@@ -28,6 +49,12 @@ class MulankProfile(BaseModel):
     grains_daan: str
     health_traits: str
     profession: str
+    color_keys: list[str] = Field(default_factory=list, description="English colour names, for drawing swatches")
+    unlucky_color_keys: list[str] = Field(default_factory=list)
+    lucky_dates: list[int] = Field(default_factory=list, description="Days of the month")
+    lucky_years: list[int] = Field(default_factory=list, description="Ages")
+    items: str = Field(default="", description="Things linked to the number")
+    yantra: list[list[int]] = Field(default_factory=list, description="3x3 magic square of the planet")
 
 
 class BhagyankProfile(BaseModel):
@@ -163,6 +190,12 @@ class NameAnalysisResponse(BaseModel):
     harmony_with_bhagyank: str
     overall_name_verdict: str
     recommendation: str
+    # The same facts as fixed words, so an app never has to read the sentences.
+    verdict_key: Literal["keep", "improve", "change"] | None = None
+    mulank_relation: Literal["same", "friend", "neutral", "enemy"] | None = None
+    bhagyank_relation: Literal["same", "friend", "neutral", "enemy"] | None = None
+    reasons: list[str] = Field(default_factory=list)
+    suitable_numbers: list[int] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -213,6 +246,10 @@ class MobileAnalysisResponse(BaseModel):
     switching_protocol: list[str] = Field(default_factory=list)
     purpose_pins: list[dict[str, Any]] = Field(default_factory=list)
     dob_unknown_note: str | None = None
+    verdict_key: Literal["good", "average", "bad"] | None = None
+    total_key: Literal["good", "plain", "bad"] | None = None
+    mulank_key: Literal["lucky", "neutral", "unlucky"] | None = None
+    bhagyank_key: Literal["lucky", "neutral", "unlucky"] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -221,10 +258,10 @@ class MobileAnalysisResponse(BaseModel):
 
 class NumerologyCalculateRequest(BaseModel):
     full_name: str = Field(..., min_length=1, max_length=100, description="Native's full name")
-    birth_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$", description="Birth date YYYY-MM-DD")
+    birth_date: BirthDate = Field(..., description="Birth date YYYY-MM-DD")
     gender: str = Field(default="male", pattern=r"^(male|female|other)$", description="Native's gender")
     mobile_number: str | None = Field(default=None, description="Optional 10-digit mobile number")
-    prediction_year: int | None = Field(default=None, description="Optional target year for yearly forecast")
+    prediction_year: int | None = Field(default=None, ge=1900, le=2200, description="Optional target year for yearly forecast")
     calling_names_count: int = Field(default=1, ge=1, le=10, description="Number of pet/calling names native is addressed by")
     calling_names: list[str] = Field(default_factory=list, max_length=5, description="Optional list of actual calling names / nicknames")
     language: Literal["en", "bn", "hi"] = Field(default="bn", description="Output language: en, bn, or hi")
@@ -250,6 +287,15 @@ class VedicGridCell(BaseModel):
     verdict_en: str
     verdict_bn: str
     verdict_hi: str
+    work_en: str = ""
+    work_bn: str = ""
+    work_hi: str = ""
+    health_en: str = ""
+    health_bn: str = ""
+    health_hi: str = ""
+    remedy_en: str = ""
+    remedy_bn: str = ""
+    remedy_hi: str = ""
 
 
 class VedicYogaItem(BaseModel):
@@ -266,6 +312,10 @@ class VedicYogaItem(BaseModel):
     desc_en: str
     desc_bn: str
     desc_hi: str
+    # What it means when none of the three digits is there (rows only).
+    empty_en: str = ""
+    empty_bn: str = ""
+    empty_hi: str = ""
 
 
 class VedicMissingRemedy(BaseModel):
@@ -274,6 +324,8 @@ class VedicMissingRemedy(BaseModel):
     planet_bn: str
     planet_hi: str
     direction_en: str
+    direction_bn: str = ""
+    direction_hi: str = ""
     remedy_en: str
     remedy_bn: str
     remedy_hi: str
@@ -504,7 +556,7 @@ class MobileCompareRequest(BaseModel):
     mulank: int = Field(default=1, ge=1, le=9)
     bhagyank: int = Field(default=1, ge=1, le=9)
     profession: str | None = Field(default=None, description="Native's profession e.g. 'it', 'business', 'medicine'")
-    birth_date: str | None = Field(default=None, description="Optional DOB YYYY-MM-DD")
+    birth_date: OptionalBirthDate = Field(default=None, description="Optional DOB YYYY-MM-DD")
     language: Literal["en", "bn", "hi"] = Field(default="bn", description="Output language: en, bn, or hi")
 
 
@@ -519,6 +571,8 @@ class MobileComparisonItem(BaseModel):
     negative_pairs: list[str]
     profession_match: bool
     verdict_bn: str
+    grade_key: str = ""
+    total_key: Literal["good", "plain", "bad"] | None = None
 
 
 class MobileCompareResponse(BaseModel):
@@ -550,6 +604,8 @@ class BusinessNumerologyResponse(BaseModel):
     owner_harmony_score: int
     favorable_business_numbers: list[int]
     actionable_recommendations: list[str]
+    industry_label: str = ""
+    compound_name: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -559,8 +615,8 @@ class BusinessNumerologyResponse(BaseModel):
 class VehicleBankAuditRequest(BaseModel):
     audit_type: str = Field(default="vehicle", pattern=r"^(vehicle|bank)$")
     input_string: str = Field(..., min_length=3, max_length=50)
-    mulank: int = Field(default=1, ge=1, le=9)
-    bhagyank: int = Field(default=1, ge=1, le=9)
+    mulank: int | None = Field(default=None, ge=1, le=9)
+    bhagyank: int | None = Field(default=None, ge=1, le=9)
     language: Literal["en", "bn", "hi"] = Field(default="bn", description="Output language: en, bn, or hi")
 
 
@@ -575,14 +631,17 @@ class VehicleBankAuditResponse(BaseModel):
     safety_rating: str
     risk_alert: str | None = None
     remedy_bn: str
+    safety_key: str = ""
+    owner_key: Literal["lucky", "neutral", "unlucky"] | None = None
+    owner_harmony: str | None = None
 
 
 class CoupleNumerologyRequest(BaseModel):
     partner_a_name: str = Field(..., min_length=1, max_length=100)
-    partner_a_dob: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    partner_a_dob: BirthDate
     partner_b_name: str = Field(..., min_length=1, max_length=100)
-    partner_b_dob: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
-    profession: str | None = Field(default=None, description="Optional joint profession for 03.pdf synastry alignment")
+    partner_b_dob: BirthDate
+    profession: str | None = Field(default=None, description="Optional joint profession for the couple")
     language: Literal["en", "bn", "hi"] = Field(default="bn")
 
 
@@ -604,7 +663,7 @@ class MobilePinAuditRequest(BaseModel):
     pin: str = Field(..., min_length=4, max_length=8)
     mulank: int = Field(default=1, ge=1, le=9)
     bhagyank: int = Field(default=1, ge=1, le=9)
-    birth_date: str | None = None
+    birth_date: OptionalBirthDate = None
     language: Literal["en", "bn", "hi"] = Field(default="bn")
 
 
@@ -619,7 +678,7 @@ class MobilePinAuditResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Mobile Number Correction & Lucky Number Selection Schemas (01/02/03.pdf)
+# Mobile Number Correction & Lucky Number Selection Schemas
 # ---------------------------------------------------------------------------
 
 
@@ -627,7 +686,7 @@ class MobileCorrectionRequest(BaseModel):
     mobile_number: str = Field(..., min_length=10, max_length=20)
     mulank: int = Field(default=1, ge=1, le=9)
     bhagyank: int = Field(default=1, ge=1, le=9)
-    birth_date: str | None = Field(default=None, description="Optional DOB YYYY-MM-DD")
+    birth_date: OptionalBirthDate = Field(default=None, description="Optional DOB YYYY-MM-DD")
     profession: str | None = Field(
         default=None,
         description="Optional profession e.g. 'it', 'business'",

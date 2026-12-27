@@ -12,12 +12,19 @@ from typing import Any
 from app.services.astrology.numerology_engine import (
     CHALDEAN_MAP,
     MULANK_MASTER,
-    calculate_bhagyank as _engine_bhagyank,
     calculate_full_numerology,
+)
+from app.services.astrology.numerology_engine import (
+    calculate_bhagyank as _engine_bhagyank,
+)
+from app.services.astrology.numerology_engine import (
     calculate_mobile_numerology as _engine_mobile,
+)
+from app.services.astrology.numerology_engine import (
     calculate_mulank as _engine_mulank,
+)
+from app.services.astrology.numerology_engine import (
     calculate_name_numerology as _engine_name,
-    reduce_to_single_digit as _reduce_to_single_digit,
 )
 from app.services.astrology.vedic_numerology import calculate_vedic_numerology
 

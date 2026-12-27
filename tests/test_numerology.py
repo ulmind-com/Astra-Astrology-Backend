@@ -60,7 +60,7 @@ def test_name_numerology_chaldean():
     # "SAMIRAN" -> S(3)+A(1)+M(4)+I(1)+R(2)+A(1)+N(5) = 17
     # "SASMAL" -> S(3)+A(1)+S(3)+M(4)+A(1)+L(3) = 15
     # Total = 17 + 15 = 32 ("The Magnetic Word") -> 3+2 = 5
-    res = calculate_name_numerology("Samiran Sasmal", mulank=7, bhagyank=5)
+    res = calculate_name_numerology("Samiran Sasmal", mulank=7, bhagyank=5, language="en")
     assert res.chaldean_total == 32
     assert res.single_number == 5
     assert res.compound_number == 32

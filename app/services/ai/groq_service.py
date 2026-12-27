@@ -33,6 +33,7 @@ from app.services.astrology.kundli_service import (
     calculate_kundli,
 )
 from app.services.astrology.numerology import calculate_full_numerology
+from app.services.astrology.numerology_engine import clean_mobile
 from app.services.astrology.rashi_translations import RASHI_TRANSLATIONS
 from app.services.astrology.timezone_resolver import resolve as resolve_timezone
 from app.services.ai import feature_tools
@@ -353,6 +354,7 @@ ASTRO_TOOLS = [
                     "month": {"type": "integer"},
                     "year": {"type": "integer"},
                     "mobile_number": {"type": "string"},
+                    "gender": {"type": "string", "enum": ["male", "female"]},
                 },
                 "required": [],
             },
@@ -1143,10 +1145,18 @@ async def _execute_local_tool(
             mob = arguments.get("mobile_number")
             dob_str = f"{year:04d}-{month:02d}-{day:02d}"
 
+            mobile_error = None
+            if mob:
+                try:
+                    mob = clean_mobile(str(mob), norm_lang)
+                except ValueError as exc:
+                    mob, mobile_error = None, str(exc)
+            gender = str(arguments.get("gender") or "").lower()
+
             full_res = calculate_full_numerology(
                 full_name=name,
                 birth_date_str=dob_str,
-                gender="male",
+                gender=gender if gender in ("male", "female") else "male",
                 mobile_number=mob,
                 language=norm_lang,
             )
@@ -1166,7 +1176,8 @@ async def _execute_local_tool(
                 "mulank_gemstone": full_res.mulank.gemstone,
                 "bhagyank": full_res.bhagyank.number,
                 "bhagyank_planet": full_res.bhagyank.planet,
-                "kua_number": full_res.kua_number,
+                # The Kua number depends on gender, so it is given only when that is known.
+                "kua_number": full_res.kua_number if gender in ("male", "female") else None,
                 "personal_year": full_res.year_prediction_number,
                 "personal_year_summary": full_res.year_prediction_summary,
                 "name_compound_total": full_res.name_analysis.compound_number,
@@ -1191,7 +1202,7 @@ async def _execute_local_tool(
                         "verdict": full_res.mobile_analysis.overall_verdict,
                     }
                     if full_res.mobile_analysis
-                    else None
+                    else ({"error": mobile_error} if mobile_error else None)
                 ),
             }
             tool_citations.append({

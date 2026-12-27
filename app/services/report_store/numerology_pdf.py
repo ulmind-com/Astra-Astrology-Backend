@@ -13,6 +13,7 @@ own fields in the report's language.
 from __future__ import annotations
 
 import re
+from contextlib import suppress
 from datetime import UTC, datetime
 from typing import Any
 
@@ -23,6 +24,7 @@ from app.services.astrology.kundli_royal_theme import (
     CREAM_FILL_RGB,
     _draw_ornate_box_mupdf,
 )
+from app.services.astrology.numerology_profiles import PROFILE_FACTS
 from app.services.report_store import numerology_text as nt
 from app.services.report_store.numerology_text import pick
 from app.services.report_store.pdf_kit import (
@@ -185,7 +187,7 @@ def build_numerology_data(
     raw_count = opts.get("calling_names_count")
     calling_count = int(raw_count) if raw_count else 1
     if calling_names:
-        calling_count = max(calling_count, 1 + len(calling_names))
+        calling_count = max(calling_count, len(calling_names))
 
     result = calculate_full_numerology(
         full_name=person.name,
@@ -211,9 +213,12 @@ def build_numerology_data(
 
     calling_analyses: list[dict[str, Any]] = []
     for cname in calling_names:
-        c_res = calculate_name_numerology(
-            cname, m_no, b_no, birth_date_str=birth, calling_names_count=1, language=lang
-        )
+        try:
+            c_res = calculate_name_numerology(
+                cname, m_no, b_no, birth_date_str=birth, calling_names_count=1, language=lang
+            )
+        except ValueError:  # no letter to read: leave this name out, keep the report
+            continue
         calling_analyses.append(
             {
                 "name": cname,
@@ -264,26 +269,29 @@ def build_numerology_data(
 
     business_name = str(opts.get("business_name") or "").strip()
     business_industry = str(opts.get("business_industry") or "technology").strip()
-    business_analysis = (
-        evaluate_business_numerology(
-            business_name, business_industry, owner_mulank=m_no, owner_bhagyank=b_no, language=lang
-        ).model_dump(mode="json")
-        if business_name
-        else None
-    )
+    business_analysis: dict[str, Any] | None = None
+    if business_name:
+        with suppress(ValueError):  # an unreadable name or unknown industry drops this part only
+            business_analysis = evaluate_business_numerology(
+                business_name,
+                business_industry,
+                owner_mulank=m_no,
+                owner_bhagyank=b_no,
+                language=lang,
+            ).model_dump(mode="json")
 
     vehicle_number = str(opts.get("vehicle_number") or "").strip()
     vehicle_audit = (
         audit_vehicle_bank_numerology(
             vehicle_number, "vehicle", mulank=m_no, bhagyank=b_no, language=lang
         ).model_dump(mode="json")
-        if vehicle_number
+        if any(ch.isdecimal() for ch in vehicle_number)
         else None
     )
 
     bank_account = str(opts.get("bank_account_number") or "").strip()
     bank_audit: dict[str, Any] | None = None
-    if bank_account and any(ch.isdigit() for ch in bank_account):
+    if any(ch.isdecimal() for ch in bank_account):
         raw_bank = audit_vehicle_bank_numerology(
             bank_account, "bank", mulank=m_no, bhagyank=b_no, language=lang
         ).model_dump(mode="json")
@@ -553,6 +561,7 @@ def _mulank(nd: dict[str, Any], lang: str) -> str:
     mp = nd["mulank"]
     n = mp["number"]
     words = nt.MULANK[n]
+    facts = PROFILE_FACTS[n]
     rows = [
         (_t(lang, "Ruling planet", "অধিপতি গ্রহ", "स्वामी ग्रह"), _planet(n, lang)),
         (_t(lang, "Deity", "দেবতা", "देवता"), pick(words["deity"], lang)),
@@ -573,7 +582,16 @@ def _mulank(nd: dict[str, Any], lang: str) -> str:
         ),
         (_t(lang, "Lucky days", "শুভ বার", "शुभ वार"), _join(mp["lucky_days"], nt.WEEKDAY, lang)),
         (_t(lang, "Lucky months", "শুভ মাস", "शुभ महीने"), _join(mp["lucky_months"], nt.MONTH, lang)),
+        (
+            _t(lang, "Lucky dates", "শুভ তারিখ", "शुभ तारीखें"),
+            ", ".join(num(x, lang) for x in facts["lucky_dates"]),
+        ),
+        (
+            _t(lang, "Important ages", "গুরুত্বপূর্ণ বয়স", "महत्वपूर्ण आयु"),
+            ", ".join(num(x, lang) for x in facts["lucky_years"]),
+        ),
         (_t(lang, "Gemstone", "রত্ন", "रत्न"), pick(words["gemstone"], lang)),
+        (_t(lang, "Things of this number", "এই সংখ্যার বস্তু", "इस अंक की वस्तुएँ"), pick(words["items"], lang)),
         (
             _t(lang, "Health: take care with", "স্বাস্থ্য সতর্কতা", "स्वास्थ्य सावधानी"),
             pick(words["health"], lang),
@@ -611,7 +629,7 @@ def _year_and_kua(nd: dict[str, Any], data: dict[str, Any], lang: str) -> str:
     kua = nd["kua_number"]
     return (
         f"<h2>{esc(_t(lang, f'Your personal year {y}', f'আপনার ব্যক্তিগত বর্ষ {num(y, lang)}', f'आपका व्यक्तिगत वर्ष {y}'))}</h2>"
-        f"<p class='lead'>{esc(_t(lang, f'Birth day + birth month + {y}, reduced to one digit, gives personal year number {n}.', f'জন্মদিন + জন্মমাস + {num(y, lang)} যোগ করে এক অঙ্কে আনলে ব্যক্তিগত বর্ষ সংখ্যা {num(n, lang)}।', f'जन्म दिन + जन्म माह + {y} को एक अंक में लाने पर व्यक्तिगत वर्ष अंक {n} मिलता है।'))}</p>"
+        f"<p class='lead'>{esc(_t(lang, f'Birth month, birth day, the last two digits of {y} and the number of the weekday your birthday falls on that year, added to one digit, give {n}.', f'জন্মমাস, জন্মদিন, {num(y, lang)}-এর শেষ দুই অঙ্ক আর সেই বছর জন্মদিন যে বারে পড়ে তার সংখ্যা যোগ করে এক অঙ্কে আনলে হয় {num(n, lang)}।', f'जन्म माह, जन्म दिन, {y} के अंतिम दो अंक और उस वर्ष जन्मदिन जिस वार को पड़ता है उसका अंक जोड़कर एक अंक में लाने पर {n} आता है।'))}</p>"
         f"<div class='box'>{esc(pick(nt.YEAR.get(n), lang))}</div>"
         f"<h3>{esc(_t(lang, f'Kua number {kua}', f'কুয়া সংখ্যা {num(kua, lang)}', f'कुआ अंक {kua}'))}</h3>"
         f"<p>{esc(_t(lang, f'Worked out from your year of birth and gender. Its planet is {_planet(kua, lang)}; use it with the lucky direction of your Mulank when you choose where to sit, sleep or face while working.', f'জন্মসাল ও লিঙ্গ থেকে গণনা করা। এর গ্রহ {_planet(kua, lang)}; কোথায় বসবেন, ঘুমাবেন বা কাজের সময় কোন দিকে মুখ করবেন তা ঠিক করতে মূলাঙ্কের শুভ দিকের সাথে এটি ব্যবহার করুন।', f'जन्म वर्ष और लिंग से गणना। इसका ग्रह {_planet(kua, lang)} है; बैठने, सोने या काम करते समय किस दिशा में मुख करें, यह तय करने में मूलांक की शुभ दिशा के साथ इसका उपयोग करें।'))}</p>"
@@ -671,7 +689,7 @@ def _grid(nd: dict[str, Any], lang: str) -> str:
                 [
                     esc(yg.get(f"name_{lang}") or yg.get("name_en")),
                     f"<span class='{cls}'>{esc(state)}</span>",
-                    esc(yg.get(f"desc_{lang}") or yg.get("desc_en")),
+                    esc(yg.get(f"empty_{lang}") or yg.get(f"desc_{lang}") or yg.get("desc_en")),
                 ]
             )
         out.append(
@@ -1249,8 +1267,10 @@ def _name_correction(corr: dict[str, Any], lang: str) -> str:
     return "".join(out)
 
 
-def _comp_level(text: str) -> str:
-    t = str(text)
+def _comp_level(text: str | None, key: str | None = None) -> str:
+    if key:
+        return {"lucky": "friend", "unlucky": "enemy"}.get(key, "neutral")
+    t = str(text)  # reports saved before the key existed
     if t.startswith("চমৎকার"):
         return "friend"
     if t.startswith("প্রতিকূল"):
@@ -1282,7 +1302,7 @@ def _mobile(nd: dict[str, Any], lang: str) -> str:
             ),
             "good",
         )
-    elif verdict_raw.startswith("অশুভ"):
+    elif mo.get("verdict_key") == "bad" or verdict_raw.startswith("অশুভ"):
         verdict, cls = (
             _t(
                 lang,
@@ -1303,8 +1323,8 @@ def _mobile(nd: dict[str, Any], lang: str) -> str:
             "mid",
         )
     lm, lb = (
-        _comp_level(mo.get("mulank_compatibility")),
-        _comp_level(mo.get("bhagyank_compatibility")),
+        _comp_level(mo.get("mulank_compatibility"), mo.get("mulank_key")),
+        _comp_level(mo.get("bhagyank_compatibility"), mo.get("bhagyank_key")),
     )
     out = [
         f"<h2>{esc(_t(lang, 'Mobile number numerology', 'মোবাইল নম্বর সংখ্যাতত্ত্ব', 'मोबाइल नंबर अंक ज्योतिष'))}</h2>",
@@ -1348,7 +1368,7 @@ def _mobile(nd: dict[str, Any], lang: str) -> str:
         for p in pairs:
             code, cat = p["pair"], p["category"]
             if cat == "Neutral":
-                text = pick(nt.MOBILE_NEUTRAL, lang).format(
+                text = pick(nt.MOBILE_NEUTRAL_PAIR.get(code) or nt.MOBILE_NEUTRAL, lang).format(
                     a=num(p["first_digit"], lang), b=num(p["second_digit"], lang)
                 )
             elif lang == "bn":

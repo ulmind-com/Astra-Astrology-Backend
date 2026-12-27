@@ -15,7 +15,6 @@ out for the person, and it never brings in a harmful sound the name did not have
 from __future__ import annotations
 
 import re
-import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date
@@ -45,13 +44,13 @@ from app.services.astrology.numerology_engine import (
     CHALDEAN_MAP,
     COMPOUND_NAMES,
     FRIENDSHIP_TABLE,
-    _indic_to_latin_phonetic,
     _localize_quality,
     calculate_bhagyank,
     calculate_mulank,
     evaluate_master_sutras,
     evaluate_sound_vibrations,
     find_negative_syllables,
+    read_name,
     reduce_to_single_digit,
 )
 from app.services.astrology.vedic_numerology import calculate_vedic_numerology
@@ -535,7 +534,7 @@ _BN_DIGITS = str.maketrans(
 )
 
 
-def _native(text: str, lang: str) -> str:
+def native_text(text: str, lang: str) -> str:
     """Drops the English glosses kept in the Bengali and Hindi texts, such as "(Aura)", and
     writes digits one way."""
     if lang == "en":
@@ -667,7 +666,7 @@ def _sounds(words: list[str], lang: str) -> tuple[list[NameSoundItem], list[Name
             NameSoundItem(
                 cluster=g.cluster,
                 category=_plain(meta.get("category") or g.category),
-                meaning=_native(meta.get("meaning") or g.meaning, lang),
+                meaning=native_text(meta.get("meaning") or g.meaning, lang),
             )
         )
     for b in bad:
@@ -676,8 +675,8 @@ def _sounds(words: list[str], lang: str) -> tuple[list[NameSoundItem], list[Name
             NameSoundItem(
                 cluster=b.cluster,
                 category=_plain(meta.get("category") or b.category),
-                meaning=_native(meta.get("hazard") or b.hazard, lang),
-                remedy=_native(meta.get("remedy") or b.remedy, lang),
+                meaning=native_text(meta.get("hazard") or b.hazard, lang),
+                remedy=native_text(meta.get("remedy") or b.remedy, lang),
             )
         )
     return good_out, bad_out, score
@@ -1182,8 +1181,8 @@ def _sutras(
             NameSutraItem(
                 id=s.sutra_id,
                 title=nt.pick(_SUTRA_TITLE[s.sutra_id], lang),
-                text=_native(t3(lang, s.english_sutra, s.bengali_sutra, s.hindi_sutra), lang),
-                guidance=_native(guide, lang),
+                text=native_text(t3(lang, s.english_sutra, s.bengali_sutra, s.hindi_sutra), lang),
+                guidance=native_text(guide, lang),
                 tone="good" if s.manifestation_severity == "high_blessing" else "caution",
                 about_spelling=s.sutra_id in (3, 4, 7, 11, 13),
             )
@@ -1203,13 +1202,13 @@ def _first_letter(words: list[str], lang: str) -> LetterSoundProfile | None:
         ruling_graha=_plain(prof.get("ruling_graha", "")),
         sound_element=_plain(prof.get("sound_element", "")),
         archetype_title=_plain(prof.get("archetype_title", "")),
-        personality_vibration=_native(prof.get("personality_traits", ""), lang),
-        vastu_bedroom_rule=_native(prof.get("vastu_bedroom_rule", ""), lang),
-        seating_posture_rule=_native(prof.get("seating_posture_rule", ""), lang),
-        health_tendency=_native(prof.get("health_tendency", ""), lang),
-        progeny_family_rule=_native(prof.get("progeny_family_rule", ""), lang),
-        behavioral_quirks=_native(prof.get("behavioral_quirks", ""), lang),
-        correction_warning=_native(prof.get("correction_warning", ""), lang),
+        personality_vibration=native_text(prof.get("personality_traits", ""), lang),
+        vastu_bedroom_rule=native_text(prof.get("vastu_bedroom_rule", ""), lang),
+        seating_posture_rule=native_text(prof.get("seating_posture_rule", ""), lang),
+        health_tendency=native_text(prof.get("health_tendency", ""), lang),
+        progeny_family_rule=native_text(prof.get("progeny_family_rule", ""), lang),
+        behavioral_quirks=native_text(prof.get("behavioral_quirks", ""), lang),
+        correction_warning=native_text(prof.get("correction_warning", ""), lang),
         direction_affinity=_plain(prof.get("direction_affinity", "")),
     )
 
@@ -1269,23 +1268,6 @@ def _person(mulank: int, bhagyank: int, birth_date: str | None) -> tuple[Person,
             missing = tuple(sorted(x["digit"] for x in grid["missing_numbers"]))
             return Person(m, b, d.day, missing), iso
     return Person(mulank, bhagyank), ""
-
-
-def _read_name(name: str) -> tuple[list[str], tuple[bool, ...]]:
-    """The words of the name in capital English letters, and which had a dot after them.
-
-    Accents are dropped (José -> JOSE) and an apostrophe joins (D'Souza -> DSOUZA). A name in
-    Bengali or Hindi letters is turned into English letters by sound.
-    """
-    flat = "".join(
-        c for c in unicodedata.normalize("NFKD", name) if not ("\u0300" <= c <= "\u036f")
-    )
-    flat = re.sub(r"(?<=[A-Za-z])['\u2019`](?=[A-Za-z])", "", flat)
-    found = re.findall(r"([A-Za-z]+)(\.?)", flat)
-    if found:
-        return [w.upper() for w, _ in found], tuple(bool(d) for _, d in found)
-    words = [w for w in (_indic_to_latin_phonetic(p) for p in name.split()) if w]
-    return words, tuple(False for _ in words)
 
 
 def _mutable(words: list[str], mode: str) -> set[int]:
@@ -1381,6 +1363,12 @@ def _search(
     return out
 
 
+def number_guide(person: Person, words: list[str], lang: str) -> list[NameNumberCheck]:
+    """Every name number a name may be moved to, and whether it suits this person."""
+    initials = _initials(words)
+    return [_number_check(n, person, initials, lang) for n in TARGETS]
+
+
 def build_name_correction(
     name: str,
     mulank: int,
@@ -1395,7 +1383,7 @@ def build_name_correction(
     lang = get_lang(language)
     person, iso = _person(mulank, bhagyank, birth_date)
 
-    words, dots = _read_name(name)
+    words, dots = read_name(name, lang)
     notice = ""
     if not re.search(r"[A-Za-z]", name) or re.search(r"[\u0900-\u09FF]", name):
         notice = t3(
@@ -1404,19 +1392,9 @@ def build_name_correction(
             "ফল ইংরেজি অক্ষরের উপর নির্ভর করে। নথিতে যে বানান আছে সেটি ইংরেজিতে লিখুন।",
             "फल अंग्रेज़ी अक्षरों पर निर्भर करता है। दस्तावेज़ों वाली वर्तनी अंग्रेज़ी में लिखें।",
         )
-    if not words:
-        raise ValueError(
-            t3(
-                lang,
-                "Please enter a name with letters.",
-                "অনুগ্রহ করে অক্ষর দিয়ে নাম লিখুন।",
-                "कृपया अक्षरों में नाम लिखें।",
-            )
-        )
-
     audit = _audit(words, person, lang, dots)
     initials = _initials(words)
-    guide = [_number_check(n, person, initials, lang) for n in TARGETS]
+    guide = number_guide(person, words, lang)
 
     target, target_notice = target_compound, ""
     if target is not None:

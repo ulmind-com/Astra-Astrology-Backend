@@ -960,8 +960,14 @@ def _numerology_synastry(groom_input: Any, bride_input: Any, lang: str) -> dict[
     bm = calculate_mulank(bride_input.day)
     bb = calculate_bhagyank(b_dob)
 
-    gn = calculate_name_numerology(groom_input.name or "Groom", gm, gb).single_number
-    bn = calculate_name_numerology(bride_input.name or "Bride", bm, bb).single_number
+    def _name_number(name: str | None, fallback: str, m: int, b: int) -> int:
+        try:
+            return calculate_name_numerology(name or fallback, m, b, language=lang).single_number
+        except ValueError:  # a name with no letter we can read
+            return calculate_name_numerology(fallback, m, b, language=lang).single_number
+
+    gn = _name_number(groom_input.name, "Groom", gm, gb)
+    bn = _name_number(bride_input.name, "Bride", bm, bb)
 
     def _pair_score(a: int, b: int) -> tuple[int, str]:
         if a == b:
