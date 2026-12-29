@@ -262,7 +262,7 @@ def plan_report(
         note = _p(("Good directions: ", "শুভ দিক: ", "शुभ दिशाएँ: "), lang) + good_txt
         extra = rule.get("note", {}).get(z)
         if extra:
-            note += " " + _p(extra, lang)
+            note += _p((". ", "। ", "। "), lang) + _p(extra, lang)
         items.append(
             PlanScoreItem(
                 key=key,
