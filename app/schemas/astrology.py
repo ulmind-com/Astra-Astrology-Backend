@@ -1685,12 +1685,16 @@ class GocharLagnaOverlayItem(BaseModel):
     source: str = ""  # "client_canon" | "bnn"
     degree_orb: float | None = None
     exact_degree: bool = False
+    # House of the natal planet in the birth chart; the effect text explains it.
+    natal_house: int | None = None
 
 
 class GocharEventTriggerItem(BaseModel):
     event: str
     trigger: str
     description: str
+    category: str = ""
+    strength: str = ""  # "strong" | "moderate"
 
 
 class GocharBnnEventWindow(BaseModel):

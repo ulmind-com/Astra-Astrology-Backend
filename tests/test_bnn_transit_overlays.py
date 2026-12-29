@@ -84,7 +84,9 @@ def test_relation_codes_strengths_and_labels():
         11: ("3/11", "mild"),
     }
     for distance, (code, strength) in cases.items():
-        ov = run(natal, {"Mars": distance})["mars_overlays"]
+        ov = run(natal, {"Rahu" if distance != 7 else "Saturn": distance})[
+            "rahu_overlays" if distance != 7 else "saturn_overlays"
+        ]
         assert len(ov) == 1, distance
         assert (ov[0]["relation"], ov[0]["strength"], ov[0]["sign_distance"]) == (
             code,
@@ -94,6 +96,18 @@ def test_relation_codes_strengths_and_labels():
         assert ov[0]["relation_label"]
     for distance in (4, 6, 8, 10):
         assert run(natal, {"Mars": distance})["mars_overlays"] == []
+
+
+def test_mars_and_venus_are_strong_only_within_three_degrees():
+    def mars(degree):
+        return evaluate_lagna_gochar_overlays(
+            d1_planets=[SimpleNamespace(name="Sun", sign_num=1, degree_in_sign=10.0)],
+            transit_positions={"Mars": {"sign_num": 1, "degree_in_sign": degree}},
+        )["mars_overlays"][0]["strength"]
+
+    assert mars(12.5) == "strong"
+    assert mars(20.0) == "moderate"
+    assert run(chart(Sun=1), {"Mars": 1})["mars_overlays"][0]["strength"] == "moderate"
 
 
 # ---------------------------------------------------------------- overlays
@@ -191,7 +205,7 @@ def test_marriage_male_counts_trine_and_opposition_but_not_2_12():
 
 def test_marriage_female_uses_natal_mars():
     ev = events(run(chart(Venus=1, Mars=4), {"Jupiter": 4}, gender="female"))
-    assert ev["Marriage / Relationship"] == ["Jupiter -> Natal Mars (conjunction)"]
+    assert ev["Marriage / Relationship"] == ["Jupiter → Natal Mars (conjunction)"]
     assert "Marriage / Relationship" not in events(
         run(chart(Venus=1, Mars=4), {"Jupiter": 1}, gender="female")
     )
@@ -210,10 +224,10 @@ def test_childbirth_jupiter_over_jupiter_sun_5th_house_or_leo():
 
 def test_job_is_jupiter_over_saturn_or_sun_not_saturn_over_saturn():
     assert events(run(chart(Saturn=10), {"Jupiter": 10}))["Job & Promotion"] == [
-        "Jupiter -> Natal Saturn"
+        "Jupiter → Natal Saturn"
     ]
     assert events(run(chart(Sun=10), {"Jupiter": 10}))["Job & Promotion"] == [
-        "Jupiter -> Natal Sun"
+        "Jupiter → Natal Sun"
     ]
     assert "Job & Promotion" not in events(run(chart(Saturn=10), {"Saturn": 10}))
 
@@ -221,7 +235,7 @@ def test_job_is_jupiter_over_saturn_or_sun_not_saturn_over_saturn():
 @pytest.mark.parametrize("target", ["Venus", "Mars", "Mercury"])
 def test_property_and_vehicle(target):
     ev = events(run(chart(**{target: 6}), {"Jupiter": 6}))
-    assert ev["Property & Vehicle"] == [f"Jupiter -> Natal {target}"]
+    assert ev["Property & Vehicle"] == [f"Jupiter → Natal {target}"]
 
 
 def test_sudden_wealth_needs_jupiter_on_a_venus_rahu_conjunction():
@@ -232,14 +246,14 @@ def test_sudden_wealth_needs_jupiter_on_a_venus_rahu_conjunction():
 
 def test_health_rules():
     health = "Health & Surgery Care"
-    assert events(run(chart(Rahu=2), {"Jupiter": 2}))[health] == ["Jupiter -> Natal Rahu"]
-    assert events(run(chart(Ketu=8), {"Jupiter": 8}))[health] == ["Jupiter -> Natal Ketu"]
+    assert events(run(chart(Rahu=2), {"Jupiter": 2}))[health] == ["Jupiter → Natal Rahu"]
+    assert events(run(chart(Ketu=8), {"Jupiter": 8}))[health] == ["Jupiter → Natal Ketu"]
     # Rahu over the Lagna: this branch could never fire before.
-    assert events(run(chart(asc=11), {"Rahu": 11}))[health] == ["Rahu -> Lagna"]
-    assert events(run(chart(Rahu=3), {"Rahu": 3}))[health] == ["Rahu -> Natal Rahu"]
-    assert events(run(chart(Mercury=5), {"Ketu": 5}))[health] == ["Ketu -> Natal Mercury"]
-    assert events(run(chart(asc=1), {"Saturn": 10}))[health] == ["Saturn -> 10th house"]
-    assert events(run(chart(asc=1), {"Saturn": 11}))[health] == ["Saturn -> 11th house"]
+    assert events(run(chart(asc=11), {"Rahu": 11}))[health] == ["Rahu → Lagna"]
+    assert events(run(chart(Rahu=3), {"Rahu": 3}))[health] == ["Rahu → Natal Rahu"]
+    assert events(run(chart(Mercury=5), {"Ketu": 5}))[health] == ["Ketu → Natal Mercury"]
+    assert events(run(chart(asc=1), {"Saturn": 10}))[health] == ["Saturn → 10th house"]
+    assert events(run(chart(asc=1), {"Saturn": 11}))[health] == ["Saturn → 11th house"]
     assert health not in events(run(chart(asc=1), {"Saturn": 12}))
     # Not a client rule: Ketu over natal Ketu.
     assert health not in events(run(chart(asc=1, Ketu=4), {"Ketu": 4}))
@@ -248,7 +262,7 @@ def test_health_rules():
 def test_mars_rahu_link_blood_and_hormonal_care():
     male = run(chart(Rahu=4), {"Mars": 4}, gender="male")
     female = run(chart(Rahu=4), {"Mars": 4}, gender="female")
-    assert events(male)["Blood & Hormonal Care"] == ["Mars -> Natal Rahu"]
+    assert events(male)["Blood & Hormonal Care"] == ["Mars → Natal Rahu"]
     desc_m = next(
         e["description"] for e in male["event_triggers"] if e["event"] == "Blood & Hormonal Care"
     )
@@ -256,12 +270,15 @@ def test_mars_rahu_link_blood_and_hormonal_care():
         e["description"] for e in female["event_triggers"] if e["event"] == "Blood & Hormonal Care"
     )
     assert "hormonal" not in desc_m and "hormonal" in desc_f
-    assert "Blood & Hormonal Care" in events(run(chart(), {"Mars": 2, "Rahu": 2}))
+    # Together in the sky they concern only the person whose Lagna or Moon they sit on.
+    assert "Blood & Hormonal Care" not in events(run(chart(), {"Mars": 2, "Rahu": 2}))
+    assert "Blood & Hormonal Care" in events(run(chart(asc=2), {"Mars": 2, "Rahu": 2}))
+    assert "Blood & Hormonal Care" in events(run(chart(Moon=2), {"Mars": 2, "Rahu": 2}))
 
 
 def test_no_events_when_nothing_lines_up():
     assert (
-        run(chart(asc=1, Venus=1, Saturn=4), {"Jupiter": 3, "Saturn": 2, "Rahu": 8, "Mars": 6})[
+        run(chart(asc=1, Venus=1, Saturn=4), {"Jupiter": 3, "Saturn": 2, "Rahu": 9, "Mars": 6})[
             "event_triggers"
         ]
         == []
@@ -312,8 +329,8 @@ def test_unknown_language_and_gender_fall_back():
     assert res["all_overlays"][0]["effect"].isascii()
     triggers = events(res)["Marriage / Relationship"]
     assert triggers == [
-        "Jupiter -> Natal Venus (conjunction)",
-        "Jupiter -> Natal Mars (conjunction)",
+        "Jupiter → Natal Venus (conjunction)",
+        "Jupiter → Natal Mars (conjunction)",
     ]
 
 
@@ -336,11 +353,11 @@ def test_no_sade_sati_text_outside_sade_sati(saturn):
 def test_double_transit_houses_aspect_math():
     from app.services.astrology.gochar import _double_transit_houses
 
-    # Aries Lagna (1) -> 7th house is Libra (7).
+    # Aries Lagna (1) → 7th house is Libra (7).
     # Jupiter in Gemini (3) aspects 5th sign Libra (7); Saturn in Aries (1) aspects 7th sign Libra (7).
     dt = _double_transit_houses(jup_sign=3, sat_sign=1, asc_sign=1)
     assert 7 in dt
-    # Jupiter in Taurus (2) aspects Virgo, Scorpio, Capricorn (not Libra) -> H7 not double-transited
+    # Jupiter in Taurus (2) aspects Virgo, Scorpio, Capricorn (not Libra) → H7 not double-transited
     dt2 = _double_transit_houses(jup_sign=2, sat_sign=1, asc_sign=1)
     assert 7 not in dt2
 

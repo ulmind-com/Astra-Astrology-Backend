@@ -1063,7 +1063,7 @@ async def _execute_local_tool(
                 summary["live_lagna_gochar"] = {
                     "overlays": [
                         {k: ov[k] for k in ("transit_planet", "natal_planet", "relation", "effect")}
-                        for ov in live_overlays["all_overlays"]
+                        for ov in live_overlays["primary_overlays"]
                         if ov["strength"] == "strong"
                     ][:8],
                     "event_triggers": live_overlays["event_triggers"][:4],

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -936,7 +937,7 @@ _DOUBLE_TRANSIT_HOUSES: dict[int, tuple[str, tuple[str, str, str], tuple[str, st
         (
             "Jupiter & Saturn Double Transit on your 4th house: auspicious alignment for home purchase, land registration, renovation, or a new vehicle.",
             "৪র্থ সুখভাবে বৃহস্পতি-শনির ডাবল-ট্রানজিট: বাড়ি বা জমি কেনা, গৃহনির্মাণ বা নতুন বাহন লাভের শুভ যোগ।",
-            "4थे सुख भाव पर गुरु-शनि का डबल-ट्रांजिट: घर, भूमि, निर्माण या नए वाहन की प्राप्ति का शुभ योग।",
+            "चौथे सुख भाव पर गुरु-शनि का डबल-ट्रांजिट: घर, भूमि, निर्माण या नए वाहन की प्राप्ति का शुभ योग।",
         ),
     ),
     5: (
@@ -974,43 +975,6 @@ def _planet_loc(planet: str, lang: str) -> str:
     return PLANET_NAMES.get(planet, (planet, planet, planet))[li]
 
 
-def _localize_trigger(trig: str, lang: str) -> str:
-    if lang == "en" or not trig:
-        return trig
-    out = trig
-    for p_en, p_tri in PLANET_NAMES.items():
-        repl = p_tri[1] if lang == "bn" else p_tri[2]
-        out = out.replace(f"Natal {p_en}", f"{'জন্ম ' if lang == 'bn' else 'जन्म '}{repl}")
-        out = out.replace(p_en, repl)
-    for idx, s_en in enumerate(SIGNS_EN):
-        out = out.replace(s_en, SIGNS_BN[idx] if lang == "bn" else SIGNS_HI[idx])
-    if lang == "bn":
-        out = (
-            out.replace("Lagna", "লগ্ন")
-            .replace("in transit", "গোচরে")
-            .replace("(conjunction)", "(যুতি)")
-            .replace("(5/9)", "(৫/৯ ত্রিকোণ)")
-            .replace("(1/7)", "(১/৭ সমসপ্তম)")
-            .replace("(Vakri Karma)", "(বক্রী পূর্ব-কর্ম)")
-        )
-        for h_num in range(12, 0, -1):
-            suf = "st" if h_num == 1 else "nd" if h_num == 2 else "rd" if h_num == 3 else "th"
-            out = out.replace(f"{h_num}{suf} house", f"{house_ordinal(h_num, 'bn')} ভাব")
-    else:
-        out = (
-            out.replace("Lagna", "लग्न")
-            .replace("in transit", "गोचर में")
-            .replace("(conjunction)", "(युति)")
-            .replace("(5/9)", "(5/9 त्रिकोण)")
-            .replace("(1/7)", "(1/7 समसप्तक)")
-            .replace("(Vakri Karma)", "(वक्री पूर्व-कर्म)")
-        )
-        for h_num in range(12, 0, -1):
-            suf = "st" if h_num == 1 else "nd" if h_num == 2 else "rd" if h_num == 3 else "th"
-            out = out.replace(f"{h_num}{suf} house", f"{house_ordinal(h_num, 'hi')} भाव")
-    return out
-
-
 def _double_transit_houses(jup_sign: int, sat_sign: int, asc_sign: int) -> list[int]:
     """Houses among {7, 10, 4, 5, 11} simultaneously touched by Jupiter (1,5,7,9) & Saturn (1,3,7,10)."""
     active: list[int] = []
@@ -1025,45 +989,41 @@ def _double_transit_houses(jup_sign: int, sat_sign: int, asc_sign: int) -> list[
     return active
 
 
-_EV_TITLE_TO_CAT: dict[str, str] = {}
-for _cat_k, (_en_t, _bn_t, _hi_t) in _BNN_CAT_LABELS.items():
-    _EV_TITLE_TO_CAT[_en_t] = _cat_k
-    _EV_TITLE_TO_CAT[_bn_t] = _cat_k
-    _EV_TITLE_TO_CAT[_hi_t] = _cat_k
-_EV_TITLE_TO_CAT.update({
-    "Childbirth / Family Growth": "childbirth",
-    "সন্তান ও পরিবার বৃদ্ধি": "childbirth",
-    "संतान प्राप्ति एवं परिवार": "childbirth",
-    "Sudden Wealth Gain": "wealth",
-    "আকস্মিক ধনলাভ": "wealth",
-    "अचानक धन लाभ": "wealth",
-    "Property & Vehicle": "property",
-    "সম্পত্তি ও বাহন": "property",
-    "संपत्ति एवं वाहन": "property",
-    "Residence & Home Change": "property",
-    "বাসস্থান পরিবর্তন ও গৃহপ্রবেশ": "property",
-    "निवास परिवर्तन एवं गृह प्रवेश": "property",
-    "Blood & Hormonal Care": "health",
-    "রক্ত ও হরমোন সতর্কতা": "health",
-    "रक्त एवं हार्मोन सावधानी": "health",
-    "Unfinished Karma / Ex-Partner": "marriage",
-    "পূর্ব-কর্ম ও প্রাক্তন সংযোগ": "marriage",
-    "पूर्व-कर्म एवं पुराने संबंध": "marriage",
-    "Pending Karma Fulfillment": "career",
-    "বকেয়া পূর্ব-কর্ম ফল": "career",
-    "लंबित पूर्व-कर्म फल": "career",
-})
+def _distinct_triggers(triggers: Iterable[str]) -> list[str]:
+    """Each link once: "Jupiter → Natal Saturn" goes when "... (conjunction, Vakri Karma)" is there."""
+    unique = list(dict.fromkeys(triggers))
+    return [t for t in unique if not any(o != t and o.startswith(f"{t} (") for o in unique)]
 
 
-def _classify_bnn_event(ev_label: str, trig: str) -> str:
-    if ev_label in _EV_TITLE_TO_CAT:
-        return _EV_TITLE_TO_CAT[ev_label]
-    low = trig.lower()
-    if "venus + rahu" in low:
-        return "wealth"
-    if "(conjunction)" in low or "(5/9)" in low or "(1/7)" in low:
-        return "marriage"
-    return "health"
+def _star_windows(
+    planet: str, targets: dict[int, str], start: datetime, end: datetime, ayanamsa: str
+) -> list[tuple[str, datetime, datetime]]:
+    """(rule, from, to) for each stay of `planet` in one of the watched nakshatras, to the day."""
+    if not targets:
+        return []
+
+    def star(jd: float) -> int:
+        return int(_longitude(jd, planet)[0] / (360.0 / 27.0)) % 27
+
+    out: list[tuple[str, datetime, datetime]] = []
+    with _ayanamsa_guard(ayanamsa):
+        jd, jd_end = _jd(start), _jd(end)
+        here, since = star(jd), jd
+        while jd < jd_end:
+            nxt = min(jd + 10.0, jd_end)
+            now = star(nxt)
+            if now != here:
+                a, b = jd, nxt
+                while b - a > 0.5:
+                    mid = (a + b) / 2
+                    a, b = (mid, b) if star(mid) == here else (a, mid)
+                if here in targets:
+                    out.append((targets[here], _jd_to_dt(since), _jd_to_dt(b)))
+                here, since = now, b
+            jd = nxt
+        if here in targets:
+            out.append((targets[here], _jd_to_dt(since), _jd_to_dt(jd_end)))
+    return out
 
 
 def bnn_5year_event_timeline(
@@ -1081,8 +1041,21 @@ def bnn_5year_event_timeline(
     """5-year BNN + Parashari Double-Transit (Jupiter & Saturn) life-event windows & yearly roadmap."""
     from app.services.astrology.siddh_sutras import (
         SATURN_NATAL_PLANET_EFFECTS,
-        bnn_relation,
-        evaluate_lagna_gochar_overlays,
+    )
+    from app.services.astrology.bnn_transit import (
+        CARE_EVENTS,
+        CATEGORY_HOUSES,
+        EVENT_CATEGORY,
+        STRONG,
+        BirthChart,
+        natal_label,
+        rate_window,
+        relation_tag,
+        star_event,
+        star_targets,
+        strength_of,
+        touches,
+        transit_events,
     )
 
     _require()
@@ -1096,25 +1069,13 @@ def bnn_5year_event_timeline(
         tz = ZoneInfo("Asia/Kolkata")
         display_tz = "Asia/Kolkata"
 
-    natal_map: dict[str, int] = {}
-    natal_deg: dict[str, float] = {}
-    natal_retro: set[str] = set()
-    for pl in d1_planets:
-        p_nm = getattr(pl, "name", None) if not isinstance(pl, dict) else pl.get("name")
-        p_sg = getattr(pl, "sign_num", None) if not isinstance(pl, dict) else pl.get("sign_num")
-        p_dg = getattr(pl, "degree_in_sign", None) if not isinstance(pl, dict) else pl.get("degree_in_sign")
-        p_rt = getattr(pl, "is_retrograde", False) if not isinstance(pl, dict) else pl.get("is_retrograde", False)
-        try:
-            s_i = int(p_sg or 0)
-        except (TypeError, ValueError):
-            s_i = 0
-        if p_nm and 1 <= s_i <= 12 and p_nm != "Asc":
-            natal_map[str(p_nm)] = s_i
-            if p_dg is not None:
-                with contextlib.suppress(TypeError, ValueError):
-                    natal_deg[str(p_nm)] = float(p_dg)
-            if p_rt:
-                natal_retro.add(str(p_nm))
+    birth = BirthChart(d1_planets, gender, natal_asc_sign)
+    seven = {**birth.signs, "Asc": natal_asc_sign}
+    sav = (
+        ashtakavarga(seven)["sarvashtakavarga"]
+        if all(seven.get(k) for k in [*SEVEN, "Asc"])
+        else None
+    )
 
     # Collect piecewise-constant slow-planet boundaries across the 5-year window
     change_dts: list[datetime] = [start]
@@ -1152,187 +1113,91 @@ def bnn_5year_event_timeline(
             }
             intervals.append({"start": t_a, "end": t_b, "mid": mid, "signs": signs, "pos_meta": pos_meta})
 
-    # Evaluate per-interval BNN client canon triggers + Double Transit + Saturn canon hits
-    # Keep per-interval records grouped by (category, trigger_key) so adjacent spans merge cleanly.
+    # What this chart meets in each interval. Support and care are kept apart, so a warning
+    # never counts as a point in favour. Same hits in adjoining intervals become one window.
     raw_hits: list[dict[str, Any]] = []
-    li = 1 if lang == "bn" else 2 if lang == "hi" else 0
     for iv in intervals:
         signs = iv["signs"]
-        transit_pos = iv.get("pos_meta") or {p: {"sign_num": s} for p, s in signs.items()}
-        ov = evaluate_lagna_gochar_overlays(
-            d1_planets=d1_planets,
-            transit_positions=transit_pos,
-            gender=gender,
-            language=lang,
-        )
-        dt_houses = _double_transit_houses(signs["Jupiter"], signs["Saturn"], natal_asc_sign)
+        bucket: dict[tuple[str, bool], list[dict[str, Any]]] = {}
 
-        # Group hits inside this interval by category so Double Transit + BNN elevate to "peak"
-        cat_bucket: dict[str, list[dict[str, Any]]] = {}
-
-        for ev in ov.get("event_triggers", []):
-            trig_raw = str(ev.get("trigger", ""))
-            ev_lbl = str(ev.get("event", ""))
-            cat = _classify_bnn_event(ev_lbl, trig_raw)
-            cat_bucket.setdefault(cat, []).append({
-                "key": f"bnn:{trig_raw}",
-                "trigger": _localize_trigger(trig_raw, lang),
-                "desc": str(ev.get("description", "")),
-                "is_dt": False,
-            })
-
-        # Also include client canon Saturn 1/5/7/9 strong links for Career (Natal Jupiter/Sun) & Property/Marriage (Natal Venus)
-        for nat_p, cat, key_tag in (
-            ("Jupiter", "career", "sat_jup"),
-            ("Sun", "career", "sat_sun"),
-            ("Venus", "property", "sat_ven"),
-        ):
-            if nat_p in natal_map:
-                dist = bnn_relation(signs["Saturn"], natal_map[nat_p])
-                if dist in (1, 5, 7, 9):
-                    raw_eff = SATURN_NATAL_PLANET_EFFECTS[nat_p][li]
-                    cat_bucket.setdefault(cat, []).append({
-                        "key": f"bnn_sat:{key_tag}",
-                        "trigger": f"{_planet_loc('Saturn', lang)} → {'জন্ম ' if lang == 'bn' else 'जन्म ' if lang == 'hi' else 'Natal '}{_planet_loc(nat_p, lang)}",
-                        "desc": raw_eff,
-                        "is_dt": False,
-                    })
-
-        # Additional client `rules.docx` BNN Transit Rules (Lagna/5th Promotion, Cancer/Moon Home Change, Aquarius/Pisces Saturn)
-        jup_h = ((signs["Jupiter"] - natal_asc_sign) % 12) + 1
-        if jup_h in (1, 5):
-            cat_bucket.setdefault("career", []).append({
-                "key": f"rules_docx:jup_h{jup_h}",
-                "trigger": f"{_planet_loc('Jupiter', lang)} → {house_name(jup_h, lang)} ({_sign_loc(signs['Jupiter'], lang)})",
-                "desc": _tri_pick(
-                    lang,
-                    f"Jupiter moving through your {house_name(jup_h, 'en')} expands career growth, promotion, authority and new responsibilities.",
-                    f"আপনার {house_name(jup_h, 'bn')}ে বৃহস্পতির গোচর কর্মোন্নতি, পদোন্নতি, মান-সম্মান ও নতুন দায়িত্ব এনে দেয়।",
-                    f"आपके {_ORDINALS_HI_IN[jup_h]} भाव में गुरु गोचर करियर उन्नति, पदोन्नति और सम्मान बढ़ाता है।",
-                ),
-                "is_dt": False,
-            })
-        if signs["Jupiter"] == 4 or (natal_map.get("Moon") and signs["Jupiter"] == natal_map["Moon"]):
-            cat_bucket.setdefault("property", []).append({
-                "key": f"rules_docx:jup_home_{signs['Jupiter']}",
-                "trigger": f"{_planet_loc('Jupiter', lang)} → {_sign_loc(signs['Jupiter'], lang)}",
-                "desc": _tri_pick(
-                    lang,
-                    "Jupiter crossing Cancer or natal Moon activates shifting residence, home purchase/entry, or relocation.",
-                    "কর্কট রাশি বা জন্ম চন্দ্রের ওপর বৃহস্পতির গোচর গৃহ পরিবর্তন, নতুন গৃহে প্রবেশ বা আবাস স্থানান্তরের যোগ আনে।",
-                    "कर्क राशि या जन्म चंद्र पर गुरु गोचर घर बदलने, नए मकान में प्रवेश या निवास परिवर्तन का योग बनाता है।",
-                ),
-                "is_dt": False,
-            })
-        if signs["Saturn"] in (11, 12):
-            sat_sig = _sign_loc(signs["Saturn"], lang)
-            sat_txt = (
-                (
-                    "Saturn in Aquarius highlights leg and ankle care.",
-                    "কুম্ভে শনি গোচরে পা ও গোড়ালির যত্ন প্রয়োজন।",
-                    "कुंभ में शनि गोचर से पैरों व टखनों की देखभाल करें।",
-                )
-                if signs["Saturn"] == 11
-                else (
-                    "Saturn in Pisces advises foot sole & heel relaxation care.",
-                    "মীনে শনি গোচরে পায়ের পাতা ও তলার যত্ন নেওয়া উচিত।",
-                    "मीन में शनि गोचर से पैरों के तलवों की विशेष देखभाल करें।",
-                )
+        def put(category: str, trigger: str, desc: str, weight: int, *, care: bool = False, dt: bool = False) -> None:
+            bucket.setdefault((category, care), []).append(
+                {"trigger": trigger, "desc": desc, "weight": weight, "dt": dt}
             )
-            cat_bucket.setdefault("health", []).append({
-                "key": f"rules_docx:sat_sign_{signs['Saturn']}",
-                "trigger": f"{_planet_loc('Saturn', lang)} → {sat_sig}",
-                "desc": _tri_pick(lang, *sat_txt),
-                "is_dt": False,
-            })
 
-        # BNN Property Construction / Sale Timing (Property Guide Q3 & Q13)
-        if "Mars" in natal_map:
-            if bnn_relation(signs["Saturn"], natal_map["Mars"]) in (1, 5, 7, 9):
-                cat_bucket.setdefault("property", []).append({
-                    "key": "bnn_prop:sat_mars",
-                    "trigger": f"{_planet_loc('Saturn', lang)} → {'জন্ম ' if lang == 'bn' else 'जन्म ' if lang == 'hi' else 'Natal '}{_planet_loc('Mars', lang)}",
-                    "desc": _tri_pick(
-                        lang,
-                        "Saturn linking natal Mars initiates construction work, land development, or long-term asset acquisition.",
-                        "শনির সাথে জন্ম মঙ্গলের যোগ গৃহনির্মাণ শুরু, জমি উন্নয়ন বা দীর্ঘমেয়াদি সম্পত্তি ক্রয়ের যোগ আনে।",
-                        "शनि का जन्म मंगल से संबंध निर्माण कार्य, भूमि विकास या स्थायी संपत्ति खरीद का योग बनाता है।",
-                    ),
-                    "is_dt": False,
-                })
-            if signs["Rahu"] == natal_map["Mars"]:
-                cat_bucket.setdefault("property", []).append({
-                    "key": "bnn_prop:rahu_mars",
-                    "trigger": f"{_planet_loc('Rahu', lang)} → {'জন্ম ' if lang == 'bn' else 'जन्म ' if lang == 'hi' else 'Natal '}{_planet_loc('Mars', lang)}",
-                    "desc": _tri_pick(
-                        lang,
-                        "Rahu crossing natal Mars opens a strategic window for property sale, plot swap, or major renovation (verify title cleanly).",
-                        "জন্ম মঙ্গলের ওপর রাহুর গোচর জমি/বাড়ি বিক্রি, সম্পত্তি অদলবদল বা বড় সংস্কারের সময় (দলিল যাচাই করে নিন)।",
-                        "जन्म मंगल पर राहु का गोचर संपत्ति बेचने, प्लॉट बदलने या बड़े नवीनीकरण का समय लाता है (दस्तावेज़ जांचें)।",
-                    ),
-                    "is_dt": False,
-                })
+        for ev in transit_events(birth, iv["pos_meta"], lang, stars=False):
+            put(ev["category"], ev["trigger"], ev["description"], ev["weight"], care=ev["care"])
 
-        # Double-Transit House Activations (Jupiter & Saturn together)
-        for h in dt_houses:
-            cat, h_lbl_tri, h_desc_tri = _DOUBLE_TRANSIT_HOUSES[h]
-            h_sign = (natal_asc_sign - 1 + (h - 1)) % 12 + 1
-            trig_s = (
+        # Saturn on the natal planets of work and property (client's Saturn list and property guide)
+        saturn_rules = [
+            ("Jupiter", "career", _tri_pick(lang, *SATURN_NATAL_PLANET_EFFECTS["Jupiter"])),
+            ("Sun", "career", _tri_pick(lang, *SATURN_NATAL_PLANET_EFFECTS["Sun"])),
+            ("Venus", "property", _tri_pick(lang, *SATURN_NATAL_PLANET_EFFECTS["Venus"])),
+            ("Mars", "property", _tri_pick(
+                lang,
+                "Building work, land development or a long-term purchase can begin.",
+                "গৃহনির্মাণ, জমি উন্নয়ন বা দীর্ঘমেয়াদি ক্রয় শুরু হতে পারে।",
+                "निर्माण कार्य, भूमि विकास या दीर्घकालिक खरीद शुरू हो सकती है।",
+            )),
+        ]
+        for nat_p, cat, words in saturn_rules:
+            d = birth.link(signs["Saturn"], nat_p, STRONG)
+            if d:
+                put(
+                    cat, f"{_planet_loc('Saturn', lang)} → {natal_label(nat_p, lang)} ({relation_tag(d, lang)})",
+                    f"{touches(birth, 'Saturn', [(nat_p, d)], lang)}: {words}", 2 if d == 1 else 1,
+                )
+        if birth.link(signs["Rahu"], "Mars", frozenset({1})):
+            put(
+                "property", f"{_planet_loc('Rahu', lang)} → {natal_label('Mars', lang)}",
+                touches(birth, "Rahu", [("Mars", 1)], lang) + ": " + _tri_pick(
+                    lang,
+                    "a sale, exchange or major renovation can move; check the title papers.",
+                    "বিক্রি, অদলবদল বা বড় সংস্কারের কাজ এগোতে পারে; দলিল যাচাই করুন।",
+                    "विक्रय, अदला-बदली या बड़ा नवीनीकरण आगे बढ़ सकता है; दस्तावेज़ जांचें।",
+                ), 2,
+            )
+
+        # Jupiter and Saturn on the same house (double transit)
+        for h in _double_transit_houses(signs["Jupiter"], signs["Saturn"], natal_asc_sign):
+            cat, _, h_desc = _DOUBLE_TRANSIT_HOUSES[h]
+            put(
+                cat,
                 f"{_planet_loc('Jupiter', lang)} ({_sign_loc(signs['Jupiter'], lang)}) + "
                 f"{_planet_loc('Saturn', lang)} ({_sign_loc(signs['Saturn'], lang)}) → "
-                f"{house_name(h, lang)} ({_sign_loc(h_sign, lang)})"
+                f"{house_name(h, lang)} ({_sign_loc(birth.sign_of_house(h), lang)})",
+                _tri_pick(lang, *h_desc), 2, dt=True,
             )
-            cat_bucket.setdefault(cat, []).append({
-                "key": f"dt:H{h}:J{signs['Jupiter']}:S{signs['Saturn']}",
-                "trigger": trig_s,
-                "desc": _tri_pick(lang, *h_desc_tri),
-                "is_dt": True,
-                "house": h,
-                "house_label": _tri_pick(lang, *h_lbl_tri),
-            })
 
-        for cat, hits in cat_bucket.items():
-            has_dt = any(h["is_dt"] for h in hits)
-            has_bnn = any(not h["is_dt"] for h in hits)
-            method = (
-                "double_transit_plus_bnn"
-                if (has_dt and has_bnn)
-                else ("double_transit" if has_dt else "bnn_transit")
-            )
-            strength = "peak" if (has_dt and has_bnn) else ("strong" if has_dt or cat in ("marriage", "career", "health", "foreign", "legal") else "moderate")
-            # Merge-key tracks exact house + primary trigger signature so continuous phases merge across months
-            m_key = (cat, method, "|".join(sorted(h["key"] for h in hits)))
-            trigs_joined = " + ".join(dict.fromkeys(h["trigger"] for h in hits))
-            descs_joined = " ".join(dict.fromkeys(h["desc"] for h in hits if h["desc"]))
-            cat_lbl = _tri_pick(lang, *_BNN_CAT_LABELS[cat])
-            title_s = (
-                f"{cat_lbl} ({_tri_pick(lang, 'Peak double transit', 'সর্বোচ্চ ডাবল-ট্রানজিট', 'सर्वोच्च डबल-ट्रांजिट')})"
-                if method == "double_transit_plus_bnn"
-                else f"{cat_lbl} ({_tri_pick(lang, 'Double-Transit', 'ডাবল-ট্রানজিট', 'डबल-ट्रांजिट')})"
-                if method == "double_transit"
-                else cat_lbl
-            )
+        for (cat, care), hits in bucket.items():
             raw_hits.append({
-                "merge_key": m_key,
                 "category": cat,
-                "category_label": cat_lbl,
-                "title": title_s,
+                "care": care,
+                "hits": hits,
+                "jupiter": signs["Jupiter"],
                 "start_dt": iv["start"],
                 "end_dt": iv["end"],
-                "method": method,
-                "double_transit": has_dt,
-                "strength": strength,
-                "trigger": trigs_joined,
-                "description": descs_joined,
-                "dt_houses": dt_houses,
             })
 
-    # Merge contiguous hits with the exact same merge_key
-    merged_windows: list[dict[str, Any]] = []
-    by_key: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
-    for item in raw_hits:
-        by_key.setdefault(item["merge_key"], []).append(item)
+    for planet in ("Saturn", "Rahu"):
+        for key, since, until in _star_windows(planet, star_targets(birth), start, end, ayanamsa):
+            ev = star_event(key, planet, lang)
+            raw_hits.append({
+                "category": EVENT_CATEGORY[key],
+                "care": key in CARE_EVENTS,
+                "hits": [{"trigger": ev["trigger"], "desc": ev["description"], "weight": 4, "dt": False}],
+                "jupiter": 0,
+                "start_dt": since,
+                "end_dt": until,
+            })
 
+    by_key: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
+    for item in raw_hits:
+        same = (item["category"], item["care"], item["jupiter"] and bool(birth.link(
+            item["jupiter"], birth.lord(CATEGORY_HOUSES[item["category"]][0]))),
+            tuple(sorted(h["trigger"] for h in item["hits"])))
+        by_key.setdefault(same, []).append(item)
+    merged_windows: list[dict[str, Any]] = []
     for items in by_key.values():
         items.sort(key=lambda x: x["start_dt"])
         cur = dict(items[0])
@@ -1344,30 +1209,66 @@ def bnn_5year_event_timeline(
                 cur = dict(nxt)
         merged_windows.append(cur)
 
-    merged_windows.sort(key=lambda w: (w["start_dt"], 0 if w["strength"] == "peak" else 1 if w["double_transit"] else 2))
-
-    event_windows_out: list[dict[str, Any]] = []
+    # Rate each window on this chart, and leave out the passing and the unsupported ones.
+    rated: list[dict[str, Any]] = []
     for w in merged_windows:
-        mid_dt = w["start_dt"] + (w["end_dt"] - w["start_dt"]) / 2
-        running = dasha_at(dashas_grid, mid_dt)
-        dasha_ctx = (
-            f"{_planet_loc(running[0], lang)} / {_planet_loc(running[1], lang)}"
-            if running and running[0]
-            else ""
+        hits = sorted(w["hits"], key=lambda h: (not h["dt"], -h["weight"]))
+        has_dt = any(h["dt"] for h in hits)
+        running = dasha_at(dashas_grid, w["start_dt"] + (w["end_dt"] - w["start_dt"]) / 2)
+        score, why = rate_window(
+            birth, w["category"], care=w["care"], weights=[h["weight"] for h in hits if not h["dt"]],
+            double_transit=has_dt, jupiter_sign=w["jupiter"], sav=sav, dasha=running, lang=lang,
         )
-        event_windows_out.append({
-            "category": w["category"],
-            "category_label": w["category_label"],
-            "title": w["title"],
-            "start_date": w["start_dt"].astimezone(tz).strftime("%Y-%m-%d"),
-            "end_date": w["end_dt"].astimezone(tz).strftime("%Y-%m-%d"),
-            "method": w["method"],
-            "double_transit": w["double_transit"],
-            "strength": w["strength"],
-            "trigger": w["trigger"],
-            "dasha_context": dasha_ctx,
-            "description": w["description"],
+        if (w["end_dt"] - w["start_dt"]).days < (7 if w["start_dt"] <= start else 21):
+            continue
+        if score < (3 if w["care"] else 4) and not has_dt:
+            continue
+        method = (
+            "double_transit_plus_bnn" if has_dt and len(hits) > sum(h["dt"] for h in hits)
+            else "double_transit" if has_dt else "bnn_transit"
+        )
+        cat_lbl = _tri_pick(lang, *_BNN_CAT_LABELS[w["category"]])
+        note = (
+            _tri_pick(lang, "take care", "সতর্কতা", "सावधानी")
+            if w["care"] and w["category"] != "health"
+            else _tri_pick(lang, "Double transit", "ডাবল-ট্রানজিট", "डबल-ट्रांजिट") if has_dt else ""
+        )
+        rated.append({
+            **w,
+            "score": score,
+            "short": hits[0]["trigger"],
+            "out": {
+                "category": w["category"],
+                "category_label": cat_lbl,
+                "title": f"{cat_lbl} ({note})" if note else cat_lbl,
+                "start_date": w["start_dt"].astimezone(tz).strftime("%Y-%m-%d"),
+                "end_date": w["end_dt"].astimezone(tz).strftime("%Y-%m-%d"),
+                "method": method,
+                "double_transit": has_dt,
+                "strength": strength_of(score),
+                "trigger": " + ".join(_distinct_triggers(h["trigger"] for h in hits)),
+                "dasha_context": (
+                    f"{_planet_loc(running[0], lang)} / {_planet_loc(running[1], lang)}"
+                    if running and running[0] else ""
+                ),
+                "description": " ".join([*dict.fromkeys(h["desc"] for h in hits if h["desc"]), why]).strip(),
+            },
         })
+    # One best window per area and year (support and care apart), and every double transit:
+    # a list of all passing links would name nearly every area in every year for everybody.
+    def years_of(w: dict[str, Any]) -> range:
+        return range(w["start_dt"].astimezone(tz).year, w["end_dt"].astimezone(tz).year + 1)
+
+    leading: dict[tuple[str, bool, int], dict[str, Any]] = {}
+    for w in rated:
+        for yr in years_of(w):
+            key = (w["category"], w["care"], yr)
+            if key not in leading or w["score"] > leading[key]["score"]:
+                leading[key] = w
+    kept = {id(w) for w in leading.values()}
+    rated = [w for w in rated if id(w) in kept or w["out"]["double_transit"]]
+    rated.sort(key=lambda w: (w["start_dt"], -w["score"]))
+    event_windows_out = [w["out"] for w in rated]
 
     # Build Year-by-Year Roadmap across the spanned calendar years (5+ years horizon)
     start_yr = start.astimezone(tz).year
@@ -1403,23 +1304,30 @@ def bnn_5year_event_timeline(
                 if lbl not in dt_labels:
                     dt_labels.append(lbl)
 
-        yr_highlights: list[dict[str, Any]] = []
-        yr_cats: list[str] = []
-        for w, ew_dict in zip(merged_windows, event_windows_out, strict=True):
-            if w["end_dt"] <= y_start or w["start_dt"] >= y_end:
+        # The best window of each area in this year; at most four, and only truly backed ones.
+        best: dict[str, dict[str, Any]] = {}
+        for w in rated:
+            days = (min(w["end_dt"], y_end) - max(w["start_dt"], y_start)).days
+            if days < min(30, (w["end_dt"] - w["start_dt"]).days, (y_end - y_start).days):
                 continue
-            cat = ew_dict["category"]
-            if cat not in yr_cats:
-                yr_cats.append(cat)
-            yr_highlights.append({
-                "category": cat,
-                "category_label": ew_dict["category_label"],
-                "window_dates": f"{ew_dict['start_date']} → {ew_dict['end_date']}",
-                "trigger": ew_dict["trigger"],
-                "double_transit": ew_dict["double_transit"],
-                "strength": ew_dict["strength"],
-                "summary": ew_dict["description"],
-            })
+            if w["category"] not in best or w["score"] > best[w["category"]]["score"]:
+                best[w["category"]] = w
+        top = sorted(best.values(), key=lambda w: -w["score"])
+        backed = [w for w in top if w["out"]["strength"] != "moderate"]
+        chosen = (backed or top[:2])[:4]
+        yr_highlights = [
+            {
+                "category": w["category"],
+                "category_label": w["out"]["category_label"],
+                "window_dates": f"{w['out']['start_date']} → {w['out']['end_date']}",
+                "trigger": w["out"]["trigger"],
+                "double_transit": w["out"]["double_transit"],
+                "strength": w["out"]["strength"],
+                "summary": w["out"]["description"],
+            }
+            for w in chosen
+        ]
+        yr_cats = [w["category"] for w in chosen]
 
         mid_yr_dt = y_start + (y_end - y_start) / 2
         running_yr = dasha_at(dashas_grid, mid_yr_dt)
@@ -1431,14 +1339,14 @@ def bnn_5year_event_timeline(
 
         j_txt = ", ".join(j_signs) or "-"
         s_txt = ", ".join(s_signs) or "-"
-        hl_names = ", ".join(dict.fromkeys(h["category_label"] for h in yr_highlights[:4]))
+        hl_names = "; ".join(f"{w['out']['title']}: {w['short']}" for w in chosen)
         dt_txt = "; ".join(dt_labels[:3])
         if lang == "bn":
             y_sum = f"{yr}".translate(_BN_DIGITS) + f" সালে বৃহস্পতি ({j_txt}) এবং শনি ({s_txt}) গোচর করছে।"
             if dt_txt:
                 y_sum += f" ডাবল-ট্রানজিট সক্রিয়: {dt_txt}।"
             if hl_names:
-                y_sum += f" প্রধান সক্রিয় যোগ: {hl_names}।"
+                y_sum += f" আপনার প্রধান যোগ: {hl_names}।"
             if dasha_yr:
                 y_sum += f" মধ্য-বর্ষে চলমান দশা: {dasha_yr}।"
         elif lang == "hi":
@@ -1446,7 +1354,7 @@ def bnn_5year_event_timeline(
             if dt_txt:
                 y_sum += f" सक्रिय डबल-ट्रांजिट भाव: {dt_txt}।"
             if hl_names:
-                y_sum += f" प्रमुख सक्रिय योग: {hl_names}।"
+                y_sum += f" आपके प्रमुख योग: {hl_names}।"
             if dasha_yr:
                 y_sum += f" वर्ष-मध्य सक्रिय दशा: {dasha_yr}।"
         else:
@@ -1454,7 +1362,7 @@ def bnn_5year_event_timeline(
             if dt_txt:
                 y_sum += f" Double-Transit houses activated: {dt_txt}."
             if hl_names:
-                y_sum += f" Active life windows: {hl_names}."
+                y_sum += f" Strongest for you: {hl_names}."
             if dasha_yr:
                 y_sum += f" Running Dasha: {dasha_yr}."
 
@@ -1466,7 +1374,7 @@ def bnn_5year_event_timeline(
             "rahu_ketu_axis": rk_axes[0] if rk_axes else "",
             "double_transit_houses": dt_labels,
             "active_categories": yr_cats,
-            "highlight_events": yr_highlights[:8],
+            "highlight_events": yr_highlights,
             "dasha_running": dasha_yr,
             "year_summary": y_sum,
         })
@@ -1575,6 +1483,7 @@ def _evaluate_gochar_medical_and_remedies(
     chandrashtama: bool,
     natal_moon_sign: int | None,
     natal_signs: dict[str, int] | None = None,
+    gender: str | None = None,
     lang: str,
 ) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
     """Generate trilingual Medical Astro watches & Siddh Sutra / Lal Kitab Gochar remedies."""
@@ -1589,25 +1498,47 @@ def _evaluate_gochar_medical_and_remedies(
     jup = by_p.get("Jupiter")
     ven = by_p.get("Venus")
 
-    # 1. Medical Astro sign & BNN transit organ alerts (MEDICAL ASTRO 1.pdf + rules.docx)
-    if sat and sat["sign_num"] in (10, 11, 12) or (sat and natal_moon_sign and sat.get("house_from_moon") in (1, 4, 8, 12)):
+    def spot(p: dict[str, Any] | None, lagna: tuple[int, ...], moon_houses: tuple[int, ...]) -> str:
+        """Where this transit falls in the person's own chart, "" when it is on none of the watched
+        houses. The sign alone is the same for everybody and never raises an alert."""
+        if not p:
+            return ""
+        out = []
+        for house, watched, name in (
+            (p.get("house_from_lagna"), lagna, ("Lagna", "লগ্ন", "लग्न")),
+            (p.get("house_from_moon"), moon_houses, ("Moon", "চন্দ্র", "चंद्र")),
+        ):
+            if house in watched:
+                out.append(_tri_pick(
+                    lang, f"{house_ordinal(house, 'en')} from {name[0]}", f"{name[1]} থেকে {house_ordinal(house, 'bn')}",
+                    f"{name[2]} से {house_ordinal(house, 'hi')}",
+                ))
+        return ", ".join(out)
+
+    def where(p: dict[str, Any], reason: str) -> str:
+        return f"{_planet_loc(p['name'], lang)} → {_sign_loc(p['sign_num'], lang)} ({reason})"
+
+    # 1. Health watches, each tied to a house of this chart
+    sat_spot = spot(sat, (1, 10, 11), (1, 4, 8, 12))
+    if sat and sat_spot:
         s_anat = _SIGN_ANATOMY_ALERT[sat["sign_num"]][li]
         watches.append({
             "title": _tri_pick(lang, "Saturn Chronic Organ Care", "শনির দীর্ঘমেয়াদি স্বাস্থ্য সতর্কতা", "शनि दीर्घकालिक स्वास्थ्य सावधानी"),
-            "trigger": f"{_planet_loc('Saturn', lang)} → {_sign_loc(sat['sign_num'], lang)}",
+            "trigger": where(sat, sat_spot),
             "guidance": _tri_pick(
                 lang,
-                f"Saturn transit in {_sign_loc(sat['sign_num'], 'en')}: monitor {s_anat}. Avoid cold-stale food & keep daily stretching regular.",
-                f"{_sign_loc(sat['sign_num'], 'bn')} রাশিতে শনির গোচর: {s_anat}-এর যত্ন নিন। বাসি-ঠান্ডা খাবার এড়িয়ে নিয়মিত শরীরচর্চা করুন।",
+                f"Saturn transit in {_sign_loc(sat['sign_num'], 'en')}: look after the {s_anat[0].lower()}{s_anat[1:]}. Avoid cold-stale food & keep daily stretching regular.",
+                f"{_sign_loc(sat['sign_num'], 'bn')} রাশিতে শনির গোচর। খেয়াল রাখুন: {s_anat}। বাসি-ঠান্ডা খাবার এড়িয়ে নিয়মিত শরীরচর্চা করুন।",
                 f"{_sign_loc(sat['sign_num'], 'hi')} में शनि गोचर: {s_anat} का ध्यान रखें। बासी-ठंडे भोजन से बचें व नियमित व्यायाम करें।",
             ),
         })
 
-    if rahu and (rahu.get("house_from_lagna") == 1 or rahu.get("house_from_moon") in (1, 6, 8, 12)):
+    rahu_spot = spot(rahu, (1,), (1, 6, 8, 12))
+    if rahu and rahu_spot:
         r_anat = _SIGN_ANATOMY_ALERT[rahu["sign_num"]][li]
         watches.append({
             "title": _tri_pick(lang, "Rahu Sudden Health & Checkup Alert", "রাহু আকস্মিক স্বাস্থ্য ও পরীক্ষা সতর্কতা", "राहु आकस्मिक स्वास्थ्य व जांच सावधानी"),
-            "trigger": f"{_planet_loc('Rahu', lang)} → {_sign_loc(rahu['sign_num'], lang)}",
+            "trigger": where(rahu, rahu_spot),
             "guidance": _tri_pick(
                 lang,
                 f"Rahu sensitizes {r_anat}: double-check prescriptions/allergies, guard sleep calm, and avoid skipping routine diagnostics.",
@@ -1616,52 +1547,61 @@ def _evaluate_gochar_medical_and_remedies(
             ),
         })
 
-    if mars and rahu and mars["sign_num"] == rahu["sign_num"]:
+    # Mars with Rahu in the sky counts here only on a sensitive point of this chart.
+    angarak = spot(mars, (1, 6, 8), (1, 8)) if mars and rahu and mars["sign_num"] == rahu["sign_num"] else ""
+    if mars and angarak:
+        female = gender == "female"
         watches.append({
             "title": _tri_pick(lang, "Mars-Rahu Transit (Angarak) Caution", "মঙ্গল-রাহু (অঙ্গারক) গোচর সতর্কতা", "मंगल-राहु (अंगारक) गोचर सावधानी"),
-            "trigger": f"{_planet_loc('Mars', lang)} + {_planet_loc('Rahu', lang)} → {_sign_loc(mars['sign_num'], lang)}",
+            "trigger": f"{_planet_loc('Mars', lang)} + {_planet_loc('Rahu', lang)} → {_sign_loc(mars['sign_num'], lang)} ({angarak})",
             "guidance": _tri_pick(
                 lang,
-                "Blood pressure, inflammation/boils & impulsive driving caution; women should guard hormonal regularity.",
-                "রক্তচাপ, ফোঁড়া-প্রদাহ ও তাড়াহুড়ো করে গাড়ি চালানোয় সতর্ক থাকুন; নারীরা হরমোনাল স্বাস্থ্যের যত্ন নিন।",
-                "रक्तचाप, सूजन/फोड़े और वाहन चलाने में सावधानी रखें; महिलाएं हार्मोनल स्वास्थ्य का ध्यान रखें।",
+                "Watch blood pressure, boils and swelling, and do not drive in a hurry" + ("; look after hormonal health too." if female else "."),
+                "রক্তচাপ, ফোঁড়া-প্রদাহ ও তাড়াহুড়ো করে গাড়ি চালানোয় সতর্ক থাকুন" + ("; হরমোনের স্বাস্থ্যেরও যত্ন নিন।" if female else "।"),
+                "रक्तचाप, सूजन, फोड़े और वाहन चलाने में सावधानी रखें" + ("; हार्मोनल स्वास्थ्य का भी ध्यान रखें।" if female else "।"),
             ),
         })
 
-    if jup and (jup.get("house_from_lagna") in (1, 6, 8) or jup.get("house_from_moon") in (1, 6, 8)):
+    jup_spot = spot(jup, (1, 6, 8), (1, 6, 8))
+    if jup and jup_spot:
         j_anat = _SIGN_ANATOMY_ALERT[jup["sign_num"]][li]
         watches.append({
             "title": _tri_pick(lang, "Jupiter Metabolic & Liver Balance", "বৃহস্পতি লিভার ও মেটাবলিজম সতর্কতা", "गुरु लिवर व मेटाबॉलिज्म सावधानी"),
-            "trigger": f"{_planet_loc('Jupiter', lang)} → {_sign_loc(jup['sign_num'], lang)}",
+            "trigger": where(jup, jup_spot),
             "guidance": _tri_pick(
                 lang,
-                f"Jupiter in the 1st, 6th or 8th house highlights liver, sugar, cholesterol & weight care ({j_anat}). Prefer light sattvic meals.",
-                f"১/৬/৮ম ভাবে বৃহস্পতি: লিভার, সুগার, কোলেস্টেরল ও ওজন নিয়ন্ত্রণ করুন ({j_anat})। হালকা সাত্ত্বিক খাবার শ্রেয়।",
-                f"1/6/8वें भाव में गुरु: लिवर, शुगर, कोलेस्ट्रॉल व वजन का ध्यान रखें ({j_anat})। हल्का सात्विक भोजन लें।",
+                f"Jupiter here highlights liver, sugar, cholesterol & weight care ({j_anat}). Prefer light sattvic meals.",
+                f"এখানে বৃহস্পতি থাকায় লিভার, সুগার, কোলেস্টেরল ও ওজন নিয়ন্ত্রণ করুন ({j_anat})। হালকা সাত্ত্বিক খাবার শ্রেয়।",
+                f"यहाँ गुरु होने से लिवर, शुगर, कोलेस्ट्रॉल व वजन का ध्यान रखें ({j_anat})। हल्का सात्विक भोजन लें।",
             ),
         })
 
     moon = by_p.get("Moon")
-    if moon and (moon.get("house_from_lagna") in (6, 8, 12) or moon.get("house_from_moon") == 8):
+    moon_spot = spot(moon, (6, 8, 12), (8,))
+    if moon and moon_spot:
         m_anat = _SIGN_ANATOMY_ALERT[moon["sign_num"]][li]
         watches.append({
             "title": _tri_pick(lang, "Moon Fluid, Cold & Mind Care", "চন্দ্র মানসিক চাপ, ঠান্ডা ও জল-ভারসাম্য", "चंद्र मानसिक शांति, कफ व जल संतुलन"),
-            "trigger": f"{_planet_loc('Moon', lang)} → {_sign_loc(moon['sign_num'], lang)}",
+            "trigger": where(moon, moon_spot),
             "guidance": _tri_pick(
                 lang,
-                f"Moon in the 6th, 8th or 12th house sensitizes hydration, cough/sinus & sleep rhythm ({m_anat}); hydrate with warm water.",
-                f"৬/৮/১২শ ভাবে চন্দ্র: ঘুম, ঠান্ডা-সর্দি ও জল ভারসাম্যের যত্ন নিন ({m_anat}); কুসুম গরম জল পান করুন।",
-                f"6/8/12वें भाव में चंद्र: नींद, कफ-सर्दी व जल संतुलन का ध्यान रखें ({m_anat}); गुनगुना पानी पिएं।",
+                f"The Moon here sensitizes hydration, cough/sinus & sleep rhythm ({m_anat}); hydrate with warm water.",
+                f"এখানে চন্দ্র থাকায় ঘুম, ঠান্ডা-সর্দি ও জল ভারসাম্যের যত্ন নিন ({m_anat}); কুসুম গরম জল পান করুন।",
+                f"यहाँ चंद्र होने से नींद, कफ-सर्दी व जल संतुलन का ध्यान रखें ({m_anat}); गुनगुना पानी पिएं।",
             ),
         })
 
     ketu = by_p.get("Ketu")
     ketu_on_merc = bool(ketu and natal_signs and natal_signs.get("Mercury") == ketu.get("sign_num"))
-    if ketu and (ketu_on_merc or ketu.get("house_from_lagna") in (1, 6, 8) or ketu.get("house_from_moon") in (1, 6, 8)):
+    ketu_spot = ", ".join(x for x in (
+        _tri_pick(lang, "over Natal Mercury", "জন্ম বুধের ওপর", "जन्म बुध पर") if ketu_on_merc else "",
+        spot(ketu, (1, 6, 8), (1, 6, 8)),
+    ) if x)
+    if ketu and ketu_spot:
         k_anat = _SIGN_ANATOMY_ALERT[ketu["sign_num"]][li]
         watches.append({
             "title": _tri_pick(lang, "Ketu Nerve & Allergy Vigilance", "কেতু স্নায়ু ও অ্যালার্জি সতর্কতা", "केतु तंत्रिका व एलर्जी सावधानी"),
-            "trigger": f"{_planet_loc('Ketu', lang)} → {_sign_loc(ketu['sign_num'], lang)}",
+            "trigger": where(ketu, ketu_spot),
             "guidance": _tri_pick(
                 lang,
                 f"Ketu sensitizes subtle nerves, skin allergy or hard-to-spot infection ({k_anat}). Keep hygiene & calm routine.",
@@ -1703,9 +1643,9 @@ def _evaluate_gochar_medical_and_remedies(
             ),
             "vastu_tip": _tri_pick(
                 lang,
-                "Astro-Vastu (Sutra #531–#536): Keep the West zone clean & clutter-free; avoid stagnant junk or broken iron near West wall.",
-                "অ্যাস্ট্রো-বাস্তু (সিদ্ধ সূত্র #৫৩১–#৫৩৬): ঘরের পশ্চিম দিক পরিষ্কার ও জঞ্জালমুক্ত রাখুন; ভাঙা লোহা জমাবেন না।",
-                "एस्ट्रो-वास्तु (सिद्ध सूत्र #531–#536): घर की पश्चिम दिशा स्वच्छ रखें; कबाड़ या टूटा लोहा न जमा करें।",
+                "Astro-Vastu: Keep the West zone clean & clutter-free; avoid stagnant junk or broken iron near West wall.",
+                "অ্যাস্ট্রো-বাস্তু: ঘরের পশ্চিম দিক পরিষ্কার ও জঞ্জালমুক্ত রাখুন; ভাঙা লোহা জমাবেন না।",
+                "एस्ट्रो-वास्तु: घर की पश्चिम दिशा स्वच्छ रखें; कबाड़ या टूटा लोहा न जमा करें।",
             ),
             "source": "Lal Kitab & Siddh Jyotish Sutra",
         })
@@ -1722,9 +1662,9 @@ def _evaluate_gochar_medical_and_remedies(
             ),
             "vastu_tip": _tri_pick(
                 lang,
-                "Astro-Vastu (Sutra #441): Keep the North-West (Moon) corner airy and avoid leaking taps.",
-                "অ্যাস্ট্রো-বাস্তু (সূত্র #৪৪১): উত্তর-পশ্চিম কোণ হালকা ও শুষ্ক রাখুন; কল থেকে জল পড়া বন্ধ করুন।",
-                "एस्ट्रो-वास्तु (सूत्र #441): उत्तर-पश्चिम कोण स्वच्छ व हवादार रखें और टपकते नल ठीक कराएं।",
+                "Astro-Vastu: Keep the North-West (Moon) corner airy and avoid leaking taps.",
+                "অ্যাস্ট্রো-বাস্তু: উত্তর-পশ্চিম কোণ হালকা ও শুষ্ক রাখুন; কল থেকে জল পড়া বন্ধ করুন।",
+                "एस्ट्रो-वास्तु: उत्तर-पश्चिम कोण स्वच्छ व हवादार रखें और टपकते नल ठीक कराएं।",
             ),
             "source": "Siddh Sutra #441 & Panchang",
         })
@@ -2123,147 +2063,6 @@ def _build_dasha_gochar_synergy(
     }
 
 
-def _build_bnn_insights(
-    d1_planets: list[Any],
-    transit_planets: list[dict[str, Any]],
-    natal_asc_sign: int,
-    natal_moon_sign: int,
-    gender: str,
-    lang: str,
-) -> list[dict[str, str]]:
-    """Extracts specialized client BNN transit canons (Property/Foreign direction, Marriage shield, Progeny)."""
-    from app.services.astrology.siddh_sutras import bnn_relation
-
-    nat_map = {getattr(p, "name", ""): int(getattr(p, "sign_num", 0) or 0) for p in d1_planets}
-    tr_map = {p["name"]: p for p in transit_planets}
-    insights: list[dict[str, str]] = []
-
-    def _dir_by_sign(s_num: int) -> tuple[str, str, str]:
-        elem = (s_num - 1) % 4
-        if elem == 0:
-            return ("East", "পূর্ব দিক", "पूर्व दिशा")
-        if elem == 1:
-            return ("South", "দক্ষিণ দিক", "दक्षिण दिशा")
-        if elem == 2:
-            return ("West", "পশ্চিম দিক", "पश्चिम दिशा")
-        return ("North", "উত্তর দিক", "उत्तर दिशा")
-
-    # 1. Property Direction & Buy/Sell Guidance (BNN Property Guide)
-    nat_mars = nat_map.get("Mars")
-    if nat_mars:
-        dir_en, dir_bn, dir_hi = _dir_by_sign(nat_mars)
-        tr_sat = (tr_map.get("Saturn") or {}).get("sign_num")
-        tr_jup = (tr_map.get("Jupiter") or {}).get("sign_num")
-        tr_rahu = (tr_map.get("Rahu") or {}).get("sign_num")
-        sat_on_mars = tr_sat is not None and bnn_relation(tr_sat, nat_mars) in (1, 5, 7, 9)
-        jup_on_mars = tr_jup is not None and bnn_relation(tr_jup, nat_mars) in (1, 5, 7, 9)
-        rahu_on_mars = tr_rahu is not None and tr_rahu == nat_mars
-        if sat_on_mars and jup_on_mars:
-            p_hl = _tri_pick(lang, f"{dir_en} Facing · Prime Buy & Construction", f"{dir_bn} · ক্রয় ও নির্মাণের শ্রেষ্ঠ সময়", f"{dir_hi} · खरीद व निर्माण का श्रेष्ठ समय")
-        elif rahu_on_mars:
-            p_hl = _tri_pick(lang, f"{dir_en} Facing · Sale / Swap / Renovation", f"{dir_bn} · বিক্রি বা সংস্কারের যোগ", f"{dir_hi} · विक्रय या नवीनीकरण योग")
-        else:
-            p_hl = _tri_pick(lang, f"Ideal Facing: {dir_en}", f"শুভ দিক: {dir_bn}", f"शुभ दिशा: {dir_hi}")
-        insights.append({
-            "domain": "property",
-            "title": _tri_pick(lang, "Property Direction & Timing", "সম্পত্তি দিক ও ক্রয়-বিক্রয় সূত্র", "संपत्ति दिशा व क्रय-विक्रय सूत्र"),
-            "highlight": p_hl,
-            "detail": _tri_pick(
-                lang,
-                f"Natal Mars in {_sign_loc(nat_mars, 'en')} favors {dir_en}-oriented plots/homes. Jupiter+Saturn on Mars initiates buying/construction; Rahu on Mars opens resale windows.",
-                f"জন্ম কুণ্ডলীতে মঙ্গল {_sign_loc(nat_mars, 'bn')} রাশিতে থাকায় {dir_bn}-মুখী জমি বা ফ্ল্যাট আপনার জন্য শুভ। বৃহস্পতি+শনি মঙ্গলে গৃহনির্মাণ ও ক্রয় এবং রাহু মঙ্গলে বিক্রির সুযোগ আনে।",
-                f"जन्म मंगल {_sign_loc(nat_mars, 'hi')} में होने से {dir_hi} की संपत्ति अनुकूल है। गुरु+शनि का मंगल से योग निर्माण/खरीद और राहु का मंगल पर गोचर विक्रय का अवसर देता है।",
-            ),
-        })
-
-    # 2. Foreign Country Direction & Visa Protection (BNN Foreign Travel Guide)
-    nat_rahu = nat_map.get("Rahu")
-    if nat_rahu:
-        f_en, f_bn, f_hi = _dir_by_sign(nat_rahu)
-        tr_jup = (tr_map.get("Jupiter") or {}).get("sign_num")
-        tr_rahu = (tr_map.get("Rahu") or {}).get("sign_num")
-        nat_merc = nat_map.get("Mercury")
-        nat_sun = nat_map.get("Sun")
-        visa_ok = any(
-            t is not None and nat_merc and nat_sun and bnn_relation(t, nat_merc) in (1, 5, 7, 9) and bnn_relation(t, nat_sun) in (1, 5, 7, 9)
-            for t in (tr_jup, tr_rahu)
-        )
-        f_hl = _tri_pick(
-            lang,
-            f"Target Region: {f_en}" + (" · Visa/Doc Green Signal" if visa_ok else ""),
-            f"শুভ বিদেশ দিক: {f_bn}" + (" · ভিসা ও কাগজপত্রে সবুজ সংকেত" if visa_ok else ""),
-            f"शुभ विदेश दिशा: {f_hi}" + (" · वीजा व दस्तावेज़ अनुकूल" if visa_ok else ""),
-        )
-        insights.append({
-            "domain": "foreign",
-            "title": _tri_pick(lang, "Foreign Travel & Visa Direction", "বিদেশ যাত্রা দিক ও ভিসা সূত্র", "विदेश यात्रा दिशा व वीजा सूत्र"),
-            "highlight": f_hl,
-            "detail": _tri_pick(
-                lang,
-                f"Natal Rahu in {_sign_loc(nat_rahu, 'en')} maps overseas destinations toward {f_en} from birthplace. Transit Jupiter/Rahu touching Mercury+Sun accelerates passport & visa approval.",
-                f"জন্ম রাহু {_sign_loc(nat_rahu, 'bn')} রাশিতে থাকায় জন্মস্থান থেকে {f_bn}-এর দেশগুলোতে বিদেশ যাত্রা ও কাজের সুযোগ প্রবল। বুধ+সূর্যে গুরু বা রাহুর যোগ ভিসা অনুমোদন ত্বরান্বিত করে।",
-                f"जन्म राहु {_sign_loc(nat_rahu, 'hi')} में होने से जन्मस्थान से {f_hi} के देशों में विदेश अवसर प्रबल होते हैं। बुध+सूर्य पर गुरु/राहु गोचर वीजा स्वीकृति तेज करता है।",
-            ),
-        })
-
-    # 3. Marriage Shield, In-Law Harmony & Reconciliation (BNN Marriage FAQ)
-    tr_jup = (tr_map.get("Jupiter") or {}).get("sign_num")
-    spouse_key = "Venus" if (gender or "male").lower() == "male" else "Mars"
-    nat_sp = nat_map.get(spouse_key)
-    h2_sat_or_rahu = any((tr_map.get(pl) or {}).get("house_from_lagna") == 2 for pl in ("Saturn", "Rahu", "Ketu"))
-    jup_protects = bool(tr_jup and nat_sp and bnn_relation(tr_jup, nat_sp) in (1, 5, 7, 9))
-    m_hl = (
-        _tri_pick(lang, "Jupiter Relationship Shield Active", "বৃহস্পতির সম্পর্ক-সুরক্ষা যোগ সক্রিয়", "गुरु संबंध-रक्षा योग सक्रिय")
-        if jup_protects
-        else _tri_pick(lang, "Mindful Speech & Family Diplomacy", "বাক্য সংযম ও শ্বশুরবাড়ি সামঞ্জস্য", "वाणी संयम व पारिवारिक सामंजस्य")
-    )
-    insights.append({
-        "domain": "marriage",
-        "title": _tri_pick(lang, "Marriage Harmony & Shield", "দাম্পত্য সুরক্ষা ও সামঞ্জস্য", "दांपत्य सुरक्षा व सामंजस्य"),
-        "highlight": m_hl,
-        "detail": _tri_pick(
-            lang,
-            ("Transit Jupiter shields natal " + spouse_key + " against harsh friction. " if jup_protects else "")
-            + ("A malefic transit in the 2nd house advises calm communication with family/in-laws; wait for transit shift before legal steps." if h2_sat_or_rahu else "The 2nd house of family is calm: a good time for constructive household decisions."),
-            ("গোচর বৃহস্পতি আপনার " + _planet_loc(spouse_key, "bn") + "-কে ত্রিকোণ সুরক্ষা দিচ্ছে। " if jup_protects else "")
-            + ("২য় ভাবে শনি/রাহু-কেতুর অবস্থানে শ্বশুরবাড়ি ও পরিবারে মিষ্টি কথা বলা ও ধৈর্য রাখা উচিত।" if h2_sat_or_rahu else "২য় পরিবার ভাবে অশুভ চাপ নেই—দাম্পত্য আলোচনার জন্য সময় অনুকূল।"),
-            ("गोचर गुरु आपके " + _planet_loc(spouse_key, "hi") + " को त्रिकोण सुरक्षा दे रहा है। " if jup_protects else "")
-            + ("द्वितीय भाव में शनि/राहु-केतु के कारण परिवार व ससुराल पक्ष में मधुर वाणी व धैर्य रखें।" if h2_sat_or_rahu else "द्वितीय भाव शांत है—पारिवारिक संवाद के लिए समय अनुकूल है।"),
-        ),
-    })
-
-    # 4. Progeny Promise & Jupiter Polarity (BNN Childbirth Notes)
-    nat_jup = nat_map.get("Jupiter")
-    if nat_jup and tr_jup:
-        is_odd = (tr_jup % 2 == 1)
-        rel_sun_ven = any(
-            nat_map.get(pl) and bnn_relation(tr_jup, nat_map[pl]) in (1, 2, 3, 5, 7, 9, 11)
-            for pl in ("Sun", "Venus", "Moon")
-        )
-        c_hl = _tri_pick(
-            lang,
-            ("Active Childbirth / Family Expansion Window" if rel_sun_ven else "Supportive Family & Education Phase")
-            + f" ({'Odd/Active' if is_odd else 'Even/Nurturing'} Sign)",
-            ("সন্তান ও পরিবার বৃদ্ধির প্রবল যোগ" if rel_sun_ven else "পারিবারিক ও শিক্ষা উন্নতি")
-            + f" ({'বিষম রাশি' if is_odd else 'সম রাশি'})",
-            ("संतान व परिवार विस्तार का प्रबल योग" if rel_sun_ven else "पारिवारिक व शिक्षा प्रगति")
-            + f" ({'विषम राशि' if is_odd else 'सम राशि'})",
-        )
-        insights.append({
-            "domain": "childbirth",
-            "title": _tri_pick(lang, "Progeny & Jupiter Polarity", "সন্তান যোগ ও বৃহস্পতি-সক্রিয়তা", "संतान योग व गुरु सक्रियता"),
-            "highlight": c_hl,
-            "detail": _tri_pick(
-                lang,
-                f"Transit Jupiter in {_sign_loc(tr_jup, 'en')} links with natal luminaries/Venus in positions that support children (1, 2, 3, 5, 7, 9, 11). Read it together with your partner's chart.",
-                f"গোচর বৃহস্পতি {_sign_loc(tr_jup, 'bn')} রাশিতে থাকায় জন্ম সূর্য/চন্দ্র/শুক্রের সাথে ১,২,৩,৫,৭,৯,১১ সম্বন্ধ সন্তান, শিক্ষা ও বংশবৃদ্ধিতে সহায় হয়।",
-                f"गोचर गुरु {_sign_loc(tr_jup, 'hi')} में होकर जन्म सूर्य/चंद्र/शुक्र से 1,2,3,5,7,9,11 संबंध संतान व परिवार वृद्धि में सहायक बनता है।",
-            ),
-        })
-
-    return insights
-
-
 def _fast_natal_for_gochar(payload: Any) -> Any:
     """Lightweight natal chart + Vimshottari grid (~3-4x faster than full 16-Varga calculate_kundli)."""
     from types import SimpleNamespace
@@ -2450,6 +2249,7 @@ def calculate_gochar_report(payload: Any) -> Any:
     )
     from app.services.astrology.ephemeris import swe as _swe
     from app.services.astrology.nakshatra_rules import NAKSHATRAS_MASTER, calculate_daily_tara_bala
+    from app.services.astrology.bnn_transit import BirthChart, guidance_cards
     from app.services.astrology.siddh_sutras import evaluate_lagna_gochar_overlays
     from app.services.astrology.vedic_advanced_charts import calculate_prastara_and_shodhana
 
@@ -2741,7 +2541,7 @@ def calculate_gochar_report(payload: Any) -> Any:
         gender=payload.gender,
         language=lang,
     )
-    lagna_overlays = [GocharLagnaOverlayItem(**ov) for ov in overlay_data["all_overlays"]]
+    lagna_overlays = [GocharLagnaOverlayItem(**ov) for ov in overlay_data["primary_overlays"]]
     event_triggers = [GocharEventTriggerItem(**ev) for ev in overlay_data["event_triggers"]]
 
     med_raw, rem_raw = _evaluate_gochar_medical_and_remedies(
@@ -2750,6 +2550,7 @@ def calculate_gochar_report(payload: Any) -> Any:
         chandrashtama=is_chandrashtama,
         natal_moon_sign=natal_moon_sign,
         natal_signs=natal_signs,
+        gender=payload.gender,
         lang=lang,
     )
     medical_watches = [GocharMedicalWatchItem(**m) for m in med_raw]
@@ -2800,9 +2601,7 @@ def calculate_gochar_report(payload: Any) -> Any:
     synergy_obj = GocharDashaSynergyInfo(**synergy_raw) if synergy_raw else None
     bnn_insight_items = [
         GocharBnnInsightItem(**bi)
-        for bi in _build_bnn_insights(
-            natal.d1_planets, chart["planets"], natal_asc_sign, natal_moon_sign, payload.gender, lang
-        )
+        for bi in guidance_cards(BirthChart(natal.d1_planets, payload.gender, natal_asc_sign), transit_pos_map, lang)
     ]
 
     return GocharCalculateResponse(

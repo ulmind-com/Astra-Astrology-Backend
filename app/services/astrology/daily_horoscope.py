@@ -2924,6 +2924,8 @@ _DAILY_HOROSCOPE_CACHE: TTLLRUCache[str, DailyHoroscopeResponse] = TTLLRUCache(
 
 
 def _planet_in(name: str, lang: str) -> str:
+    if name == "Lagna":
+        return "লগ্ন" if lang == "bn" else "लग्न" if lang == "hi" else "Lagna"
     names = GOCHAR_PLANET_NAMES.get(name, (name, name, name))
     return names[1] if lang == "bn" else names[2] if lang == "hi" else names[0]
 
@@ -3624,7 +3626,7 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
                         "link": ev.get("trigger", ""),
                         "description": desc_s,
                     })
-                for ov in bnn_res.get("all_overlays", [])[:6]:
+                for ov in bnn_res.get("primary_overlays", [])[:6]:
                     desc_s = ov.get("effect", "")
                     if desc_s in seen_desc:
                         continue

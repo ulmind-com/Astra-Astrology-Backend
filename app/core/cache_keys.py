@@ -267,7 +267,7 @@ def kundli_cache_key(payload: Any) -> str:
     name_hash = _sha16(_norm_str(getattr(payload, "name", "")))
     gender = _norm_str(getattr(payload, "gender", "male"))
     lang = getattr(payload, "language", "en") or "en"
-    return f"kun:v1:{chart_sig}:{today_local}:{name_hash}:{gender}:{lang}"
+    return f"kun:v2:{chart_sig}:{today_local}:{name_hash}:{gender}:{lang}"
 
 
 def gochar_natal_cache_key(payload: Any) -> str:
@@ -288,8 +288,12 @@ def gochar_natal_cache_key(payload: Any) -> str:
     ingress = int(getattr(payload, "ingress_days", 180) or 180)
     lang = getattr(payload, "language", "en") or "en"
     name_hash = _sha16(_norm_str(getattr(payload, "name", "")))
-    digest = _sha16(f"{chart_sig}|{t_date}|{t_time}|{t_tz_name or ''}|{ingress}|{name_hash}|{lang}")
-    return f"goc:v1:{digest}"
+    # Marriage and children are read from Venus for a man and Mars for a woman.
+    gender = _norm_str(getattr(payload, "gender", "male"))
+    digest = _sha16(
+        f"{chart_sig}|{t_date}|{t_time}|{t_tz_name or ''}|{ingress}|{name_hash}|{gender}|{lang}"
+    )
+    return f"goc:v2:{digest}"
 
 
 def dasha_cache_key(payload: Any) -> str:
@@ -300,8 +304,9 @@ def dasha_cache_key(payload: Any) -> str:
         tz_name=getattr(payload, "timezone_name", None),
     )
     name_hash = _sha16(_norm_str(getattr(payload, "name", "")))
+    gender = _norm_str(getattr(payload, "gender", "male"))
     lang = getattr(payload, "language", "en") or "en"
-    return f"dsh:v1:{chart_sig}:{today_local}:{name_hash}:{lang}"
+    return f"dsh:v2:{chart_sig}:{today_local}:{name_hash}:{gender}:{lang}"
 
 
 # ==============================================================================
@@ -313,8 +318,9 @@ def kp_cache_key(payload: Any) -> str:
     chart_sig = preview_gate.kundli_chart_signature(payload)
     utc_minute = datetime.now(UTC).strftime("%Y-%m-%d:%H:%M")
     name_hash = _sha16(_norm_str(getattr(payload, "name", "")))
+    gender = _norm_str(getattr(payload, "gender", "male"))
     lang = getattr(payload, "language", "en") or "en"
-    return f"kp:v1:{chart_sig}:{utc_minute}:{name_hash}:{lang}"
+    return f"kp:v2:{chart_sig}:{utc_minute}:{name_hash}:{gender}:{lang}"
 
 
 def kundli_matching_cache_key(payload: Any) -> str:

@@ -1035,7 +1035,7 @@ def build_dasha_canon_bundle(
                 "strength": ov["strength"],
                 "strength_label": ov["strength_label"],
                 "source": ov["source"],
-                "effect": ov["effect"],
+                "effect": f"{ov['effect']} {ov['natal_context']}".strip(),
                 "touches_md": ov["natal_planet"] == md_name,
                 "touches_ad": ov["natal_planet"] == ad_name,
             }
