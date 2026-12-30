@@ -39,6 +39,7 @@ from app.services.astrology.calculator import (
     _require_swisseph,
     swe,
 )
+from app.services.astrology.moon_times import in_panchak
 from app.services.astrology.panchang import (
     calculate_karana,
     calculate_tithi,
@@ -1009,7 +1010,7 @@ def calculate_muhurat_report(payload: MuhuratRequest) -> MuhuratResponse:
         guru_asta_today = _ang_dist(jup_lon, sun_lon) < 11.0
         shukra_asta_today = _ang_dist(ven_lon, sun_lon) < 9.0
         budha_asta_today = _ang_dist(float(mer_res[0]) % 360.0, sun_lon) < rules.MERCURY_COMBUST_DEG
-        is_panchak_today = moon_lon >= 293.333333  # Dhanishta 3rd pada .. Revati
+        is_panchak_today = in_panchak(moon_lon)
 
         tithi_info = calculate_tithi(sun_lon, moon_lon, lang)
         yoga_info = calculate_yoga(sun_lon, moon_lon, lang)

@@ -20,9 +20,18 @@ from app.services.astrology import client_nakshatra_rules
 from app.services.astrology.daily_horoscope import _calculate_panchak
 from app.services.astrology.kundli_matching_service import (
     NAKSHATRAS as MATCH_NAKSHATRAS,
-    PLANET_FRIENDSHIP,
-    RASHIS as MATCH_RASHIS,
     VEDHA_PAIRS,
+    ashtakoot_points,
+    moon_rashi,
+)
+from app.services.astrology.moon_times import (
+    PANCHAK_START,
+    in_panchak,
+    iso_utc,
+    moon_longitude,
+    moon_reaches,
+    panchak_begins,
+    utc_of,
 )
 from app.services.astrology.name_vibration_i18n import LETTER_CANON_I18N
 from app.services.astrology.nakshatra_rules import (
@@ -63,9 +72,9 @@ _PLANET_TRI: dict[str, tuple[str, str, str]] = {
 
 _PROHIBITED_BY_PANCHAK_TYPE: dict[str, dict[str, str]] = {
     "Rog Panchak": {
-        "en": "Avoid starting new medical treatments or intense physical exertion on Sunday.",
-        "bn": "রবিবার নতুন চিকিৎসা শুরু বা অতিরিক্ত শারীরিক পরিশ্রম এড়িয়ে চলুন; সূর্যকে অর্ঘ্য দিন।",
-        "hi": "रविवार को नए उपचार व अत्यधिक शारीरिक श्रम से बचें; सूर्य को अर्घ्य दें।",
+        "en": "Avoid starting new medical treatments or intense physical exertion.",
+        "bn": "নতুন চিকিৎসা শুরু বা অতিরিক্ত শারীরিক পরিশ্রম এড়িয়ে চলুন; সূর্যকে অর্ঘ্য দিন।",
+        "hi": "नए उपचार व अत्यधिक शारीरिक श्रम से बचें; सूर्य को अर्घ्य दें।",
     },
     "Raj Panchak": {
         "en": "Royal & auspicious for government work, property deals, and official ceremonies.",
@@ -312,18 +321,21 @@ _BNN_MEDICAL_RASHI_RULES: list[dict[str, str]] = [
      "hi": "मीन राशि: पैर, जोड़ों का दर्द व कमर दर्द से सावधानी।"},
 ]
 
-# Hostile Yoni pairs from classical Kundli Milan (0=Horse,1=Elephant,2=Sheep,3=Serpent,4=Dog,
-# 5=Cat,6=Rat,7=Cow,8=Buffalo,9=Tiger,10=Deer,11=Monkey,12=Mongoose,13=Lion)
-_HOSTILE_YONI = {
-    frozenset({0, 8}),    # Horse vs Buffalo
-    frozenset({1, 13}),   # Elephant vs Lion
-    frozenset({2, 11}),   # Sheep vs Monkey
-    frozenset({3, 12}),   # Serpent vs Mongoose
-    frozenset({4, 10}),   # Dog vs Deer
-    frozenset({5, 6}),    # Cat vs Rat
-    frozenset({7, 9}),    # Cow vs Tiger
+_MONTHS: dict[str, tuple[str, ...]] = {
+    "en": ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
+    "bn": ("জানু", "ফেব্রু", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টে", "অক্টো", "নভে", "ডিসে"),
+    "hi": ("जन", "फर", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितं", "अक्टू", "नवं", "दिसं"),
 }
-_TRI_VEDHA_GROUPS = ({4, 13, 22},)  # Mrigashira - Chitra - Dhanishta
+_NAK_SPAN = 360.0 / 27.0
+
+
+def _day_label(day: Any, lang: str) -> str:
+    return f"{day.day:02d} {_MONTHS.get(lang, _MONTHS['en'])[day.month - 1]}"
+
+
+def _own_script(text: Any, lang: str) -> str:
+    """Shared tables add the English word in brackets; a Bengali or Hindi reader does not need it."""
+    return str(text or "") if lang == "en" else re.sub(r"\s*\([^()]*[A-Za-z][^()]*\)", "", str(text or "")).strip()
 
 
 def _pick_lang(en: str, bn: str, hi: str, lang: str) -> str:
@@ -361,7 +373,7 @@ def compute_medical_astro_profile(
     chart_planets: list[Any],
     lang: str = "en",
 ) -> dict[str, Any]:
-    """Evaluate Rahul Sharma's MEDICAL ASTRO 1.txt rules against the chart's Star Lord & Moon."""
+    """The client's health rules, read on the star lord and the Moon of this chart."""
     planet_map: dict[str, Any] = {getattr(p, "name", ""): p for p in chart_planets}
     star_obj = planet_map.get(star_lord)
     moon_obj = planet_map.get("Moon")
@@ -385,18 +397,18 @@ def compute_medical_astro_profile(
         is_activated = in_trigger_house or bool(co_tenants)
 
         t_tri = _PLANET_TRI.get(g_name, (g_name, g_name, g_name))
-        co_loc = [_PLANET_TRI.get(c, (c, c, c))[1 if lang == "bn" else 2 if lang == "hi" else 0] for c in co_tenants]
+        co_bn, co_hi = (", ".join(_PLANET_TRI.get(c, (c, c, c))[k] for c in co_tenants) for k in (1, 2))
         reason_en = []
         reason_bn = []
         reason_hi = []
         if in_trigger_house:
             reason_en.append(f"{g_name} sits in house {house}")
-            reason_bn.append(f"{t_tri[1]} {house}-ম ভাবে অবস্থিত")
-            reason_hi.append(f"{t_tri[2]} {house}वें भाव में स्थित है")
+            reason_bn.append(f"{t_tri[1]} ভাব {house}-এ")
+            reason_hi.append(f"{t_tri[2]} भाव {house} में")
         if co_tenants:
-            reason_en.append(f"conjunct {', '.join(co_tenants)}")
-            reason_bn.append(f"{', '.join(co_loc)}-র সাথে যুক্ত")
-            reason_hi.append(f"{', '.join(co_loc)} से युति")
+            reason_en.append(f"together with {', '.join(co_tenants)}")
+            reason_bn.append(f"{co_bn} একই রাশিতে")
+            reason_hi.append(f"{co_hi} उसी राशि में")
 
         active_alerts.append({
             "planet": g_name,
@@ -419,7 +431,6 @@ def compute_medical_astro_profile(
 
     rashi_note = _BNN_MEDICAL_RASHI_RULES[moon_rashi_idx % 12]
     return {
-        "source": "Client Medical Astro Canon (MEDICAL ASTRO 1.txt)",
         "planet_alerts": active_alerts,
         "moon_rashi_medical_en": rashi_note["en"],
         "moon_rashi_medical_bn": rashi_note["bn"],
@@ -429,53 +440,51 @@ def compute_medical_astro_profile(
 
 
 def compute_panchak_pair(
-    birth_moon_lon: float,
-    birth_weekday_idx: int,
-    transit_moon_lon: float,
-    transit_weekday_idx: int,
+    swe_module: Any,
+    birth_jd: float,
+    jd_now: float,
+    tz_offset_hours: float,
     lang: str = "en",
-    calendar_rows: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Compute Natal & Live Transit Panchak + localized prohibited actions + next 30-day window."""
-    def _enrich(p_dict: dict[str, Any]) -> dict[str, Any]:
-        ptype = p_dict.get("panchak_type", "None")
-        proh = _PROHIBITED_BY_PANCHAK_TYPE.get(ptype)
-        p_dict["panchak_type_local"] = _pick_lang(ptype, p_dict.get("panchak_type_bn", ""), p_dict.get("panchak_type_hi", ""), lang)
-        p_dict["description_local"] = _pick_lang(
-            p_dict.get("description", ""),
-            p_dict.get("description_bn", ""),
-            p_dict.get("description_hi", ""),
-            lang,
+    """Panchak at birth and now, and the next one, each with its real start and end. Uses the ayanamsa in force."""
+
+    def _status(moon_lon: float, weekday: int) -> dict[str, Any]:
+        entry = _calculate_panchak(moon_lon, weekday, lang).model_dump()  # type: ignore[arg-type]
+        kind = entry.get("panchak_type", "None")
+        avoid = _PROHIBITED_BY_PANCHAK_TYPE.get(kind)
+        entry["panchak_type_local"] = _pick_lang(kind, entry["panchak_type_bn"], entry["panchak_type_hi"], lang)
+        entry["description_local"] = _pick_lang(
+            entry["description"], entry["description_bn"], entry["description_hi"], lang
         )
-        p_dict["prohibited_local"] = _pick_lang(proh["en"], proh["bn"], proh["hi"], lang) if proh else None
-        return p_dict
+        entry["prohibited_local"] = _pick_lang(avoid["en"], avoid["bn"], avoid["hi"], lang) if avoid else None
+        return entry
 
-    natal = _enrich(_calculate_panchak(birth_moon_lon % 360.0, birth_weekday_idx % 7, lang).model_dump())  # type: ignore[arg-type]
-    today = _enrich(_calculate_panchak(transit_moon_lon % 360.0, transit_weekday_idx % 7, lang).model_dump())  # type: ignore[arg-type]
+    def _at(jd: float) -> dict[str, Any]:
+        lon = moon_longitude(swe_module, jd)
+        if not in_panchak(lon):
+            return _status(lon, 0) | {"starts_utc": None, "ends_utc": None}
+        start, weekday = panchak_begins(swe_module, jd, tz_offset_hours)
+        return _status(lon, weekday) | {
+            "starts_utc": iso_utc(start),
+            "ends_utc": iso_utc(moon_reaches(swe_module, jd, 0.0)),
+        }
 
-    next_window = None
-    if calendar_rows:
-        p_days = [r for r in calendar_rows if r.get("is_panchak")]
-        if p_days:
-            first_idx = calendar_rows.index(p_days[0])
-            end_row = p_days[0]
-            for j in range(first_idx + 1, len(calendar_rows)):
-                if calendar_rows[j].get("is_panchak"):
-                    end_row = calendar_rows[j]
-                else:
-                    break
-            next_window = {
-                "start_date": p_days[0]["date_label"],
-                "end_date": end_row["date_label"],
-                "start_type_local": _pick_lang(
-                    p_days[0]["panchak_type_en"],
-                    p_days[0]["panchak_type_bn"],
-                    p_days[0]["panchak_type_hi"],
-                    lang,
-                ),
-            }
-
-    return {"natal": natal, "today": today, "next_window": next_window}
+    upcoming = moon_reaches(swe_module, jd_now, PANCHAK_START)
+    over = moon_reaches(swe_module, upcoming + 0.01, 0.0)
+    first, last = ((utc_of(jd) + timedelta(hours=tz_offset_hours)) for jd in (upcoming, over))
+    kind = _status(PANCHAK_START, (first.weekday() + 1) % 7)
+    return {
+        "natal": _at(birth_jd),
+        "today": _at(jd_now),
+        "next_window": {
+            "starts_utc": iso_utc(upcoming),
+            "ends_utc": iso_utc(over),
+            "start_date": _day_label(first, lang),
+            "end_date": _day_label(last, lang),
+            "start_type_local": kind["panchak_type_local"],
+            "prohibited_local": kind["prohibited_local"],
+        },
+    }
 
 
 def compute_abhijit_and_kalachakra(
@@ -500,7 +509,8 @@ def compute_abhijit_and_kalachakra(
 
     return {
         "is_abhijit": is_abhijit,
-        "abhijit_span_label": "276°40' – 280°53'20\" (Capricorn / Makara)",
+        "abhijit_span_label": "276°40' – 280°53'20\" "
+        + _pick_lang("(Capricorn)", "(মকর)", "(मकर)", lang),
         "abhijit_note_en": (
             "Born inside the rare 28th Victorious Nakshatra Abhijit (ruled by Brahma, spanning U.Ashadha 4th Pada to Shravana 1/15th). Bestows resilience, protective grace, and mastery over obstacles."
             if is_abhijit
@@ -555,106 +565,76 @@ def compute_abhijit_and_kalachakra(
     }
 
 
+_PARTNER_VERDICTS: dict[str, tuple[str, str, str]] = {
+    "best": ("Very good match", "খুব ভালো মিল", "बहुत अच्छा मेल"),
+    "good": ("Good match", "ভালো মিল", "अच्छा मेल"),
+    "check": ("Points are fine, check the dosha", "গুণ ঠিক আছে, দোষ মিলিয়ে দেখুন", "गुण ठीक हैं, दोष जाँच लें"),
+    "low": ("Few points match", "গুণ কম মেলে", "गुण कम मिलते हैं"),
+}
+
+
 def compute_partner_star_compatibility(
     birth_nak_idx: int,
-    birth_rashi_idx: int,
+    birth_pada: int,
     lang: str = "en",
+    gender: str = "male",
 ) -> list[dict[str, Any]]:
-    """Compute authentic 27-Star Marriage Match Screen using Ashtakoota, Yoni, Vedha & Rajju."""
-    n_idx = birth_nak_idx % 27
-    n_data = MATCH_NAKSHATRAS[n_idx]
-    n_rashi = MATCH_RASHIS[birth_rashi_idx % 12]
+    """Every partner star, scored with the same 36-point engine as Kundli Matching.
 
+    A star can lie in two signs and its quarter matters, so all four quarters are scored: `gunas` is the
+    usual score and `gunas_min`/`gunas_max` its range. The person's own gender decides who is the groom.
+    """
+
+    def middle(nak: int, pada: int) -> dict[str, Any]:
+        return moon_rashi(nak * _NAK_SPAN + (pada - 0.5) * _NAK_SPAN / 4.0)
+
+    mine = middle(birth_nak_idx, birth_pada)
+    own = MATCH_NAKSHATRAS[birth_nak_idx]
     rows: list[dict[str, Any]] = []
-    for p_idx in range(27):
-        p_meta = NAKSHATRAS_MASTER[p_idx]
-        p_data = MATCH_NAKSHATRAS[p_idx]
-        # Primary sign spanned by partner star (middle pada 2 of 0..3)
-        p_rashi_idx = p_meta["padas"][1]["rashi_idx"]
-        p_rashi = MATCH_RASHIS[p_rashi_idx]
-
-        # 1. Varna (max 1)
-        varna_pts = 1.0 if p_rashi["varna_val"] <= n_rashi["varna_val"] else 0.0
-        # 2. Vashya (max 2)
-        vashya_pts = 2.0 if p_rashi["vashya"] == n_rashi["vashya"] else 1.0
-        # 3. Tara (max 3)
-        tara_step = ((p_idx - n_idx) % 9) + 1
-        tara_good = tara_step in (1, 2, 4, 6, 8, 9)
-        tara_pts = 3.0 if tara_good else 1.5
-        # 4. Yoni (max 4)
-        y1, y2 = n_data["yoni_id"], p_data["yoni_id"]
-        if y1 == y2:
-            yoni_pts = 4.0
-        elif frozenset({y1, y2}) in _HOSTILE_YONI:
-            yoni_pts = 0.0
-        else:
-            yoni_pts = 2.0
-        # 5. Graha Maitri (max 5)
-        l1, l2 = n_rashi["lord"], p_rashi["lord"]
-        f1 = PLANET_FRIENDSHIP.get(l1, {}).get(l2, 3)
-        f2 = PLANET_FRIENDSHIP.get(l2, {}).get(l1, 3)
-        maitri_pts = round((f1 + f2) / 2.0, 1)
-        # 6. Gana (max 6)
-        g1, g2 = n_data["gana"], p_data["gana"]
-        if g1 == g2:
-            gana_pts = 6.0
-        elif {g1, g2} == {"Deva", "Manushya"}:
-            gana_pts = 5.0
-        elif g1 == "Manushya" or g2 == "Manushya":
-            gana_pts = 1.0
-        else:
-            gana_pts = 0.0
-        # 7. Bhakoot (max 7)
-        diff = ((p_rashi_idx - birth_rashi_idx) % 12) + 1
-        bhakoot_bad = diff in (2, 5, 6, 8, 9, 12)
-        bhakoot_pts = 0.0 if bhakoot_bad else 7.0
-        # 8. Nadi (max 8)
-        nadi_ok = p_data["nadi"] != n_data["nadi"]
-        nadi_pts = 8.0 if nadi_ok else 0.0
-
-        gunas = round(varna_pts + vashya_pts + tara_pts + yoni_pts + maitri_pts + gana_pts + bhakoot_pts + nadi_pts, 1)
-        has_vedha = (n_idx, p_idx) in VEDHA_PAIRS or any({n_idx, p_idx} <= grp and n_idx != p_idx for grp in _TRI_VEDHA_GROUPS)
-        has_same_rajju = p_data["rajjoo"] == n_data["rajjoo"]
-
-        doshas_en: list[str] = []
-        doshas_bn: list[str] = []
-        doshas_hi: list[str] = []
-        if not nadi_ok:
-            doshas_en.append("Nadi"); doshas_bn.append("নাড়ী"); doshas_hi.append("नाड़ी")
-        if has_vedha:
-            doshas_en.append("Vedha"); doshas_bn.append("বেধ"); doshas_hi.append("वेध")
-        if has_same_rajju:
-            doshas_en.append(f"Rajju ({p_data['rajjoo']})"); doshas_bn.append("রজ্জু"); doshas_hi.append("रज्जु")
-        if bhakoot_bad:
-            doshas_en.append("Bhakoot"); doshas_bn.append("ভকূট"); doshas_hi.append("भकूट")
-        if gana_pts == 0.0:
-            doshas_en.append("Gana"); doshas_bn.append("গণ"); doshas_hi.append("गण")
-
-        is_excellent = gunas >= 26 and not has_vedha and nadi_ok
-        verdict = (
-            _pick_lang("Uttam (Best)", "উত্তম মিলন", "उत्तम मिलान", lang)
-            if is_excellent
-            else _pick_lang("Madhyam (Good)", "মধ্যম (শুভ)", "मध्यम (शुभ)", lang)
-            if gunas >= 18 and not has_vedha
-            else _pick_lang("Caution / Remedy", "দোষ বিচার্য / সতর্কতা", "सावधानी / उपाय योग्य", lang)
-        )
-
-        doshas_list = doshas_bn if lang == "bn" else doshas_hi if lang == "hi" else doshas_en
+    for idx in range(27):
+        meta, star = NAKSHATRAS_MASTER[idx], MATCH_NAKSHATRAS[idx]
+        scored: list[tuple[float, dict[str, float]]] = []
+        for pada in (1, 2, 3, 4):
+            me, them = (mine, birth_nak_idx, birth_pada), (middle(idx, pada), idx, pada)
+            points = ashtakoot_points(*them, *me) if gender == "female" else ashtakoot_points(*me, *them)
+            scored.append((sum(points.values()), points))
+        totals = [total for total, _ in scored]
+        # The score most quarters give; the lower one when they are split evenly.
+        usual, points = min(scored, key=lambda item: (-totals.count(item[0]), item[0]))
+        has_vedha = (birth_nak_idx, idx) in VEDHA_PAIRS
+        has_rajju = star["rajjoo"] == own["rajjoo"]
+        doshas = [
+            _pick_lang(*names, lang)
+            for found, names in (
+                (points["nadi"] == 0, ("Nadi", "নাড়ী", "नाड़ी")),
+                (has_vedha, ("Vedha", "বেধ", "वेध")),
+                (has_rajju, ("Rajju", "রজ্জু", "रज्जु")),
+                (points["bhakoot"] == 0, ("Bhakoot", "ভকূট", "भकूट")),
+                (points["gana"] == 0, ("Gana", "গণ", "गण")),
+            )
+            if found
+        ]
+        serious = points["nadi"] == 0 or has_vedha or has_rajju
+        key = "low" if usual < 18 else "check" if serious else "best" if usual >= 26 else "good"
         rows.append({
-            "nakshatra_index": p_idx,
-            "nakshatra": p_meta["name_en"],
-            "nakshatra_local": _pick_lang(p_meta["name_en"], p_meta["name_bn"], p_meta["name_hi"], lang),
-            "yoni_local": p_meta[f"yoni_{lang}"],
-            "gana_local": p_meta[f"gana_{lang}"],
-            "nadi_local": p_meta[f"nadi_{lang}"],
-            "rajju": p_data["rajjoo"],
+            "nakshatra_index": idx,
+            "nakshatra": meta["name_en"],
+            "nakshatra_local": meta[f"name_{lang}"],
+            "yoni_local": meta[f"yoni_{lang}"],
+            "gana_local": meta[f"gana_{lang}"],
+            "nadi_local": meta[f"nadi_{lang}"],
+            "rajju": star["rajjoo"],
             "has_vedha": has_vedha,
-            "has_rajju": has_same_rajju,
-            "gunas": gunas,
-            "doshas": ", ".join(doshas_list) if doshas_list else "—",
-            "verdict": verdict,
+            "has_rajju": has_rajju,
+            "gunas": usual,
+            "gunas_min": min(totals),
+            "gunas_max": max(totals),
+            "points": points,
+            "doshas": ", ".join(doshas) if doshas else "—",
+            "dosha_list": doshas,
+            "verdict_key": key,
+            "verdict": _pick_lang(*_PARTNER_VERDICTS[key], lang),
         })
-
     return rows
 
 
@@ -675,6 +655,7 @@ def compute_30_day_tara_calendar(
     prev_mode = swe_module.current_sid_mode()[0] if hasattr(swe_module, "current_sid_mode") else swe_module.SIDM_LAHIRI
     try:
         swe_module.set_sid_mode(sidm_constant)
+        panchak_day: int | None = None
         local_today = (now_utc + timedelta(hours=tz_offset_hours)).date()
         for day_offset in range(30):
             target_date = local_today + timedelta(days=day_offset)
@@ -699,13 +680,25 @@ def compute_30_day_tara_calendar(
             c_meta = NAKSHATRAS_MASTER[c_nak]
             r_meta = RASHIS_DATA[c_rashi]
 
-            panchak = _calculate_panchak(m_lon, weekday_sun0, lang)  # type: ignore[arg-type]
+            began = weekday_sun0
+            if in_panchak(m_lon):
+                panchak_day = panchak_day if panchak_day is not None else panchak_begins(swe_module, jd_day, tz_offset_hours)[1]
+                began = panchak_day
+            else:
+                panchak_day = None
+            panchak = _calculate_panchak(m_lon, began, lang)  # type: ignore[arg-type]
+            # The star can change during the day: the time, and what follows it.
+            change = moon_reaches(swe_module, jd_day - 0.5, (int(moon_longitude(swe_module, jd_day - 0.5) / _NAK_SPAN) + 1) % 27 * _NAK_SPAN)
+            changes_today = change < jd_day + 0.5
+            first_nak = int(moon_longitude(swe_module, jd_day - 0.5) / _NAK_SPAN) % 27
+            last_nak = (first_nak + 1) % 27 if changes_today else first_nak
+            stars = [first_nak, last_nak] if changes_today else [first_nak]
             wd = _WEEKDAY_NAMES[weekday_sun0]
             is_tara_good = bool(t_info["is_auspicious"])
 
             rows.append({
                 "date_iso": target_date.strftime("%Y-%m-%d"),
-                "date_label": target_date.strftime("%d %b"),
+                "date_label": _day_label(target_date, lang),
                 "weekday_en": wd[0],
                 "weekday_bn": wd[1],
                 "weekday_hi": wd[2],
@@ -724,6 +717,17 @@ def compute_30_day_tara_calendar(
                 "tara_name_hi": t_info["name_hi"],
                 "is_auspicious": is_tara_good,
                 "is_sarva_shreshtha": is_tara_good and is_chandra_shuddha and not panchak.is_panchak,
+                "star_changes_utc": iso_utc(change) if changes_today else None,
+                "stars": [
+                    {
+                        "nakshatra_index": n,
+                        "name_local": NAKSHATRAS_MASTER[n][f"name_{lang}"],
+                        "tara_step": (n - birth_nak_idx) % 9 + 1,
+                        "tara_name_local": TARA_NAMES[(n - birth_nak_idx) % 9][f"name_{lang}"],
+                        "is_auspicious": bool(TARA_NAMES[(n - birth_nak_idx) % 9]["is_auspicious"]),
+                    }
+                    for n in stars
+                ],
                 "is_panchak": panchak.is_panchak,
                 "panchak_type_en": panchak.panchak_type,
                 "panchak_type_bn": panchak.panchak_type_bn,
@@ -779,32 +783,32 @@ def compute_namakshar_sound_insight(
             "pada": str(p.get("pada", "")),
             "syllable_local": str(p.get(f"namakshar_{lang}") or nen),
             "syllable_en": nen,
-            "ruling_graha_local": str(l_info.get("ruling_graha", "")),
-            "sound_element_local": str(l_info.get("sound_element", "")),
+            "ruling_graha_local": _own_script(l_info.get("ruling_graha"), lang),
+            "sound_element_local": _own_script(l_info.get("sound_element"), lang),
         })
 
     return {
         "syllable": raw,
         "initial_letter": first_alpha,
-        "ruling_graha_en": data_en.get("ruling_graha", ""),
-        "ruling_graha_bn": data_bn.get("ruling_graha", ""),
-        "ruling_graha_hi": data_hi.get("ruling_graha", ""),
-        "sound_element_en": data_en.get("sound_element", ""),
-        "sound_element_bn": data_bn.get("sound_element", ""),
-        "sound_element_hi": data_hi.get("sound_element", ""),
-        "direction_affinity_en": data_en.get("direction_affinity", ""),
-        "direction_affinity_bn": data_bn.get("direction_affinity", ""),
-        "direction_affinity_hi": data_hi.get("direction_affinity", ""),
-        "archetype_title_en": data_en.get("archetype_title", ""),
-        "archetype_title_bn": data_bn.get("archetype_title", ""),
-        "archetype_title_hi": data_hi.get("archetype_title", ""),
-        "vastu_tip_en": data_en.get("vastu_bedroom_rule", ""),
-        "vastu_tip_bn": data_bn.get("vastu_bedroom_rule", ""),
-        "vastu_tip_hi": data_hi.get("vastu_bedroom_rule", ""),
-        "ruling_graha_local": active.get("ruling_graha", ""),
-        "sound_element_local": active.get("sound_element", ""),
-        "archetype_title_local": active.get("archetype_title", ""),
-        "vastu_tip_local": active.get("vastu_bedroom_rule", ""),
+        "ruling_graha_en": _own_script(data_en.get("ruling_graha"), "en"),
+        "ruling_graha_bn": _own_script(data_bn.get("ruling_graha"), "bn"),
+        "ruling_graha_hi": _own_script(data_hi.get("ruling_graha"), "hi"),
+        "sound_element_en": _own_script(data_en.get("sound_element"), "en"),
+        "sound_element_bn": _own_script(data_bn.get("sound_element"), "bn"),
+        "sound_element_hi": _own_script(data_hi.get("sound_element"), "hi"),
+        "direction_affinity_en": _own_script(data_en.get("direction_affinity"), "en"),
+        "direction_affinity_bn": _own_script(data_bn.get("direction_affinity"), "bn"),
+        "direction_affinity_hi": _own_script(data_hi.get("direction_affinity"), "hi"),
+        "archetype_title_en": _own_script(data_en.get("archetype_title"), "en"),
+        "archetype_title_bn": _own_script(data_bn.get("archetype_title"), "bn"),
+        "archetype_title_hi": _own_script(data_hi.get("archetype_title"), "hi"),
+        "vastu_tip_en": _own_script(data_en.get("vastu_bedroom_rule"), "en"),
+        "vastu_tip_bn": _own_script(data_bn.get("vastu_bedroom_rule"), "bn"),
+        "vastu_tip_hi": _own_script(data_hi.get("vastu_bedroom_rule"), "hi"),
+        "ruling_graha_local": _own_script(active.get("ruling_graha"), lang),
+        "sound_element_local": _own_script(active.get("sound_element"), lang),
+        "archetype_title_local": _own_script(active.get("archetype_title"), lang),
+        "vastu_tip_local": _own_script(active.get("vastu_bedroom_rule"), lang),
         "entered_first_name": clean_first if entered_sound_score is not None else None,
         "entered_sound_score": entered_sound_score,
         "entered_auspicious_clusters": ausp_clusters,
@@ -875,38 +879,32 @@ def compute_other_planet_nakshatras(
 def _house_list_text(houses: list[int]) -> tuple[str, str, str]:
     if not houses:
         return ("—", "—", "—")
-    en = ", ".join(f"H{h}" for h in houses)
-    bn = ", ".join(f"{h}ম" for h in houses) + " ভাব"
+    en = "houses " + ", ".join(str(h) for h in houses)
+    bn = "ভাব " + ", ".join(str(h) for h in houses)
     hi = "भाव " + ", ".join(str(h) for h in houses)
     return (en, bn, hi)
 
 
 def compute_kp_nakshatra_profile(
-    asc_lon: float,
-    moon_lon: float,
-    chart_planets: list[Any],
-    facts: dict[str, Any],
+    cusps: list[float],
+    longitudes: dict[str, float],
+    retrograde: dict[str, bool],
     lang: str = "en",
 ) -> dict[str, Any]:
-    """Compute KP Star-Lord -> Sub-Lord -> Sub-Sub-Lord profile for Lagna, Moon, and all 9 Grahas.
+    """Star, sub and sub-sub lords of the Ascendant and the nine planets, as the KP tool gives them.
 
-    Reuses `kp_calculator._get_star_sub_and_sub_sub_lord` (exact 249-subdivision KP arithmetic)
-    and whole-sign occupied/owned house significations derived from `facts`.
+    `cusps` are Placidus cusps and `longitudes` positions, both in the KP ayanamsa.
     """
-    from app.services.astrology.kp_calculator import _get_star_sub_and_sub_sub_lord
+    from app.services.astrology.kp_calculator import _calculate_bhav_house, _get_star_sub_and_sub_sub_lord
 
-    house_lords: dict[int, str] = facts.get("house_lords") or {}
     owned_by: dict[str, list[int]] = {}
-    for h_num, lord_name in house_lords.items():
-        owned_by.setdefault(lord_name, []).append(int(h_num))
+    for h_num, cusp in enumerate(cusps[:12], start=1):
+        owned_by.setdefault(client_nakshatra_rules.SIGN_LORDS[int(cusp / 30.0) % 12], []).append(h_num)
+    occupied_by = {name: _calculate_bhav_house(lon, cusps) for name, lon in longitudes.items()}
+    sign_of_planet = {name: int(lon / 30.0) % 12 for name, lon in longitudes.items()}
+    asc_lon, moon_lon = cusps[0], longitudes["Moon"]
 
-    occupied_by: dict[str, int] = {}
-    sign_of_planet: dict[str, int] = {}
-    for pl in chart_planets:
-        occupied_by[pl.name] = int(pl.house)
-        sign_of_planet[pl.name] = int(pl.sign_index)
-
-    # Whole-sign houses signified per Graha (Occupied + Owned; Rahu/Ketu represent sign lord + conjuncts)
+    # Houses signified per Graha (Occupied + Owned; Rahu/Ketu represent sign lord + conjuncts)
     planet_sigs: dict[str, list[int]] = {}
     for pname in _PLANET_TRI:
         houses_set: set[int] = set()
@@ -919,10 +917,10 @@ def compute_kp_nakshatra_profile(
             if sign_lord in occupied_by:
                 houses_set.add(occupied_by[sign_lord])
             houses_set.update(owned_by.get(sign_lord, []))
-            for other in chart_planets:
-                if other.name != pname and int(other.sign_index) == int(sign_of_planet[pname]):
-                    houses_set.add(int(other.house))
-                    houses_set.update(owned_by.get(other.name, []))
+            for other, other_sign in sign_of_planet.items():
+                if other != pname and other_sign == s_idx:
+                    houses_set.add(occupied_by[other])
+                    houses_set.update(owned_by.get(other, []))
         planet_sigs[pname] = sorted(houses_set)
 
     def _build_point(lon_deg: float, point_key: str) -> dict[str, Any]:
@@ -940,16 +938,16 @@ def compute_kp_nakshatra_profile(
         sub_txt = _house_list_text(sub_houses)
 
         prom_en = (
-            f"Star Lord {sl_tri[0]} channels {sl_txt[0]}; "
-            f"Sub-Lord {sub_tri[0]} governs final quality via {sub_txt[0]} (Sub-Sub: {ssl_tri[0]})."
+            f"The star lord {sl_tri[0]} brings matters of {sl_txt[0]}. "
+            f"The sub lord {sub_tri[0]} decides how they end, through {sub_txt[0]}."
         )
         prom_bn = (
-            f"নক্ষত্র অধিপতি {sl_tri[1]} ({sl_txt[1]}) ফলাফলের উৎস দেয়; "
-            f"সাব-লর্ড {sub_tri[1]} ({sub_txt[1]}) চূড়ান্ত অনুমোদন ও সূক্ষ্ম দিশা ({ssl_tri[1]}) নির্ধারণ করে।"
+            f"নক্ষত্রপতি {sl_tri[1]} {sl_txt[1]}-এর বিষয় আনে। "
+            f"উপপতি {sub_tri[1]} {sub_txt[1]} দিয়ে তার শেষ ফল স্থির করে।"
         )
         prom_hi = (
-            f"नक्षत्र स्वामी {sl_tri[2]} ({sl_txt[2]}) परिणाम का स्रोत देता है; "
-            f"सब-लॉर्ड {sub_tri[2]} ({sub_txt[2]}) अंतिम पुष्टि व सूक्ष्म दिशा ({ssl_tri[2]}) तय करता है।"
+            f"नक्षत्र स्वामी {sl_tri[2]} {sl_txt[2]} के विषय लाता है। "
+            f"उप स्वामी {sub_tri[2]} {sub_txt[2]} से उनका अंतिम फल तय करता है।"
         )
 
         return {
@@ -984,19 +982,18 @@ def compute_kp_nakshatra_profile(
         }
 
     planets_rows: list[dict[str, Any]] = []
-    for pl in chart_planets:
-        lon_val = float(getattr(pl, "longitude", 0.0)) % 360.0
+    for pl_name, lon_val in longitudes.items():
         _, star_lord, sub_lord, sub_sub_lord, n_idx, pada_num = _get_star_sub_and_sub_sub_lord(lon_val)
         n_meta = NAKSHATRAS_MASTER[n_idx]
-        s_idx = int(pl.sign_index) % 12
+        s_idx = sign_of_planet[pl_name]
         r_meta = RASHIS_DATA[s_idx]
 
-        p_tri = _PLANET_TRI.get(pl.name, (pl.name, pl.name, pl.name))
+        p_tri = _PLANET_TRI.get(pl_name, (pl_name, pl_name, pl_name))
         sl_tri = _PLANET_TRI.get(star_lord, (star_lord, star_lord, star_lord))
         sub_tri = _PLANET_TRI.get(sub_lord, (sub_lord, sub_lord, sub_lord))
         ssl_tri = _PLANET_TRI.get(sub_sub_lord, (sub_sub_lord, sub_sub_lord, sub_sub_lord))
 
-        own_h = planet_sigs.get(pl.name, [int(pl.house)])
+        own_h = planet_sigs.get(pl_name, [occupied_by[pl_name]])
         sl_h = planet_sigs.get(star_lord, [])
         sub_h = planet_sigs.get(sub_lord, [])
         sig_combined = sorted(set(own_h) | set(sl_h))
@@ -1014,7 +1011,7 @@ def compute_kp_nakshatra_profile(
         m_int = int((deg_in_sign - d_int) * 60.0)
 
         planets_rows.append({
-            "planet": pl.name,
+            "planet": pl_name,
             "planet_en": p_tri[0],
             "planet_bn": p_tri[1],
             "planet_hi": p_tri[2],
@@ -1023,9 +1020,9 @@ def compute_kp_nakshatra_profile(
             "sign_bn": r_meta["name_bn"],
             "sign_hi": r_meta["name_hi"],
             "sign_local": _pick_lang(r_meta["name_en"], r_meta["name_bn"], r_meta["name_hi"], lang),
-            "house": int(pl.house),
+            "house": occupied_by[pl_name],
             "degree_formatted": f"{d_int}°{m_int:02d}'",
-            "is_retrograde": bool(getattr(pl, "is_retrograde", False)),
+            "is_retrograde": retrograde.get(pl_name, False),
             "nakshatra_index": n_idx,
             "nakshatra_en": n_meta["name_en"],
             "nakshatra_bn": n_meta["name_bn"],

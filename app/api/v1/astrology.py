@@ -72,7 +72,7 @@ from app.services.astrology.kp_calculator import calculate_kp
 from app.services.astrology.kundli_matching_service import calculate_kundli_matching
 from app.services.astrology.kundli_service import calculate_kundli
 from app.services.astrology.lal_kitab_engine import build_report as build_lal_kitab_report
-from app.services.astrology.nakshatra_rules import NAKSHATRAS_MASTER
+from app.services.astrology.nakshatra_rules import NAKSHATRAS_MASTER, nakshatra_mantra
 from app.services.astrology.rashi_rules import RASHIS_DATA
 from app.services.astrology.timezone_resolver import (
     offset_for_zone_at,
@@ -1130,7 +1130,13 @@ async def get_nakshatra(
 async def list_nakshatras(response: Response) -> ApiResponse[list[dict]]:
     """Returns overview list of all 27 Nakshatras, deities, symbols, and padas."""
     response.headers["Cache-Control"] = "public, max-age=3600, s-maxage=86400"
-    return ApiResponse(message="27 Nakshatras fetched.", data=NAKSHATRAS_MASTER)
+    return ApiResponse(
+        message="27 Nakshatras fetched.",
+        data=[
+            star | {f"mantra_{lang}": nakshatra_mantra(i, lang) for lang in ("en", "bn", "hi")}
+            for i, star in enumerate(NAKSHATRAS_MASTER)
+        ],
+    )
 
 
 @router.get(
@@ -2417,7 +2423,7 @@ async def generate_nakshatra_pdf_endpoint(
     payload: _NakshatraPdfRequest,
     user: OptionalUser = None,
 ) -> Response:
-    from app.services.report_store.nakshatra_rashi_pdf import generate_nakshatra_pdf
+    from app.services.report_store.nakshatra_pdf import generate_nakshatra_pdf
     from app.services.report_store.pdf_helpers import pdf_response
 
     if payload.request is not None:

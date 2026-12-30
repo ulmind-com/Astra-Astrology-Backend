@@ -39,6 +39,7 @@ from app.services.astrology.nakshatra_rules import (
     calculate_dasha_balance,
     calculate_gandanta,
     calculate_paya,
+    nakshatra_mantra,
     calculate_pushkara,
     calculate_tarabala_table,
     get_nakshatra_disposition,
@@ -438,8 +439,7 @@ def calculate_rashi(payload: RashiCalculateRequest) -> RashiCalculateResponse:
 
     # 2. Complete Classical Avakahada Chakra & Namakshar
     nak_meta = NAKSHATRAS_MASTER[nak_idx]
-    moon_house_from_lagna = ((rashi_idx - asc_rashi_idx) % 12) + 1
-    paya_dict = calculate_paya(moon_house_from_lagna)
+    paya_dict = calculate_paya(nak_idx)
     p_data = nak_meta["padas"][pada - 1]
     native_namakshar = p_data.get(f"namakshar_{lang_pref}") or p_data.get("namakshar_en", "")
 
@@ -628,7 +628,6 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
         rashi_idx = int(moon_lon / 30.0) % 12
         rashi_info = RASHIS_DATA[rashi_idx]
         asc_rashi_idx = int(asc_lon / 30.0) % 12
-        moon_house_from_lagna = ((rashi_idx - asc_rashi_idx) % 12) + 1
 
         nak_meta = NAKSHATRAS_MASTER[nak_idx]
         star_lord = nak_meta["lord"]
@@ -667,7 +666,7 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
             )
 
         # 5. Avakahada Chakra
-        paya_dict = calculate_paya(moon_house_from_lagna)
+        paya_dict = calculate_paya(nak_idx)
         avakahada = AvakahadaChakra(
             gana=nak_meta[f"gana_{lang_pref}"],
             yoni=nak_meta[f"yoni_{lang_pref}"],
@@ -703,6 +702,7 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
             )
 
         # 7. Traits & Interpretations
+        star_mantra = nakshatra_mantra(nak_idx, lang_pref)
         current_namakshar = nak_meta["padas"][pada - 1][f"namakshar_{lang_pref}"]
         traits = NakshatraTraits(
             overview=_lang(nak_meta["overview"], lang_pref),
@@ -716,7 +716,7 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
             ruling_deity=nak_meta[f"deity_{lang_pref}"],
             symbol=nak_meta[f"symbol_{lang_pref}"],
             sacred_tree=nak_meta[f"sacred_tree_{lang_pref}"],
-            beej_mantra=nak_meta["beej_mantra"],
+            beej_mantra=star_mantra,
         )
 
         # 8. Full multi-language bundles for instantaneous client-side tab switching
@@ -751,33 +751,7 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
         )
         panchang = BirthPanchang(**panchang_data)
 
-        # --- Paya ---------------------------------------------------------------
-        _PAYA_NOTICE = {
-            "en": (
-                "Paya is not defined in any of the supplied resource documents, and this "
-                "value disagrees with the client's own reference report on both of its "
-                "worked charts. Treat it as unconfirmed until the intended rule is supplied."
-            ),
-            "bn": (
-                "প্রদত্ত কোনো নথিতে পায়ার সংজ্ঞা নেই, এবং এই মান ক্লায়েন্টের নিজস্ব নমুনা "
-                "রিপোর্টের দুটি কুণ্ডলীতেই মেলে না। সঠিক নিয়ম না পাওয়া পর্যন্ত এটি অনিশ্চিত ধরুন।"
-            ),
-            "hi": (
-                "प्रदत्त किसी भी दस्तावेज़ में पाया की परिभाषा नहीं है, तथा यह मान क्लाइंट की "
-                "अपनी संदर्भ रिपोर्ट की दोनों कुंडलियों से मेल नहीं खाता। सही नियम मिलने तक "
-                "इसे अपुष्ट मानें।"
-            ),
-        }
-        paya = DisputedValue(
-            value=paya_dict[lang_pref],
-            is_disputed=True,
-            notice=_PAYA_NOTICE.get(lang_pref, _PAYA_NOTICE["en"]),
-            evidence=[
-                "Client reference chart 1 (Moon in Hasta, 4th from lagna): report gives Silver, this rule gives Iron.",
-                "Client reference chart 2 (Moon in Krittika, 3rd from lagna): report gives Iron, this rule gives Copper.",
-                "Every other Avakahada field matches that reference exactly on both charts.",
-            ],
-        )
+        paya = DisputedValue(value=paya_dict[lang_pref])
 
         # --- The client's own nakshatra techniques, applied to this chart --------
         asc_nak_idx = int(asc_lon / nak_span_deg) % 27
@@ -846,9 +820,6 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
 
         birth_local_dt = datetime(payload.year, payload.month, payload.day, int(hour), minute, second)
         now_local_naive = (now_dt + timedelta(hours=offset_hours)).replace(tzinfo=None)
-        birth_wd_sun0 = (birth_local_dt.weekday() + 1) % 7
-        today_wd_sun0 = (now_local_naive.weekday() + 1) % 7
-        curr_moon_lon = float(daily_tb_data.get("current_moon_longitude", moon_lon))
 
         kalapurusha_bp = get_kalapurusha_body_part(nak_idx, lang_pref)
         medical_profile = compute_medical_astro_profile(
@@ -867,12 +838,7 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
             lang_pref,
         )
         panchak_info = compute_panchak_pair(
-            moon_lon,
-            birth_wd_sun0,
-            curr_moon_lon,
-            today_wd_sun0,
-            lang_pref,
-            calendar_rows=tara_cal_30d,
+            swe, jd_ut, jd_now, offset_hours, lang_pref
         )
         abhijit_info = compute_abhijit_and_kalachakra(
             moon_lon=moon_lon,
@@ -880,7 +846,7 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
             now_dt=now_local_naive,
             lang=lang_pref,
         )
-        partner_milan = compute_partner_star_compatibility(nak_idx, rashi_idx, lang_pref)
+        partner_milan = compute_partner_star_compatibility(nak_idx, pada, lang_pref, payload.gender)
         other_planet_insights = compute_other_planet_nakshatras(
             asc_nak_idx=asc_nak_idx,
             facts=chart_facts,
@@ -893,11 +859,16 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
             entered_name=payload.name,
             all_padas=nak_meta["padas"],
         )
+        # The KP table is KP's own chart, whatever ayanamsa the rest is in: the same as the KP tool.
+        swe.set_sid_mode(swe.SIDM_KRISHNAMURTI)
+        kp_shift = ayanamsa_deg - swe.get_ayanamsa_ut(jd_ut)
+        kp_cusps, _kp_asc, _kp_warnings = _build_cusps(jd_ut, lat, lon, "placidus")
         kp_profile = compute_kp_nakshatra_profile(
-            asc_lon=asc_lon,
-            moon_lon=moon_lon,
-            chart_planets=chart_planets,
-            facts=chart_facts,
+            cusps=kp_cusps,
+            longitudes={
+                p.name: (p.sign_index * 30.0 + p.degree_in_sign + kp_shift) % 360.0 for p in chart_planets
+            },
+            retrograde={p.name: p.is_retrograde for p in chart_planets},
             lang=lang_pref,
         )
     finally:
@@ -906,7 +877,14 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
     calc_warnings = [tz_info.note] if tz_info.note else []
     if getattr(payload, "unknown_time", False):
         calc_warnings.append(
-            "Birth time was marked unknown (12:00 PM fallback used); Ascendant, Moon degree/pada, and Dasha balance are time-sensitive."
+            {
+                "bn": "জন্মসময় জানা নেই বলে দুপুর ১২টা ধরা হয়েছে; লগ্ন, চন্দ্রের অংশ ও পদ, আর দশার বাকি সময় বদলাতে পারে।",
+                "hi": "जन्म समय ज्ञात न होने से दोपहर 12 बजे माना गया है; लग्न, चंद्रमा का अंश व चरण और दशा का शेष बदल सकता है।",
+            }.get(
+                lang_pref,
+                "The birth time is unknown, so 12 noon was used; the Ascendant, the Moon's degree and quarter, "
+                "and the dasha balance may differ.",
+            )
         )
 
     return NakshatraCalculateResponse(
@@ -941,7 +919,7 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
         symbol=nak_meta[f"symbol_{lang_pref}"],
         deity=nak_meta[f"deity_{lang_pref}"],
         sacred_tree=nak_meta[f"sacred_tree_{lang_pref}"],
-        beej_mantra=nak_meta["beej_mantra"],
+        beej_mantra=star_mantra,
         current_namakshar=current_namakshar,
         avakahada=avakahada,
         padas=padas_list,

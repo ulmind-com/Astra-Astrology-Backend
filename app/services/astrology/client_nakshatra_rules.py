@@ -212,6 +212,9 @@ MISSING_FROM_CLIENT_RESOURCES: dict[str, Any] = {
 #                   with a malefic
 #   aspected        any planet casts a Vedic aspect onto it
 #   in_houses       a planet in this nakshatra also sits in one of the named houses
+#   influenced_by   one of the named planets occupies it or aspects it
+#   both            the placement and the affliction must hold together; without it the
+#                   affliction alone is enough
 #   always          the rule is about the nakshatra itself, not a placement
 # --------------------------------------------------------------------------------------
 NATURAL_MALEFICS = {"Sun", "Mars", "Saturn", "Rahu", "Ketu"}
@@ -263,7 +266,7 @@ TECHNIQUES: list[dict[str, Any]] = [
                 "এই নক্ষত্র পীড়িত হলে যানবাহন ও সড়কপথে সতর্কতা বাঞ্ছনীয়।",
                 "यह नक्षत्र पीड़ित होने पर वाहन एवं सड़क यात्रा में सावधानी वांछनीय है।"),
      "source": "P1 Ashwini, technique 3"},
-    {"nak": 0, "no": 4, "when": {"key_planet": True, "afflicted": True}, "theme": "vehicles",
+    {"nak": 0, "no": 4, "when": {"key_planet": True, "afflicted": True, "both": True}, "theme": "vehicles",
      "rule": _t("With afflicted key grahas here, group road journeys (3+ travelers) require extra defensive driving discipline.",
                 "এখানে প্রধান গ্রহ পীড়িত হলে একাধিক সহযাত্রী নিয়ে সড়কযাত্রায় বাড়তি সতর্কতা জরুরি।",
                 "यहाँ प्रमुख ग्रह पीड़ित हों तो समूह में सड़क यात्रा (३+ यात्री) करते समय विशेष वाहन सावधानी रखें।"),
@@ -484,7 +487,7 @@ TECHNIQUES: list[dict[str, Any]] = [
                 "এই নক্ষত্র জীবনের যে ক্ষেত্রে পড়ে, সেখানে বড় রূপান্তর ঘটে - যেকোনো দিকে।",
                 "यह नक्षत्र जीवन के जिस क्षेत्र में पड़े, वहाँ बड़ा रूपांतरण होता है - किसी भी दिशा में।"),
      "source": "P1 Ashlesha, technique 5"},
-    {"nak": 8, "no": 6, "when": {"planet": ["Venus", "Mars"], "afflicted": True}, "theme": "relationships",
+    {"nak": 8, "no": 6, "when": {"planet": ["Venus", "Mars"], "afflicted": True, "both": True}, "theme": "relationships",
      "rule": _t("Afflicted Venus or Mars here asks for mindful emotional balance and restraint in sensual appetites.",
                 "এখানে পীড়িত শুক্র বা মঙ্গল ঘনিষ্ঠ সম্পর্কে অতিরিক্ত উচ্ছ্বাস বা উদাসীনতা এড়িয়ে সুস্থ ভারসাম্য দাবি করে।",
                 "यहाँ पीड़ित शुक्र या मंगल अंतरंग संबंधों में अति या कमी से बचकर संतुलन बनाए रखने का संकेत देता है।"),
@@ -588,7 +591,7 @@ TECHNIQUES: list[dict[str, Any]] = [
                 "পরিকল্পনায় শিথিলতা জীবনে একাধিক বড় মোড়-বদল আনে।",
                 "योजना में शिथिलता जीवन में कई बड़े मोड़ लाती है।"),
      "source": "P2 Purva Phalguni, technique 12"},
-    {"nak": 10, "no": 13, "when": {"planet": ["Mars", "Rahu"], "afflicted": True}, "theme": "eyes",
+    {"nak": 10, "no": 13, "when": {"influenced_by": ["Mars", "Rahu"], "afflicted": True, "both": True}, "theme": "eyes",
      "rule": _t("Afflicted Mars or Rahu influencing this star warns of a subtle cut or scar near the eyebrow or around the eye.",
                 "মঙ্গল বা রাহু পীড়িত অবস্থায় যুক্ত হলে ভ্রূ বা চোখের আশেপাশে ছোটখাটো কাটা-দাগের সতর্কতা দেয়।",
                 "पीड़ित मंगल या राहु का प्रभाव होने पर भौंह या आँख के आसपास हल्की चोट/निशान से सावधानी रखें।"),
@@ -1185,6 +1188,17 @@ def _matches(
             why_en.append(e)
             why_loc.append(l)
 
+    wanted_influence = when.get("influenced_by")
+    if wanted_influence:
+        found = [p["name"] for p in occupants if p["name"] in wanted_influence]
+        aspecting = sorted(set(facts["aspected_nakshatras"].get(nak_index) or []) & set(wanted_influence))
+        for kind, names in (("placed", found), ("aspects", aspecting)):
+            if names:
+                satisfied = True
+                e, l = _format_why(kind, names, lang)
+                why_en.append(e)
+                why_loc.append(l)
+
     wanted_houses = when.get("house_lord")
     if wanted_houses:
         names = {p["name"] for p in occupants}
@@ -1194,6 +1208,9 @@ def _matches(
             e, l = _format_why("house_lords", found, lang)
             why_en.append(e)
             why_loc.append(l)
+
+    if when.get("both") and not satisfied:
+        return False, [], []
 
     if when.get("afflicted"):
         afflicted, r_en, r_loc = _is_afflicted(nak_index, facts, lang)
@@ -1205,11 +1222,15 @@ def _matches(
 
     wanted_in_houses = when.get("in_houses")
     if wanted_in_houses:
-        found = [p["name"] for p in occupants if p["house"] in wanted_in_houses]
-        if not found:
+        there = [
+            p for p in occupants
+            if p["house"] in wanted_in_houses and (not wanted_planets or p["name"] in wanted_planets)
+        ]
+        if not there:
             return False, [], []
         satisfied = True
-        houses_str = "/".join(str(p["house"]) for p in occupants if p["house"] in wanted_in_houses)
+        found = [p["name"] for p in there]
+        houses_str = "/".join(dict.fromkeys(str(p["house"]) for p in there))
         e, l = _format_why("in_houses", found, lang, extra=houses_str)
         why_en.append(e)
         why_loc.append(l)

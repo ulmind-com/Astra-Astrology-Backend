@@ -105,18 +105,15 @@ def test_matches_client_reference_report(ref):
     assert abs(_minutes(panchang.sunset) - ref["sunset_minutes"]) <= 2
 
 
-@pytest.mark.parametrize("ref", [REFERENCE_A, REFERENCE_B], ids=["chart-1", "chart-2"])
-def test_paya_is_flagged_as_disputed(ref):
-    """Paya is the one field that disagrees with the client's reference.
-
-    No supplied document defines the rule, and the rule in use disagrees with the
-    reference on both charts. It must not be presented as settled.
-    """
+@pytest.mark.parametrize(
+    ("ref", "metal"), [(REFERENCE_A, "Silver"), (REFERENCE_B, "Iron")], ids=["chart-1", "chart-2"]
+)
+def test_paya_matches_client_reference_report(ref, metal):
     result = calculate_nakshatra(make_request(**ref["request"]))
     assert result.paya is not None
-    assert result.paya.is_disputed is True
-    assert result.paya.notice
-    assert len(result.paya.evidence) >= 2
+    assert result.paya.value.startswith(metal)
+    assert result.avakahada.paya == result.paya.value
+    assert result.paya.is_disputed is False
 
 
 # ----------------------------------------------------------------------------------
@@ -371,3 +368,20 @@ def test_no_nakshatra_has_a_translation_gap():
         if lang not in nak.get(field, {})
     ]
     assert gaps == []
+
+
+def test_reading_with_two_conditions_needs_both():
+    from app.services.astrology.client_nakshatra_rules import TECHNIQUES, _matches
+
+    facts = {
+        "by_nakshatra": {8: [{"name": "Sun", "house": 11, "sign_index": 3}]},
+        "aspected_nakshatras": {8: ["Ketu"]},
+        "ascendant_nakshatra_index": 13,
+        "lagna_lord": "Mercury",
+        "house_lords": {h: "Moon" for h in range(1, 13)},
+        "planets": {},
+    }
+    rule = next(t for t in TECHNIQUES if t["nak"] == 8 and t["no"] == 6)
+    assert _matches(rule, 8, facts)[0] is False
+    facts["by_nakshatra"][8].append({"name": "Venus", "house": 11, "sign_index": 3})
+    assert _matches(rule, 8, facts)[0] is True

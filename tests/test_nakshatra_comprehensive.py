@@ -312,3 +312,86 @@ def test_unsupplied_mula_to_revati_retains_classical_techniques_and_abhijit_arc(
         for row in arjun_res.kp_nakshatra_profile["planets_table"]
     )
 
+
+_ASHA = {
+    "name": "Asha",
+    "gender": "female",
+    "day": 14,
+    "month": 8,
+    "year": 1996,
+    "hour": 9,
+    "minute": 35,
+    "period": "AM",
+    "place": "Kolkata",
+    "latitude": 22.57,
+    "longitude": 88.36,
+    "timezone": 5.5,
+}
+
+
+def test_kp_table_is_the_kp_tools_own_table():
+    from app.schemas.astrology import KPCalculateRequest
+    from app.services.astrology.kp_calculator import calculate_kp
+
+    # Whatever ayanamsa the rest of the page is in, KP lords are KP's.
+    star = calculate_nakshatra(NakshatraCalculateRequest(**_ASHA, ayanamsa="bv_raman"))
+    kp = calculate_kp(KPCalculateRequest(**_ASHA, ayanamsa="krishnamurti"))
+    table = star.kp_nakshatra_profile["planets_table"]
+    assert [(r["planet"], r["house"], r["star_lord"], r["sub_lord"]) for r in table] == [
+        (p.name, p.bhav_house, p.star_lord, p.sub_lord) for p in kp.planets
+    ]
+
+
+def test_partner_stars_score_like_kundli_matching():
+    from app.schemas.astrology import KundliMatchingRequest
+    from app.services.astrology.kundli_matching_service import calculate_kundli_matching
+
+    her = {k: v for k, v in _ASHA.items() if k != "gender"}
+    him = her | {"name": "Dev", "day": 3, "month": 2, "year": 1993, "hour": 4}
+    match = calculate_kundli_matching(KundliMatchingRequest(groom=him, bride=her))
+    his_star = calculate_nakshatra(NakshatraCalculateRequest(**him, gender="male")).nakshatra_index
+    row = calculate_nakshatra(NakshatraCalculateRequest(**_ASHA)).partner_compatibility[his_star]
+    assert row["gunas_min"] <= match.model_dump()["total_received"] <= row["gunas_max"]
+
+
+def test_panchak_starts_in_aquarius_and_keeps_the_kind_of_its_first_day():
+    from datetime import timedelta
+
+    from app.services.astrology.ephemeris import swe
+    from app.services.astrology.moon_times import PANCHAK_START, moon_reaches, panchak_begins, utc_of
+
+    # Published almanacs: Panchak from Tuesday 17 to Saturday 21 February 2026.
+    swe.set_sid_mode(swe.SIDM_LAHIRI)
+    start = moon_reaches(swe, swe.julday(2026, 2, 10, 0.0), PANCHAK_START)
+    end = moon_reaches(swe, start + 0.1, 0.0)
+    local = [(utc_of(t) + timedelta(hours=5.5)).strftime("%d %b") for t in (start, end)]
+    assert local == ["17 Feb", "21 Feb"]
+    assert panchak_begins(swe, end - 0.5, 5.5)[1] == 2  # Tuesday, though it is now Saturday
+
+
+@pytest.mark.parametrize("lang", ["en", "bn", "hi"])
+def test_nakshatra_pdf_speaks_one_language(lang):
+    import re
+
+    import pymupdf
+
+    from app.services.report_store.nakshatra_pdf import generate_nakshatra_pdf
+
+    data = calculate_nakshatra(NakshatraCalculateRequest(**_ASHA, language=lang)).model_dump(mode="json")
+    text = "".join(p.get_text() for p in pymupdf.open(stream=generate_nakshatra_pdf(data, lang=lang)))
+    assert not re.search(r"None|\{|MEDICAL|technique", text)
+    if lang != "en":
+        assert set(re.findall(r"[A-Za-z]{3,}", text)) <= {
+            "Asha", "Kolkata", "DivinLink", "DIVINLINK", "ASTROLOGY", "www", "divinlink", "com", "support",
+        }
+
+
+def test_cache_key_follows_node_gender_and_place():
+    from app.core.cache_keys import rashi_nakshatra_cache_key
+
+    base = NakshatraCalculateRequest(**_ASHA)
+    keys = {
+        rashi_nakshatra_cache_key("nak", base.model_copy(update=u))
+        for u in ({}, {"node_type": "true"}, {"gender": "male"}, {"place": "Howrah"}, {"unknown_time": True})
+    }
+    assert len(keys) == 5

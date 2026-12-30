@@ -6,7 +6,10 @@ Supports 100% accurate mathematical positions, 27 Nakshatras, 108 Padas, Avakaha
 Tarabala, and complete multi-language descriptions (English, Bengali, Hindi).
 """
 
+import re
 from typing import Any
+
+from app.services.astrology.moon_times import iso_utc, moon_reaches
 
 NAKSHATRAS_MASTER: list[dict[str, Any]] = [
     {
@@ -901,7 +904,7 @@ NAKSHATRAS_MASTER: list[dict[str, Any]] = [
         "yoni_hi": "मार्जार / बिलाव (पुरुष)",
         "nadi_en": "Antya (Kapha)",
         "nadi_bn": "অন্ত্য (কফ)",
-        "nadi_hi": "अंत्य (कফ)",
+        "nadi_hi": "अंत्य (कफ)",
         "sacred_tree_en": "Nagkesar (Mesua ferrea)",
         "sacred_tree_bn": "নাগকেশর",
         "sacred_tree_hi": "नागकेसर",
@@ -922,7 +925,7 @@ NAKSHATRAS_MASTER: list[dict[str, Any]] = [
         "overview": {
             "en": "Ashlesha embodies the hypnotic, penetrating power of the mystical serpent. Ruled by Mercury, natives possess psychological penetration, occult mastery, magnetic gaze, and fierce defense mechanisms.",
             "bn": "অশ্লেষা রহস্যময় সর্পশক্তির প্রতীক, যা কুন্ডলিনী ও গোপন জ্ঞানের আধার। বুধ নিয়ন্ত্রিত এই নক্ষত্রের মানুষ প্রখর মনস্তাত্ত্বিক দূরদৃষ্টি, সম্মোহনী দৃষ্টি, গভীর গবেষণা ক্ষমতা ও নিজস্ব গণ্ডি রক্ষার ক্ষেত্রে অত্যন্ত সতর্ক হন।",
-            "hi": "आश्लेषा नक्षत्र नाग शक्ति और गूढ़ विद्याओं का प्रतीक है। बुध के प्रभाव से जातक अद्भुत मनोवैज्ञानिक समझ, सम्मोहक दृष्टि, तीक्ष्ণ बुद्धि और गुप्त रहस्यों को जानने में प्रवीण होते हैं।",
+            "hi": "आश्लेषा नक्षत्र नाग शक्ति और गूढ़ विद्याओं का प्रतीक है। बुध के प्रभाव से जातक अद्भुत मनोवैज्ञानिक समझ, सम्मोहक दृष्टि, तीक्ष्ण बुद्धि और गुप्त रहस्यों को जानने में प्रवीण होते हैं।",
         },
         "strengths": {
             "en": [
@@ -1337,7 +1340,7 @@ NAKSHATRAS_MASTER: list[dict[str, Any]] = [
         "yoni_hi": "महिष / भैंस (स्त्री)",
         "nadi_en": "Aadi (Vata)",
         "nadi_bn": "আদি (বাত)",
-        "nadi_hi": "আদি (वात)",
+        "nadi_hi": "आदि (वात)",
         "sacred_tree_en": "Chameli / Jasmine (Jasminum grandiflorum)",
         "sacred_tree_bn": "জুঁই / চামেলী",
         "sacred_tree_hi": "चमेली",
@@ -1664,7 +1667,7 @@ NAKSHATRAS_MASTER: list[dict[str, Any]] = [
         "yoni_hi": "व्याघ्र / बाघ (पुरुष)",
         "nadi_en": "Antya (Kapha)",
         "nadi_bn": "অন্ত্য (কফ)",
-        "nadi_hi": "अंत्य (कফ)",
+        "nadi_hi": "अंत्य (कफ)",
         "sacred_tree_en": "Vikankata / Kaith (Feronia elephantum)",
         "sacred_tree_bn": "কয়েতবেল / বিকঙ্কত",
         "sacred_tree_hi": "कैथ (कबीट)",
@@ -1767,7 +1770,7 @@ NAKSHATRAS_MASTER: list[dict[str, Any]] = [
         "symbol_hi": "कमल का पुष्प / विजयी प्रवेश द्वार",
         "gana_en": "Deva",
         "gana_bn": "দেব",
-        "gana_hi": "দেব",
+        "gana_hi": "देव",
         "yoni_en": "Deer (Female)",
         "yoni_bn": "হরিণ (স্ত্রী)",
         "yoni_hi": "मृग / हिरणी (स्त्री)",
@@ -1882,7 +1885,7 @@ NAKSHATRAS_MASTER: list[dict[str, Any]] = [
         "yoni_hi": "मृग / हिरण (पुरुष)",
         "nadi_en": "Aadi (Vata)",
         "nadi_bn": "আদি (বাত)",
-        "nadi_hi": "আদি (वात)",
+        "nadi_hi": "आदि (वात)",
         "sacred_tree_en": "Sal (Shorea robusta)",
         "sacred_tree_bn": "শাল গাছ",
         "sacred_tree_hi": "साल (साखू)",
@@ -2209,7 +2212,7 @@ NAKSHATRAS_MASTER: list[dict[str, Any]] = [
         "yoni_hi": "नकुल / नेवला (पुरुष)",
         "nadi_en": "Antya (Kapha)",
         "nadi_bn": "অন্ত্য (কফ)",
-        "nadi_hi": "अंत्य (कফ)",
+        "nadi_hi": "अंत्य (कफ)",
         "sacred_tree_en": "Jackfruit (Artocarpus heterophyllus)",
         "sacred_tree_bn": "কাঁঠাল গাছ",
         "sacred_tree_hi": "कटहल",
@@ -2312,7 +2315,7 @@ NAKSHATRAS_MASTER: list[dict[str, Any]] = [
         "symbol_hi": "कान / वामन देव के तीन पग",
         "gana_en": "Deva",
         "gana_bn": "দেব",
-        "gana_hi": "দেব",
+        "gana_hi": "देव",
         "yoni_en": "Monkey (Female)",
         "yoni_bn": "বানর / কপি (স্ত্রী)",
         "yoni_hi": "वानर / बंदर (स्त्री)",
@@ -2389,7 +2392,7 @@ NAKSHATRAS_MASTER: list[dict[str, Any]] = [
                 "Donate books, audio learning aids, or milk on Mondays and Thursdays",
             ],
             "bn": [
-                "প্রতিদিন একমনে 'ॐ নমো ভগবতে বাসুদেবায়' মন্ত্র জপ পরম শান্তি এনে দেয়",
+                "প্রতিদিন একমনে 'ওঁ নমো ভগবতে বাসুদেবায়' মন্ত্র জপ পরম শান্তি এনে দেয়",
                 "আকন্দ গাছ লাগানো এবং দেবাদিদেব মহাদেবের চরণে আকন্দ ফুল নিবেদন",
                 "উচ্চমানের ধ্রুপদী সঙ্গীত বা মহৎ বাণী নিয়মিত শ্রবণ করা",
                 "সোমবার বা বৃহস্পতিবারে ছাত্রছাত্রীদের বইপত্র বা দুধ দান করা",
@@ -2826,7 +2829,7 @@ NAKSHATRAS_MASTER: list[dict[str, Any]] = [
             ],
             "bn": [
                 "নিমগাছ রোপণ ও পরিচর্যা করা—এর ভেষজ গুণাবলি প্রকৃতির আশীর্বাদ",
-                "প্রতিদিন শান্ত মনে 'ॐ নমঃ শিবায়' মন্ত্র জপ",
+                "প্রতিদিন শান্ত মনে 'ওঁ নমঃ শিবায়' মন্ত্র জপ",
                 "বৃদ্ধাশ্রমে সেবা এবং অসহায় সাধু-সন্ন্যাসীদের অন্নদান",
                 "শনিবার মেহনতী ও দুঃস্থ মানুষকে কম্বল, সরিষার তেল বা কালো তিল দান",
             ],
@@ -2857,7 +2860,7 @@ NAKSHATRAS_MASTER: list[dict[str, Any]] = [
         "symbol_hi": "मछलियों का जोड़ा / मृदंग",
         "gana_en": "Deva",
         "gana_bn": "দেব",
-        "gana_hi": "দেব",
+        "gana_hi": "देव",
         "yoni_en": "Elephant (Female)",
         "yoni_bn": "হস্তী / হাতি (স্ত্রী)",
         "yoni_hi": "हथिनी / गज (स्त्री)",
@@ -3141,37 +3144,56 @@ RASHI_VASHYA = [
 ]
 
 
-def calculate_paya(moon_house_from_lagna: int) -> dict[str, str]:
-    """Calculates Paya (Moon's foot of arrival) based on the House of Moon from Lagna (1 to 12).
-    - Houses 1, 6, 11: Gold (Sona / স্বর্ণ) - High energy, tests character
-    - Houses 2, 5, 9: Silver (Rupa / রৌপ্য) - Most auspicious, supreme comfort & fortune
-    - Houses 3, 7, 10: Copper (Tamba / তাম্র) - Courageous, hard-working, victory
-    - Houses 4, 8, 12: Iron (Loha / লৌহ) - Karmic endurance, discipline, trials
-    """
-    if moon_house_from_lagna in (1, 6, 11):
-        return {
-            "en": "Gold (Suvarna Paya) - Spiritually profound, tests humility and tests character before success",
-            "bn": "স্বর্ণ পায়া (Gold) - আধ্যাত্মিক উত্তরণ, তবে অহংকার দমন ও কঠিন পরীক্ষার পর প্রতিষ্ঠা",
-            "hi": "स्वर्ण पाया (Gold) - आध्यात्मिक उन्नति, अहंकार त्यागने पर बड़ी सफलता",
-        }
-    elif moon_house_from_lagna in (2, 5, 9):
-        return {
-            "en": "Silver (Rajata Paya) - Most auspicious; brings royal comfort, wealth, and smooth fortune",
-            "bn": "রৌপ্য পায়া (Silver) - সর্বাধিক শুভ; রাজকীয় আরাম, সমৃদ্ধি ও নির্বিঘ্ন সৌভাগ্যদায়ক",
-            "hi": "रजत पाया (Silver) - सर्वाधिक शुभ; राजसी सुख, धन-वैभव और सहज सफलता",
-        }
-    elif moon_house_from_lagna in (3, 7, 10):
-        return {
-            "en": "Copper (Tamra Paya) - Dynamic action; courage, victory in competition, and prosperity through effort",
-            "bn": "তাম্র পায়া (Copper) - প্রচণ্ড কর্মদ্যোগ; সাহস, প্রতিযোগিতায় জয় ও স্বোপার্জিত সাফল্য",
-            "hi": "ताम्र पाया (Copper) - पराक्रम और उद्यम; साहस, विजय और कर्म से अपार उन्नति",
-        }
-    else:  # 4, 8, 12
-        return {
-            "en": "Iron (Loha Paya) - Karmic endurance; demands immense discipline and perseverance to transform destiny",
-            "bn": "লৌহ পায়া (Iron) - কঠোর তপস্যা ও সংযম; বাধা অতিক্রম করে জীবনের দ্বিতীয়ার্ধে সুদৃঢ় প্রতিষ্ঠা",
-            "hi": "लौह पाया (Iron) - कर्मठता व अनुशासन; संघर्षों के बाद जीवन में सुदृढ़ आधार",
-        }
+def nakshatra_mantra(nak_idx: int, lang: str) -> str:
+    """The star's mantra (its deity's, or the planet's) in the reader's own letters."""
+    from app.services.astrology.panchang_day import bengali_to_devanagari
+    from app.services.report_store.pdf_helpers import mantra_text
+
+    kept = re.sub(r"\s*\([^)]*\)", "", NAKSHATRAS_MASTER[nak_idx % 27]["beej_mantra"])
+    if lang == "bn":
+        return kept.replace("ॐ", "ওঁ")
+    deva = bengali_to_devanagari(kept)
+    return deva if lang == "hi" else " / ".join(x[:1].upper() + x[1:] for x in mantra_text(deva, "en").split(" / "))
+
+
+# The birth star decides the metal. This is the rule behind the client's own sample reports.
+_PAYA_TEXT: dict[str, dict[str, str]] = {
+    "gold": {
+        "en": "Gold - comfort comes after tests; humility brings lasting success",
+        "bn": "স্বর্ণ পায়া - পরীক্ষার পর স্বাচ্ছন্দ্য আসে; বিনয় স্থায়ী সাফল্য দেয়",
+        "hi": "स्वर्ण पाया - परीक्षा के बाद सुख मिलता है; विनम्रता स्थायी सफलता देती है",
+    },
+    "silver": {
+        "en": "Silver - the most favourable; comfort, prosperity and smoother progress",
+        "bn": "রৌপ্য পায়া - সবচেয়ে শুভ; আরাম, সমৃদ্ধি ও সহজ অগ্রগতি",
+        "hi": "रजत पाया - सबसे शुभ; सुख, समृद्धि और सहज प्रगति",
+    },
+    "copper": {
+        "en": "Copper - favourable; courage, and prosperity earned by effort",
+        "bn": "তাম্র পায়া - শুভ; সাহস, আর নিজের পরিশ্রমে সমৃদ্ধি",
+        "hi": "ताम्र पाया - शुभ; साहस और अपने परिश्रम से समृद्धि",
+    },
+    "iron": {
+        "en": "Iron - steady endurance; patience and discipline build a firm life",
+        "bn": "লৌহ পায়া - ধৈর্যের শক্তি; সংযম ও শৃঙ্খলা মজবুত জীবন গড়ে",
+        "hi": "लौह पाया - धैर्य की शक्ति; संयम और अनुशासन मजबूत जीवन बनाते हैं",
+    },
+}
+
+
+def paya_metal(nak_idx: int) -> str:
+    """Revati to Bharani gold, Krittika to Mrigashira iron, Ardra to Anuradha silver, the rest copper."""
+    n = nak_idx % 27
+    if n in (26, 0, 1):
+        return "gold"
+    if n <= 4:
+        return "iron"
+    return "silver" if n <= 16 else "copper"
+
+
+def calculate_paya(nak_idx: int) -> dict[str, str]:
+    """The metal the birth star arrives on, in three languages."""
+    return _PAYA_TEXT[paya_metal(nak_idx)]
 
 
 # =============================================================================
@@ -3323,21 +3345,26 @@ def calculate_gandanta(moon_lon: float, nak_idx: int, pada: int) -> dict[str, An
         }
 
     # Born in a Gandanta Nakshatra but not in Sandhi Pada (e.g. Mula Pada 2, 3, 4)
-    star_names = {0: "Ashwini", 8: "Ashlesha", 9: "Magha", 17: "Jyeshtha", 18: "Mula", 26: "Revati"}
-    name = star_names.get(nak_idx, "Gandanta Star")
+    star = NAKSHATRAS_MASTER[nak_idx]
     return {
         "is_gandanta": False,
         "gandanta_type": "Mridu Gandanta Star (Safe from Sandhi Dosha)",
-        "junction_name_en": f"{name} (Pada {pada} - Non-Sandhi Safe Zone)",
-        "junction_name_bn": f"{name} ({pada} নং পদ - সন্ধি দোষ মুক্ত নিরাপদ অংশ)",
-        "junction_name_hi": f"{name} (चरण {pada} - संधि दोष मुक्त सुरक्षित भाग)",
+        "junction_name_en": f"{star['name_en']}, quarter {pada}: away from the junction",
+        "junction_name_bn": f"{star['name_bn']}, পদ {pada}: সন্ধি থেকে দূরে",
+        "junction_name_hi": f"{star['name_hi']}, चरण {pada}: संधि से दूर",
         "severity": "Low / Safe",
-        "description_en": f"Born in {name} star, but safely placed in Pada {pada} away from the hazardous water-fire cusp.",
-        "description_bn": f"জাতক {name} নক্ষত্রের {pada} নং পদে জন্মগ্রহণ করেছেন, যা সন্ধিদোষের বিপজ্জনক প্রান্ত থেকে সুরক্ষিত ও মুক্ত।",
-        "description_hi": f"जातक {name} के चरण {pada} में है, जो संधि के अनिष्टकारी प्रभाव से सुरक्षित है।",
-        "remedies_en": ["Regular devotion to the ruling deity of the star brings auspicious stability."],
-        "remedies_bn": ["নক্ষত্র দেবতার নিয়মিত উপাসনা জাতকের জীবনে পরম স্থায়িত্ব ও সৌভাগ্য বয়ে আনে।"],
-        "remedies_hi": ["नक्षत्र देवता की नियमित उपासना से जीवन में सुख-समृद्धि बनी रहती है।"],
+        "description_en": (
+            f"{star['name_en']} touches a junction of signs, but your quarter {pada} is away from it. No remedy is needed."
+        ),
+        "description_bn": (
+            f"{star['name_bn']} নক্ষত্র রাশির সন্ধি ছুঁয়ে থাকে, তবে আপনার পদ {pada} তার বাইরে। কোনো প্রতিকার দরকার নেই।"
+        ),
+        "description_hi": (
+            f"{star['name_hi']} नक्षत्र राशि की संधि को छूता है, पर आपका चरण {pada} उससे बाहर है। कोई उपाय जरूरी नहीं।"
+        ),
+        "remedies_en": [],
+        "remedies_bn": [],
+        "remedies_hi": [],
     }
 
 
@@ -3402,15 +3429,15 @@ def calculate_pushkara(rashi_idx: int, degree_in_sign: float, navamsha_sign: str
         "degree_in_sign_formatted": deg_str,
         "significance_en": (
             "Sacred Pushkara Placement — Nourishes mental tranquility, heals planetary afflictions, and confers extraordinary spiritual merit."
-            if (is_pn or is_pb) else "Standard Navamsha Placement."
+            if (is_pn or is_pb) else "The Moon is not on a blessed degree. That is the usual case and nothing to worry about."
         ),
         "significance_bn": (
             "পরম শুভ পুষ্কর নবাংশ স্থিতি — মানসিক প্রশান্তি, কোষ্ঠীর বহু অমঙ্গল নাশ এবং ভাগ্যোন্নতির স্বর্গীয় সঞ্জীবনী শক্তি প্রদান করে।"
-            if (is_pn or is_pb) else "সাধারণ নবাংশ স্থিতি।"
+            if (is_pn or is_pb) else "চন্দ্র পুষ্কর অংশে নেই। এটাই স্বাভাবিক, চিন্তার কিছু নেই।"
         ),
         "significance_hi": (
             "परम शुभ पुष्कर नवांश स्थिति — मानसिक शांति, अरिष्टों का शमन एवं सौभाग्य की वृद्धि करने वाली दैवीय स्थिति।"
-            if (is_pn or is_pb) else "सामान्य नवांश स्थिति।"
+            if (is_pn or is_pb) else "चंद्रमा पुष्कर अंश पर नहीं है। यह सामान्य है, चिंता की कोई बात नहीं।"
         ),
     }
 
@@ -3620,17 +3647,29 @@ def calculate_daily_tara_bala(
         calc_flags = swe_module.FLG_SIDEREAL | swe_module.FLG_SPEED
         moon_res, _ = swe_module.calc_ut(jd_now, swe_module.MOON, calc_flags)
         curr_moon_lon = moon_res[0] % 360.0
+        nak_span = 360.0 / 27.0
+        curr_nak_idx = int(curr_moon_lon / nak_span) % 27
+        since, until = (
+            iso_utc(moon_reaches(swe_module, jd_now, (curr_nak_idx + k) % 27 * nak_span, before=k == 0)) for k in (0, 1)
+        )
     finally:
         swe_module.set_sid_mode(prev_mode)
 
-    nak_span = 360.0 / 27.0
-    curr_nak_idx = int(curr_moon_lon / nak_span) % 27
     curr_meta = NAKSHATRAS_MASTER[curr_nak_idx]
 
     step = ((curr_nak_idx - birth_nak_idx) % 9) + 1  # 1 to 9
     tara_info = TARA_NAMES[step - 1]
+    following = TARA_NAMES[step % 9]
+    next_star = NAKSHATRAS_MASTER[(curr_nak_idx + 1) % 27]
 
     return {
+        "since_utc": since,
+        "until_utc": until,
+        "next_nakshatra_index": (curr_nak_idx + 1) % 27,
+        "next_tara_step": step % 9 + 1,
+        "next_is_auspicious": following["is_auspicious"],
+        **{f"next_nakshatra_name_{k}": next_star[f"name_{k}"] for k in ("en", "bn", "hi")},
+        **{f"next_tara_name_{k}": following[f"name_{k}"] for k in ("en", "bn", "hi")},
         "current_moon_longitude": round(curr_moon_lon, 4),
         "current_moon_nakshatra_index": curr_nak_idx,
         "current_moon_nakshatra_name_en": curr_meta["name_en"],
@@ -3660,7 +3699,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Kshipra / Laghu (Swift & Light)",
         "disposition_bn": "ক্ষিপ্র / লঘু (দ্রুত ও ক্ষিপ্র গতিশীল)",
         "disposition_hi": "क्षिप्र / लघु (तीव्र व फुर्तीला)",
-        "gunas_en": "Rajas - Tamas - Rajas", "gunas_bn": "রজঃ - তমঃ - রজঃ", "gunas_hi": "रजस - तमस - रजस",
         "caste_varna_en": "Vaishya (Merchant)", "caste_varna_bn": "বৈশ্য", "caste_varna_hi": "वैश्य",
         "gender_en": "Male", "gender_bn": "পুরুষ", "gender_hi": "पुरुष",
         "direction_en": "South", "direction_bn": "দক্ষিণ", "direction_hi": "दक्षिण",
@@ -3674,7 +3712,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Ugra / Krura (Fierce & Aggressive)",
         "disposition_bn": "উগ্র / ক্রূর (তীব্র ও আক্রমণাত্মক)",
         "disposition_hi": "उग्र / क्रूर (कठोर व उग्र)",
-        "gunas_en": "Rajas - Rajas - Tamas", "gunas_bn": "রজঃ - রজঃ - তমঃ", "gunas_hi": "रजस - रजस - तमस",
         "caste_varna_en": "Mleccha (Outcaste)", "caste_varna_bn": "ম্লেচ্ছ", "caste_varna_hi": "म्लेच्छ",
         "gender_en": "Female", "gender_bn": "স্ত্রী", "gender_hi": "स्त्री",
         "direction_en": "West", "direction_bn": "পশ্চিম", "direction_hi": "पश्चिम",
@@ -3688,7 +3725,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Mishra / Sadharana (Mixed / Dual)",
         "disposition_bn": "মিশ্র / সাধারণ (উগ্র ও সৌম্যের মিশ্রণ)",
         "disposition_hi": "मिश्र / साधारण (उग्र व सौम्य का मेल)",
-        "gunas_en": "Rajas - Rajas - Sattva", "gunas_bn": "রজঃ - রজঃ - সত্ত্ব", "gunas_hi": "रजस - रजस - सत्त्व",
         "caste_varna_en": "Brahmin", "caste_varna_bn": "ব্রাহ্মণ", "caste_varna_hi": "ब्राह्मण",
         "gender_en": "Female", "gender_bn": "স্ত্রী", "gender_hi": "स्त्री",
         "direction_en": "North", "direction_bn": "উত্তর", "direction_hi": "उत्तर",
@@ -3702,7 +3738,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Dhruva / Sthira (Fixed & Permanent)",
         "disposition_bn": "ধ্রুব / স্থির (স্থায়ী ও চিরন্তন ভিত্তি)",
         "disposition_hi": "ध्रुव / स्थिर (स्थायी व सुदृढ़ नींव)",
-        "gunas_en": "Rajas - Tamas - Rajas", "gunas_bn": "রজঃ - তমঃ - রজঃ", "gunas_hi": "रजस - तमस - रजस",
         "caste_varna_en": "Shudra", "caste_varna_bn": "শূদ্র", "caste_varna_hi": "शूद्र",
         "gender_en": "Female", "gender_bn": "স্ত্রী", "gender_hi": "स्त्री",
         "direction_en": "East", "direction_bn": "পূর্ব", "direction_hi": "पूर्व",
@@ -3716,7 +3751,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Mridu / Maitra (Soft, Gentle & Tender)",
         "disposition_bn": "মৃদু / মৈত্রী (কোমল, শান্ত ও প্রণয়ময়)",
         "disposition_hi": "मृदु / मैत्र (कोमल व सौम्य)",
-        "gunas_en": "Rajas - Tamas - Tamas", "gunas_bn": "রজঃ - তমঃ - রজঃ", "gunas_hi": "रजस - तमस - तमस",
         "caste_varna_en": "Servant / Shudra", "caste_varna_bn": "শূদ্র", "caste_varna_hi": "शूद्र",
         "gender_en": "Neuter", "gender_bn": "নপুংসক", "gender_hi": "नपुंसक",
         "direction_en": "South", "direction_bn": "দক্ষিণ", "direction_hi": "दक्षिण",
@@ -3730,7 +3764,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Teekshna / Daruna (Dreadful & Sharp)",
         "disposition_bn": "তীক্ষ্ণ / দারুণ (কঠোর, তীব্র ও রূপান্তরমূলক)",
         "disposition_hi": "तीक्ष्ण / दारुण (कठोर व संहारक)",
-        "gunas_en": "Rajas - Sattva - Tamas", "gunas_bn": "রজঃ - সত্ত্ব - তমঃ", "gunas_hi": "रजस - सत्त्व - तमस",
         "caste_varna_en": "Butcher / Hunter", "caste_varna_bn": "ব্যাধ", "caste_varna_hi": "व्याध",
         "gender_en": "Female", "gender_bn": "স্ত্রী", "gender_hi": "स्त्री",
         "direction_en": "West", "direction_bn": "পশ্চিম", "direction_hi": "पश्चिम",
@@ -3744,7 +3777,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Chara / Chala (Movable & Dynamic)",
         "disposition_bn": "চর / চল (গতিশীল ও পরিবর্তনশীল)",
         "disposition_hi": "चर / चल (गतिशील व परिवर्तनकारी)",
-        "gunas_en": "Rajas - Sattva - Rajas", "gunas_bn": "রজঃ - সত্ত্ব - রজঃ", "gunas_hi": "रजस - सत्त्व - रजस",
         "caste_varna_en": "Vaishya", "caste_varna_bn": "বৈশ্য", "caste_varna_hi": "वैश्य",
         "gender_en": "Male", "gender_bn": "পুরুষ", "gender_hi": "पुरुष",
         "direction_en": "North", "direction_bn": "উত্তর", "direction_hi": "उत्तर",
@@ -3758,7 +3790,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Kshipra / Laghu (Swift & Nourishing)",
         "disposition_bn": "ক্ষিপ্র / লঘু (শুভ, পুষ্টিকর ও দ্রুত ফলদায়ক)",
         "disposition_hi": "क्षिप्र / लघु (कल्याणकारी व शुभफलदायक)",
-        "gunas_en": "Rajas - Tamas - Sattva", "gunas_bn": "রজঃ - তমঃ - সত্ত্ব", "gunas_hi": "रजस - तमस - सत्त्व",
         "caste_varna_en": "Kshatriya", "caste_varna_bn": "ক্ষত্রিয়", "caste_varna_hi": "क्षत्रिय",
         "gender_en": "Male", "gender_bn": "পুরুষ", "gender_hi": "पुरुष",
         "direction_en": "East", "direction_bn": "পূর্ব", "direction_hi": "पूर्व",
@@ -3772,7 +3803,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Teekshna / Daruna (Dreadful & Mystic)",
         "disposition_bn": "তীক্ষ্ণ / দারুণ (রহস্যময়, তীব্র ও ভেদনশীল)",
         "disposition_hi": "तीक्ष्ण / दारुण (रहस्यमयी व भेदनकारी)",
-        "gunas_en": "Rajas - Sattva - Tamas", "gunas_bn": "রজঃ - সত্ত্ব - তমঃ", "gunas_hi": "रजस - सत्त्व - तमस",
         "caste_varna_en": "Outcaste", "caste_varna_bn": "ম্লেচ্ছ", "caste_varna_hi": "म्लेच्छ",
         "gender_en": "Female", "gender_bn": "স্ত্রী", "gender_hi": "स्त्री",
         "direction_en": "South", "direction_bn": "দক্ষিণ", "direction_hi": "दक्षिण",
@@ -3786,7 +3816,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Ugra / Krura (Fierce, Royal & Ancestral)",
         "disposition_bn": "উগ্র / ক্রূর (রাজকীয়, তেজস্বী ও পিতৃপুরুষ-সম্পৃক্ত)",
         "disposition_hi": "उग्र / क्रूर (प्रतापी व राजसी)",
-        "gunas_en": "Tamas - Rajas - Rajas", "gunas_bn": "তমঃ - রজঃ - রজঃ", "gunas_hi": "तमस - रजस - रजस",
         "caste_varna_en": "Shudra", "caste_varna_bn": "শূদ্র", "caste_varna_hi": "शूद्र",
         "gender_en": "Female", "gender_bn": "স্ত্রী", "gender_hi": "स्त्री",
         "direction_en": "West", "direction_bn": "পশ্চিম", "direction_hi": "पश्चिम",
@@ -3800,7 +3829,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Ugra / Krura (Passionate & Fierce)",
         "disposition_bn": "উগ্র / ক্রূর (প্রণয়োদ্দীপক ও প্রবল তেজসম্পন্ন)",
         "disposition_hi": "उग्र / क्रूर (तेजस्वी व विलासी)",
-        "gunas_en": "Tamas - Rajas - Tamas", "gunas_bn": "তমঃ - রজঃ - তমঃ", "gunas_hi": "तमस - रजस - तमस",
         "caste_varna_en": "Brahmin", "caste_varna_bn": "ব্রাহ্মণ", "caste_varna_hi": "ब्राह्मण",
         "gender_en": "Female", "gender_bn": "স্ত্রী", "gender_hi": "स्त्री",
         "direction_en": "North", "direction_bn": "উত্তর", "direction_hi": "उत्तर",
@@ -3814,7 +3842,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Dhruva / Sthira (Fixed & Generous)",
         "disposition_bn": "ধ্রুব / স্থির (স্থায়ী, উদার ও পৃষ্ঠপোষক)",
         "disposition_hi": "ध्रुव / स्थिर (स्थायी व उदार)",
-        "gunas_en": "Tamas - Rajas - Sattva", "gunas_bn": "তমঃ - রজঃ - সত্ত্ব", "gunas_hi": "तमस - रजस - सत्त्व",
         "caste_varna_en": "Kshatriya", "caste_varna_bn": "ক্ষত্রিয়", "caste_varna_hi": "क्षत्रिय",
         "gender_en": "Female", "gender_bn": "স্ত্রী", "gender_hi": "स्त्री",
         "direction_en": "East", "direction_bn": "পূর্ব", "direction_hi": "पूर्व",
@@ -3828,7 +3855,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Kshipra / Laghu (Swift & Dexterous)",
         "disposition_bn": "ক্ষিপ্র / লঘু (দক্ষ, চটপটে ও দ্রুত ফলদায়ক)",
         "disposition_hi": "क्षिप्र / लघु (कुशल व त्वरित)",
-        "gunas_en": "Tamas - Tamas - Rajas", "gunas_bn": "তমঃ - তমঃ - রজঃ", "gunas_hi": "तमस - तमस - रजस",
         "caste_varna_en": "Vaishya", "caste_varna_bn": "বৈশ্য", "caste_varna_hi": "वैश्य",
         "gender_en": "Male", "gender_bn": "পুরুষ", "gender_hi": "पुरुष",
         "direction_en": "South", "direction_bn": "দক্ষিণ", "direction_hi": "दक्षिण",
@@ -3842,7 +3868,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Mridu / Maitra (Soft, Artistic & Sparkling)",
         "disposition_bn": "মৃদু / মৈত্রী (নান্দনিক, উজ্জ্বল ও শিল্পমণ্ডিত)",
         "disposition_hi": "मृदु / मैत्र (कलात्मक व चमत्कारी)",
-        "gunas_en": "Tamas - Tamas - Tamas", "gunas_bn": "তমঃ - তমঃ - তমঃ", "gunas_hi": "तमस - तमस - तमस",
         "caste_varna_en": "Servant / Shudra", "caste_varna_bn": "শূদ্র", "caste_varna_hi": "शूद्र",
         "gender_en": "Female", "gender_bn": "স্ত্রী", "gender_hi": "स्त्री",
         "direction_en": "West", "direction_bn": "পশ্চিম", "direction_hi": "पश्चिम",
@@ -3856,7 +3881,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Chara / Chala (Movable, Free & Flexible)",
         "disposition_bn": "চর / চল (স্বাধীন, গতিশীল ও নমনীয়)",
         "disposition_hi": "चर / चल (स्वतंत्र व गतिशील)",
-        "gunas_en": "Tamas - Tamas - Sattva", "gunas_bn": "তমঃ - তমঃ - সত্ত্ব", "gunas_hi": "तमस - तमस - सत्त्व",
         "caste_varna_en": "Outcaste", "caste_varna_bn": "ম্লেচ্ছ", "caste_varna_hi": "म्लेच्छ",
         "gender_en": "Female", "gender_bn": "স্ত্রী", "gender_hi": "स्त्री",
         "direction_en": "North", "direction_bn": "উত্তর", "direction_hi": "उत्तर",
@@ -3870,7 +3894,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Mishra / Sadharana (Mixed / Dual Goal)",
         "disposition_bn": "মিশ্র / সাধারণ (লক্ষ্যভেদী ও দ্বৈত স্বভাব)",
         "disposition_hi": "मिश्र / साधारण (लक्ष्योन्मुखी व द्विविध)",
-        "gunas_en": "Tamas - Sattva - Rajas", "gunas_bn": "তমঃ - সত্ত্ব - রজঃ", "gunas_hi": "तमस - सत्त्व - रजस",
         "caste_varna_en": "Outcaste", "caste_varna_bn": "ম্লেচ্ছ", "caste_varna_hi": "म्लेच्छ",
         "gender_en": "Female", "gender_bn": "স্ত্রী", "gender_hi": "स्त्री",
         "direction_en": "East", "direction_bn": "পূর্ব", "direction_hi": "पूर्व",
@@ -3884,7 +3907,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Mridu / Maitra (Soft, Devotional & Friendly)",
         "disposition_bn": "মৃদু / মৈত্রী (ভক্তিপূর্ণ, কোমল ও মৈত্রীপরায়ণ)",
         "disposition_hi": "मृदु / मैत्र (भक्तिपूर्ण व सौम्य)",
-        "gunas_en": "Tamas - Sattva - Tamas", "gunas_bn": "তমঃ - সত্ত্ব - তমঃ", "gunas_hi": "तमस - सत्त्व - तमस",
         "caste_varna_en": "Shudra", "caste_varna_bn": "শূদ্র", "caste_varna_hi": "शूद्र",
         "gender_en": "Male", "gender_bn": "পুরুষ", "gender_hi": "पुरुष",
         "direction_en": "South", "direction_bn": "দক্ষিণ", "direction_hi": "दक्षिण",
@@ -3898,7 +3920,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Teekshna / Daruna (Dreadful, Senior & Protective)",
         "disposition_bn": "তীক্ষ্ণ / দারুণ (জ্যেষ্ঠ, প্রখর ও কর্তৃত্বপূর্ণ)",
         "disposition_hi": "तीक्ष्ण / दारुण (ज्येष्ठ व प्रखर)",
-        "gunas_en": "Tamas - Sattva - Sattva", "gunas_bn": "তমঃ - সত্ত্ব - সত্ত্ব", "gunas_hi": "तमस - सत्त्व - सत्त्व",
         "caste_varna_en": "Farmer / Shudra", "caste_varna_bn": "শূদ্র", "caste_varna_hi": "शूद्र",
         "gender_en": "Female", "gender_bn": "স্ত্রী", "gender_hi": "स्त्री",
         "direction_en": "West", "direction_bn": "পশ্চিম", "direction_hi": "पश्चिम",
@@ -3912,7 +3933,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Teekshna / Daruna (Root, Piercing & Radical)",
         "disposition_bn": "তীক্ষ্ণ / দারুণ (মৌলিক, ভেদনশীল ও আমূল পরিবর্তনকারী)",
         "disposition_hi": "तीक्ष्ण / दारुण (मूलगामी व रूपांतरकारी)",
-        "gunas_en": "Sattva - Rajas - Rajas", "gunas_bn": "সত্ত্ব - রজঃ - রজঃ", "gunas_hi": "सत्त्व - रजस - रजस",
         "caste_varna_en": "Butcher / Hunter", "caste_varna_bn": "ব্যাধ", "caste_varna_hi": "व्याध",
         "gender_en": "Neuter", "gender_bn": "নপুংসক", "gender_hi": "नपुंसक",
         "direction_en": "North", "direction_bn": "উত্তর", "direction_hi": "उत्तर",
@@ -3926,7 +3946,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Ugra / Krura (Invincible & Fierce)",
         "disposition_bn": "উগ্র / ক্রূর (অপরাজেয়, তেজস্বী ও জয়ী)",
         "disposition_hi": "उग्र / क्रूर (अपराजेय व प्रतापी)",
-        "gunas_en": "Sattva - Rajas - Tamas", "gunas_bn": "সত্ত্ব - রজঃ - তমঃ", "gunas_hi": "सत्त्व - रजस - तमस",
         "caste_varna_en": "Brahmin", "caste_varna_bn": "ব্রাহ্মণ", "caste_varna_hi": "ब्राह्मण",
         "gender_en": "Female", "gender_bn": "স্ত্রী", "gender_hi": "स्त्री",
         "direction_en": "East", "direction_bn": "পূর্ব", "direction_hi": "पूर्व",
@@ -3940,7 +3959,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Dhruva / Sthira (Fixed, Regal & Victorious)",
         "disposition_bn": "ধ্রুব / স্থির (স্থায়ী, বিশ্বজনীন ও চূড়ান্ত বিজয়ী)",
         "disposition_hi": "ध्रुव / स्थिर (स्थायी व अंतिम विजयी)",
-        "gunas_en": "Sattva - Rajas - Sattva", "gunas_bn": "সত্ত্ব - রজঃ - সত্ত্ব", "gunas_hi": "सत्त्व - रजस - सत्त्व",
         "caste_varna_en": "Kshatriya", "caste_varna_bn": "ক্ষত্রিয়", "caste_varna_hi": "क्षत्रिय",
         "gender_en": "Female", "gender_bn": "স্ত্রী", "gender_hi": "स्त्री",
         "direction_en": "South", "direction_bn": "দক্ষিণ", "direction_hi": "दक्षिण",
@@ -3954,7 +3972,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Chara / Chala (Movable, Receptive & Learning)",
         "disposition_bn": "চর / চল (শ্রবণশীল, গতিশীল ও জ্ঞানময়)",
         "disposition_hi": "चर / चल (श्रवणशील व ज्ञानवान)",
-        "gunas_en": "Sattva - Tamas - Rajas", "gunas_bn": "সত্ত্ব - তমঃ - রজঃ", "gunas_hi": "सत्त्व - तमस - रजस",
         "caste_varna_en": "Outcaste", "caste_varna_bn": "ম্লেচ্ছ", "caste_varna_hi": "म्लेच्छ",
         "gender_en": "Female", "gender_bn": "স্ত্রী", "gender_hi": "स्त्री",
         "direction_en": "West", "direction_bn": "পশ্চিম", "direction_hi": "पश्चिम",
@@ -3968,7 +3985,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Chara / Chala (Movable, Musical & Wealthy)",
         "disposition_bn": "চর / চল (সঙ্গীতময়, সুরসমৃদ্ধ ও ধনশালী)",
         "disposition_hi": "चर / चल (संगीतमय व धनवान)",
-        "gunas_en": "Sattva - Tamas - Tamas", "gunas_bn": "সত্ত্ব - তমঃ - তমঃ", "gunas_hi": "सत्त्व - तमस - तमस",
         "caste_varna_en": "Servant / Shudra", "caste_varna_bn": "শূদ্র", "caste_varna_hi": "शूद्र",
         "gender_en": "Female", "gender_bn": "স্ত্রী", "gender_hi": "स्त्री",
         "direction_en": "North", "direction_bn": "উত্তর", "direction_hi": "उत्तर",
@@ -3982,7 +3998,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Chara / Chala (Movable, Healing & Hundred Stars)",
         "disposition_bn": "চর / চল (নিরাময়কারী, গোপন ও শতভিষক)",
         "disposition_hi": "चर / चल (आरोग्यकारी व रहस्यमयी)",
-        "gunas_en": "Sattva - Tamas - Sattva", "gunas_bn": "সত্ত্ব - তমঃ - সত্ত্ব", "gunas_hi": "सत्त्व - तमस - सत्त्व",
         "caste_varna_en": "Butcher / Hunter", "caste_varna_bn": "ব্যাধ", "caste_varna_hi": "व्याध",
         "gender_en": "Neuter", "gender_bn": "নপুংসক", "gender_hi": "नपुंसक",
         "direction_en": "South", "direction_bn": "দক্ষিণ", "direction_hi": "दक्षिण",
@@ -3996,7 +4011,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Ugra / Krura (Fierce, Transformative & Ascetic)",
         "disposition_bn": "উগ্র / ক্রূর (তীব্র, রূপান্তরমূলক ও তপস্বী)",
         "disposition_hi": "उग्र / क्रूर (तपस्वी व रूपांतरकारी)",
-        "gunas_en": "Sattva - Sattva - Rajas", "gunas_bn": "সত্ত্ব - সত্ত্ব - রজঃ", "gunas_hi": "সत्त्व - सत्त्व - रजस",
         "caste_varna_en": "Brahmin", "caste_varna_bn": "ব্রাহ্মণ", "caste_varna_hi": "ब्राह्मण",
         "gender_en": "Male", "gender_bn": "পুরুষ", "gender_hi": "पुरुष",
         "direction_en": "West", "direction_bn": "পশ্চিম", "direction_hi": "पश्चिम",
@@ -4010,7 +4024,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Dhruva / Sthira (Fixed, Wise & Deep Oceanic)",
         "disposition_bn": "ধ্রুব / স্থির (স্থায়ী, প্রাজ্ঞ ও অতল সমুদ্রবৎ গম্ভীর)",
         "disposition_hi": "ध्रुव / स्थिर (गंभीर व प्रज्ञावान)",
-        "gunas_en": "Sattva - Sattva - Tamas", "gunas_bn": "সত্ত্ব - সত্ত্ব - তমঃ", "gunas_hi": "সत्त्व - सत्त्व - तमस",
         "caste_varna_en": "Kshatriya", "caste_varna_bn": "ক্ষত্রিয়", "caste_varna_hi": "क्षत्रिय",
         "gender_en": "Male", "gender_bn": "পুরুষ", "gender_hi": "पुरुष",
         "direction_en": "North", "direction_bn": "উত্তর", "direction_hi": "उत्तर",
@@ -4024,7 +4037,6 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
         "disposition_en": "Mridu / Maitra (Soft, Nourishing & Compassionate)",
         "disposition_bn": "মৃদু / মৈত্রী (কোমল, পুষ্টিকর, দয়ালু ও রক্ষক)",
         "disposition_hi": "मृदु / मैत्र (कोमल व दयालु)",
-        "gunas_en": "Sattva - Sattva - Sattva", "gunas_bn": "সত্ত্ব - সত্ত্ব - সত্ত্ব", "gunas_hi": "সत्त्व - सत्त्व - सत्त्व",
         "caste_varna_en": "Shudra", "caste_varna_bn": "শূদ্র", "caste_varna_hi": "शूद्र",
         "gender_en": "Female", "gender_bn": "স্ত্রী", "gender_hi": "स्त्री",
         "direction_en": "East", "direction_bn": "পূর্ব", "direction_hi": "पूर्व",
@@ -4035,7 +4047,19 @@ DISPOSITIONS_MASTER: list[dict[str, Any]] = [
     },
 ]
 
+_GUNA_WORDS = {
+    "en": ("Rajas", "Tamas", "Sattva"),
+    "bn": ("রজঃ", "তমঃ", "সত্ত্ব"),
+    "hi": ("रजस", "तमस", "सत्त्व"),
+}
+
+
+def nakshatra_gunas(nak_idx: int, lang: str) -> str:
+    """The star's three gunas: its ninth, its third within that, and its own place within the third."""
+    n = nak_idx % 27
+    return " - ".join(_GUNA_WORDS[lang][i] for i in (n // 9, n // 3 % 3, n % 3))
+
+
 def get_nakshatra_disposition(nak_idx: int) -> dict[str, Any]:
     """Returns classical disposition, gunas, bird, direction, and suitable activities for the nakshatra."""
-    return DISPOSITIONS_MASTER[nak_idx % 27]
-
+    return DISPOSITIONS_MASTER[nak_idx % 27] | {f"gunas_{lang}": nakshatra_gunas(nak_idx, lang) for lang in _GUNA_WORDS}

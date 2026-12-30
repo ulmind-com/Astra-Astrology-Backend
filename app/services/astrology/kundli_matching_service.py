@@ -1668,6 +1668,56 @@ def _evaluate_dosha_cancellations(
     }
 
 
+def _maitri_points(b_lord: str, g_lord: str) -> float:
+    if b_lord == g_lord:
+        return 5.0
+    low, high = sorted((PLANET_FRIENDSHIP.get(b_lord, {}).get(g_lord, 3), PLANET_FRIENDSHIP.get(g_lord, {}).get(b_lord, 3)))
+    return {(5, 5): 5.0, (3, 5): 4.0, (3, 3): 3.0, (0, 5): 1.0, (0, 3): 0.5}.get((low, high), 0.0)
+
+
+def ashtakoot_points(
+    b_rashi: dict[str, Any], b_nak_idx: int, b_pada: int, g_rashi: dict[str, Any], g_nak_idx: int, g_pada: int
+) -> dict[str, float]:
+    """The eight kootas (36 points) for a groom's and a bride's Moon, each with its `vashya` already settled."""
+    b_nak, g_nak = NAKSHATRAS[b_nak_idx], NAKSHATRAS[g_nak_idx]
+    same_star = b_nak_idx == g_nak_idx
+    good_ways = sum(d % 9 not in {2, 4, 6} for d in (b_nak_idx - g_nak_idx, g_nak_idx - b_nak_idx))
+
+    if b_nak["yoni_id"] == g_nak["yoni_id"]:
+        yoni = 4.0
+    elif (b_nak["yoni_id"], g_nak["yoni_id"]) in YONI_DEADLY_ENEMIES:
+        yoni = 0.0
+    else:
+        yoni = 3.0  # as in the client's worked report
+
+    if b_nak["gana"] == g_nak["gana"] or (b_nak["gana"], g_nak["gana"]) == ("Deva", "Manushya"):
+        gana = 6.0
+    else:
+        gana = 5.0 if (b_nak["gana"], g_nak["gana"]) == ("Manushya", "Deva") else 0.0
+
+    distance = (g_rashi["num"] - b_rashi["num"]) % 12 + 1
+    nadi_ok = b_nak["nadi"] != g_nak["nadi"] or (b_pada != g_pada if same_star else distance == 1)
+
+    return {
+        "varna": 1.0 if b_rashi["varna_val"] >= g_rashi["varna_val"] else 0.0,
+        "vashya": _vashya_koota_score(b_rashi["vashya"], g_rashi["vashya"], b_rashi["num"], g_rashi["num"]),
+        "tara": 3.0 if same_star else 1.5 * good_ways,
+        "yoni": yoni,
+        "maitri": _maitri_points(b_rashi["lord"], g_rashi["lord"]),
+        "gana": gana,
+        "bhakoot": 7.0 if distance in (1, 3, 4, 7, 10, 11) else 0.0,
+        "nadi": 8.0 if nadi_ok else 0.0,
+    }
+
+
+def moon_rashi(lon: float) -> dict[str, Any]:
+    """The sign entry for a Moon position, with the vashya of the right half of the sign."""
+    sign = int(lon / 30.0) % 12
+    entry = dict(RASHIS[sign])
+    entry["vashya"] = _effective_vashya(sign, lon % 30.0, entry["vashya"])
+    return entry
+
+
 def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingResponse:
     """Computes comprehensive 36 Guna Ashtakoot, 10 Porutham Dashakoot, Dosha Cancellations & Charts."""
     boy_data = _calculate_person_chart(payload.groom, payload.language)
@@ -1680,10 +1730,10 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
     b_nak_idx = boy_data["nak_idx"]
     g_nak_idx = girl_data["nak_idx"]
 
+    points = ashtakoot_points(b_rashi, b_nak_idx, boy_data["pada"], g_rashi, g_nak_idx, girl_data["pada"])
+
     # 1. VARNA KOOTA (Max 1 Point)
-    b_varna_val = b_rashi["varna_val"]
-    g_varna_val = g_rashi["varna_val"]
-    varna_received = 1.0 if b_varna_val >= g_varna_val else 0.0
+    varna_received = points["varna"]
 
     varna_koota = KundliMatchingKoota(
         attribute="Varna",
@@ -1698,7 +1748,7 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
     # 2. VASHYA KOOTA (Max 2 Points)
     b_vashya = b_rashi["vashya"]
     g_vashya = g_rashi["vashya"]
-    vashya_received = _vashya_koota_score(b_vashya, g_vashya, b_rashi["num"], g_rashi["num"])
+    vashya_received = points["vashya"]
 
     vashya_koota = KundliMatchingKoota(
         attribute="Vashya",
@@ -1711,21 +1761,7 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
     )
 
     # 3. TARA KOOTA (Max 3 Points)
-    diff_g_to_b = ((b_nak_idx - g_nak_idx) % 9)
-    diff_b_to_g = ((g_nak_idx - b_nak_idx) % 9)
-
-    bad_taras = {2, 4, 6}
-    boy_good = diff_g_to_b not in bad_taras
-    girl_good = diff_b_to_g not in bad_taras
-
-    if b_nak_idx == g_nak_idx:
-        tara_received = 3.0
-    elif boy_good and girl_good:
-        tara_received = 3.0
-    elif boy_good or girl_good:
-        tara_received = 1.5
-    else:
-        tara_received = 0.0
+    tara_received = points["tara"]
 
     tara_koota = KundliMatchingKoota(
         attribute="Tara",
@@ -1738,16 +1774,7 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
     )
 
     # 4. YONI KOOTA (Max 4 Points)
-    b_yoni_id = b_nak["yoni_id"]
-    g_yoni_id = g_nak["yoni_id"]
-
-    if b_yoni_id == g_yoni_id:
-        yoni_received = 4.0
-    elif (b_yoni_id, g_yoni_id) in YONI_DEADLY_ENEMIES:
-        yoni_received = 0.0
-    else:
-        # Non-enemy friendly pair gets 3.0 (matches reference report worked example)
-        yoni_received = 3.0
+    yoni_received = points["yoni"]
 
     yoni_koota = KundliMatchingKoota(
         attribute="Yoni",
@@ -1760,27 +1787,7 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
     )
 
     # 5. GRAHA MAITRI KOOTA (Max 5 Points)
-    b_lord = b_rashi["lord"]
-    g_lord = g_rashi["lord"]
-
-    if b_lord == g_lord:
-        maitri_received = 5.0
-    else:
-        b_rel = PLANET_FRIENDSHIP.get(b_lord, {}).get(g_lord, 3)
-        g_rel = PLANET_FRIENDSHIP.get(g_lord, {}).get(b_lord, 3)
-
-        if b_rel == 5 and g_rel == 5:
-            maitri_received = 5.0
-        elif (b_rel == 5 and g_rel == 3) or (b_rel == 3 and g_rel == 5):
-            maitri_received = 4.0
-        elif b_rel == 3 and g_rel == 3:
-            maitri_received = 3.0
-        elif (b_rel == 5 and g_rel == 0) or (b_rel == 0 and g_rel == 5):
-            maitri_received = 1.0
-        elif (b_rel == 3 and g_rel == 0) or (b_rel == 0 and g_rel == 3):
-            maitri_received = 0.5
-        else:
-            maitri_received = 0.0
+    maitri_received = points["maitri"]
 
     maitri_koota = KundliMatchingKoota(
         attribute="Maitri",
@@ -1795,19 +1802,7 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
     # 6. GANA KOOTA (Max 6 Points)
     b_gana = b_nak["gana"]
     g_gana = g_nak["gana"]
-
-    if b_gana == g_gana:
-        gana_received = 6.0
-    elif b_gana == "Deva" and g_gana == "Manushya":
-        gana_received = 6.0
-    elif b_gana == "Manushya" and g_gana == "Deva":
-        gana_received = 5.0
-    elif (b_gana == "Rakshasa" and g_gana == "Deva") or (b_gana == "Deva" and g_gana == "Rakshasa"):
-        gana_received = 0.0
-    elif (b_gana == "Rakshasa" and g_gana == "Manushya") or (b_gana == "Manushya" and g_gana == "Rakshasa"):
-        gana_received = 0.0
-    else:
-        gana_received = 1.0
+    gana_received = points["gana"]
 
     gana_koota = KundliMatchingKoota(
         attribute="Gan",
@@ -1819,22 +1814,8 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
         description="Evaluates behavioral temperament, psychological constitution, and household harmony.",
     )
 
-    # 7. BHAKUT KOOTA (Max 7 Points)
-    b_sign_num = b_rashi["num"]
-    g_sign_num = g_rashi["num"]
-    rashi_dist = ((g_sign_num - b_sign_num) % 12) + 1
-
-    if b_sign_num == g_sign_num:
-        bhakut_received = 7.0
-    elif rashi_dist in (7, 3, 11, 4, 10):
-        bhakut_received = 7.0
-    else:
-        # Check cancellation (Bhakoot Bhanga)
-        if b_lord == g_lord or (PLANET_FRIENDSHIP.get(b_lord, {}).get(g_lord, 0) == 5 and PLANET_FRIENDSHIP.get(g_lord, {}).get(b_lord, 0) == 5):
-            # In client report, Bhakut scored 0 in table and marked "Cancelled - Yes" in text
-            bhakut_received = 0.0
-        else:
-            bhakut_received = 0.0
+    # 7. BHAKUT KOOTA (Max 7 Points): a cancelled dosha still scores 0, as in the client's report
+    bhakut_received = points["bhakoot"]
 
     bhakut_koota = KundliMatchingKoota(
         attribute="Bhakut",
@@ -1849,17 +1830,7 @@ def calculate_kundli_matching(payload: KundliMatchingRequest) -> KundliMatchingR
     # 8. NADI KOOTA (Max 8 Points)
     b_nadi = b_nak["nadi"]
     g_nadi = g_nak["nadi"]
-
-    if b_nadi != g_nadi:
-        nadi_received = 8.0
-    else:
-        # Cancellation checks
-        if b_nak_idx == g_nak_idx and boy_data["pada"] != girl_data["pada"]:
-            nadi_received = 8.0
-        elif b_sign_num == g_sign_num and b_nak_idx != g_nak_idx:
-            nadi_received = 8.0
-        else:
-            nadi_received = 0.0
+    nadi_received = points["nadi"]
 
     nadi_koota = KundliMatchingKoota(
         attribute="Nadi",

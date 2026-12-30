@@ -247,7 +247,7 @@ def compute_avakhada_details(
     pada = min(4, int((moon_lon % nak_span) / (nak_span / 4.0)) + 1)
     nak_meta = NAKSHATRAS_MASTER[nak_idx]
     moon_house_from_lagna = ((moon_sign_idx - asc_sign_idx) % 12) + 1
-    paya_dict = calculate_paya(moon_house_from_lagna)
+    paya_dict = calculate_paya(nak_idx)
     p_data = nak_meta["padas"][pada - 1]
     name_alpha = p_data.get(f"namakshar_{lang}") or p_data.get("namakshar_en", "")
 

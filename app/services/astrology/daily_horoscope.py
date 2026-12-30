@@ -56,6 +56,7 @@ from app.services.astrology.graha_drishti import ASPECT_HOUSES
 from app.services.astrology.lal_kitab_data import (
     get_combination as get_lal_kitab_combination,
 )
+from app.services.astrology.moon_times import in_panchak, panchak_begins
 from app.services.astrology.muhurat_rules import MERCURY_COMBUST_DEG
 from app.services.astrology.muhurat_engine import (
     GULIKA_PARTS,
@@ -1040,8 +1041,8 @@ def _calculate_16_choghadiya(
 # Vedic Panchak Engine (Dhanishta 3rd pada to Revati)
 # -----------------------------------------------------------------------------
 def _calculate_panchak(moon_lon: float, vara_idx: int, lang: Lang) -> PanchakStatus:
-    """Determines whether Moon is in Vedic Panchak (296.6667° to 360°) using Vedic Vara (0=Sun..6=Sat)."""
-    is_active = (moon_lon >= 296.6666667 and moon_lon < 360.0)
+    """Panchak for a Moon position; `vara_idx` (0=Sun..6=Sat) is the weekday on which that Panchak began."""
+    is_active = in_panchak(moon_lon)
     if not is_active:
         return PanchakStatus(
             is_panchak=False,
@@ -3205,8 +3206,9 @@ def calculate_daily_horoscope(payload: DailyHoroscopeRequest) -> DailyHoroscopeR
         # 16 Vedic Choghadiyas (8 Day + 8 Night) using Vedic Vara index (0=Sun..6=Sat)
         choghadiyas_16 = _calculate_16_choghadiya(sunrise_h, sunset_h, next_sunrise_h, vara_idx, lang)
 
-        # Vedic Panchak Status (Dhanishta 3rd/4th pada to Revati) using Vedic Vara index (0=Sun..6=Sat)
-        panchak_info = _calculate_panchak(moon_lon, vara_idx, lang)
+        # Panchak takes its kind from the weekday it began on, not from today's
+        panchak_vara = panchak_begins(swe, jd, tz_offset)[1] if in_panchak(moon_lon) else vara_idx
+        panchak_info = _calculate_panchak(moon_lon, panchak_vara, lang)
 
         # Real-time Planetary Drishtis on Moon
         drishtis_on_moon = _calculate_planetary_drishti(planet_longitudes, moon_sign_idx, deg_in_sign, lang)

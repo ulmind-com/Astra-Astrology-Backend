@@ -557,6 +557,18 @@ class DailyTaraBalaInfo(BaseModel):
     guidance_en: str = ""
     guidance_bn: str = ""
     guidance_hi: str = ""
+    # The Moon's stay in this star, and the star after it (UTC instants).
+    since_utc: str = ""
+    until_utc: str = ""
+    next_nakshatra_index: int = 0
+    next_nakshatra_name_en: str = ""
+    next_nakshatra_name_bn: str = ""
+    next_nakshatra_name_hi: str = ""
+    next_tara_step: int = 1
+    next_tara_name_en: str = ""
+    next_tara_name_bn: str = ""
+    next_tara_name_hi: str = ""
+    next_is_auspicious: bool = True
 
 
 class NakshatraDispositionInfo(BaseModel):
