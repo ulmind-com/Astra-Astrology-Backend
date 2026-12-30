@@ -840,7 +840,7 @@ RASHI_PLANETARY_DIGNITIES: list[dict[str, Any]] = [
         "exalted": {"en": ["Saturn (Shani, 20°)"], "bn": ["শনি (২০°)"], "hi": ["शनि (२०°)"]},
         "debilitated": {"en": ["Sun (Surya, 10°)"], "bn": ["সূর্য (১০°)"], "hi": ["सूर्य (१०°)"]},
         "own_lord": {"en": "Venus (Shukra)", "bn": "শুক্র", "hi": "शुक्र"},
-        "moolatrikona": {"en": "Venus (0°-15°)", "bn": "শুক্র (০°-১৫°)", "hi": "शुक्र (०°-১৫°)"},
+        "moolatrikona": {"en": "Venus (0°-15°)", "bn": "শুক্র (০°-১৫°)", "hi": "शुक्र (०°-१५°)"},
         "ruler_friends": {
             "en": ["Mercury (Budha)", "Saturn (Shani)"],
             "bn": ["বুধ", "শনি"],

@@ -1925,7 +1925,7 @@ LAL_KITAB_COMBINATIONS: dict[str, dict[str, Any]] = {
     "symbol": "♀",
     "nature": "shubh",
     "title": {
-      "hi": "शुक्र भाव 11 (एकादশ भाव में शुक्र)",
+      "hi": "शुक्र भाव 11 (एकादश भाव में शुक्र)",
       "bn": "শুক্র 11ম ভাব",
       "en": "Venus in 11th House"
     },

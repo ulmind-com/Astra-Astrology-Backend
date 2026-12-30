@@ -25,6 +25,12 @@ from app.schemas.cms import (
 )
 
 
+def _fix_brand_text(val: str, lang: str) -> str:
+    if lang == "bn":
+        return val.replace("ডিভাইনলিংক", "ডিভিনলিংক")
+    return val.replace("ডিवाइनलिंक", "डिविनलिंक").replace("डिवाइनलिंक", "डिविनलिंक")
+
+
 def to_homepage_out(doc: HomePageCMS) -> HomePageCMSOut:
     return HomePageCMSOut(
         cinematic_hero_slides=[
@@ -35,14 +41,14 @@ def to_homepage_out(doc: HomePageCMS) -> HomePageCMSOut:
                 thumb=s.thumb,
                 layout=s.layout,
                 title_en=s.title_en,
-                title_bn=s.title_bn,
-                title_hi=s.title_hi,
+                title_bn=_fix_brand_text(s.title_bn, "bn"),
+                title_hi=_fix_brand_text(s.title_hi, "hi"),
                 heading_en=s.heading_en,
-                heading_bn=s.heading_bn,
-                heading_hi=s.heading_hi,
+                heading_bn=_fix_brand_text(s.heading_bn, "bn"),
+                heading_hi=_fix_brand_text(s.heading_hi, "hi"),
                 description_en=s.description_en,
-                description_bn=s.description_bn,
-                description_hi=s.description_hi,
+                description_bn=_fix_brand_text(s.description_bn, "bn"),
+                description_hi=_fix_brand_text(s.description_hi, "hi"),
             )
             for s in (doc.cinematic_hero_slides or default_cinematic_hero_slides())
         ],

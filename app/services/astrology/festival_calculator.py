@@ -80,12 +80,12 @@ SANKRANTI_RASHI_INFO: list[tuple[str, str, str, str, str, str]] = [
     ("Karka Sankranti (Dakshinayan)", "কর্কট সংক্রান্তি (দক্ষিণায়ন)", "कर्क संक्रांति (दक्षिणायन)", "Cancer (Karka)", "কর্কট রাশি", "कर्क राशि"),
     ("Simha Sankranti", "সিংহ সংক্রান্তি", "सिंह संक्रांति", "Leo (Simha)", "সিংহ রাশি", "सिंह राशि"),
     ("Kanya Sankranti (Vishwakarma)", "কন্যা সংক্রান্তি (বিশ্বকর্মা)", "कन्या संक्रांति (विश्वकर्मा)", "Virgo (Kanya)", "কন্যা রাশি", "कन्या राशि"),
-    ("Tula Sankranti", "তুলা সংক্রান্তি", "तुला संक्रांति", "Libra (Tula)", "তুला রাশি", "तुला राशि"),
+    ("Tula Sankranti", "তুলা সংক্রান্তি", "तुला संक्रांति", "Libra (Tula)", "তুলা রাশি", "तुला राशि"),
     ("Vrishchika Sankranti", "বৃশ্চিক সংক্রান্তি", "वृश्चिक संक्रांति", "Scorpio (Vrishchika)", "বৃশ্চিক রাশি", "वृश्चिक राशि"),
     ("Dhanu Sankranti", "ধনু সংক্রান্তি", "धनु संक्रांति", "Sagittarius (Dhanu)", "ধনু রাশি", "धनु राशि"),
     ("Makara Sankranti (Uttarayan)", "মকর সংক্রান্তি (উত্তরায়ণ)", "मकर संक्रांति (उत्तरायण)", "Capricorn (Makara)", "মকর রাশি", "मकर राशि"),
     ("Kumbha Sankranti", "কুম্ভ সংক্রান্তি", "कुंभ संक्रांति", "Aquarius (Kumbha)", "কুম্ভ রাশি", "कुंभ राशि"),
-    ("Meena Sankranti", "মীন সংক্রান্তি", "मीन संक्रांति", "Pisces (Meena)", "मीन রাশি", "मीन राशि"),
+    ("Meena Sankranti", "মীন সংক্রান্তি", "मीन संक्रांति", "Pisces (Meena)", "মীন রাশি", "मीन राशि"),
 ]
 
 NAKSHATRAS_TRI: list[tuple[str, str, str]] = [

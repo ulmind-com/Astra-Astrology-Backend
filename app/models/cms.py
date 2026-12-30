@@ -148,11 +148,11 @@ class CinematicHeroSlideConfig(BaseModel):
     thumb: str = Field(default="/images/home-cinematic/rail-1.webp", max_length=1000)
     layout: str = Field(default="one", max_length=10)
     title_en: str = Field(default="WELCOME TO DIVINLINK", max_length=200)
-    title_bn: str = Field(default="ডিভাইনলিংকে স্বাগতম", max_length=200)
-    title_hi: str = Field(default="डिवाइनलिंक में स्वागत", max_length=200)
+    title_bn: str = Field(default="ডিভিনলিংকে স্বাগতম", max_length=200)
+    title_hi: str = Field(default="डिविनलिंक में स्वागत", max_length=200)
     heading_en: str = Field(default="Discover DivinLink", max_length=200)
-    heading_bn: str = Field(default="ডিভাইনলিংক আবিষ্কার করুন", max_length=200)
-    heading_hi: str = Field(default="डिवाइनलिंक को जानें", max_length=200)
+    heading_bn: str = Field(default="ডিভিনলিংক আবিষ্কার করুন", max_length=200)
+    heading_hi: str = Field(default="डिविनलिंक को जानें", max_length=200)
     description_en: str = Field(
         default="Verified Vedic astrologers, free kundli and daily guidance for you and your family",
         max_length=500,
@@ -176,11 +176,11 @@ def default_cinematic_hero_slides() -> list[CinematicHeroSlideConfig]:
             thumb="/images/home-cinematic/rail-1.webp",
             layout="one",
             title_en="WELCOME TO DIVINLINK",
-            title_bn="ডিভাইনলিংকে স্বাগতম",
-            title_hi="डिवाइनलिंक में स्वागत",
+            title_bn="ডিভিনলিংকে স্বাগতম",
+            title_hi="डिविनलिंक में स्वागत",
             heading_en="Discover DivinLink",
-            heading_bn="ডিভাইনলিংক আবিষ্কার করুন",
-            heading_hi="ডিवाइनलिंक को जानें",
+            heading_bn="ডিভিনলিংক আবিষ্কার করুন",
+            heading_hi="डिविनलिंक को जानें",
             description_en="Verified Vedic astrologers, free kundli and daily guidance for you and your family",
             description_bn="যাচাই করা বৈদিক জ্যোতিষী, ফ্রি কুণ্ডলী ও প্রতিদিনের দিশা, আপনার ও আপনার পরিবারের জন্য",
             description_hi="सत्यापित वैदिक ज्योतिषी, मुफ़्त कुंडली और रोज़ का मार्गदर्शन, आपके और आपके परिवार के लिए",
