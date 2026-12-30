@@ -315,9 +315,12 @@ def build_varshphal_store_recommendations(
     primary_focus: str = "general",
     lang: str = "bn",
     max_items: int = 4,
+    avoid_stone_of: str | None = None,
 ) -> list[dict[str, Any]]:
     """Generates canonical, high-converting AstroStore remedy product recommendations
     specifically targeted to the seeker's afflicted planets and primary life focus.
+
+    `avoid_stone_of` is the Badhak planet of the birth Lagna, whose gemstone is never offered.
     """
     CANONICAL_STORE_REMEDIES: dict[str, dict[str, Any]] = {
         "saturn": {
@@ -471,6 +474,8 @@ def build_varshphal_store_recommendations(
     for p_id in afflicted_planets:
         if p_id in CANONICAL_STORE_REMEDIES and p_id not in seen_keys:
             r = CANONICAL_STORE_REMEDIES[p_id]
+            if r["category"] == "gemstones" and r["ruling_planet"] == avoid_stone_of:
+                continue
             selected.append({
                 "id": f"rem-{p_id}",
                 "title": r.get(f"title_{lang}") or r["title_en"],

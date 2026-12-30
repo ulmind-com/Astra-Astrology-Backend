@@ -63,6 +63,10 @@ class RashiCalculateRequest(BaseModel):
         default="en",
         description="Preferred language for output traits, cautions, and remedies (en, bn, hi)",
     )
+    unknown_time: bool = Field(
+        default=False,
+        description="True when no birth time was given and noon was used, so the Lagna is not reliable",
+    )
 
 
 class PlanetPosition(BaseModel):
@@ -263,6 +267,8 @@ class RashiCalculateResponse(BaseModel):
 
     # Comprehensive traits & client rules
     traits: RashiTraits
+    # Set when the lucky stone belongs to the Badhak planet of this Lagna: {en, bn, hi}
+    gemstone_caution: dict[str, str] | None = None
 
     # Chart planets and house placements
     planets: list[PlanetPosition]
@@ -649,6 +655,8 @@ class NakshatraCalculateResponse(BaseModel):
 
     # Traits & Remedies in selected language
     traits: NakshatraTraits
+    # Set when the lucky stone belongs to the Badhak planet of this Lagna: {en, bn, hi}
+    gemstone_caution: dict[str, str] | None = None
 
     selected_language: str = "en"
     translations: dict[str, Any] = Field(default_factory=dict)

@@ -29,6 +29,7 @@ from app.schemas.astrology import (
     TimezoneResolution,
 )
 from app.services.astrology import client_nakshatra_rules, client_rules
+from app.services.astrology.badhak import stone_caution
 from app.services.astrology.panchang import build_panchang
 from app.services.astrology.nakshatra_rules import (
     NAKSHATRAS_MASTER,
@@ -529,6 +530,9 @@ def calculate_rashi(payload: RashiCalculateRequest) -> RashiCalculateResponse:
         ascendant_rashi_name_en=RASHIS_DATA[asc_rashi_idx]["name_en"],
         ascendant_degree_formatted=_format_dms(asc_lon % 30.0),
         traits=traits,
+        gemstone_caution=stone_caution(
+            asc_rashi_idx, rashi_info["lucky_gemstone"], time_known=not payload.unknown_time
+        ),
         planets=planets_list,
         house_system=payload.house_system.replace("_", " ").title(),
         chart_style=payload.chart_style,
@@ -944,6 +948,9 @@ def calculate_nakshatra(payload: NakshatraCalculateRequest) -> NakshatraCalculat
         ascendant_rashi_name_bn=RASHIS_DATA[asc_rashi_idx]["name_bn"],
         ascendant_rashi_name_hi=RASHIS_DATA[asc_rashi_idx]["name_hi"],
         ascendant_nakshatra_index=asc_nak_idx,
+        gemstone_caution=stone_caution(
+            asc_rashi_idx, nak_meta["lucky_gemstone_en"], time_known=not payload.unknown_time
+        ),
         ascendant_nakshatra_name=NAKSHATRAS_DATA[asc_nak_idx]["name"],
         ascendant_nakshatra_name_bn=asc_nak_meta["name_bn"],
         ascendant_nakshatra_name_hi=asc_nak_meta["name_hi"],

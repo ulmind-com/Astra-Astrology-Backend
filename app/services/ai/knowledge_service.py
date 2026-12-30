@@ -175,9 +175,9 @@ async def seed_initial_knowledge_from_resources(force_reseed: bool = False) -> i
     gochar_count = await AIKnowledgeDoc.find(
         AIKnowledgeDoc.category == "gochar", AIKnowledgeDoc.is_active == True
     ).count()
-    # Present only from bundle v7 on, so an older corpus is replaced once.
-    v7_sentinel = await AIKnowledgeDoc.find_one(
-        AIKnowledgeDoc.source_file == "BADHAK-PLANET-CANON.md",
+    # Present only from bundle v8 on, so an older corpus is replaced once.
+    v8_sentinel = await AIKnowledgeDoc.find_one(
+        AIKnowledgeDoc.source_file == "app/services/astrology/badhak_knowledge.py",
         AIKnowledgeDoc.is_active == True,
     )
     general_leak = await AIKnowledgeDoc.find_one(
@@ -193,7 +193,7 @@ async def seed_initial_knowledge_from_resources(force_reseed: bool = False) -> i
         or bnn_count < 100
         or panchang_count == 0
         or gochar_count == 0
-        or v7_sentinel is None
+        or v8_sentinel is None
         or general_leak is not None
     )
     if not force_reseed and not needs_upgrade:
@@ -531,6 +531,19 @@ async def _seed_default_custom_rules(force_reseed: bool = False) -> None:
             is_active=True,
         ),
         AICustomRule(
+            rule_title="বাধক গ্রহ ও বাধকেশ (Badhak Planet, बाधक ग्रह)",
+            trigger_keywords=["বাধক", "बाधक", "badhak", "badhok"],
+            category="kundli",
+            response_bn="চর লগ্নে (মেষ, কর্কট, তুলা, মকর) ১১শ, স্থির লগ্নে (বৃষ, সিংহ, বৃশ্চিক, কুম্ভ) ৯ম, দ্বিস্বভাব লগ্নে (মিথুন, কন্যা, ধনু, মীন) ৭ম ঘরের অধিপতি বাধক গ্রহ। মেষ: শনি, বৃষ: শনি, মিথুন: বৃহস্পতি, কর্কট: শুক্র, সিংহ: মঙ্গল, কন্যা: বৃহস্পতি, তুলা: সূর্য, বৃশ্চিক: চন্দ্র, ধনু: বুধ, মকর: মঙ্গল, কুম্ভ: শুক্র, মীন: বুধ। এটি সবার ছকে থাকে, ভয়ের কিছু নয়। কোন ঘরে আছে, কার সঙ্গে আছে, কে দেখছে ও দশা চলছে কি না, একসঙ্গে দেখে বলুন; শুধু মহাদশা দেখে নয়।",
+            response_en="The Badhak planet rules the 11th house for a movable Lagna, the 9th for a fixed one and the 7th for a dual one. Aries: Saturn, Taurus: Saturn, Gemini: Jupiter, Cancer: Venus, Leo: Mars, Virgo: Jupiter, Libra: Sun, Scorpio: Moon, Sagittarius: Mercury, Capricorn: Mars, Aquarius: Venus, Pisces: Mercury. Every chart has one, so never frighten. Judge its house, the planets with it, the planets looking at it and its dasha together, never the Mahadasha alone.",
+            response_hi="चर लग्न (मेष, कर्क, तुला, मकर) में 11वें, स्थिर (वृषभ, सिंह, वृश्चिक, कुंभ) में 9वें और द्विस्वभाव (मिथुन, कन्या, धनु, मीन) में 7वें भाव का स्वामी बाधक ग्रह है। मेष: शनि, वृषभ: शनि, मिथुन: गुरु, कर्क: शुक्र, सिंह: मंगल, कन्या: गुरु, तुला: सूर्य, वृश्चिक: चंद्र, धनु: बुध, मकर: मंगल, कुंभ: शुक्र, मीन: बुध। यह हर कुंडली में होता है, डरने की बात नहीं। भाव, युति, दृष्टि और दशा एक साथ देखकर बताएँ, केवल महादशा से नहीं।",
+            remedy_bn="বাধক গ্রহের রত্ন কখনো পরবেন না; তার মন্ত্র জপ ও তার বারে দান করুন।",
+            remedy_en="Never wear the Badhak planet's gemstone; chant its mantra and give charity on its day.",
+            remedy_hi="बाधक ग्रह का रत्न कभी न पहनें; उसका मंत्र जपें और उसके वार को दान करें।",
+            priority=10,
+            is_active=True,
+        ),
+        AICustomRule(
             rule_title="কালসর্প দোষ (Kaal Sarp Dosha) ও ১২ প্রকার রূপভেদ",
             trigger_keywords=["কালসর্প", "কাল সর্প", "kaal sarp", "rahu ketu dosha", "অনন্ত কালসর্প"],
             category="kundli",
@@ -717,7 +730,12 @@ async def _seed_default_custom_rules(force_reseed: bool = False) -> None:
         ),
         AICustomRule(
             rule_title="রত্ন ও রুদ্রাক্ষ ধারণের শাস্ত্রীয় বিধি (Gemstone & Rudraksha Selection)",
-            trigger_keywords=["রত্ন", "রত্নপাথর", "gemstone", "রুদ্রাক্ষ", "rudraksha", "কোন রত্ন পরব"],
+            trigger_keywords=[
+                "রত্ন", "রত্নপাথর", "gemstone", "রুদ্রাক্ষ", "rudraksha", "কোন রত্ন পরব", "रत्न", "रुद्राक्ष",
+                "মুক্তা", "প্রবাল", "নীলা", "পোখরাজ", "হীরা", "পান্না", "চুনি", "মাণিক্য",
+                "मोती", "मूंगा", "नीलम", "पुखराज", "हीरा", "पन्ना", "माणिक",
+                "pearl", "red coral", "sapphire", "emerald", "ruby", "wear diamond", "moonga", "neelam", "pukhraj", "ratna", "ratno",
+            ],
             category="remedies",
             response_bn="জ্যোতিষশাস্ত্র মতে কখনোই অশুভ বা মারক গ্রহের রত্ন ধারণ করা উচিত নয়। রত্ন সর্বদা শুভ ত্রিকোণপতি (১ম লগ্নপতি, ৫ম ভাবপতি, ৯ম ভাগ্যপতি) গ্রহের ধারণ করতে হয়। যেমন: বৃশ্চিক লগ্নে মাণিক্য বা প্রবাল অমৃতসম কিন্তু শুক্রের হীরা বিষতুল্য। বাধক গ্রহের রত্ন কখনোই পরা উচিত নয়, সে ৯ম বা ১০ম ভাবের অধিপতি হলেও (চর লগ্নে ১১শ, স্থির লগ্নে ৯ম, দ্বিস্বভাব লগ্নে ৭ম ভাবের অধিপতি বাধক)। রুদ্রাক্ষ হলো শিবের পবিত্র অশ্রু—১ মুখী (সূর্য), ২ মুখী (চন্দ্র), ৩ মুখী (মঙ্গল), ৪ মুখী (বুধ), ৫ মুখী (বৃহস্পতি), ৬ মুখী (শুক্র), ৭ মুখী (শনি), ৮ মুখী (রাহু), ৯ মুখী (কেতু)। রুদ্রাক্ষের কোনো পার্শ্বপ্রতিক্রিয়া নেই।",
             response_en="Gemstones must only be worn for benefic Yogakaraka / Trikona lords (1, 5, 9), and never for the Badhak planet, even when it rules the 9th or 10th (lord of the 11th for a movable Lagna, 9th for fixed, 7th for dual). Rudrakshas align with planetary lords without adverse effects.",

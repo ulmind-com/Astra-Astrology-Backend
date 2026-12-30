@@ -108,6 +108,7 @@ GEMSTONE_I18N: dict[str, tuple[str, str, str]] = {
     "blue sapphire (neelam)": ("Blue Sapphire (Neelam)", "ইন্দ্রনীলা / নীলা", "नीलम"),
     "hessonite (gomed)": ("Hessonite (Gomed)", "গোমেদ", "गोमेद"),
     "cat's eye (lehsuniya)": ("Cat's Eye (Lehsuniya)", "বৈদূর্যমণি / ক্যাটস আই", "लहसुनिया"),
+    "do not wear (badhak planet)": ("Do not wear (Badhak planet)", "পরবেন না (বাধক গ্রহ)", "न पहनें (बाधक ग्रह)"),
 }
 
 MANTRA_I18N: dict[str, tuple[str, str, str]] = {

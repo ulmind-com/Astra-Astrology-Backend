@@ -21,6 +21,7 @@ from typing import Any, Literal
 
 from app.core.config import settings as app_settings
 from app.services.astrology.annual_year import build_year, house_name, in_house
+from app.services.astrology.badhak import badhak_lord
 from app.services.astrology.calculator import (
     HAS_SWISSEPH,
     _require_swisseph,
@@ -357,7 +358,7 @@ def generate_annual_lal_kitab_report(
         "general_precautions": general_precautions,
         "digital_seal": digital_seal,
         "store_recommendations": build_varshphal_store_recommendations(
-            varsh_planets, primary_focus, lang
+            varsh_planets, primary_focus, lang, avoid_stone_of=badhak_lord(natal_lagna_idx)
         ),
     }
 

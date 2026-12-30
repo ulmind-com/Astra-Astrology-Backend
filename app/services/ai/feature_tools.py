@@ -476,6 +476,20 @@ _NEED_BIRTH = {
 }
 
 
+def _badhak(doshas: list[Any], lang: str) -> dict[str, Any] | None:
+    """The Badhak planet, its own dasha timing and the stone it forbids, as the Kundli page says it."""
+    item = next((d for d in doshas if d.key == "badhak"), None)
+    if item is None:
+        return None
+    said = {d.key: getattr(d, f"text_{lang}") for d in item.details}
+    return {
+        "planet": _planet(item.planet, lang),
+        "status": getattr(item, f"status_label_{lang}"),
+        "time": said.get("time"),
+        "stone": said.get("gem"),
+    }
+
+
 def _parse_dmy(s: str) -> datetime | None:
     try:
         return datetime.strptime(s, "%d-%m-%Y")
@@ -574,6 +588,7 @@ def _dasha(birth: dict[str, Any], lang: str) -> dict[str, Any]:
                     pratyantar=cur_pd["lord"], pd_start=cur_pd["start"], pd_end=cur_pd["end"]
                 )
     out["running"] = running
+    out["badhak_planet"] = _badhak(resp.doshas_analysis, lang)
     i = resp.dashas_grid.index(running_md)
     if i + 1 < len(resp.dashas_grid):
         nxt = resp.dashas_grid[i + 1]
@@ -659,6 +674,13 @@ def _kp(birth: dict[str, Any], topic: str | None, horary: Any, lang: str) -> dic
         ],
         "ruling_planets": {"fruitful": list(rp.fruitful_planets or []), "day_lord": rp.day_lord},
     }
+    if bm := r.badhaka_maraka:
+        out["badhaka_maraka"] = {
+            "badhaka_house": bm.badhaka_house,
+            "badhaka_lord": _planet(bm.badhaka_lord, lang),
+            "maraka_houses": bm.maraka_houses,
+            "maraka_lords": [_planet(p, lang) for p in bm.maraka_lords],
+        }
     events = r.unified_event_timing or []
     if topic:
         t = topic.lower()
@@ -994,6 +1016,8 @@ def _nakshatra(birth: dict[str, Any], lang: str) -> dict[str, Any]:
             "gem": tr.get("lucky_gemstone") or traits.get("lucky_gemstone"),
             "numbers": traits.get("lucky_numbers"),
         },
+        # This stone goes by the star alone; the Lagna can forbid it.
+        "gem_warning": (n.get("gemstone_caution") or {}).get(lang),
         "overview": tr.get("overview") or traits.get("overview"),
         "gandanta": (n.get("gandanta") or {}).get("is_gandanta"),
         "today_tara": {

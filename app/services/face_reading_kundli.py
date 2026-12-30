@@ -17,6 +17,7 @@ from typing import Any
 from loguru import logger
 
 from app.schemas.astrology import KundliCalculateRequest
+from app.services.astrology.badhak import names_badhak_stone
 from app.services.astrology.kundli_service import calculate_kundli
 
 
@@ -642,7 +643,7 @@ def synchronize_face_with_kundli(
             "category": "Chandra & Shukra (Eyes & Expression)",
             "upaya_en": "Drink water from a silver vessel in the morning and offer respect to maternal figures to nurture radiant ocular vitality and emotional serenity.",
             "upaya_bn": "রৌপ্য পাত্রে জল পান করুন এবং গুরুজন ও মাতৃস্থানীয়াদের শ্রদ্ধা করুন; এতে চোখের লাবণ্য ও সংবেদনশীল মানসিক স্থিরতা বজায় থাকে।",
-            "gemstone": "Pearl / Diamond / White Zircon",
+            "gemstone": "Pearl / Diamond or White Zircon",
         },
         {
             "category": "Budha & Shani (Speech & Foundation)",
@@ -651,6 +652,11 @@ def synchronize_face_with_kundli(
             "gemstone": "Emerald / Blue Sapphire",
         },
     ]
+
+    # The Badhak planet's stone is never worn, so it is left out of these lists.
+    for remedy in remedies:
+        stones = remedy["gemstone"].split(" / ")
+        remedy["gemstone"] = " / ".join(s for s in stones if not names_badhak_stone(int(asc_sign_num) - 1, s))
 
     return {
         "sync_available": True,

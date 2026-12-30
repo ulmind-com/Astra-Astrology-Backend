@@ -304,7 +304,61 @@ TERM_EQUIVALENTS: dict[str, tuple[str, ...]] = {
     "সিঁড়ি": ("staircase", "stairs", "vastu"),
     "গায়েত্রী": ("gayatri", "mantra", "kp"),
     "গায়ত্রী": ("gayatri", "mantra", "kp"),
+    "মেষ": ("aries",),
+    "বৃষ": ("taurus",),
+    "মিথুন": ("gemini",),
+    "কর্কট": ("cancer",),
+    "সিংহ": ("leo",),
+    "কন্যা": ("virgo",),
+    "তুলা": ("libra",),
+    "বৃশ্চিক": ("scorpio",),
+    "ধনু": ("sagittarius",),
+    "মকর": ("capricorn",),
+    "কুম্ভ": ("aquarius",),
+    "মীন": ("pisces",),
+    "বাধক": ("badhak", "badhakesh"),
+    "মুক্তা": ("pearl", "moti", "gemstone"),
+    "মোতি": ("pearl", "moti", "gemstone"),
+    "প্রবাল": ("coral", "moonga", "gemstone"),
+    "পলা": ("coral", "moonga", "gemstone"),
+    "নীলা": ("sapphire", "neelam", "gemstone"),
+    "পোখরাজ": ("sapphire", "pukhraj", "gemstone"),
+    "হীরা": ("diamond", "heera", "gemstone"),
+    "হীরে": ("diamond", "heera", "gemstone"),
+    "পান্না": ("emerald", "panna", "gemstone"),
+    "চুনি": ("ruby", "manikya", "gemstone"),
+    "চুনী": ("ruby", "manikya", "gemstone"),
+    "মাণিক্য": ("ruby", "manikya", "gemstone"),
+    "গোমেদ": ("hessonite", "gomed", "gemstone"),
     # --- Hindi ---
+    "मेष": ("aries",),
+    "वृषभ": ("taurus",),
+    "मिथुन": ("gemini",),
+    "कर्क": ("cancer",),
+    "सिंह": ("leo",),
+    "कन्या": ("virgo",),
+    "तुला": ("libra",),
+    "वृश्चिक": ("scorpio",),
+    "धनु": ("sagittarius",),
+    "मकर": ("capricorn",),
+    "कुंभ": ("aquarius",),
+    "मीन": ("pisces",),
+    "वृष": ("taurus",),
+    "कुम्भ": ("aquarius",),
+    "महादशा": ("mahadasha", "dasha"),
+    "अंतर्दशा": ("antardasha", "dasha"),
+    "अन्तर्दशा": ("antardasha", "dasha"),
+    "बाधक": ("badhak", "badhakesh"),
+    "मोती": ("pearl", "moti", "gemstone"),
+    "मूंगा": ("coral", "moonga", "gemstone"),
+    "मूँगा": ("coral", "moonga", "gemstone"),
+    "नीलम": ("sapphire", "neelam", "gemstone"),
+    "पुखराज": ("sapphire", "pukhraj", "gemstone"),
+    "हीरा": ("diamond", "heera", "gemstone"),
+    "पन्ना": ("emerald", "panna", "gemstone"),
+    "माणिक": ("ruby", "manikya", "gemstone"),
+    "गोमेद": ("hessonite", "gomed", "gemstone"),
+    "लहसुनिया": ("lehsuniya", "gemstone"),
     "ज्योतिष": ("astrology", "jyotish"),
     "कुंडली": ("kundli", "horoscope", "chart"),
     "राशि": ("rashi", "sign", "zodiac"),
@@ -449,6 +503,34 @@ _PHONETIC_ALIASES: dict[str, tuple[str, ...]] = {
     "sadhesati": ("sade", "sati", "saturn"),
     "saadhesati": ("sade", "sati", "saturn"),
     "shani": ("saturn",),
+    "badhak": ("badhak", "badhakesh"),
+    "badhaka": ("badhak", "badhakesh"),
+    "badhok": ("badhak", "badhakesh"),
+    "badhakesh": ("badhakesh", "badhak"),
+    "groho": ("planet", "graha"),
+    "grohor": ("planet", "graha"),
+    "logno": ("lagna",),
+    "ratno": ("gemstone", "ratna"),
+    "pearl": ("pearl", "gemstone"),
+    "moti": ("pearl", "gemstone"),
+    "mukta": ("pearl", "gemstone"),
+    "coral": ("coral", "gemstone"),
+    "moonga": ("coral", "gemstone"),
+    "munga": ("coral", "gemstone"),
+    "probal": ("coral", "gemstone"),
+    "sapphire": ("sapphire", "gemstone"),
+    "neelam": ("sapphire", "gemstone"),
+    "nilam": ("sapphire", "gemstone"),
+    "nila": ("sapphire", "gemstone"),
+    "pukhraj": ("sapphire", "gemstone"),
+    "pokhraj": ("sapphire", "gemstone"),
+    "diamond": ("diamond", "gemstone"),
+    "heera": ("diamond", "gemstone"),
+    "emerald": ("emerald", "gemstone"),
+    "panna": ("emerald", "gemstone"),
+    "ruby": ("ruby", "gemstone"),
+    "manik": ("ruby", "gemstone"),
+    "gomed": ("hessonite", "gemstone"),
     "sani": ("saturn", "shani"),
     "shukra": ("venus",),
     "sukra": ("venus", "shukra"),
@@ -831,6 +913,10 @@ def _semantic_scores(query_terms: list[str], docs: Sequence[Any]) -> dict[int, f
     }
 
 
+#: How far ahead of the second passage a word match must be to count as clear.
+CLEAR_LEAD = 1.15
+
+
 def _source_bucket(doc: Any) -> str:
     """Groups chunks from the same root document so one book cannot crowd out others."""
     src = str(getattr(doc, "source_file", "") or "").strip().lower()
@@ -863,6 +949,15 @@ def hybrid_rank(
     bm25_by_obj: dict[int, tuple[int, Scored]] = {}
     for pos, sc in enumerate(bm25_hits, start=1):
         bm25_by_obj[id(sc.doc)] = (pos, sc)
+
+    # When one passage matches the question's own words clearly better than every
+    # other, it is the answer. Near-identical passages (one per Lagna, say) look the
+    # same to the vector index, and rank fusion alone could put the wrong one first.
+    clear_winner = (
+        id(bm25_hits[0].doc)
+        if len(bm25_hits) > 1 and bm25_hits[0].score >= CLEAR_LEAD * bm25_hits[1].score
+        else None
+    )
 
     sem_map = _semantic_scores(terms, docs)
     sem_sorted = sorted(
@@ -918,6 +1013,9 @@ def hybrid_rank(
             )
             if tag_hits > 0:
                 rrf *= min(1.6, 1.0 + 0.18 * tag_hits)
+
+        if oid == clear_winner:
+            rrf *= 1.5
 
         if rrf > 0:
             fused.append(Scored(doc=d, score=rrf, matched=matched))

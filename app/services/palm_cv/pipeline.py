@@ -371,7 +371,13 @@ def execute_scan(
             result.measurements["pallor_index"] = float(med_const.get("pallor_diagnosis", {}).get("pallor_index", 0.8))
 
             # Kundli-Palm Synchronization (9 Grahas mapped to 7 Mounts + Rahu & Ketu)
-            kundli_sync = synchronize_palm_with_kundli(birth_details, result.mount_elevations_3d, creases, sec_lines)
+            kundli_sync = synchronize_palm_with_kundli(
+                birth_details,
+                result.mount_elevations_3d,
+                creases,
+                sec_lines,
+                lagna_index=((result.foreign_travel or {}).get("kundli") or {}).get("lagna_index"),
+            )
             result.kundli_palm_sync = kundli_sync
             result.measurements["kundli_alignment_pct"] = float(kundli_sync.get("overall_alignment_pct", 90))
 

@@ -24,6 +24,7 @@ from typing import Any
 import cv2
 import numpy as np
 
+from app.services.astrology.badhak import badhak_lord
 from app.services.palm_cv.config import PalmScanConfig
 from app.services.palm_cv.creases import CanonicalPalm, TracedCrease, _score_path, _trace_polar, _trace_vertical, smooth_path, trim_path
 
@@ -1772,8 +1773,13 @@ def synchronize_palm_with_kundli(
     mount_elevations: dict[str, float],
     creases: dict[str, TracedCrease],
     secondary: dict[str, TracedCrease],
+    lagna_index: int | None = None,
 ) -> dict[str, Any]:
-    """Synchronize all 9 Vedic Grahas with the palm mounts (incl. explicit Rahu & Ketu) & lines."""
+    """Synchronize all 9 Vedic Grahas with the palm mounts (incl. explicit Rahu & Ketu) & lines.
+
+    With the birth Lagna known, the Badhak planet's stone is named as one not to wear.
+    """
+    badhak = badhak_lord(lagna_index) if lagna_index is not None else None
     graha_mount_map = [
         {"graha": "Surya", "english": "Sun", "key": "sun", "line": "sun", "gem": "Ruby (Manikya)", "mantra": "Om Hram Hreem Hroum Sah Suryaya Namah"},
         {"graha": "Chandra", "english": "Moon", "key": "moon", "line": "mercury", "gem": "Pearl (Moti)", "mantra": "Om Shram Shreem Shroum Sah Chandraya Namah"},
@@ -1821,7 +1827,7 @@ def synchronize_palm_with_kundli(
             "manifestation_potency": potency,
             "alignment_status": alignment_status,
             "alignment_pct": score,
-            "gemstone_upaya": item["gem"],
+            "gemstone_upaya": "Do not wear (Badhak planet)" if item["english"] == badhak else item["gem"],
             "vedic_mantra": item["mantra"],
         })
 

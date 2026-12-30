@@ -257,7 +257,7 @@ def _kundli(birth: dict[str, Any] | None, now: datetime | None) -> dict[str, Any
     level = (
         "strong" if index >= 35 else "moderate" if index >= 20 else "mild" if index >= 10 else "low"
     )
-    out |= {"index": index, "level": level}
+    out |= {"index": index, "level": level, "lagna_index": raw["lagna"] - 1}
     _put(out, "level_label", text.LEVELS[level])
     _put(out, "lagna", SIGN_LABEL[raw["lagna"] - 1])
     _put(out, "moon_sign", SIGN_LABEL[raw["moon_sign"] - 1])

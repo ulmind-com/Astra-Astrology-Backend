@@ -263,6 +263,22 @@ def never_wear(planet: str) -> Tri:
     )
 
 
+def names_badhak_stone(asc_sign_idx: int, stone_en: str) -> bool:
+    """Whether a suggested stone (its English name) is the one this Lagna must not wear."""
+    return BADHAK_GEMS[badhak_lord(asc_sign_idx)][0].lower() in stone_en.lower()
+
+
+def stone_caution(asc_sign_idx: int, stone_en: str, *, time_known: bool = True) -> dict[str, str] | None:
+    """The warning to show beside a stone chosen from the Moon sign or star.
+
+    Such a stone is picked without looking at the Lagna, so it can be the one the
+    Badhak planet forbids. Without a birth time there is no Lagna to check.
+    """
+    if not time_known or not names_badhak_stone(asc_sign_idx, stone_en):
+        return None
+    return dict(zip(("en", "bn", "hi"), never_wear(badhak_lord(asc_sign_idx)), strict=True))
+
+
 @dataclass
 class DashaNow:
     """The running dasha pair and when the Badhak planet's own periods come."""

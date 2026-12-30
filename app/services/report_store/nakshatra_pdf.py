@@ -185,6 +185,7 @@ def generate_nakshatra_pdf(
                 (w("Lucky colour", "শুভ রং", "शुभ रंग"), traits.get("lucky_color")),
                 (w("Lucky numbers", "শুভ সংখ্যা", "शुभ अंक"), ", ".join(str(n) for n in traits.get("lucky_numbers") or [])),
                 (w("Gemstone", "রত্ন", "रत्न"), traits.get("lucky_gemstone")),
+                (w("Gemstone warning", "রত্ন নিয়ে সতর্কতা", "रत्न संबंधी चेतावनी"), (data.get("gemstone_caution") or {}).get(norm)),
                 (w("Direction", "দিক", "दिशा"), own(nature, "direction")),
                 (w("Nature", "স্বভাব", "स्वभाव"), own(nature, "disposition")),
                 (w("Three gunas", "তিন গুণ", "तीन गुण"), own(nature, "gunas")),

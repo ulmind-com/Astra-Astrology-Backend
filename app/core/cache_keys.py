@@ -346,7 +346,7 @@ def numerology_cache_key(payload: Any) -> str:
 def rashi_nakshatra_cache_key(kind: str, payload: Any) -> str:
     """Everything the answer depends on or repeats back: a changed node, gender or place is a new answer."""
     raw = json.dumps(payload.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
-    return f"{kind}:v2:{_sha16(raw)}"
+    return f"{kind}:v3:{_sha16(raw)}"
 
 
 def vastu_audit_cache_key(payload: Any) -> str:

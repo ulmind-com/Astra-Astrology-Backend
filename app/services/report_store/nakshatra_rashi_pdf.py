@@ -88,6 +88,9 @@ def generate_rashi_pdf(
             [safe_esc(str(k).replace("_", " ").title(), norm), safe_esc(", ".join(map(str, v)) if isinstance(v, list) else v, norm)]
             for k, v in tr.items() if v
         ]
+        if caution := (data.get("gemstone_caution") or {}).get(norm):
+            # The stone above goes by the Moon sign alone; the Lagna can forbid it.
+            t_rows.append([safe_esc(t3(norm, "Gemstone warning", "রত্ন নিয়ে সতর্কতা", "रत्न संबंधी चेतावनी"), norm), safe_esc(caution, norm)])
         parts.append(
             f"<h2>{safe_esc(t3(norm, '1. Janma Rashi Personality, Career & Remedies', '১. জন্ম রাশি স্বভাব, কর্ম ও প্রতিকার', '1. जन्म राशि स्वभाव, करियर व उपाय'), norm)}</h2>"
             + table(["Trait Category", "Astrological Analysis"], t_rows)
