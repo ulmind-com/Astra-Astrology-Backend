@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.services.astrology.kundli_house_readings import PLANET_NAMES
+
 RASHI_ARCHETYPES: dict[int, dict[str, tuple[str, str, str]]] = {
     1: {
         "name": ("Aries (Mesha)", "মেষ (Aries)", "मेष (Aries)"),
@@ -804,7 +806,7 @@ def build_12_bhava_deep_stories(
         ov = hp.get("overview_bn" if lang == "bn" else "overview_hi" if lang == "hi" else "overview_en") or hp.get("overview", "")
         cw = hp.get("career_wealth_effect_bn" if lang == "bn" else "career_wealth_effect_hi" if lang == "hi" else "career_wealth_effect_en") or ""
         rf = hp.get("relationship_family_effect_bn" if lang == "bn" else "relationship_family_effect_hi" if lang == "hi" else "relationship_family_effect_en") or ""
-        occ = ", ".join(occ_by_h.get(h_num, [])) or _pick(lang, "Aspect & Lord Ruled (Unoccupied)", "দৃষ্টি ও ভাবপতি প্রভাবিত (শূন্য ভাব)", "दृष्टि व भावेश संचालित")
+        occ = ", ".join(_pick(lang, *PLANET_NAMES[p]) for p in occ_by_h.get(h_num, []) if p in PLANET_NAMES) or _pick(lang, "Aspect & Lord Ruled (Unoccupied)", "দৃষ্টি ও ভাবপতি প্রভাবিত (শূন্য ভাব)", "दृष्टि व भावेश संचालित")
         sav_note = (
             _pick(lang, f"Exceptional SAV Strength ({sav_pts} bindus >= 30)", f"অত্যন্ত শক্তিশালী অষ্টকবর্গ ({sav_pts} বিন্দু)", f"अत्यंत प्रबल अष्टकवर्ग ({sav_pts} बिंदु)")
             if sav_pts >= 30

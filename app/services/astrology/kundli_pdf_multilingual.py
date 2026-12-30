@@ -26,6 +26,7 @@ from app.services.astrology.kundli_royal_theme import (
     compute_royal_cover_metadata,
     render_royal_cover_mupdf,
 )
+from app.services.astrology.kundli_service import GEMSTONES_MASTER
 from app.services.astrology.north_chart_layout import fit_indic_labels, sign_position
 
 ASSET_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../assets/kundli_template")
@@ -2235,23 +2236,29 @@ def build_multilingual_kundli_pdf(
             hp.get("relationship_family_effect_bn" if is_bn else "relationship_family_effect_hi")
             or ("পারিবারিক সম্প্রীতি, গুরুজনদের আশীর্বাদ ও সুসম্পর্ক বজায় থাকে।" if is_bn else "पारिवारिक सद्भाव, बड़ों का आशीर्वाद एवं संबंधों में मधुरता बनी रहती है।")
         )
-        occ_str = _tr_house_list(d1_house_map.get(h_i, []), lang)
         if h_i in (1, 4, 7, 10):
             cat_str = "কেন্দ্র ভাব" if is_bn else "केंद्र भाव"
         elif h_i in (5, 9):
             cat_str = "ত্রিকোণ ভাব" if is_bn else "त्रिकोण भाव"
         elif h_i in (3, 11):
             cat_str = "উপচয় ভাব" if is_bn else "उपचय भाव"
+        elif h_i in (6, 8, 12):
+            cat_str = "ত্রিক ভাব" if is_bn else "त्रिक भाव"
         else:
-            cat_str = "ত্রিক / মিশ্র ভাব" if is_bn else "त्रिक / मिश्रित भाव"
+            cat_str = "পণফর ভাব" if is_bn else "पणफर भाव"
 
+        lord_en = str(hp.get("sign_lord") or "")
+        gem = GEMSTONES_MASTER.get(lord_en, {})
+        lord_n = _tr_planet(lord_en, lang)
+        mantra = _esc(gem.get("beej_mantra_bn" if is_bn else "beej_mantra_hi", ""))
+        day = _esc(gem.get("wearing_day_bn" if is_bn else "wearing_day_hi", ""))
         rem_items = (
-            f"• প্রতিদিন প্রাতঃকালে {s_n} রাশির অধিপতি গ্রহের বীজমন্ত্র ১০৮ বার জপ করুন।<br/>"
-            f"• শুভ বারে সংশ্লিষ্ট গ্রহের দ্রব্য দান এবং সূর্য অর্ঘ্য প্রদান করুন।"
+            f"• এই ভাবের অধিপতি {lord_n}। এর বীজমন্ত্র ১০৮ বার জপ করুন: {mantra}<br/>"
+            f"• জপ শুরু করুন {day}, আর সেদিন সাধ্যমতো দান করুন।"
             if is_bn
             else
-            f"• प्रतिदिन प्रातःकाल {s_n} राशि के स्वामी ग्रह के बीज मंत्र का १०८ बार जप करें।<br/>"
-            f"• शुभ वार को संबंधित ग्रह के दान तथा सूर्य अर्घ्य का पालन करें।"
+            f"• इस भाव के स्वामी {lord_n} हैं। उनका बीज मंत्र १०८ बार जपें: {mantra}<br/>"
+            f"• जप {day} शुरू करें और उस दिन यथाशक्ति दान करें।"
         )
         sav_sub = _esc(bs.get("subtitle", f"SAV {sav_b}"))
         bhava_blocks.append(f"""
@@ -2263,10 +2270,6 @@ def build_multilingual_kundli_pdf(
         <div class="box">
           <div class="box-title">{'পরাশরীয় বিচার, কর্ম ও সম্পর্ক:' if is_bn else 'पाराशरी निर्णय, कर्म व संबंध:'}</div>
           {_esc(overview_txt)} {_esc(career_txt)} {_esc(rel_txt)}
-        </div>
-        <div class="box">
-          <div class="box-title">{'গভীর ভাবকথা ও অষ্টকবর্গ বিশ্লেষণ:' if is_bn else 'भाव की गहन कथा एवं अष्टकवर्ग विश्लेषण:'}</div>
-          {_esc(bs.get('body', ''))}
         </div>
         <div class="box">
           <div class="box-title">{'শাস্ত্রীয় প্রতিকার:' if is_bn else 'वैदिक उपाय:'}</div>
@@ -2489,7 +2492,7 @@ def build_multilingual_kundli_pdf(
         for ay in act_yogas:
             dsc = ay.get("description_bn" if is_bn else "description_hi") or ay.get("description_en", ay.get("description", ""))
             eff = ay.get("effects_bn" if is_bn else "effects_hi") or ay.get("effects_en", ay.get("effects", ""))
-            ay_rows.append(f"<tr><td><b>{_esc(ay.get('name', ''))}</b></td><td class='left'>{_esc(dsc)}</td><td class='left'>{_esc(eff)}</td></tr>")
+            ay_rows.append(f"<tr><td><b>{_esc(ay.get('name_bn' if is_bn else 'name_hi') or ay.get('name', ''))}</b></td><td class='left'>{_esc(dsc)}</td><td class='left'>{_esc(eff)}</td></tr>")
         for ey in ext_yogas:
             nm = ey.get("name_bn" if is_bn else "name_hi") or ey.get("name", "")
             dsc = ey.get("description_bn" if is_bn else "description_hi") or ey.get("description", "")

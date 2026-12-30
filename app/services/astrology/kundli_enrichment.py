@@ -32,6 +32,7 @@ from app.services.astrology.gochar import (
 )
 from app.services.astrology.graha_drishti import aspect_tables
 from app.services.astrology.jaimini import compute_jaimini_chara_karakas, jaimini_report
+from app.services.astrology.kundli_house_readings import ChartFacts, pick_lang, topic_points
 from app.services.astrology.nakshatra_rules import (
     NAKSHATRAS_MASTER,
     RASHI_TATVA,
@@ -623,6 +624,10 @@ def build_numerology_name_sync(
     )
 
 
+# Home tips that depend on the chart. The other Vastu tips are general and stay in their own section.
+_CHART_VASTU_CODES = ("vastu_saturn_moon_damp", "vastu_rahu_kitchen_declutter")
+
+
 def build_topic_life_reports(
     *,
     d1_chart_planets: list[KundliChartPlanet],
@@ -637,6 +642,7 @@ def build_topic_life_reports(
     remedies: Any | None,
     siddh_data: dict[str, Any],
     jaimini_data: dict[str, Any] | None,
+    planetary_dignities: list[Any] | None = None,
     lang: str,
 ) -> list[KundliTopicReportItem]:
     """Generate 6 Melooha-style Life Topic Reports grounded in live chart telemetry."""
@@ -683,6 +689,23 @@ def build_topic_life_reports(
     ak_planet = ((jaimini_data or {}).get("chara_karakas") or {}).get("AK", {}).get("planet", "Sun")
     dk_planet = ((jaimini_data or {}).get("chara_karakas") or {}).get("DK", {}).get("planet", "Venus")
 
+    facts = ChartFacts(
+        asc_sign_idx=d1_asc_sign - 1,
+        planet_houses={name: p.house_num for name, p in by_name.items()},
+        sign_lords=[SIGN_LORDS_BY_NUM[n] for n in range(1, 13)],
+        dignities=planetary_dignities or [],
+        points=list(sav) if ashtakavarga else None,
+    )
+    _tri = pick_lang(lang)
+
+    def _points(topic: str, *, first: list[str] = [], first_care: list[str] = []) -> dict[str, list[str]]:  # noqa: B006
+        """Up to 3 strong points and 2 cautions of this chart; `first` ones lead."""
+        good, care = topic_points(facts, topic)
+        return {
+            "highlights": (first[:2] + [_tri(g) for g in good])[:3],
+            "watchouts": (first_care[:1] + [_tri(c) for c in care])[:2],
+        }
+
     # 1. Love, Marriage & Partnership (H5, H7, Venus/Jupiter, D9, DK, Manglik)
     h7_lord = _lord(7)
     ve_h = by_name.get("Venus").house_num if "Venus" in by_name else 7
@@ -700,16 +723,19 @@ def build_topic_life_reports(
             f"আপনার সপ্তম ভাবে {_sav(7)} অষ্টকবর্গ বিন্দু রয়েছে এবং সপ্তমপতি {_p_loc(h7_lord)}; শুক্র {ve_h}-ম ভাবে (নবাংশে {ve_d9_h}-ম) এবং দারকারক {_p_loc(dk_planet)} দাম্পত্য রসায়ন পরিচালনা করছে।",
             f"आपके सप्तम भाव में {_sav(7)} अष्टकवर्ग बिंदु व सप्तमेश {_p_loc(h7_lord)} हैं; शुक्र {ve_h}वें भाव (D9 में {ve_d9_h}वें) और दारकारक {_p_loc(dk_planet)} वैवाहिक तालमेल बनाते हैं।",
         ),
-        highlights=[s["title"] for s in sutras_list if any(k in s["code"] for k in ("7th", "venus", "mars", "spouse", "marriage"))][:3]
-        or [_pick(lang, f"Darakaraka {_p_loc(dk_planet)} deepens emotional loyalty over shared goals.", f"দারকারক {_p_loc(dk_planet)} পারস্পরিক শ্রদ্ধা ও লক্ষ্য স্থির করে।", f"दारकारक {_p_loc(dk_planet)} साझा लक्ष्यों में निष्ठा बढ़ाता है।")],
-        watchouts=[
-            _pick(
-                lang,
-                "Manglik energy requires calm dialogue before reacting in close partnerships." if "Manglik Dosha" in present_doshas else "Keep unrealistic perfectionism out of daily partnership discussions.",
-                "মাঙ্গলিক প্রভাব থাকলে সম্পর্কে তাড়াহুড়ো ও রাগ নিয়ন্ত্রণ করুন।" if "Manglik Dosha" in present_doshas else "সঙ্গীর ছোটখাটো ত্রুটি নিয়ে অতিরিক্ত সমালোচনা এড়িয়ে চলুন।",
-                "मांगलिक प्रभाव होने पर जीवनसाथी से संवाद में धैर्य व कोमलता रखें।" if "Manglik Dosha" in present_doshas else "जीवनसाथी में अनावश्यक कमियाँ ढूँढने से बचें।",
-            )
-        ],
+        **_points("love_marriage",
+            first=[x["title"] for x in sutras_list if any(k in x["code"] for k in ("7th", "venus", "mars", "spouse", "marriage"))],
+            first_care=[
+                _pick(
+                    lang,
+                    "Manglik energy requires calm dialogue before reacting in close partnerships.",
+                    "মাঙ্গলিক প্রভাব আছে, তাই সম্পর্কে তাড়াহুড়ো ও রাগ নিয়ন্ত্রণ করুন।",
+                    "मांगलिक प्रभाव है, इसलिए जीवनसाथी से संवाद में धैर्य व कोमलता रखें।",
+                )
+            ]
+            if "Manglik Dosha" in present_doshas
+            else [],
+        ),
         timing_window=dasha_window,
         remedy_note=remedies.rudraksha_recommendation if remedies else "",
         sources=["D1/D9 Charts", "Ashtakavarga", "Jaimini DK", "Siddh Sutras"],
@@ -732,12 +758,11 @@ def build_topic_life_reports(
             f"কর্মভাবে {_sav(10)} বিন্দু ও দশমপতি {_p_loc(h10_lord)} অবস্থিত; অমাত্যকারক {_p_loc(amk_planet)} ও D10-এ {sat_d10_h}-ম শনি দীর্ঘস্থায়ী কর্মোন্নতির পথ গড়ছে।",
             f"दशम भाव में {_sav(10)} अष्टकवर्ग बिंदु व दशमेश {_p_loc(h10_lord)} हैं; अमात्यकारक {_p_loc(amk_planet)} व D10 में शनि ({sat_d10_h}वाँ भाव) स्थायी करियर उन्नति दर्शाते हैं।",
         ),
-        highlights=[
-            _pick(lang, f"Atmakaraka {_p_loc(ak_planet)} aligns purposeful leadership with long-term integrity.", f"আত্মকারক {_p_loc(ak_planet)} আপনাকে দায়িত্বশীল নেতৃত্বের আসনে বসায়।", f"आत्मकारक {_p_loc(ak_planet)} आपको नैतिक नेतृत्व व प्रतिष्ठा प्रदान करता है।")
-        ],
-        watchouts=[
-            _pick(lang, "Avoid resigning hastily without formal written offers during Ketu/Saturn transitions.", "চাকরি পরিবর্তনের আগে লিখিত অফার লেটার নিশ্চিত না করে হঠাৎ পদত্যাগ করবেন না।", "जॉब बदलने में बिना लिखित ऑफर लेटर के जल्दबाजी न करें।")
-        ],
+        **_points("career_authority",
+            first=[
+                _pick(lang, f"Atmakaraka {_p_loc(ak_planet)} aligns purposeful leadership with long-term integrity.", f"আত্মকারক {_p_loc(ak_planet)} আপনাকে দায়িত্বশীল নেতৃত্বের আসনে বসায়।", f"आत्मकारक {_p_loc(ak_planet)} आपको नैतिक नेतृत्व व प्रतिष्ठा प्रदान करता है।")
+            ],
+        ),
         timing_window=dasha_window,
         remedy_note=remedies.career_stone.stone_name if remedies else "",
         sources=["D1/D10 Charts", "Ashtakavarga SAV", "Jaimini AmK"],
@@ -759,11 +784,9 @@ def build_topic_life_reports(
             f"সঞ্চয় ভাব (২য় ভাব: {_sav(2)} বিন্দু, পতি {_p_loc(h2_lord)}) ও আয় ভাব (১১শ ভাব: {_sav(11)} বিন্দু, পতি {_p_loc(h11_lord)}) আপনার আর্থসামাজিক প্রবাহ নির্ধারণ করছে।",
             f"धन भाव (द्वितीय: {_sav(2)} बिंदु, स्वामी {_p_loc(h2_lord)}) एवं लाभ भाव (एकादश: {_sav(11)} बिंदु, स्वामी {_p_loc(h11_lord)}) आपके आर्थिक प्रवाह को दर्शाते हैं।",
         ),
-        highlights=[s["title"] for s in sutras_list if any(k in s["code"] for k in ("loan", "wealth", "saturn", "gemini", "pisces"))][:3]
-        or [_pick(lang, "Channel surpluses systematically into disciplined compound assets.", "আয় নিয়মিতভাবে দীর্ঘমেয়াদি সঞ্চয় ও সম্পদে বিনিয়োগ করুন।", "आय का निश्चित हिस्सा नियमित रूप से सुरक्षित निवेश में लगाएँ।")],
-        watchouts=[
-            _pick(lang, "Keep family loans documented cleanly so hard-earned liquidity never freezes.", "কাউকে ধার দিলে লিখিত নথি রাখুন এবং অপ্রয়োজনীয় EMI এড়িয়ে চলুন।", "उधार लेन-देन लिखित रखें और अनावश्यक कर्ज/EMI से बचें।")
-        ],
+        **_points("wealth_debt",
+            first=[x["title"] for x in sutras_list if any(k in x["code"] for k in ("loan", "wealth", "saturn", "gemini", "pisces"))],
+        ),
         timing_window=dasha_window,
         remedy_note=remedies.lucky_stone.stone_name if remedies else "",
         sources=["Ashtakavarga", "Siddh Sutras", "Dhana Yogas"],
@@ -807,8 +830,9 @@ def build_topic_life_reports(
             f"সুখভাবে {_sav(4)} বিন্দু ও চতুর্থপতি {_p_loc(h4_lord)} রয়েছে। বাড়ির ঈশান কোণ ও বাস্তু শুদ্ধ রাখলে গৃহশান্তি ও সম্পত্তি বৃদ্ধি পায়।",
             f"चतुर्थ भाव में {_sav(4)} अष्टकवर्ग बिंदु व चतुर्थेश {_p_loc(h4_lord)} हैं। ईशान कोण व वास्तु शुद्ध रखने से गृह-शांति व संपत्ति बढ़ती है।",
         ),
-        highlights=[v["title"] for v in vastu_list[:3]],
-        watchouts=[v["description"] for v in vastu_list[:2]],
+        **_points("property_vastu",
+            first_care=[v["description"] for v in vastu_list if v["code"] in _CHART_VASTU_CODES],
+        ),
         timing_window=dasha_window,
         remedy_note=remedies.favorable_direction if remedies else "",
         sources=["4th Bhava", "Astro-Vastu Sutras", "Ashtakavarga"],
@@ -829,11 +853,9 @@ def build_topic_life_reports(
             f"নবম ভাগ্য ({_sav(9)} বিন্দু), পঞ্চম বিদ্যা-সন্তান ({_sav(5)} বিন্দু, D7-এ {ju_d7_h}-ম বৃহস্পতি) ও দ্বাদশ বিদেশ ভাব ({_sav(12)} বিন্দু) আপনার উচ্চশিক্ষা ও প্রবাসযোগ দেখাচ্ছে।",
             f"नवम भाग्य ({_sav(9)} बिंदु), पंचम संतान/बुद्धि ({_sav(5)} बिंदु, D7 में गुरु {ju_d7_h}वें भाव) व द्वादश विदेश ({_sav(12)} बिंदु) उच्च शिक्षा व प्रवास योग दिखाते हैं।",
         ),
-        highlights=[s["title"] for s in sutras_list if any(k in s["code"] for k in ("foreign", "progeny", "jupiter", "12th", "9"))][:3]
-        or [_pick(lang, "Consistent learning and guru/mentor respect steadily expand fortune.", "ধারাবাহিক জ্ঞানচর্চা ও গুরুজনের আশীর্বাদ ভাগ্যকে প্রসারিত করে।", "निरंतर अध्ययन व गुरु-आशीर्वाद से भाग्योदय होता है।")],
-        watchouts=[
-            _pick(lang, "Cross-verify travel visas/university contracts thoroughly under Rahu/Mercury transits.", "বিদেশ যাত্রা বা শিক্ষাসংক্রান্ত কাগজপত্র সর্বদা ভালোভাবে যাচাই করে নিন।", "विदेश यात्रा या उच्च शिक्षा के दस्तावेज सदैव भली-भांति जाँचें।")
-        ],
+        **_points("education_progeny_foreign",
+            first=[x["title"] for x in sutras_list if any(k in x["code"] for k in ("foreign", "progeny", "jupiter", "12th", "9th"))],
+        ),
         timing_window=dasha_window,
         remedy_note=remedies.ishta_devata if remedies else "",
         sources=["D7 Saptamsha", "9th/12th Bhava", "Ashtakavarga"],
@@ -1065,6 +1087,7 @@ def enrich_kundli_response_data(
     remedies: Any | None,
     current_dasha: Any | None,
     siddh_data: dict[str, Any],
+    planetary_dignities: list[Any] | None = None,
     jd_ut: float | None = None,
     lat: float = 22.5726,
     lon: float = 88.3639,
@@ -1196,6 +1219,7 @@ def enrich_kundli_response_data(
         remedies=remedies,
         siddh_data=siddh_data,
         jaimini_data=jaimini_summary,
+        planetary_dignities=planetary_dignities,
         lang=lang,
     )
 

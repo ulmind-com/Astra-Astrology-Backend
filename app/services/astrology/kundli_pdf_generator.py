@@ -69,7 +69,7 @@ from reportlab.graphics.shapes import Drawing, Rect, Line, Polygon, String, Grou
 
 from app.models.user import User
 from app.schemas.astrology import KundliCalculateRequest, KPCalculateRequest
-from app.services.astrology.kundli_service import calculate_kundli
+from app.services.astrology.kundli_service import GEMSTONES_MASTER, calculate_kundli
 from app.services.astrology.kp_calculator import calculate_kp
 from app.services.astrology.dasha_calculator import calculate_advanced_dasha
 from app.services.astrology.annual_horoscope_engine import generate_annual_lal_kitab_report
@@ -1069,6 +1069,7 @@ def generate_comprehensive_kundli_pdf(
         accent_border: Any = NAVY_PRIMARY,
         bg_color: Any = GOLD_LIGHT,
         space_after: float = 7.0,
+        keep: bool = True,
     ) -> list[Any]:
         """Render a maroon-gold cream-parchment card matching the BN/HI .box design."""
         inner: list[Any] = []
@@ -1088,7 +1089,9 @@ def generate_comprehensive_kundli_pdf(
             ("TOPPADDING", (0, 0), (-1, -1), 6.5),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 6.5),
         ]))
-        return [KeepTogether(card), Spacer(1, space_after)]
+        # A KeepTogether inside another one always starts a new page, so callers
+        # that group cards themselves pass keep=False.
+        return [KeepTogether(card) if keep else card, Spacer(1, space_after)]
 
     # 1. Execute Core Astrological Calculations (or reuse saved JSON snapshot)
     lang = (getattr(payload, "language", "en") or "en").lower()
@@ -3209,7 +3212,7 @@ def generate_comprehensive_kundli_pdf(
         raw_pred = hp_over or bs_body or "Favorable Parashari planetary configurations indicate steady developments."
         lord_disp = str(hp_item.get("sign_lord") or hp_item.get("lord") or SIGN_LORDS[(sign_idx - 1) % 12])
         sav_pts = ashtakavarga["sarvashtakavarga"][sign_idx - 1] if len(ashtakavarga.get("sarvashtakavarga", [])) == 12 else 28
-        bhava_cat = "Kendra" if h in [1, 4, 7, 10] else ("Trikona" if h in [5, 9] else ("Upachaya" if h in [3, 6, 10, 11] else "Dusthana"))
+        bhava_cat = "Kendra" if h in [1, 4, 7, 10] else ("Trikona" if h in [5, 9] else ("Upachaya" if h in [3, 11] else ("Dusthana" if h in [6, 8, 12] else "Panaphara")))
 
         h_meta = [
             [Paragraph("<b>Sign Placed:</b>", table_cell_left), Paragraph(f"{s_name} ({sav_pts} SAV Bindus)", table_cell_left),
@@ -3226,6 +3229,7 @@ def generate_comprehensive_kundli_pdf(
             ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
         ]))
 
+        lord_gem = GEMSTONES_MASTER.get(lord_disp, {})
         car_txt = hp_item.get("career_wealth_effect_en") or (
             f"Career, reputation, and material stability through House {h} gain lasting momentum when supported by disciplined timing."
         )
@@ -3248,23 +3252,18 @@ def generate_comprehensive_kundli_pdf(
             ),
             accent_border=NAVY_PRIMARY,
             space_after=5,
+            keep=False,
         ))
-        if bs_body and bs_body != raw_pred:
-            bhava_unit.extend(_royal_box_card(
-                title="Deep Ashtakavarga & Tenant Story Analysis:",
-                body_html=_xml_escape(bs_body),
-                accent_border=GOLD_PRIMARY,
-                space_after=5,
-            ))
         bhava_unit.extend(_royal_box_card(
             title=f"Life Manifestation, Guidance & Consecrated Vedic Remedy (House {h}):",
             body_html=(
                 f"<b>Career &amp; Wealth:</b> {_xml_escape(str(car_txt))}<br/>"
                 f"<b>Relationships &amp; Harmony:</b> {_xml_escape(str(rel_txt))}<br/>"
-                f"<b>Vedic Remedy:</b> Chant {lord_disp}'s Beej Mantra 108 times during morning sandhya, offer water libation (Arghya), and maintain ethical clarity in matters of {t_domain.lower()}."
+                f"<b>Vedic Remedy:</b> Chant the mantra of {lord_disp}, ruler of this house, 108 times: {_xml_escape(lord_gem.get('beej_mantra_en', ''))}. Begin on a {lord_gem.get('wearing_day', 'suitable morning')} and give what you can in charity that day."
             ),
             accent_border=NAVY_PRIMARY,
             space_after=8,
+            keep=False,
         ))
         story.append(KeepTogether(bhava_unit))
 

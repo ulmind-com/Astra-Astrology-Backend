@@ -1378,6 +1378,8 @@ class KundliYogaItem(BaseModel):
 
 class KundliActiveYogaDetail(BaseModel):
     name: str
+    name_bn: str = ""
+    name_hi: str = ""
     description: str
     description_en: str = ""
     description_bn: str = ""

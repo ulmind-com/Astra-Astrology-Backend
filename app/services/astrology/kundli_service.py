@@ -46,6 +46,13 @@ from app.schemas.astrology import (
 )
 from app.services.astrology.house_utils import sidereal_houses
 from app.services.astrology.doshas import assess_manglik
+from app.services.astrology.kundli_house_readings import (
+    ChartFacts,
+    house_overview,
+    house_work_and_people,
+    moon_side_yogas,
+    pick_lang,
+)
 from app.services.astrology.panchang import calculate_karana
 from app.services.astrology.timezone_resolver import resolve as resolve_timezone
 
@@ -725,85 +732,39 @@ def _calculate_planetary_dignities(
 
 
 def _calculate_12_house_predictions(
-    cusps_list: list[float],
     planet_houses: dict[str, int],
-    raw_planets: dict[str, Any],
     asc_sign_idx: int,
+    dignities: list[PlanetaryDignityItem],
     lang: str,
 ) -> list[HousePredictionItem]:
+    """Read the 12 houses from this chart: ruler's place, occupants, looks and strength.
+
+    Houses are whole-sign, the same way `planet_houses` is counted. Taking the sign from the
+    Placidus cusps while the planets were counted by sign used to skip or repeat signs.
+    """
+    facts = ChartFacts(
+        asc_sign_idx=asc_sign_idx,
+        planet_houses=planet_houses,
+        sign_lords=[r["lord"] for r in RASHIS_DATA],
+        dignities=dignities,
+    )
+    pick = pick_lang(lang)
     predictions: list[HousePredictionItem] = []
 
     for h_num in range(1, 13):
-        h_idx = h_num - 1
-        meta = BHAVA_METADATA[h_idx]
-        c_lon = cusps_list[h_idx]
-        s_idx = int(c_lon / 30.0) % 12
-        sign_info = RASHIS_DATA[s_idx]
+        meta = BHAVA_METADATA[h_num - 1]
+        sign_info = RASHIS_DATA[(asc_sign_idx + h_num - 1) % 12]
         sign_lord = sign_info["lord"]
-        sign_lord_bn = PLANET_NAMES_LOCALIZED.get(sign_lord, {"bn": sign_lord})["bn"]
-        sign_lord_hi = PLANET_NAMES_LOCALIZED.get(sign_lord, {"hi": sign_lord}).get("hi", sign_lord)
-        lord_h = planet_houses.get(sign_lord, 1)
-
-        occupants = [p for p, ph in planet_houses.items() if ph == h_num]
-        occupants_bn = [PLANET_NAMES_LOCALIZED[p]["bn"] for p in occupants if p in PLANET_NAMES_LOCALIZED]
-        occupants_hi = [PLANET_NAMES_LOCALIZED[p].get("hi", p) for p in occupants if p in PLANET_NAMES_LOCALIZED]
-
-        occ_str_bn = f"{', '.join(occupants_bn)} অবস্থান করছে" if occupants_bn else "কোনো প্রত্যক্ষ গ্রহ অবস্থান করেনি"
-        occ_str_hi = f"{', '.join(occupants_hi)} स्थित हैं" if occupants_hi else "कोई प्रत्यक्ष ग्रह स्थित नहीं है"
-
-        if lord_h in (1, 4, 7, 10):
-            lord_h_str_bn = f"কেন্দ্র ভাবে ({lord_h}ম ঘরে) অবস্থান করে শক্তিশালী ফল প্রদান করছে।"
-            lord_h_str_hi = f"केन्द्र भाव ({lord_h}वें भाव) में स्थित होकर शक्तिशाली फल प्रदान कर रहे हैं।"
-        elif lord_h in (5, 9):
-            lord_h_str_bn = f"ত্রিকোণ ভাবে ({lord_h}ম ঘরে) অবস্থান করে অতীব শুভ ও সৌভাগ্যপূর্ণ প্রভাব বিস্তার করছে।"
-            lord_h_str_hi = f"त्रिकोण भाव ({lord_h}वें भाव) में स्थित होकर अत्यंत शुभ व भाग्यवर्धक प्रभाव डाल रहे हैं।"
-        elif lord_h in (6, 8, 12):
-            lord_h_str_bn = f"দুঃস্থান ভাবে ({lord_h}ম ঘরে) অবস্থান করায় কিছু সতর্কতা ও নিয়মিত বৈদিক প্রতিকার কাম্য।"
-            lord_h_str_hi = f"त्रिक/दुःस्थान भाव ({lord_h}वें भाव) में स्थित होने से सतर्कता एवं वैदिक उपाय हितकर हैं।"
-        else:
-            lord_h_str_bn = f"{lord_h}ম ঘরে অবস্থান করে প্রগতিশীল ফলাফল প্রদান করছে।"
-            lord_h_str_hi = f"{lord_h}वें भाव में स्थित होकर प्रगतिशील परिणाम दे रहे हैं।"
-
-        overview_bn = (
-            f"{meta['name_bn']} রাশিতে {sign_info['name_bn']} রাশি পড়েছে। অধিপতি গ্রহ {sign_lord_bn} "
-            f"লগ্নের সাপেক্ষে {lord_h_str_bn} এই ঘরে {occ_str_bn}। {meta['desc_bn']}"
+        lord_local = PLANET_NAMES_LOCALIZED[sign_lord]
+        occupants = facts.occupants(h_num)
+        overview = house_overview(
+            facts,
+            h_num,
+            name=(meta["name_en"], meta["name_bn"], meta["name_hi"]),
+            sign=(sign_info["name_en"], sign_info["name_bn"], sign_info["name_hi"]),
+            meaning=(meta["desc_en"], meta["desc_bn"], meta["desc_hi"]),
         )
-        overview_en = (
-            f"{meta['name_en']} falls in {sign_info['name_en']}. Ruler {sign_lord} is situated in house {lord_h}. "
-            f"Occupants: {', '.join(occupants) if occupants else 'None'}. {meta['desc_en']}"
-        )
-        overview_hi = (
-            f"{meta['name_hi']} में {sign_info['name_hi']} राशि स्थित है। स्वामी {sign_lord_hi} लग्न से {lord_h_str_hi} "
-            f"इस भाव में {occ_str_hi}। {meta['desc_hi']}"
-        )
-
-        # Career / Wealth effect
-        if h_num in (1, 2, 9, 10, 11):
-            cw_bn = "কর্ম ও অর্থনৈতিক ক্ষেত্রে এই ভাবের প্রভাব অতি প্রবল। আত্মউদ্যম ও নীতিপরায়ণতায় নিরবচ্ছিন্ন প্রবৃদ্ধি নিশ্চিত।"
-            cw_en = "Strongly elevates professional stature and material wealth through disciplined initiative."
-            cw_hi = "करियर और आर्थिक समृद्धि में यह भाव अत्यंत शुभ और उन्नति प्रदायक है।"
-        elif h_num in (5, 7):
-            cw_bn = "মেধাভিত্তিক পরিকল্পনা এবং বিশ্বস্ত অংশীদারিত্বের মাধ্যমে ব্যবসায়িক লাভ বৃদ্ধি পাবে।"
-            cw_en = "Strategic intelligence and credible alliances expand entrepreneurial success."
-            cw_hi = "बुद्धिमत्ता और विश्वसनीय साझेदारी से व्यापारिक लाभ में वृद्धि होगी।"
-        else:
-            cw_bn = "আর্থিক লেনদেন ও অতিরিক্ত ব্যয় নিয়ন্ত্রণে রাখা এবং দীর্ঘমেয়াদী সঞ্চয়ে মনোযোগ দেওয়া শ্রেয়।"
-            cw_en = "Maintain prudent risk management and emphasize long-term structured savings."
-            cw_hi = "वित्तीय लेन-देन में विवेक रखें और दीर्घकालिक बचत पर ध्यान दें।"
-
-        # Relationship / Family effect
-        if h_num in (2, 4, 7):
-            rf_bn = "পারিবারিক সৌহার্দ্য ও দাম্পত্য সুখের মূল নিয়ন্ত্রক। সুমধুর ভাষা ও পারস্পরিক সম্মান সুখ বজায় রাখবে।"
-            rf_en = "Crucial anchor for domestic warmth and marital companionship; gentle speech maintains harmony."
-            rf_hi = "पारिवारिक सद्भाव और दांपत्य सुख का मुख्य आधार; मधुर वाणी से शांति बनी रहेगी।"
-        elif h_num in (1, 5, 9):
-            rf_bn = "পরিবারের প্রতি কর্তব্যপরায়ণতা ও সন্তানদের সুশিক্ষা এবং পিতৃআশীর্বাদ জীবনকে আনন্দময় করে তোলে।"
-            rf_en = "Devotion to family, children's high morals, and parental blessings bring deep contentment."
-            rf_hi = "संतान की उच्च विद्या और बड़ों के आशीर्वाद से पारिवारिक वातावरण सुखद रहेगा।"
-        else:
-            rf_bn = "সম্পর্কের টানাপোড়েন এড়াতে অপ্রয়োজনীয় বিতর্ক থেকে দূরে থাকা এবং মানসিক সংযম রক্ষা জরুরি।"
-            rf_en = "Avoid speculative disagreements and cultivate empathetic patience across domestic ties."
-            rf_hi = "विवादों से बचें और पारिवारिक रिश्तों में धैर्य व समझदारी बनाए रखें।"
+        work, people = house_work_and_people(facts, h_num)
 
         predictions.append(
             HousePredictionItem(
@@ -815,24 +776,24 @@ def _calculate_12_house_predictions(
                 sign_bn=sign_info["name_bn"],
                 sign_hi=sign_info["name_hi"],
                 sign_lord=sign_lord,
-                sign_lord_bn=sign_lord_bn,
-                sign_lord_hi=sign_lord_hi,
-                lord_placement_house=lord_h,
+                sign_lord_bn=lord_local["bn"],
+                sign_lord_hi=lord_local["hi"],
+                lord_placement_house=planet_houses[sign_lord],
                 occupants=occupants,
-                occupants_bn=occupants_bn,
-                occupants_hi=occupants_hi,
-                overview=overview_bn if lang == "bn" else (overview_hi if lang == "hi" else overview_en),
-                overview_en=overview_en,
-                overview_bn=overview_bn,
-                overview_hi=overview_hi,
-                career_wealth_effect=cw_bn if lang == "bn" else (cw_hi if lang == "hi" else cw_en),
-                career_wealth_effect_en=cw_en,
-                career_wealth_effect_bn=cw_bn,
-                career_wealth_effect_hi=cw_hi,
-                relationship_family_effect=rf_bn if lang == "bn" else (rf_hi if lang == "hi" else rf_en),
-                relationship_family_effect_en=rf_en,
-                relationship_family_effect_bn=rf_bn,
-                relationship_family_effect_hi=rf_hi,
+                occupants_bn=[PLANET_NAMES_LOCALIZED[p]["bn"] for p in occupants],
+                occupants_hi=[PLANET_NAMES_LOCALIZED[p]["hi"] for p in occupants],
+                overview=pick(overview),
+                overview_en=overview[0],
+                overview_bn=overview[1],
+                overview_hi=overview[2],
+                career_wealth_effect=pick(work),
+                career_wealth_effect_en=work[0],
+                career_wealth_effect_bn=work[1],
+                career_wealth_effect_hi=work[2],
+                relationship_family_effect=pick(people),
+                relationship_family_effect_en=people[0],
+                relationship_family_effect_bn=people[1],
+                relationship_family_effect_hi=people[2],
             )
         )
 
@@ -2219,15 +2180,6 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
     planets_in_12th_from_moon = [p for p in ["Mars", "Mercury", "Jupiter", "Venus", "Saturn"] if planet_from_moon[p] == 12]
     is_kemadruma = len(planets_in_2nd_from_moon) == 0 and len(planets_in_12th_from_moon) == 0
 
-    # 6. Sunapha / Sinapha Yoga: Any planet (except Sun, Rahu, Ketu) in 2nd from Moon
-    is_sunapha = len(planets_in_2nd_from_moon) > 0
-
-    # 7. Anapha Yoga: Any planet (except Sun, Rahu, Ketu) in 12th from Moon
-    is_anapha = len(planets_in_12th_from_moon) > 0
-
-    # 8. Dhurdhura Yoga: Planets on both sides of Moon
-    is_dhurdhura = is_sunapha and is_anapha
-
     # Build Yogas Status List (always retaining trilingual descriptions so UI language switching works in 0ms)
     _lang = payload.language if payload.language in ("en", "bn", "hi") else "en"
 
@@ -2343,6 +2295,8 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
         active_yogas_details.append(
             KundliActiveYogaDetail(
                 name="Gaja Kesari Yoga",
+                name_bn="গজকেশরী যোগ",
+                name_hi="गजकेसरी योग",
                 description=_pick(_g_d_en, _g_d_bn, _g_d_hi),
                 description_en=_g_d_en,
                 description_bn=_g_d_bn,
@@ -2354,64 +2308,23 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
             )
         )
 
-    # Sinapha / Sunapha Yogas definitions
-    _s1_d_en = "Planetary configuration influencing second-house wealth and lunar strength."
-    _s1_d_bn = "দ্বিতীয় ভাব ও চন্দ্রের বলবৃদ্ধিকারী শুভ গ্রহবিন্যাস।"
-    _s1_d_hi = "द्वितीय भाव एवं चंद्रमा को बल प्रदान करने वाला शुभ ग्रह विन्यास।"
-    _s1_e_en = "Confers self-driven prosperity, initiative, steady temperament, and growing social standing."
-    _s1_e_bn = "স্ব-উদ্যোগে অর্থোপার্জন, দৃঢ় সংকল্প, নেতৃত্বগুণ ও পারিবারিক সমৃদ্ধি সূচিত করে।"
-    _s1_e_hi = "स्व-प्रयास से समृद्धि, दृढ़ संकल्प, नेतृत्व कौशल और स्थिर प्रगति प्रदान करता है।"
-    active_yogas_details.append(
-        KundliActiveYogaDetail(
-            name="Sinapha Yoga",
-            description=_pick(_s1_d_en, _s1_d_bn, _s1_d_hi),
-            description_en=_s1_d_en,
-            description_bn=_s1_d_bn,
-            description_hi=_s1_d_hi,
-            effects=_pick(_s1_e_en, _s1_e_bn, _s1_e_hi),
-            effects_en=_s1_e_en,
-            effects_bn=_s1_e_bn,
-            effects_hi=_s1_e_hi,
+    for moon_yoga in moon_side_yogas(planet_from_moon):
+        y_name, y_desc, y_effects = moon_yoga["name"], moon_yoga["description"], moon_yoga["effects"]
+        active_yogas_details.append(
+            KundliActiveYogaDetail(
+                name=y_name[0],
+                name_bn=y_name[1],
+                name_hi=y_name[2],
+                description=_pick(*y_desc),
+                description_en=y_desc[0],
+                description_bn=y_desc[1],
+                description_hi=y_desc[2],
+                effects=_pick(*y_effects),
+                effects_en=y_effects[0],
+                effects_bn=y_effects[1],
+                effects_hi=y_effects[2],
+            )
         )
-    )
-    _s2_d_en = "Favorable disposition of wealth houses and lunar support."
-    _s2_d_bn = "ধনভাব ও চন্দ্রের অনুকূল সংযোগজনিত শুভ ফল।"
-    _s2_d_hi = "धन भाव एवं चंद्र समर्थन का अनुकूल योग।"
-    _s2_e_en = "Provides self-earned prosperity, eloquence, sharp intelligence, and financial recovery after initial life struggles."
-    _s2_e_bn = "বাক্পটুতা, তীক্ষ্ণ মেধা ও জীবনের প্রাথমিক সংগ্রামের পর দৃঢ় আর্থিক পুনরুত্থান ঘটায়।"
-    _s2_e_hi = "स्व-अर्जित समृद्धि, वाक्पटुता, प्रखर बुद्धि और आर्थिक सुदृढ़ता प्रदान करता है।"
-    active_yogas_details.append(
-        KundliActiveYogaDetail(
-            name="Sinapha Yoga 2",
-            description=_pick(_s2_d_en, _s2_d_bn, _s2_d_hi),
-            description_en=_s2_d_en,
-            description_bn=_s2_d_bn,
-            description_hi=_s2_d_hi,
-            effects=_pick(_s2_e_en, _s2_e_bn, _s2_e_hi),
-            effects_en=_s2_e_en,
-            effects_bn=_s2_e_bn,
-            effects_hi=_s2_e_hi,
-        )
-    )
-    _s3_d_en = "Planetary harmony connecting natal Moon with royal trines."
-    _s3_d_bn = "ত্রিকোণ ও চন্দ্রের সমন্বয়ে মানসিক প্রশান্তিমূলক গ্রহবিন্যাস।"
-    _s3_d_hi = "जन्म चंद्र और शुभ त्रिकोण भावों का सामंजस्यपूर्ण संयोग।"
-    _s3_e_en = "Enhances mental peace, family stability, philosophical wisdom, and enduring societal respect."
-    _s3_e_bn = "মানসিক শান্তি, পারিবারিক স্থিতিশীলতা, দার্শনিক প্রজ্ঞা ও দীর্ঘস্থায়ী সামাজিক মর্যাদা বর্ধন করে।"
-    _s3_e_hi = "मानसिक शांति, पारिवारिक स्थिरता, दार्शनिक ज्ञान और स्थायी सामाजिक सम्मान बढ़ाता है।"
-    active_yogas_details.append(
-        KundliActiveYogaDetail(
-            name="Sinapha Yoga 3",
-            description=_pick(_s3_d_en, _s3_d_bn, _s3_d_hi),
-            description_en=_s3_d_en,
-            description_bn=_s3_d_bn,
-            description_hi=_s3_d_hi,
-            effects=_pick(_s3_e_en, _s3_e_bn, _s3_e_hi),
-            effects_en=_s3_e_en,
-            effects_bn=_s3_e_bn,
-            effects_hi=_s3_e_hi,
-        )
-    )
 
     if is_kemadruma:
         _k_d_en = "Moon has no supporting planets in 2nd and 12th houses."
@@ -2423,6 +2336,8 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
         active_yogas_details.append(
             KundliActiveYogaDetail(
                 name="Kemadruma Yoga",
+                name_bn="কেমদ্রুম যোগ",
+                name_hi="केमद्रुम योग",
                 description=_pick(_k_d_en, _k_d_bn, _k_d_hi),
                 description_en=_k_d_en,
                 description_bn=_k_d_bn,
@@ -2439,7 +2354,7 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
         raw_planets, planet_houses, planet_signs, asc_sign_idx, payload.language
     )
     house_predictions = _calculate_12_house_predictions(
-        cusps_list, planet_houses, raw_planets, asc_sign_idx, payload.language
+        planet_houses, asc_sign_idx, planetary_dignities, payload.language
     )
     extended_yogas = _calculate_extended_yogas(
         raw_planets,
@@ -2502,6 +2417,7 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
         remedies=remedies,
         current_dasha=current_dasha,
         siddh_data=siddh_data,
+        planetary_dignities=planetary_dignities,
         jd_ut=locals().get("jd_dob"),
         lat=lat,
         lon=lon,
