@@ -2313,7 +2313,7 @@ def generate_comprehensive_kundli_pdf(
     # PAGE 36: TRI-DOSHA ANALYSIS (MANGLIK, SADE SATI & KALSARPA)
     # =========================================================================
     story.append(Paragraph("TRI-DOSHA COMPREHENSIVE VEDIC ANALYSIS", page_header))
-    story.append(Paragraph("Evaluations for Kuja Dosha (Manglik), Shani Sade Sati transit and Kalsarpa Yoga.", page_subhead))
+    story.append(Paragraph("Evaluations for Kuja Dosha (Manglik), Shani Sade Sati transit, Kalsarpa Yoga, Pitra Dosha and the Badhak planet.", page_subhead))
 
     dosh_data = kd.get("doshas_analysis", [])
     dosh_dict: dict[str, Any] = {}
@@ -2326,12 +2326,18 @@ def generate_comprehensive_kundli_pdf(
                 dosh_dict["kalsarpa"] = item
             elif "sade" in nl or "shani" in nl:
                 dosh_dict["sade_sati"] = item
+            elif "pitra" in nl:
+                dosh_dict["pitra"] = item
+            elif item.get("key") == "badhak":
+                dosh_dict["badhak"] = item
     elif isinstance(dosh_data, dict):
         dosh_dict = dosh_data
 
     manglik_d = dosh_dict.get("manglik", {})
     sade_sati_d = dosh_dict.get("sade_sati", {})
     kalsarpa_d = dosh_dict.get("kalsarpa", {})
+    pitra_d = dosh_dict.get("pitra", {})
+    badhak_d = dosh_dict.get("badhak", {})
 
     # Sade Sati is a transit condition: take it from today's Saturn (gochar engine),
     # not from a fixed default sentence.
@@ -2360,7 +2366,7 @@ def generate_comprehensive_kundli_pdf(
         [Paragraph("<b>Manglik Kuja Dosha</b>", table_cell_bold),
          Paragraph("PRESENT" if manglik_d.get("is_present") else "ABSENT", table_cell_bold),
          Paragraph(str(manglik_d.get("severity", "Low")), table_cell),
-         Paragraph(str(manglik_d.get("cancellation_reason") or "Jupiter aspect provides natural mitigation."), table_cell_left)],
+         Paragraph(_xml_escape(str(manglik_d.get("cancellation_reason_en") or manglik_d.get("specific_type_en") or "-")), table_cell_left)],
         [Paragraph("<b>Shani Sade Sati</b>", table_cell_bold),
          Paragraph(ss_status_txt, table_cell_bold),
          Paragraph(ss_severity_txt, table_cell),
@@ -2370,6 +2376,20 @@ def generate_comprehensive_kundli_pdf(
          Paragraph(str(kalsarpa_d.get("severity", "None")), table_cell),
          Paragraph(str(kalsarpa_d.get("remedy") or "Planets exist outside Rahu-Ketu nodal axis."), table_cell_left)],
     ]
+    if pitra_d:
+        dosh_rows.append([
+            Paragraph("<b>Pitra Dosha</b>", table_cell_bold),
+            Paragraph("PRESENT" if pitra_d.get("is_present") else "ABSENT", table_cell_bold),
+            Paragraph(str(pitra_d.get("severity", "None")), table_cell),
+            Paragraph(_xml_escape(str(pitra_d.get("specific_type_en") or "-")), table_cell_left),
+        ])
+    if badhak_d:
+        dosh_rows.append([
+            Paragraph("<b>Badhak Planet</b>", table_cell_bold),
+            Paragraph(_xml_escape(str(badhak_d.get("status_label_en") or "-")), table_cell_bold),
+            Paragraph(str(badhak_d.get("severity", "-")), table_cell),
+            Paragraph(_xml_escape(str(badhak_d.get("specific_type_en") or "-")), table_cell_left),
+        ])
     t_dosh = Table(dosh_rows, colWidths=[110, 70, 70, 270])
     t_dosh.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
@@ -2409,6 +2429,25 @@ def generate_comprehensive_kundli_pdf(
         ("RIGHTPADDING", (0,0), (-1,-1), 0),
     ]))
     story.append(grid_p36)
+    if badhak_d.get("details"):
+        story.append(Spacer(1, 10))
+        badhak_rows = [(d.get("title_en", ""), d.get("text_en", "")) for d in badhak_d["details"]]
+        badhak_rows.append(("Remedy", badhak_d.get("remedy_en", "")))
+        t_badhak = Table(
+            [[Paragraph("Badhak Planet", table_header), Paragraph("What your chart says (every chart has one Badhak planet)", table_header)]]
+            + [[Paragraph(f"<b>{_xml_escape(a)}</b>", table_cell_bold), Paragraph(_xml_escape(b), table_cell_left)] for a, b in badhak_rows],
+            colWidths=[110, 410],
+            repeatRows=1,
+        )
+        t_badhak.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), NAVY_PRIMARY),
+            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_LIGHT),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, TABLE_ALT_ROW]),
+            ("TOPPADDING", (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ]))
+        story.append(t_badhak)
     story.append(PageBreak())  # End of Page 36
 
 # =========================================================================

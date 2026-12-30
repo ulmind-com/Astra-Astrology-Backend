@@ -267,7 +267,7 @@ def kundli_cache_key(payload: Any) -> str:
     name_hash = _sha16(_norm_str(getattr(payload, "name", "")))
     gender = _norm_str(getattr(payload, "gender", "male"))
     lang = getattr(payload, "language", "en") or "en"
-    return f"kun:v3:{chart_sig}:{today_local}:{name_hash}:{gender}:{lang}"
+    return f"kun:v4:{chart_sig}:{today_local}:{name_hash}:{gender}:{lang}"
 
 
 def gochar_natal_cache_key(payload: Any) -> str:
@@ -306,7 +306,7 @@ def dasha_cache_key(payload: Any) -> str:
     name_hash = _sha16(_norm_str(getattr(payload, "name", "")))
     gender = _norm_str(getattr(payload, "gender", "male"))
     lang = getattr(payload, "language", "en") or "en"
-    return f"dsh:v2:{chart_sig}:{today_local}:{name_hash}:{gender}:{lang}"
+    return f"dsh:v3:{chart_sig}:{today_local}:{name_hash}:{gender}:{lang}"
 
 
 # ==============================================================================

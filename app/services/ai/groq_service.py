@@ -684,6 +684,40 @@ def _narrative(english: str, bengali: str, hindi: str | None, language: str) -> 
     return english or bengali
 
 
+def _badhak_facts(doshas: Any, language: str) -> dict[str, Any] | None:
+    """The Badhak planet for the model: every chart has one, so say how much it matters here."""
+    item = next((d for d in doshas or [] if d.key == "badhak"), None)
+    if item is None:
+        return None
+    return {
+        "note": "Every chart has a Badhak planet. It is not a dosha to fear; its matters are active in its own dasha.",
+        "planet": _named(item.planet, language),
+        "position": _narrative(item.specific_type_en or "", item.specific_type_bn or "", item.specific_type_hi, language),
+        "strength": item.severity,
+        "status": _narrative(item.status_label_en, item.status_label_bn, item.status_label_hi, language),
+        "reading": {
+            d.key: _narrative(d.text_en, d.text_bn, d.text_hi, language)
+            for d in item.details
+            if d.key in ("place", "with", "time", "gem")
+        },
+        "remedy": _narrative(item.remedy_en, item.remedy_bn, item.remedy_hi, language),
+    }
+
+
+def _stone_advice(stone: Any, language: str) -> str:
+    """The stone's name, or the warning when it belongs to the Badhak planet."""
+    if not stone.avoid:
+        return stone.stone_name
+    return _narrative(stone.benefit, stone.benefit_bn, stone.benefit_hi, language)
+
+
+def _stone_line(stone: Any, language: str) -> str:
+    """The same for a ready-made answer, in the reader's own script."""
+    if stone.avoid:
+        return _stone_advice(stone, language)
+    return f"**{_narrative(stone.stone_name, stone.stone_name_bn, stone.stone_name_hi, language)}**"
+
+
 def _not_yet_over(end_date: str) -> bool:
     """Whether a dasha period runs past today.
 
@@ -993,11 +1027,13 @@ async def _execute_local_tool(
                 ),
                 "planets": planets_out,
                 "yogas": [y.name for y in resp.active_yogas_details] + [y.name for y in resp.extended_yogas if y.is_present],
-                "doshas": [d.dosha_name for d in resp.doshas_analysis if d.is_present],
+                "doshas": [d.dosha_name for d in resp.doshas_analysis if d.is_present and d.key != "badhak"],
+                "badhak_planet": _badhak_facts(resp.doshas_analysis, language),
                 "remedies": (
                     {
                         "life_stone": resp.remedies.life_stone.stone_name,
-                        "lucky_stone": resp.remedies.lucky_stone.stone_name,
+                        "lucky_stone": _stone_advice(resp.remedies.lucky_stone, language),
+                        "career_stone": _stone_advice(resp.remedies.career_stone, language),
                         "rudraksha": _narrative(
                             resp.remedies.rudraksha_recommendation,
                             resp.remedies.rudraksha_recommendation_bn,
@@ -1834,7 +1870,7 @@ async def _local_astrological_fallback(
                     reply_parts.append(
                         f"**Classical Gemstones & Remedies:**\n"
                         f"• Life Stone (Lagna Lord): **{kundli.remedies.life_stone.stone_name}**\n"
-                        f"• Lucky Stone (9th Lord): **{kundli.remedies.lucky_stone.stone_name}**\n"
+                        f"• Lucky Stone (9th Lord): {_stone_line(kundli.remedies.lucky_stone, norm_lang)}\n"
                         f"• Rudraksha: {rudra}\n"
                         f"• Ishta Devata: {ishta}"
                     )
@@ -1842,7 +1878,7 @@ async def _local_astrological_fallback(
                     reply_parts.append(
                         f"**शास्त्रीय रत्न व उपाय:**\n"
                         f"• जीवन रत्न (लग्नेश): **{kundli.remedies.life_stone.stone_name}**\n"
-                        f"• भाग्य रत्न (नवमेश): **{kundli.remedies.lucky_stone.stone_name}**\n"
+                        f"• भाग्य रत्न (नवमेश): {_stone_line(kundli.remedies.lucky_stone, norm_lang)}\n"
                         f"• रुद्राक्ष: {rudra}\n"
                         f"• इष्ट देवता: {ishta}"
                     )
@@ -1850,7 +1886,7 @@ async def _local_astrological_fallback(
                     reply_parts.append(
                         f"**শাস্ত্রীয় অনুকূল রত্ন ও প্রতিকার:**\n"
                         f"• জীবন রত্ন (লগ্নপতি): **{kundli.remedies.life_stone.stone_name}** ({kundli.remedies.life_stone.stone_name_bn})\n"
-                        f"• ভাগ্য রত্ন (নবমপতি): **{kundli.remedies.lucky_stone.stone_name}** ({kundli.remedies.lucky_stone.stone_name_bn})\n"
+                        f"• ভাগ্য রত্ন (নবমপতি): {_stone_line(kundli.remedies.lucky_stone, norm_lang)}\n"
                         f"• রুদ্রাক্ষ পরামর্শ: {rudra}\n"
                         f"• ইষ্টদেবতা: {ishta}"
                     )
@@ -2056,9 +2092,23 @@ def sanitize_kundli_context(ctx: dict[str, Any] | None) -> str:
 
     doshas = ctx.get("doshas_analysis")
     if isinstance(doshas, list):
-        act_d = [_s(d.get("name"), 36) for d in doshas if isinstance(d, dict) and (d.get("has_dosha") or d.get("is_active"))][:5]
+        act_d = [
+            _s(d.get("dosha_name") or d.get("name"), 36)
+            for d in doshas
+            if isinstance(d, dict)
+            and d.get("key") != "badhak"
+            and (d.get("is_present") or d.get("has_dosha") or d.get("is_active"))
+        ][:5]
         if act_d:
             lines.append("Active Doshas: " + ", ".join(act_d))
+        badhak = next((d for d in doshas if isinstance(d, dict) and d.get("key") == "badhak"), None)
+        if badhak:
+            planet = _s(badhak.get("planet"), 10)
+            lines.append(
+                f"Badhak planet (every chart has one): {planet}; {_s(badhak.get('specific_type_en'), 90)}; "
+                f"{_s(badhak.get('status_label_en'), 30)}; strength {_s(badhak.get('severity'), 10)}. "
+                f"NEVER advise the gemstone of {planet}."
+            )
 
     av = ctx.get("ashtakavarga") if isinstance(ctx.get("ashtakavarga"), dict) else {}
     if av.get("total_bindus") or isinstance(av.get("houses"), list):

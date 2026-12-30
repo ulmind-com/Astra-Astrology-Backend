@@ -1892,11 +1892,14 @@ def build_multilingual_kundli_pdf(
             dosh_dict["kalsarpa"] = item
         elif "pitra" in nl:
             dosh_dict["pitra"] = item
+        elif item.get("key") == "badhak":
+            dosh_dict["badhak"] = item
+    badhak_d = dosh_dict.get("badhak", {})
 
     def _d_row(key: str, bn_title: str, hi_title: str) -> str:
         d = dosh_dict.get(key, {})
         present = bool(d.get("is_present"))
-        status_txt = (
+        status_txt = d.get("status_label_bn" if is_bn else "status_label_hi") or (
             ("বিদ্যমান" if present else "দোষমুক্ত") if is_bn else ("उपस्थित" if present else "दोषमुक्त")
         )
         sev_txt = d.get("severity_bn" if is_bn else "severity_hi") or _tr_severity(str(d.get("severity", "None")), lang)
@@ -1906,22 +1909,23 @@ def build_multilingual_kundli_pdf(
             or d.get("remedy_bn" if is_bn else "remedy_hi")
             or ("গ্রহ অবস্থান ভারসাম্যপূর্ণ" if is_bn else "ग्रह स्थिति पूर्णतः संतुलित है")
         )
-        return f"<tr><td><b>{bn_title if is_bn else hi_title}</b></td><td><b>{status_txt}</b></td><td>{_esc(sev_txt)}</td><td class='left'>{_esc(detail)}</td></tr>"
+        return f"<tr><td><b>{bn_title if is_bn else hi_title}</b></td><td><b>{_esc(status_txt)}</b></td><td>{_esc(sev_txt)}</td><td class='left'>{_esc(detail)}</td></tr>"
 
     _flush_flow()
     pg36 = _new_page(36, f"""
     <h2 class="ph">{'ত্রি-দোষ ও প্রধান দোষ বিশ্লেষণ' if is_bn else 'त्रि-दोष एवं प्रमुख दोष विश्लेषण'}</h2>
-    <p class="psub">{'মাঙ্গলিক কুজ দোষ, কালসর্প যোগ এবং পিতৃ দোষের শাস্ত্রীয় বিচার।' if is_bn else 'मांगलिक दोष, कालसर्प योग तथा पितृ दोष का विस्तृत परीक्षण।'}</p>
+    <p class="psub">{'মাঙ্গলিক কুজ দোষ, কালসর্প যোগ, পিতৃ দোষ ও বাধক গ্রহের বিচার।' if is_bn else 'मांगलिक दोष, कालसर्प योग, पितृ दोष तथा बाधक ग्रह का परीक्षण।'}</p>
     <table>
       <tr><th>{'বৈদিক দোষ' if is_bn else 'वैदिक दोष'}</th><th>{'অবস্থা' if is_bn else 'स्थिति'}</th>
           <th>{'প্রাবল্য' if is_bn else 'तीव्रता'}</th><th>{'প্রশমন / বিস্তারিত বিবরণ' if is_bn else 'परिहार एवं विवरण'}</th></tr>
       {_d_row("manglik", "মাঙ্গলিক দোষ", "मांगलिक दोष")}
       {_d_row("kalsarpa", "কালসর্প যোগ", "कालसर्प दोष")}
       {_d_row("pitra", "পিতৃ দোষ", "पितृ दोष")}
+      {_d_row("badhak", "বাধক গ্রহ", "बाधक ग्रह") if badhak_d else ""}
     </table>
     """)
     _draw_north_indian_chart_on_page(
-        pg36, 42, 240, 248, 240, d1_asc_sign, d1_house_map,
+        pg36, 42, 300, 248, 240, d1_asc_sign, d1_house_map,
         "মাঙ্গলিক কুজ বিচার" if is_bn else "मांगलिक कुज विचार", lang, css, archive,
     )
     # Sade Sati is read from TODAY's planets counted from the natal Moon, so draw
@@ -1938,8 +1942,21 @@ def build_multilingual_kundli_pdf(
             sade_map.setdefault(int(gp.get("house_num", 1) or 1), []).append(lbl)
         sade_title = "আজকের শনি গোচর (জন্ম চন্দ্র থেকে)" if is_bn else "आज का शनि गोचर (जन्म चंद्र से)"
     _draw_north_indian_chart_on_page(
-        pg36, 305, 240, 248, 240, sade_asc, sade_map, sade_title, lang, css, archive,
+        pg36, 305, 300, 248, 240, sade_asc, sade_map, sade_title, lang, css, archive,
     )
+
+    # The whole Badhak planet reading, right after the dosha page.
+    if badhak_d.get("details"):
+        tail = "bn" if is_bn else "hi"
+        badhak_rows = [(d.get(f"title_{tail}", ""), d.get(f"text_{tail}", "")) for d in badhak_d["details"]]
+        badhak_rows.append(("প্রতিকার" if is_bn else "उपाय", badhak_d.get(f"remedy_{tail}", "")))
+        _queue_html(f"""
+    <h2 class="ph">{'বাধক গ্রহ বিশ্লেষণ' if is_bn else 'बाधक ग्रह विश्लेषण'}</h2>
+    <p class="psub">{'প্রত্যেকের ছকেই একটি বাধক গ্রহ থাকে। আপনার ছকে সেটি কী বলে, এখানে তা দেখুন।' if is_bn else 'हर कुंडली में एक बाधक ग्रह होता है। आपकी कुंडली में वह क्या कहता है, यहाँ देखें।'}</p>
+    <table>
+      {''.join(f"<tr><td class='left'><b>{_esc(a)}</b></td><td class='left'>{_esc(b)}</td></tr>" for a, b in badhak_rows)}
+    </table>
+    """)
 
     # =========================================================================
     # PAGE 37: JAIMINI KARAKAMSHA & SPECIAL LAGNAS

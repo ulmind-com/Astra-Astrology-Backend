@@ -34,6 +34,7 @@ from app.schemas.astrology import (
     YoginiDashaSystem,
     YoginiPeriodItem,
 )
+from app.services.astrology.badhak import badhak_lord, never_wear
 from app.services.astrology.dasha_extensions import build_dasha_canon_bundle
 from app.services.astrology.dasha_insights_i18n import dasha_insight
 from app.services.astrology.gochar import house_name
@@ -1274,6 +1275,9 @@ def _calculate_personalized_dasha_phala(
                 + (f", and rules the {owned}" if owned else "")
                 + f". Its role for your Lagna: {role}."
             )
+
+        if lord == badhak_lord(asc_sign_index):
+            gemstone_warn = never_wear(lord)[{"bn": 1, "hi": 2}.get(language, 0)]
 
         phala_list.append(
             PersonalizedDashaPhalaItem(

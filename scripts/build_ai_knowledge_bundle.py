@@ -161,7 +161,7 @@ from app.services.astrology.vedic_numerology import (  # noqa: E402
 )
 from app.services.tarot.cards_data import ALL_TAROT_CARDS  # noqa: E402
 
-BUNDLE_VERSION = 6
+BUNDLE_VERSION = 7
 BUNDLE_PATH = BACKEND_ROOT / "app" / "data" / "ai_knowledge_bundle.json.gz"
 VECTORS_PATH = BACKEND_ROOT / "app" / "data" / "ai_knowledge_vectors.npz"
 
@@ -948,12 +948,45 @@ def build_bundle() -> tuple[list[dict[str, Any]], dict[str, int]]:
                 overlap=80,
             )
 
+    # 11b. Badhak planet (Badhakesh): its rules only, not the notes on code and files
+    badhak_canon = REPO_ROOT / "Resource Documents" / "BADHAK-PLANET-CANON.md"
+    if badhak_canon.exists():
+        for heading, body in _split_markdown_by_heading(
+            badhak_canon.read_text(encoding="utf-8", errors="ignore"), heading_prefix="## "
+        ):
+            if not heading.startswith(("1.", "2.", "3.", "4.", "5.")):
+                continue
+            b.add_chunked(
+                base_title=f"Badhak Planet: {heading.split('. ', 1)[-1]}",
+                category="kundli",
+                text=_prepare_markdown_for_bundle(body),
+                tags=["kundli", "badhak", "badhakesh", "dosha", "dasha"],
+                source_file="BADHAK-PLANET-CANON.md",
+                chunk_size=750,
+                overlap=80,
+            )
+        b.add_chunked(
+            base_title="Badhak Planet: never wear its gemstone",
+            category="kundli",
+            text=(
+                "Never wear the gemstone of the Badhak planet (बाधक ग्रह का रत्न कभी नहीं पहनना चाहिए / "
+                "বাধক গ্রহের রত্ন কখনো পরা উচিত নয়). Use its mantra and charity instead. By Lagna: Aries and Taurus "
+                "no Blue Sapphire; Gemini and Virgo no Yellow Sapphire; Cancer and Aquarius no Diamond; Leo and "
+                "Capricorn no Red Coral; Libra no Ruby; Scorpio no Pearl; Sagittarius and Pisces no Emerald. "
+                "This holds even when that planet rules the 9th or 10th house."
+            ),
+            tags=["kundli", "badhak", "badhakesh", "gemstone", "ratna", "remedy"],
+            source_file="BADHAK-PLANET-CANON.md",
+            chunk_size=750,
+            overlap=80,
+        )
+
     # 12. Face Reading Master Canon (43 Moles M/F, 3 Zones, 12 Palaces, ABCDE)
     face_canon_path = REPO_ROOT / "Resource Documents" / "FACE-READING-CANON.md"
     if face_canon_path.exists():
         face_md = face_canon_path.read_text(encoding="utf-8", errors="ignore")
         for heading, body in _split_markdown_by_heading(face_md, heading_prefix="## "):
-            if heading.startswith(("0.", "7.", "8.", "9.", "10.", "11.", "12.")):
+            if heading.startswith(("0.", "7.", "8.", "9.", "10.", "11.", "12.", "14.")):
                 continue
             b.add_chunked(
                 base_title=f"Face Reading Canon: {heading or 'Rules'}",

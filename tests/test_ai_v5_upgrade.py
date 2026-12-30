@@ -38,7 +38,7 @@ def test_knowledge_bundle_v5_completeness():
     with gzip.open(BUNDLE_PATH, "rt", encoding="utf-8") as fh:
         payload = json.load(fh)
 
-    assert payload.get("version") == 6
+    assert payload.get("version") == 7
     docs = payload.get("docs", [])
     assert len(docs) >= 6400
 

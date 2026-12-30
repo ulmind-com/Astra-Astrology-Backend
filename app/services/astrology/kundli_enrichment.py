@@ -23,6 +23,7 @@ from app.schemas.astrology import (
     NakshatraPredictiveInsight,
 )
 from app.services.astrology import client_nakshatra_rules, client_rules
+from app.services.astrology.badhak import BADHAK_GEMS, badhak_lord
 from app.services.astrology.gochar import (
     SEVEN,
     SIGNS_BN,
@@ -580,7 +581,7 @@ def build_numerology_name_sync(
             p_loc = PLANET_EN_TO_BN[p_en] if lang == "bn" else PLANET_EN_TO_HI[p_en] if lang == "hi" else p_en
             if p_loc not in aligned_planets:
                 aligned_planets.append(p_loc)
-            if meta["gem"][l_idx] not in aligned_gems:
+            if p_en != badhak_lord(asc_sign_idx) and meta["gem"][l_idx] not in aligned_gems:
                 aligned_gems.append(meta["gem"][l_idx])
             if meta["color"][l_idx] not in aligned_colors:
                 aligned_colors.append(meta["color"][l_idx])
@@ -698,6 +699,18 @@ def build_topic_life_reports(
     )
     _tri = pick_lang(lang)
 
+    def _stone_note(stone: Any) -> str:
+        """A stone for a life topic, or its planet's mantra when the stone must not be worn."""
+        if not stone.avoid:
+            return stone.stone_name
+        gem = _tri(BADHAK_GEMS[stone.ruling_planet])
+        return _pick(
+            lang,
+            f"Chant {stone.beej_mantra_en}. Do not wear {gem}",
+            f"{stone.beej_mantra_bn} জপ করুন। {gem} পরবেন না",
+            f"{stone.beej_mantra_hi} का जप करें। {gem} न पहनें",
+        )
+
     def _points(topic: str, *, first: list[str] = [], first_care: list[str] = []) -> dict[str, list[str]]:  # noqa: B006
         """Up to 3 strong points and 2 cautions of this chart; `first` ones lead."""
         good, care = topic_points(facts, topic)
@@ -764,7 +777,7 @@ def build_topic_life_reports(
             ],
         ),
         timing_window=dasha_window,
-        remedy_note=remedies.career_stone.stone_name if remedies else "",
+        remedy_note=_stone_note(remedies.career_stone) if remedies else "",
         sources=["D1/D10 Charts", "Ashtakavarga SAV", "Jaimini AmK"],
     )
 
@@ -788,7 +801,7 @@ def build_topic_life_reports(
             first=[x["title"] for x in sutras_list if any(k in x["code"] for k in ("loan", "wealth", "saturn", "gemini", "pisces"))],
         ),
         timing_window=dasha_window,
-        remedy_note=remedies.lucky_stone.stone_name if remedies else "",
+        remedy_note=_stone_note(remedies.lucky_stone) if remedies else "",
         sources=["Ashtakavarga", "Siddh Sutras", "Dhana Yogas"],
     )
 

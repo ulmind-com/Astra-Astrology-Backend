@@ -34,6 +34,7 @@ from app.schemas.astrology import (
     HousePredictionItem,
     ExtendedYogaItem,
     DoshaAnalysisItem,
+    DoshaDetail,
     GemstoneItem,
     PersonalRemedies,
     CurrentDashaInfo,
@@ -43,6 +44,15 @@ from app.schemas.astrology import (
     KaalPurushaInsight,
     NakshatraPredictiveInsight,
     UnifiedEventTimingItem,
+)
+from app.services.astrology.badhak import (
+    SEVERITY,
+    SIGN_LORDS,
+    BadhakReading,
+    badhak_lord,
+    never_wear,
+    read_badhak,
+    read_dasha,
 )
 from app.services.astrology.house_utils import sidereal_houses
 from app.services.astrology.doshas import assess_manglik
@@ -1316,6 +1326,43 @@ def _calculate_doshas_analysis(
     return doshas
 
 
+def _badhak_dosha_item(reading: BadhakReading, lang: str) -> DoshaAnalysisItem:
+    """The Badhak planet in the dosha list. Every chart has one, so it is "present" only in its own dasha."""
+    say = pick_lang(lang)
+
+    def tri(field: str, text: tuple[str, str, str]) -> dict[str, str]:
+        return {field: say(text), f"{field}_en": text[0], f"{field}_bn": text[1], f"{field}_hi": text[2]}
+
+    severity = SEVERITY[reading.severity]
+    return DoshaAnalysisItem(
+        key="badhak",
+        dosha_name="Badhak Planet",
+        dosha_name_bn="বাধক গ্রহ",
+        dosha_name_hi="बाधक ग्रह",
+        is_present=reading.is_running,
+        severity=severity[0],
+        severity_bn=severity[1],
+        severity_hi=severity[2],
+        planet=reading.planet,
+        **tri("specific_type", reading.summary),
+        **tri("remedy", reading.remedy),
+        **tri("status_label", reading.status),
+        details=[DoshaDetail(key=key, **tri("title", title), **tri("text", text)) for key, title, text in reading.details],
+    )
+
+
+def _mark_badhak_stone(stone: GemstoneItem, asc_sign_idx: int) -> GemstoneItem:
+    """Turn a stone card into a warning when its planet is the Badhak planet of this Lagna."""
+    if stone.ruling_planet != badhak_lord(asc_sign_idx):
+        return stone
+    warning = never_wear(stone.ruling_planet)
+    no = ("Do not wear", "পরবেন না", "न पहनें")
+    update: dict[str, Any] = {"avoid": True, "benefit": warning[0], "benefit_bn": warning[1], "benefit_hi": warning[2]}
+    for name in ("metal", "finger", "wearing_day"):
+        update |= {name: no[0], f"{name}_bn": no[1], f"{name}_hi": no[2]}
+    return stone.model_copy(update=update)
+
+
 def _calculate_personal_remedies(
     asc_sign_idx: int,
     planet_signs: dict[str, int],
@@ -1484,9 +1531,9 @@ def _calculate_personal_remedies(
     dir_en, dir_bn, dir_hi = dirs_map.get(l1_lord, ("East", "পূর্ব দিক", "पूर्व दिशा"))
 
     return PersonalRemedies(
-        life_stone=life_stone,
-        lucky_stone=lucky_stone,
-        career_stone=career_stone,
+        life_stone=life_stone,  # the Lagna lord is never the Badhak planet
+        lucky_stone=_mark_badhak_stone(lucky_stone, asc_sign_idx),
+        career_stone=_mark_badhak_stone(career_stone, asc_sign_idx),
         rudraksha_recommendation=rud_bn if lang == "bn" else (rud_hi if lang == "hi" else rud_en),
         rudraksha_recommendation_en=rud_en,
         rudraksha_recommendation_bn=rud_bn,
@@ -1728,9 +1775,18 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
             "symbol": "☋",
             "is_retro": True,
         }
+
+        # Saturn and Jupiter today, for how the sky touches the Badhak planet.
+        now_utc = datetime.now(UTC)
+        jd_now = swe.julday(now_utc.year, now_utc.month, now_utc.day, now_utc.hour + now_utc.minute / 60.0)
+        transit_signs = {
+            name: int(swe.calc_ut(jd_now, p_id, calc_flags)[0][0] % 360.0 / 30.0) % 12
+            for name, p_id in (("Saturn", swe.SATURN), ("Jupiter", swe.JUPITER))
+        }
     else:
         # Fallback approximation if the ephemeris is not present
         jd_dob = 2453187.0
+        transit_signs = {}
         ayan_name = "Lahiri"
         asc_lon = 141.5987
         cusps_list = [(asc_lon + i * 30.0) % 360.0 for i in range(12)]
@@ -2368,6 +2424,10 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
         is_kemadruma,
         payload.language,
     )
+    current_dasha = _calculate_current_dasha(
+        dashas_grid,
+        payload.language,
+    )
     doshas_analysis = _calculate_doshas_analysis(
         raw_planets,
         planet_signs,
@@ -2377,15 +2437,22 @@ def calculate_kundli(payload: KundliCalculateRequest) -> KundliCalculateResponse
         is_kaal_sarp,
         payload.language,
     )
+    badhak = read_badhak(
+        ChartFacts(
+            asc_sign_idx=asc_sign_idx,
+            planet_houses=planet_houses,
+            sign_lords=list(SIGN_LORDS),
+            dignities=planetary_dignities,
+        ),
+        dasha=read_dasha(badhak_lord(asc_sign_idx), dashas_grid, current_dasha, today.date()),
+        transit_signs=transit_signs,
+    )
+    doshas_analysis.append(_badhak_dosha_item(badhak, payload.language))
     remedies = _calculate_personal_remedies(
         asc_sign_idx,
         planet_signs,
         planet_houses,
         raw_planets,
-        payload.language,
-    )
-    current_dasha = _calculate_current_dasha(
-        dashas_grid,
         payload.language,
     )
 

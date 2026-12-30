@@ -1457,7 +1457,22 @@ class ExtendedYogaItem(BaseModel):
     effects_hi: str
 
 
+class DoshaDetail(BaseModel):
+    """One titled part of a longer dosha reading."""
+
+    key: str
+    title: str
+    title_en: str
+    title_bn: str
+    title_hi: str
+    text: str
+    text_en: str
+    text_bn: str
+    text_hi: str
+
+
 class DoshaAnalysisItem(BaseModel):
+    key: str = ""  # "badhak" for the Badhak planet; empty for the others
     dosha_name: str
     dosha_name_bn: str
     dosha_name_hi: str
@@ -1481,6 +1496,13 @@ class DoshaAnalysisItem(BaseModel):
     remedy_en: str = ""
     remedy_bn: str
     remedy_hi: str
+    # Only for the Badhak planet, which every chart has: "active" means its dasha is running.
+    planet: str = ""
+    status_label: str = ""
+    status_label_en: str = ""
+    status_label_bn: str = ""
+    status_label_hi: str = ""
+    details: list[DoshaDetail] = Field(default_factory=list)
 
 
 # =============================================================================
@@ -1569,6 +1591,9 @@ class GemstoneItem(BaseModel):
     benefit: str
     benefit_bn: str
     benefit_hi: str | None = None
+    # True when the stone belongs to the Badhak planet: it must not be worn, and
+    # metal, finger, day and benefit then carry the warning instead of advice.
+    avoid: bool = False
 
 
 class PersonalRemedies(BaseModel):

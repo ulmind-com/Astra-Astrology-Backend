@@ -175,8 +175,9 @@ async def seed_initial_knowledge_from_resources(force_reseed: bool = False) -> i
     gochar_count = await AIKnowledgeDoc.find(
         AIKnowledgeDoc.category == "gochar", AIKnowledgeDoc.is_active == True
     ).count()
-    v6_sentinel = await AIKnowledgeDoc.find_one(
-        AIKnowledgeDoc.source_file == "app/services/astrology/name_correction.py",
+    # Present only from bundle v7 on, so an older corpus is replaced once.
+    v7_sentinel = await AIKnowledgeDoc.find_one(
+        AIKnowledgeDoc.source_file == "BADHAK-PLANET-CANON.md",
         AIKnowledgeDoc.is_active == True,
     )
     general_leak = await AIKnowledgeDoc.find_one(
@@ -192,7 +193,7 @@ async def seed_initial_knowledge_from_resources(force_reseed: bool = False) -> i
         or bnn_count < 100
         or panchang_count == 0
         or gochar_count == 0
-        or v6_sentinel is None
+        or v7_sentinel is None
         or general_leak is not None
     )
     if not force_reseed and not needs_upgrade:
@@ -718,9 +719,9 @@ async def _seed_default_custom_rules(force_reseed: bool = False) -> None:
             rule_title="রত্ন ও রুদ্রাক্ষ ধারণের শাস্ত্রীয় বিধি (Gemstone & Rudraksha Selection)",
             trigger_keywords=["রত্ন", "রত্নপাথর", "gemstone", "রুদ্রাক্ষ", "rudraksha", "কোন রত্ন পরব"],
             category="remedies",
-            response_bn="জ্যোতিষশাস্ত্র মতে কখনোই অশুভ বা মারক গ্রহের রত্ন ধারণ করা উচিত নয়। রত্ন সর্বদা শুভ ত্রিকোণপতি (১ম লগ্নপতি, ৫ম ভাবপতি, ৯ম ভাগ্যপতি) গ্রহের ধারণ করতে হয়। যেমন: বৃশ্চিক লগ্নে মাণিক্য বা প্রবাল অমৃতসম কিন্তু শুক্রের হীরা বিষতুল্য। রুদ্রাক্ষ হলো শিবের পবিত্র অশ্রু—১ মুখী (সূর্য), ২ মুখী (চন্দ্র), ৩ মুখী (মঙ্গল), ৪ মুখী (বুধ), ৫ মুখী (বৃহস্পতি), ৬ মুখী (শুক্র), ৭ মুখী (শনি), ৮ মুখী (রাহু), ৯ মুখী (কেতু)। রুদ্রাক্ষের কোনো পার্শ্বপ্রতিক্রিয়া নেই।",
-            response_en="Gemstones must only be worn for benefic Yogakaraka / Trikona lords (1, 5, 9). Rudrakshas align with planetary lords without adverse effects.",
-            response_hi="रत्न केवल शुभ त्रिकोण (1, 5, 9) या योगकारक ग्रहों के ही धारण करने चाहिए; मारक ग्रह का रत्न न पहनें। रुद्राक्ष बिना किसी दुष्प्रभाव के ग्रहों को संतुलित करता है।",
+            response_bn="জ্যোতিষশাস্ত্র মতে কখনোই অশুভ বা মারক গ্রহের রত্ন ধারণ করা উচিত নয়। রত্ন সর্বদা শুভ ত্রিকোণপতি (১ম লগ্নপতি, ৫ম ভাবপতি, ৯ম ভাগ্যপতি) গ্রহের ধারণ করতে হয়। যেমন: বৃশ্চিক লগ্নে মাণিক্য বা প্রবাল অমৃতসম কিন্তু শুক্রের হীরা বিষতুল্য। বাধক গ্রহের রত্ন কখনোই পরা উচিত নয়, সে ৯ম বা ১০ম ভাবের অধিপতি হলেও (চর লগ্নে ১১শ, স্থির লগ্নে ৯ম, দ্বিস্বভাব লগ্নে ৭ম ভাবের অধিপতি বাধক)। রুদ্রাক্ষ হলো শিবের পবিত্র অশ্রু—১ মুখী (সূর্য), ২ মুখী (চন্দ্র), ৩ মুখী (মঙ্গল), ৪ মুখী (বুধ), ৫ মুখী (বৃহস্পতি), ৬ মুখী (শুক্র), ৭ মুখী (শনি), ৮ মুখী (রাহু), ৯ মুখী (কেতু)। রুদ্রাক্ষের কোনো পার্শ্বপ্রতিক্রিয়া নেই।",
+            response_en="Gemstones must only be worn for benefic Yogakaraka / Trikona lords (1, 5, 9), and never for the Badhak planet, even when it rules the 9th or 10th (lord of the 11th for a movable Lagna, 9th for fixed, 7th for dual). Rudrakshas align with planetary lords without adverse effects.",
+            response_hi="रत्न केवल शुभ त्रिकोण (1, 5, 9) या योगकारक ग्रहों के ही धारण करने चाहिए; मारक ग्रह का रत्न न पहनें। बाधक ग्रह का रत्न कभी न पहनें, चाहे वह नवम या दशम का स्वामी हो (चर लग्न में 11वें, स्थिर में 9वें, द्विस्वभाव में 7वें भाव का स्वामी बाधक है)। रुद्राक्ष बिना किसी दुष्प्रभाव के ग्रहों को संतुलित करता है।",
             remedy_bn="শুক্লপক্ষের শুভ নক্ষত্র ও গ্রহের হোরায় যথাযথ প্রাণপ্রতিষ্ঠা করে উপযুক্ত ধাতু সহকারে রত্ন ধারণ করা বিধেয়।",
             remedy_en="Wear certified gemstones consecrated in the planet's auspicious Hora during Shukla Paksha in the prescribed metal ring.",
             remedy_hi="शुक्ल पक्ष के शुभ नक्षत्र और संबंधित ग्रह की होरा में प्राण-प्रतिष्ठा कर उपयुक्त धातु में रत्न धारण करें।",

@@ -47,6 +47,8 @@ class CoPilotRemedyFocus(BaseModel):
     gemstone_metal: str = ""
     gemstone_finger: str = ""
     gemstone_day: str = ""
+    # Set instead of a stone when the planet is the client's Badhak planet.
+    gemstone_caution: str = ""
 
 
 class CoPilotPlanetPosition(BaseModel):

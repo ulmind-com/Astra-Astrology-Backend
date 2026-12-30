@@ -37,6 +37,8 @@ from app.schemas.copilot import (
 )
 from app.services.astrology.calculator import calculate_rashi
 from app.services.astrology.dasha_calculator import running_vimshottari
+from app.services.astrology.badhak import badhak_lord, never_wear
+from app.services.astrology.gochar import SIGNS_EN
 from app.services.astrology.kp_calculator import DASHA_INSIGHTS
 from app.services.astrology.kundli_service import GEMSTONES_MASTER, PLANET_NAMES_LOCALIZED
 
@@ -163,6 +165,7 @@ def _remedy_focus(
     sade_sati: CoPilotSadeSati | None,
     antardasha_lord: str,
     language: str,
+    lagna: str | None = None,
 ) -> CoPilotRemedyFocus:
     """The one planet to prescribe for.
 
@@ -180,8 +183,13 @@ def _remedy_focus(
         )
 
     insight = DASHA_INSIGHTS.get(planet)
-    # Rahu and Ketu rule dashas but have no gemstone, so these stay empty.
+    # Rahu and Ketu rule dashas but have no gemstone, so these stay empty. So does the
+    # Badhak planet of the client's Lagna: its stone must never be worn.
     stone = GEMSTONES_MASTER.get(planet, {})
+    caution = ""
+    if lagna in SIGNS_EN and badhak_lord(SIGNS_EN.index(lagna)) == planet:
+        stone = {}
+        caution = never_wear(planet)[{"bn": 1, "hi": 2}.get(language, 0)]
     suffix = "" if language == "en" else f"_{language}"
 
     return CoPilotRemedyFocus(
@@ -196,6 +204,7 @@ def _remedy_focus(
         gemstone_metal=stone.get(f"metal{suffix}") or stone.get("metal", ""),
         gemstone_finger=stone.get(f"finger{suffix}") or stone.get("finger", ""),
         gemstone_day=stone.get(f"wearing_day{suffix}") or stone.get("wearing_day", ""),
+        gemstone_caution=caution,
     )
 
 
@@ -355,6 +364,7 @@ def build_summary(
         sade_sati=sade_sati,
         antardasha_lord=running.antardasha,
         language=language,
+        lagna=rashi.ascendant_rashi_name_en if time_known else None,
     )
     return base
 

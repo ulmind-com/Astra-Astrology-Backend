@@ -235,7 +235,10 @@ async def _handle_calculate_kundli_summary(args: dict[str, Any]) -> dict[str, An
             "percentage": d.percentage,
         }
         for d in (resp.doshas_analysis or [])
+        if d.key != "badhak"
     ]
+    # Every chart has a Badhak planet, so it is told apart from the doshas.
+    badhak = next((d for d in (resp.doshas_analysis or []) if d.key == "badhak"), None)
     sav = None
     if resp.ashtakavarga and getattr(resp.ashtakavarga, "sav", None):
         sav = resp.ashtakavarga.sav
@@ -260,6 +263,15 @@ async def _handle_calculate_kundli_summary(args: dict[str, Any]) -> dict[str, An
         "current_dasha": current_dasha,
         "yogas": active_yogas,
         "doshas": doshas,
+        "badhak_planet": {
+            "planet": badhak.planet,
+            "position": badhak.specific_type_en,
+            "status": badhak.status_label_en,
+            "strength": badhak.severity,
+            "gemstone": "Never wear the gemstone of this planet.",
+        }
+        if badhak
+        else None,
         "ashtakavarga_sav": sav,
         "url": "https://divinlink.com/kundli",
     }
