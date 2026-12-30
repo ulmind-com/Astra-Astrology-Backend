@@ -11,8 +11,8 @@ produced. Storing only the measurements would mean an old reading silently
 rewrote itself the next time a threshold moved, and a person who paid for a
 reading should be able to open the one they paid for.
 
-No photograph is stored, or even uploaded. The browser finds the landmarks on
-the device and sends perhaps twenty ratios; a face never reaches this server.
+No photograph is stored. The scan reads it in memory and keeps only the ratios
+and the text made from them.
 """
 
 from datetime import datetime
@@ -44,14 +44,14 @@ class FaceFeature:
     LABELS = {
         FACE_SHAPE: "Face shape",
         FOREHEAD: "Forehead",
-        FOREHEAD_LINES: "Forehead Lines & Wrinkles (কপালের রেখা / ভাঁজ)",
+        FOREHEAD_LINES: "Forehead lines",
         EYEBROWS: "Eyebrows",
         EYES: "Eyes",
         NOSE: "Nose",
         LIPS: "Lips & smile",
         CHIN: "Chin & jaw",
         CHEEKS: "Cheeks",
-        EARS: "Ears (কর্ণ লক্ষণ)",
+        EARS: "Ears",
     }
 
 
@@ -103,6 +103,10 @@ class FaceRule(TimestampedDocument):
     # Set once the client's astrologer has approved the wording.
     reviewed: bool = False
 
+    # Which seed the bands follow; `upgrade_rules()` raises it once per row, so
+    # an admin's later change is never touched again.
+    bands_version: int = 0
+
     class Settings:
         name = "face_rules"
         indexes = [
@@ -139,7 +143,8 @@ class FaceReading(TimestampedDocument):
     measurements: dict[str, float] = Field(default_factory=dict)
     # Which measuring method produced `measurements`. Readings before
     # "pixel_478_v2" measured in aspect-stretched coordinates, so their
-    # width-to-height style ratios are not comparable with later ones.
+    # width-to-height style ratios are not comparable with later ones. "v3"
+    # corrected eye_tilt and lip_corner, which v2 always reported near zero.
     measurement_version: str | None = None
 
     sections: list[ReadingSection] = Field(default_factory=list)
@@ -155,6 +160,16 @@ class FaceReading(TimestampedDocument):
     kundli_sync: dict[str, Any] | None = None
     subject_name: str | None = None
     name_vibration_insight: dict = Field(default_factory=dict)
+
+    # Kept so a saved reading opens, and prints, as completely as a fresh one.
+    face_insights: dict[str, Any] | None = None
+    forehead_lines_count: int | None = None
+    forehead_lines_shastra: dict[str, str] = Field(default_factory=dict)
+    detected_moles: list[dict[str, Any]] = Field(default_factory=list)
+    ayurvedic_prakriti: dict[str, Any] | None = None
+    timeline_100_summary: dict[str, Any] | None = None
+    birth_rectification: dict[str, Any] | None = None
+    self_traits: list[dict[str, Any]] = Field(default_factory=list)
 
     expires_at: datetime | None = None
 

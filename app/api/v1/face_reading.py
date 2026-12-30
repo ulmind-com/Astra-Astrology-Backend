@@ -5,13 +5,15 @@ import re
 from typing import Annotated, Any, Literal
 
 from beanie import PydanticObjectId
+from bson import ObjectId
 from fastapi import APIRouter, Query, Request, Response, status
 from loguru import logger
 from pydantic import BaseModel, Field
 
-from app.api.dependencies import AdminUser, CurrentUser
+from app.api.dependencies import AdminUser, CurrentUser, OptionalUser
 from app.core.exceptions import BadRequestError, NotFoundError, ServiceUnavailableError
 from app.core.pagination import PageQuery
+from app.data.face_course_moles import POINTS as _CHART_POINTS
 from app.models.enums import TransactionReason
 from app.models.face_reading import Condition, FaceReading, FaceRule
 from app.schemas.common import ApiResponse
@@ -32,9 +34,11 @@ from app.schemas.face_reading import (
     RuleOut,
     RuleUpdate,
     SubmitReadingRequest,
+    TraitInterpretRequest,
     TriZoneAnalysisOut,
     TriZoneEraDetail,
 )
+from app.data.face_measure_names import measure_names
 from app.services import face_reading as service
 from app.services.face_cv.birth_rectification import evaluate_birth_time_rectification
 from app.services.face_cv.couple_matching import calculate_couple_face_compatibility
@@ -49,7 +53,7 @@ router = APIRouter(prefix="/face-reading", tags=["face reading"])
 def _out(reading: FaceReading) -> FaceReadingOut:
     return FaceReadingOut(
         id=str(reading.id),
-        sections=[ReadingSectionOut(**s.model_dump()) for s in reading.sections],
+        sections=[ReadingSectionOut(**service.localize(s.model_dump())) for s in reading.sections],
         coins_charged=reading.coins_charged,
         quality=reading.quality,
         created_at=reading.created_at,
@@ -58,7 +62,27 @@ def _out(reading: FaceReading) -> FaceReadingOut:
         kundli_sync=reading.kundli_sync,
         subject_name=getattr(reading, "subject_name", None),
         name_vibration_insight=getattr(reading, "name_vibration_insight", {}) or {},
+        face_insights=reading.face_insights,
+        self_traits=reading.self_traits,
     )
+
+
+# Parts of a scan kept with the reading but not in `FaceReadingOut`; the PDF of
+# a saved reading needs them.
+_SAVED_SCAN_FIELDS = (
+    "forehead_lines_count",
+    "forehead_lines_shastra",
+    "detected_moles",
+    "ayurvedic_prakriti",
+    "timeline_100_summary",
+    "birth_rectification",
+    "measurements",
+)
+
+
+def _for_pdf(reading: FaceReading) -> dict[str, Any]:
+    data = _out(reading).model_dump(mode="json")
+    return data | {k: getattr(reading, k) for k in _SAVED_SCAN_FIELDS if getattr(reading, k)}
 
 
 @router.get(
@@ -338,6 +362,14 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
         kundli_sync=kundli_sync_dict,
         subject_name=subject_name or None,
         name_vibration_insight=name_vib,
+        face_insights=cv_result.face_insights,
+        forehead_lines_count=cv_result.forehead_lines_count,
+        forehead_lines_shastra=cv_result.forehead_lines_shastra,
+        # Only moles the scan is sure of; the rest wait for the person's word.
+        detected_moles=[m for m in cv_result.detected_moles if m.get("preselected")],
+        ayurvedic_prakriti=cv_result.ayurvedic_prakriti or None,
+        timeline_100_summary=cv_result.timeline_100_summary or None,
+        birth_rectification=birth_rect_dict,
     )
     await reading.insert()
 
@@ -362,6 +394,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
             formula=v.get("formula", ""),
             landmarks_used=v.get("landmarks_used", []),
             status=v.get("status", "available"),
+            **measure_names(k),
         )
         for k, v in cv_result.measurement_details.items()
     }
@@ -398,6 +431,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
             ayurvedic_prakriti=cv_result.ayurvedic_prakriti,
             timeline_100_summary=cv_result.timeline_100_summary,
             birth_rectification=birth_rect_dict,
+            face_insights=cv_result.face_insights,
             subject_name=subject_name or None,
             name_vibration_insight=name_vib,
             landmark_mapping_version=cv_result.landmark_mapping_version,
@@ -460,6 +494,47 @@ def _moles_for_client(moles: list[dict[str, Any]], gender: str | None) -> list[d
     return [{**m, "planet": "—"} for m in moles if m.get("preselected")]
 
 
+@router.get(
+    "/traits",
+    response_model=ApiResponse[dict[str, Any]],
+    summary="Questions for what a front photo cannot show",
+)
+async def trait_questions(user: CurrentUser) -> ApiResponse[dict[str, Any]]:
+    """Hair, ears, teeth, tongue, neck and so on, with the choices for each."""
+    from app.services.face_cv.face_insights import trait_catalogue
+
+    return ApiResponse(message="Questions fetched.", data=trait_catalogue())
+
+
+@router.post(
+    "/traits/interpret",
+    response_model=ApiResponse[list[dict[str, Any]]],
+    summary="Read the traits the person chose",
+)
+async def interpret_chosen_traits(
+    payload: TraitInterpretRequest, user: CurrentUser
+) -> ApiResponse[list[dict[str, Any]]]:
+    """A lookup in the course's tables: no image, no AI, no coins."""
+    from app.services.face_cv.face_insights import interpret_traits
+
+    result = interpret_traits(payload.answers, payload.body_moles, payload.gender)
+    if payload.reading_id:
+        reading = await _own_reading(payload.reading_id, user)
+        reading.self_traits = result
+        await reading.save()
+    return ApiResponse(message="Traits read.", data=result)
+
+
+async def _own_reading(reading_id: str, user: Any) -> FaceReading:
+    """The user's own reading, or 404 (also for a malformed id)."""
+    reading = (
+        await FaceReading.get(PydanticObjectId(reading_id)) if ObjectId.is_valid(reading_id) else None
+    )
+    if reading is None or reading.user_id != user.id:
+        raise NotFoundError("Reading not found.", error_code="reading_not_found")
+    return reading
+
+
 @router.post(
     "/moles/interpret",
     response_model=ApiResponse[list[dict[str, Any]]],
@@ -483,6 +558,7 @@ async def interpret_moles(
             twin=m.twin,
             medical_flag=m.medical_flag,
             mirrored=payload.mirrored,
+            chart_point=m.chart_point if m.chart_point is None or m.chart_point in _CHART_POINTS else "",
         )
         if reading is None:
             raise BadRequestError(
@@ -500,11 +576,18 @@ async def interpret_moles(
 async def get_timeline_age(
     age: int = Query(..., ge=1, le=100, description="Age in years (1 to 100)"),
     gender: str = Query(
-        default="male", pattern="^(male|female)$", description="Gender for ear and eye polarity"
+        default="male", pattern="^(male|female)$", description="Kept for older clients; not used"
     ),
+    reading_id: str | None = Query(
+        default=None, max_length=40, description="Own saved reading whose face should speak"
+    ),
+    user: OptionalUser = None,
 ) -> ApiResponse[dict]:
-    """Resolves specific facial coordinate and classical Samudrika forecast for any age from 1 to 100."""
-    forecast = get_timeline_forecast_for_age(age=age, measurements={}, gender=gender)
+    """The phase of life an age falls in; with `reading_id`, what that face shows for it."""
+    if reading_id and user is None:
+        raise NotFoundError("Reading not found.", error_code="reading_not_found")
+    insights = (await _own_reading(reading_id, user)).face_insights if reading_id else None
+    forecast = get_timeline_forecast_for_age(age=age, gender=gender, insights=insights)
     return ApiResponse(message=f"Timeline forecast for age {age} resolved", data=forecast)
 
 
@@ -567,6 +650,11 @@ async def couple_match(
         )
     except ValueError as e:
         raise BadRequestError(str(e), error_code="partner_missing")
+    from app.services.face_cv.face_insights import pair_elements
+
+    result["element_pair"] = pair_elements(
+        m_a, m_b, payload.partner_a_gender, payload.partner_b_gender
+    )
     return ApiResponse(message="Couple face compatibility calculated.", data=CoupleFaceMatchResponse(**result))
 
 
@@ -621,7 +709,7 @@ async def generate_face_pdf_endpoint(
             doc = await FaceReading.get(oid)
             if doc is None or doc.user_id != user.id:
                 raise NotFoundError("Reading not found.", error_code="reading_not_found")
-            merged = _out(doc).model_dump(mode="json")
+            merged = _for_pdf(doc)
         except NotFoundError:
             raise
         except Exception:
@@ -701,7 +789,7 @@ async def download_face_pdf_by_id(
     reading = await FaceReading.get(reading_id)
     if reading is None or reading.user_id != user.id:
         raise NotFoundError("Reading not found.", error_code="reading_not_found")
-    merged = _out(reading).model_dump(mode="json")
+    merged = _for_pdf(reading)
     subject = (
         name
         or merged.get("subject_name")

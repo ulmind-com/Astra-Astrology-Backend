@@ -31,14 +31,15 @@ def test_timeline_100():
 # Keys the scanner actually produces. The old tests used names it never
 # produces (face_ratio, lip_fullness, ...), so every engine fell back to its
 # defaults and returned nearly the same answer for every face.
+# AVERAGE is the median of the 98 calibration faces, as the scanner measures them.
 AVERAGE = {
-    "wh_ratio": 0.96, "jaw_cheek": 0.825, "forehead_h": 0.175, "lip_thick": 0.26,
-    "cheek_full": 0.92, "eye_open": 0.22, "eye_size": 0.19, "nose_w": 0.295,
+    "wh_ratio": 0.864, "jaw_cheek": 0.799, "forehead_h": 0.205, "lip_thick": 0.368,
+    "cheek_full": 0.895, "eye_open": 0.332, "eye_size": 0.205, "nose_w": 0.270,
 }
-LONG_LEAN = {**AVERAGE, "wh_ratio": 0.80, "lip_thick": 0.16, "cheek_full": 0.88,
-             "eye_size": 0.165, "jaw_cheek": 0.76}
-BROAD_FULL = {**AVERAGE, "wh_ratio": 1.12, "lip_thick": 0.36, "cheek_full": 0.95,
-              "eye_size": 0.215, "jaw_cheek": 0.89}
+LONG_LEAN = {**AVERAGE, "wh_ratio": 0.77, "lip_thick": 0.24, "cheek_full": 0.862,
+             "eye_size": 0.182, "jaw_cheek": 0.76}
+BROAD_FULL = {**AVERAGE, "wh_ratio": 0.96, "lip_thick": 0.47, "cheek_full": 0.930,
+              "eye_size": 0.224, "jaw_cheek": 0.835}
 
 
 def test_ayurvedic_prakriti_follows_the_face():
@@ -52,12 +53,12 @@ def test_ayurvedic_prakriti_follows_the_face():
     assert "pulse" in lean["basis_note_en"]
 
 
-def test_average_face_does_not_lean_to_one_dosha():
+def test_medium_face_is_pitta_and_leans_to_neither_side():
+    # Pitta is the medium build; a face medium in everything is neither lean
+    # (Vata) nor full (Kapha), and those two must come out level.
     a = analyze_ayurvedic_prakriti(AVERAGE)
-    spread = max(a["vata_percentage"], a["pitta_percentage"], a["kapha_percentage"]) - min(
-        a["vata_percentage"], a["pitta_percentage"], a["kapha_percentage"]
-    )
-    assert spread < 6
+    assert a["dominant_dosha"] == "Pitta"
+    assert abs(a["vata_percentage"] - a["kapha_percentage"]) < 5
 
 
 def test_ayurveda_without_measurements_gives_nothing():

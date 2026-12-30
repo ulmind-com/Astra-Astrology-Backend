@@ -46,19 +46,20 @@ def _safe_div(numerator: float, denominator: float, default: float = 0.0) -> flo
     return val
 
 
-# Typical adult range of each ratio, measured in pixel space with a relaxed
-# face; the face-rule bands sit at the ends of these ranges (e.g. "long face"
-# below 0.92, "round" above 1.08). The derived engines (elements, doshas,
-# lagna fit, couple match) place a face within these ranges.
+# Typical adult range of each ratio: the 5th to 95th percentile of 98 frontal
+# portraits measured with this code. The derived engines (elements, doshas,
+# lagna fit, couple match) place a face within these ranges. The ranges used
+# before sat to one side of what is really measured, so 9 faces in 10 came out
+# with the same element. Re-derive them if the measuring changes.
 REFERENCE_RANGES: dict[str, tuple[float, float]] = {
-    "wh_ratio": (0.82, 1.10),     # long-narrow .. broad-round
-    "jaw_cheek": (0.77, 0.88),    # tapered .. square jaw
-    "forehead_h": (0.14, 0.21),   # low .. high forehead (to landmark 10)
-    "lip_thick": (0.17, 0.35),    # thin .. full lips (vermilion only)
-    "cheek_full": (0.89, 0.95),   # lean .. full cheeks
-    "eye_open": (0.15, 0.29),     # narrow .. wide-open eyes
-    "eye_size": (0.17, 0.21),     # small .. large eyes
-    "nose_w": (0.25, 0.34),       # narrow .. broad nose
+    "wh_ratio": (0.775, 0.960),    # long-narrow .. broad-round
+    "jaw_cheek": (0.760, 0.835),   # tapered .. square jaw
+    "forehead_h": (0.176, 0.227),  # low .. high forehead (to landmark 10)
+    "lip_thick": (0.240, 0.480),   # thin .. full lips (vermilion only)
+    "cheek_full": (0.860, 0.930),  # lean .. full cheeks
+    "eye_open": (0.250, 0.410),    # narrow .. wide-open eyes
+    "eye_size": (0.182, 0.225),    # small .. large eyes
+    "nose_w": (0.246, 0.303),      # narrow .. broad nose
 }
 
 
@@ -181,6 +182,13 @@ def canonicalize_landmarks_3d(
 
     # R is rotation from model to camera space. R^T is inverse rotation back to canonical frontal space.
     r_inv = rotation_matrix.T
+    # The pose model has Y pointing up and Z towards the camera; image points
+    # have Y down and Z away. A frontal face therefore solves to a half turn
+    # about X, and undoing it whole left the face upside down: every signed
+    # measure (eye tilt, mouth corners) came out below zero and was clamped, so
+    # everyone read as "downturned". Turn back into the image's own convention.
+    if rotation_matrix[1, 1] < 0:
+        r_inv = np.diag([1.0, -1.0, -1.0]) @ r_inv
 
     pts_centered = pts - pivot
     pts_canonical = np.dot(pts_centered, r_inv.T) + pivot
@@ -305,11 +313,11 @@ def extract_measurements(
             [P.R_EYE_INNER, P.L_EYE_INNER],
         ),
         "eye_tilt": (
-            max(0.0, _safe_div(
+            _safe_div(
                 ((landmarks[P.R_EYE_INNER][1] - landmarks[P.R_EYE_OUTER][1]) +
                  (landmarks[P.L_EYE_INNER][1] - landmarks[P.L_EYE_OUTER][1])) / 2.0,
                 eye_w,
-            )),
+            ),
             "Eye axis canthal tilt (outer canthus elevation above inner canthus / eye width)",
             "canthal_tilt / eye_w",
             [P.R_EYE_INNER, P.R_EYE_OUTER, P.L_EYE_INNER, P.L_EYE_OUTER],
@@ -381,10 +389,12 @@ def extract_measurements(
             [P.MOUTH_CORNER_RIGHT, P.MOUTH_CORNER_LEFT, P.CHEEK_RIGHT, P.CHEEK_LEFT],
         ),
         "lip_corner": (
-            max(0.0, _safe_div(landmarks[P.LIP_LOWER_BOTTOM][1] - corner_y, mouth_w)),
-            "Mouth corner elevation from lower vermilion border / mouth width (upturned vs downturned)",
-            "(lip_bottom.y - corner.y) / mouth_w",
-            [P.LIP_LOWER_BOTTOM, P.MOUTH_CORNER_RIGHT, P.MOUTH_CORNER_LEFT],
+            # against the line where the lips meet: measured from the lower
+            # lip's edge it only said how full that lip was
+            _safe_div(landmarks[P.LIP_INNER_TOP][1] - corner_y, mouth_w),
+            "Mouth corners above (+) or below (-) the line where the lips meet / mouth width",
+            "(lip_line.y - corner.y) / mouth_w",
+            [P.LIP_INNER_TOP, P.MOUTH_CORNER_RIGHT, P.MOUTH_CORNER_LEFT],
         ),
         "lip_asym": (
             _safe_div(
@@ -413,8 +423,10 @@ def extract_measurements(
     details_dict: dict[str, MeasurementDetail] = {}
 
     for name, (val, desc, formula, lm_indices) in raw_measurements.items():
-        # Clamp strictly between 0.0 and 10.0 and round to 4 decimals
-        clamped_val = round(max(0.0, min(10.0, float(val))), 4)
+        # Bounded and rounded; only the eye tilt and mouth corners have a
+        # meaningful sign (below zero = turned down).
+        floor = -2.0 if name in ("eye_tilt", "lip_corner") else 0.0
+        clamped_val = round(max(floor, min(10.0, float(val))), 4)
         measurements_dict[name] = clamped_val
         details_dict[name] = MeasurementDetail(
             name=name,
@@ -477,60 +489,66 @@ def calculate_tri_zone_analysis(
 
     if (max_v - min_v) <= 6.5:
         balance_status = "balanced"
-        title_en = "Harmonious Tri-Kuta Equilibrium (সমত্রিকূট লক্ষণ)"
-        desc_en = "Your three facial zones exist in auspicious 1:1:1 equilibrium. Signifies steady karma, uninterrupted fortune, and graceful life progress through youth, middle age, and maturity."
-        desc_bn = "আপনার মুখের তিনটি মণ্ডল নিখুঁত ১:১:১ ভারসাম্যে বিরাজ করছে। শাস্ত্রানুযায়ী এটি সমত্রিকূট লক্ষণ—যা শৈশব, যৌবন ও উত্তর বয়সে নিরবচ্ছিন্ন সৌভাগ্য ও মানসিক স্থিরতার পরিচায়ক।"
-        desc_hi = "आपके चेहरे के तीनों मंडल 1:1:1 के शुभ संतुलन में हैं। यह जीवन के सभी पड़ावों में स्थिर भाग्य और सुखद प्रगति का प्रतीक है।"
+        title = ("Three zones in balance", "তিন অঞ্চলে ভারসাম্য", "तीनों क्षेत्रों में संतुलन")
+        desc = (
+            "The three zones of your face are close to equal, an auspicious sign: life moves steadily through youth, middle age and later years.",
+            "মুখের তিন অঞ্চল প্রায় সমান, এটি শুভ লক্ষণ: যৌবন, মধ্যবয়স ও শেষ বয়স, তিন পর্যায়েই জীবন স্থিরভাবে এগোয়।",
+            "चेहरे के तीनों क्षेत्र लगभग बराबर हैं, यह शुभ लक्षण है: युवावस्था, मध्य आयु और बाद के वर्षों में जीवन स्थिर चलता है।",
+        )
     elif upper_pct >= middle_pct and upper_pct >= lower_pct:
         balance_status = "upper_dominant"
-        title_en = "Intellectual & Ancestral Eminence (উর্ধ্ব মণ্ডল প্রাধান্য)"
-        desc_en = "Upper zone (0-28 yrs, Sun & Jupiter) is preeminent. Indicates exceptional analytical acumen, parental merit, philosophical vision, and prominent early-life educational success."
-        desc_bn = "উর্ধ্ব মণ্ডল (০–২৮ বছর, সূর্য ও বৃহস্পতি শাসিত) সর্বাধিক বিকশিত। প্রখর মেধা, পিতৃবংশের আশীর্বাদ, উচ্চ বিদ্যা ও জীবনের প্রথমার্ধে দ্রুত সাফল্যের পরিচায়ক।"
-        desc_hi = "ऊपरी मंडल (0-28 वर्ष, सूर्य व गुरु) सबसे प्रबल है। यह उच्च विद्या, प्रखर बुद्धि और पूर्वजों के आशीर्वाद से आरंभिक जीवन में सफलता का संकेत है।"
+        title = ("Thinking zone leads", "চিন্তার অঞ্চল প্রধান", "विचार क्षेत्र प्रमुख")
+        desc = (
+            "The upper zone leads: sharp thinking, blessings of the parents, and success through study in the first part of life.",
+            "ওপরের অঞ্চল প্রধান: তীক্ষ্ণ চিন্তা, মা-বাবার আশীর্বাদ ও জীবনের প্রথম ভাগে পড়াশোনায় সাফল্য।",
+            "ऊपरी क्षेत्र प्रमुख है: तेज़ सोच, माता-पिता का आशीर्वाद और जीवन के पहले भाग में पढ़ाई से सफलता।",
+        )
     elif middle_pct >= upper_pct and middle_pct >= lower_pct:
         balance_status = "middle_dominant"
-        title_en = "Enterprise & Material Triumph (মধ্য মণ্ডল প্রাধান্য)"
-        desc_en = "Middle zone (28-50 yrs, Mars & Mercury) is dominant. Bestows tenacious entrepreneurial drive, financial accumulation, leadership authority, and peak worldly prosperity in adult life."
-        desc_bn = "মধ্য মণ্ডল (২৮–৫০ বছর, মঙ্গল ও বুধ শাসিত) সর্বাধিক বিকশিত। প্রবল কর্মোদ্যোগ, স্বোপার্জিত অর্থবিত্ত এবং কর্মজীবনে উচ্চ প্রতিপত্তি ও সমৃদ্ধির নির্দেশক।"
-        desc_hi = "मध्य मंडल (28-50 वर्ष, मंगल व बुध) प्रधान है। यह कार्यक्षेत्र में अपार सफलता, धन संचय और मध्य आयु में प्रतिष्ठा का प्रतीक है।"
+        title = ("Social and work zone leads", "সমাজ ও কর্মের অঞ্চল প্রধান", "समाज और कर्म का क्षेत्र प्रमुख")
+        desc = (
+            "The middle zone leads: enterprise, earning and position are strongest in the middle years of life.",
+            "মাঝের অঞ্চল প্রধান: উদ্যোগ, উপার্জন ও প্রতিষ্ঠা জীবনের মধ্যভাগে সবচেয়ে জোরালো।",
+            "मध्य क्षेत्र प्रमुख है: उद्यम, कमाई और पद जीवन के मध्य वर्षों में सबसे मज़बूत रहते हैं।",
+        )
     else:
         balance_status = "lower_dominant"
-        title_en = "Longevity & Enduring Legacy (নিম্ন মণ্ডল প্রাধান্য)"
-        desc_en = "Lower zone (50+ yrs, Venus & Saturn) is preeminent. Signifies grounded fortitude, deep family affection, real-estate security, and a peaceful, revered later life."
-        desc_bn = "নিম্ন মণ্ডল (৫০+ বছর, শুক্র ও শনি শাসিত) সর্বাধিক বিকশিত। অটল ধৈর্য, পারিবারিক সৌহার্দ্য, ভূসম্পত্তি লাভ এবং জীবনের উত্তরকালে পরম শান্তি ও শ্রদ্ধার পরিচায়ক।"
-        desc_hi = "निचला मंडल (50+ वर्ष, शुक्र व शनि) प्रबल है। यह दीर्घायु, पारिवारिक सुख, अचल संपत्ति और उत्तरार्ध में शांतिपूर्ण जीवन का सूचक है।"
+        title = ("Physical zone leads", "শারীরিক অঞ্চল প্রধান", "शारीरिक क्षेत्र प्रमुख")
+        desc = (
+            "The lower zone leads: endurance, family affection, property and a peaceful, respected later life.",
+            "নিচের অঞ্চল প্রধান: সহনশক্তি, পরিবারের স্নেহ, সম্পত্তি ও শান্ত, সম্মানের শেষ জীবন।",
+            "निचला क्षेत्र प्रमुख है: सहनशक्ति, परिवार का स्नेह, संपत्ति और शांत, सम्मानित बाद का जीवन।",
+        )
+
+    def era(name: tuple, span: tuple, pct: float, rulers: tuple, forecast: tuple) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "era_name": name[0], "era_name_bn": name[1], "era_name_hi": name[2],
+            "age_span": span[0], "age_span_bn": span[1], "age_span_hi": span[2],
+            "score_pct": pct,
+            "rulers": rulers[0], "rulers_bn": rulers[1], "rulers_hi": rulers[2],
+            "deity": "",
+        }
+        return out | dict(zip(("forecast_en", "forecast_bn", "forecast_hi"), forecast))
 
     eras = [
-        {
-            "era_name": "Upper Zone (Purva Punya & Youth)",
-            "era_name_bn": "উর্ধ্ব মণ্ডল (পূর্বপুণ্য ও বাল্য/তারুণ্য)",
-            "age_span": "0 – 28 years",
-            "score_pct": upper_pct,
-            "rulers": "Sun & Jupiter (সূর্য ও বৃহস্পতি)",
-            "deity": "Surya & Prajapati",
-            "forecast_en": "Governs foundation, academic focus, parental heritage, and core mental ideals.",
-            "forecast_bn": "শিক্ষা, চরিত্র গঠন, পিতৃভাগ্য এবং মননশীলতার ভিত্তি নির্দেশ করে।",
-        },
-        {
-            "era_name": "Middle Zone (Karma & Material Drive)",
-            "era_name_bn": "মধ্য মণ্ডল (কর্ম, অর্থ ও পুরুষকার)",
-            "age_span": "28 – 50 years",
-            "score_pct": middle_pct,
-            "rulers": "Mars & Mercury (মঙ্গল ও বুধ)",
-            "deity": "Kartikeya & Vishnu",
-            "forecast_en": "Governs professional conquest, financial expansion, partnerships, and executive energy.",
-            "forecast_bn": "পেশাগত উন্নতি, স্বোপার্জিত সম্পদ, ব্যবসায়িক কৌশল ও নেতৃত্বের বিকাশ নির্দেশ করে।",
-        },
-        {
-            "era_name": "Lower Zone (Sancheet Karma & Longevity)",
-            "era_name_bn": "নিম্ন মণ্ডল (সঞ্চিত ভাগ্য, স্থায়িত্ব ও বার্ধক্য)",
-            "age_span": "50+ years & Later Life",
-            "score_pct": lower_pct,
-            "rulers": "Venus & Saturn (শুক্র ও শনি)",
-            "deity": "Yama & Lakshmi",
-            "forecast_en": "Governs family harmony, physical longevity, accumulated assets, and spiritual peace.",
-            "forecast_bn": "পারিবারিক ঐক্য, দীর্ঘায়ু, উত্তরকালের প্রাচুর্য ও আধ্যাত্মিক পরমানন্দ নির্দেশ করে।",
-        },
+        era(
+            ("Upper zone: mind and youth", "ওপরের অঞ্চল: মন ও যৌবন", "ऊपरी क्षेत्र: मन और युवावस्था"),
+            ("0 – 28 years", "০ – ২৮ বছর", "0 – 28 वर्ष"), upper_pct,
+            ("Sun and Jupiter", "সূর্য ও বৃহস্পতি", "सूर्य और बृहस्पति"),
+            ("Study, character, the parents' support and the way you think.", "পড়াশোনা, চরিত্র, মা-বাবার সহায়তা ও চিন্তার ধরন।", "पढ़ाई, चरित्र, माता-पिता का सहयोग और सोचने का ढंग।"),
+        ),
+        era(
+            ("Middle zone: work and society", "মাঝের অঞ্চল: কর্ম ও সমাজ", "मध्य क्षेत्र: कर्म और समाज"),
+            ("28 – 50 years", "২৮ – ৫০ বছর", "28 – 50 वर्ष"), middle_pct,
+            ("Mars and Mercury", "মঙ্গল ও বুধ", "मंगल और बुध"),
+            ("Career, earning, partnerships and leadership.", "কর্মজীবন, উপার্জন, অংশীদারিত্ব ও নেতৃত্ব।", "करियर, कमाई, साझेदारी और नेतृत्व।"),
+        ),
+        era(
+            ("Lower zone: body and later life", "নিচের অঞ্চল: শরীর ও শেষ জীবন", "निचला क्षेत्र: शरीर और बाद का जीवन"),
+            ("After 50 years", "৫০ বছরের পরে", "50 वर्ष के बाद"), lower_pct,
+            ("Venus and Saturn", "শুক্র ও শনি", "शुक्र और शनि"),
+            ("Family peace, stamina, property and inner calm.", "পারিবারিক শান্তি, শক্তি, সম্পত্তি ও মনের স্থিরতা।", "पारिवारिक शांति, दमखम, संपत्ति और मन की स्थिरता।"),
+        ),
     ]
 
     return {
@@ -540,12 +558,20 @@ def calculate_tri_zone_analysis(
         "ratio_str": ratio_str,
         "status": balance_status,
         "upper_zone_source": upper_source,
-        "title_en": title_en,
-        "desc_en": desc_en,
-        "desc_bn": desc_bn,
-        "desc_hi": desc_hi,
+        "title_en": title[0], "title_bn": title[1], "title_hi": title[2],
+        "desc_en": desc[0], "desc_bn": desc[1], "desc_hi": desc[2],
         "eras": eras,
     }
+
+
+# Mean and spread of each raw element score over the 98 calibration faces.
+ELEMENT_NORMS: dict[str, tuple[float, float]] = {
+    "Agni (Fire)": (51.2, 23.5),
+    "Prithvi (Earth)": (48.5, 22.4),
+    "Jala (Water)": (48.8, 11.4),
+    "Vayu (Air)": (51.2, 11.4),
+    "Akasha (Ether)": (35.4, 11.9),
+}
 
 
 def calculate_pancha_mahabhuta(measurements: dict[str, float]) -> dict[str, Any]:
@@ -569,7 +595,6 @@ def calculate_pancha_mahabhuta(measurements: dict[str, float]) -> dict[str, Any]
     eo = range_position(measurements, "eye_open")
 
     def mid(x: float) -> float:
-        # 0.5 at the centre so an average face scores every element alike
         return 0.5 * (1.0 - abs(2.0 * x - 1.0))
 
     # Agni: tapered jaw, lean cheeks, bright open eyes
@@ -583,12 +608,19 @@ def calculate_pancha_mahabhuta(measurements: dict[str, float]) -> dict[str, Any]
     # Akasha: high broad forehead, balanced oval
     akasha_score = 100.0 * (fh + mid(wh) + mid(jc)) / 3.0
 
+    raw = {
+        "Agni (Fire)": agni_score,
+        "Prithvi (Earth)": prithvi_score,
+        "Jala (Water)": jala_score,
+        "Vayu (Air)": vayu_score,
+        "Akasha (Ether)": akasha_score,
+    }
+    # Some formulas score high on almost any face, so the raw numbers cannot be
+    # compared with each other. Each is read against what faces usually score:
+    # 50 is an ordinary face, higher means this person has more of the element.
     scores = {
-        "Agni (Fire)": round(agni_score, 1),
-        "Prithvi (Earth)": round(prithvi_score, 1),
-        "Jala (Water)": round(jala_score, 1),
-        "Vayu (Air)": round(vayu_score, 1),
-        "Akasha (Ether)": round(akasha_score, 1),
+        k: round(min(97.0, max(3.0, 50.0 + 16.0 * (raw[k] - mean) / sd)), 1)
+        for k, (mean, sd) in ELEMENT_NORMS.items()
     }
 
     dominant = max(scores, key=scores.get)
@@ -597,7 +629,8 @@ def calculate_pancha_mahabhuta(measurements: dict[str, float]) -> dict[str, Any]
         "Agni (Fire)": {
             "element_bn": "অগ্নি তত্ত্ব",
             "element_hi": "अग्नि तत्व",
-            "mahapurusha": "Ruchaka Lakshana (Mars / মঙ্গল)",
+            "mahapurusha": "Ruchaka Lakshana (Mars)",
+            "mahapurusha_hi": "रुचक लक्षण (मंगल)",
             "mahapurusha_bn": "রুচক লক্ষণ (মঙ্গল প্রভাবিত)",
             "traits_en": "Driven, fearless, dynamic leader. Instinctive courage, high passion, and decisive executive capability.",
             "traits_bn": "নির্ভীক, তেজস্বী ও অপরাজেয় নেতৃত্বগুণ। তাৎক্ষণিক সিদ্ধান্ত নেওয়ার ক্ষমতা এবং যেকোনো প্রতিকূলতায় বিজয়ী হওয়ার প্রেরণা।",
@@ -606,7 +639,8 @@ def calculate_pancha_mahabhuta(measurements: dict[str, float]) -> dict[str, Any]
         "Prithvi (Earth)": {
             "element_bn": "পৃথ্বী তত্ত্ব",
             "element_hi": "पृथ्वी तत्व",
-            "mahapurusha": "Bhadra Lakshana (Mercury / বুধ)",
+            "mahapurusha": "Bhadra Lakshana (Mercury)",
+            "mahapurusha_hi": "भद्र लक्षण (बुध)",
             "mahapurusha_bn": "ভদ্র লক্ষণ (বুধ প্রভাবিত)",
             "traits_en": "Pragmatic, steadfast, enduring prosperity. Methodical builder, trustworthy anchor, and solid financial acumen.",
             "traits_bn": "বাস্তববাদী, অটল ও দীর্ঘস্থায়ী সাফল্যের অধিকারী। নির্ভরযোগ্য সুদৃঢ় চরিত্র এবং নিখুঁত অর্থনৈতিক দূরদর্শিতা।",
@@ -615,7 +649,8 @@ def calculate_pancha_mahabhuta(measurements: dict[str, float]) -> dict[str, Any]
         "Jala (Water)": {
             "element_bn": "জল তত্ত্ব",
             "element_hi": "जल तत्व",
-            "mahapurusha": "Malavya Lakshana (Venus / শুক্র)",
+            "mahapurusha": "Malavya Lakshana (Venus)",
+            "mahapurusha_hi": "मालव्य लक्षण (शुक्र)",
             "mahapurusha_bn": "মালব্য লক্ষণ (শুক্র প্রভাবিত)",
             "traits_en": "Magnetic, compassionate, artistic flair. Deep emotional intuition, aesthetic taste, and natural harmonious charm.",
             "traits_bn": "মনোমুগ্ধকর লাবণ্য, গভীর সহমর্মিতা ও কলাকুশলতা। স্বাভাবিক সামাজিক আকর্ষণ ও সবাইকে আপন করে নেওয়ার অনন্য ক্ষমতা।",
@@ -624,7 +659,8 @@ def calculate_pancha_mahabhuta(measurements: dict[str, float]) -> dict[str, Any]
         "Vayu (Air)": {
             "element_bn": "বায়ু তত্ত্ব",
             "element_hi": "वायु तत्व",
-            "mahapurusha": "Sasa Lakshana (Saturn / শনি)",
+            "mahapurusha": "Sasa Lakshana (Saturn)",
+            "mahapurusha_hi": "शश लक्षण (शनि)",
             "mahapurusha_bn": "শশ লক্ষণ (শনি প্রভাবিত)",
             "traits_en": "Philosophical, detached, profound endurance. Penetrating thinker, unswayed by superficial trends, and disciplined scholar.",
             "traits_bn": "গভীর চিন্তাশীল, সংযমী ও অপার সহনশীল। বাহ্যিক কোলাহল এড়িয়ে অন্তর্নিহিত সত্যের অনুসন্ধানী এবং চরম নীতিবান।",
@@ -633,7 +669,8 @@ def calculate_pancha_mahabhuta(measurements: dict[str, float]) -> dict[str, Any]
         "Akasha (Ether)": {
             "element_bn": "আকাশ তত্ত্ব",
             "element_hi": "आकाश तत्व",
-            "mahapurusha": "Hamsa Lakshana (Jupiter / বৃহস্পতি)",
+            "mahapurusha": "Hamsa Lakshana (Jupiter)",
+            "mahapurusha_hi": "हंस लक्षण (बृहस्पति)",
             "mahapurusha_bn": "হংস লক্ষণ (বৃহস্পতি প্রভাবিত)",
             "traits_en": "Enlightened, noble, expansive wisdom. Inspires universal trust, moral clarity, and statesman-like benevolence.",
             "traits_bn": "মহিমান্বিত প্রজ্ঞা, ন্যায়পরায়ণতা ও সর্বজনীন শ্রদ্ধা। শিক্ষক ও পথপ্রদর্শকের মতো সমাজহিতৈষী নেতৃত্ব।",
@@ -649,6 +686,7 @@ def calculate_pancha_mahabhuta(measurements: dict[str, float]) -> dict[str, Any]
         "element_hi": info["element_hi"],
         "mahapurusha": info["mahapurusha"],
         "mahapurusha_bn": info["mahapurusha_bn"],
+        "mahapurusha_hi": info["mahapurusha_hi"],
         "traits_en": info["traits_en"],
         "traits_bn": info["traits_bn"],
         "traits_hi": info["traits_hi"],

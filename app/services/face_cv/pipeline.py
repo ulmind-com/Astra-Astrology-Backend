@@ -5,9 +5,13 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from app.data.face_course_photo import PLANETS
+from app.services.face_cv.ayurveda import analyze_ayurvedic_prakriti
 from app.services.face_cv.config import DEFAULT_CONFIG, FaceScanConfig
+from app.services.face_cv.course_measure import measure_course
 from app.services.face_cv.depth_volumetric import calculate_3d_volumetric_measurements
 from app.services.face_cv.detector import get_landmarker
+from app.services.face_cv.face_insights import build_insights
 from app.services.face_cv.forehead_analyzer import analyze_forehead_lines
 from app.services.face_cv.landmarks import LandmarkIndex as P
 from app.services.face_cv.measurements import (
@@ -19,13 +23,12 @@ from app.services.face_cv.measurements import (
     tri_zone_heights,
 )
 from app.services.face_cv.moles import detect_and_interpret, mole_anchors
-from app.services.face_cv.ayurveda import analyze_ayurvedic_prakriti
-from app.services.face_cv.timeline_100 import get_timeline_forecast_for_age
 from app.services.face_cv.quality import (
     QualityStatus,
     assess_quality,
     decode_and_correct_orientation,
 )
+from app.services.face_cv.timeline_100 import get_timeline_forecast_for_age
 from app.services.face_cv.visualizer import draw_facial_mesh_overlay
 
 
@@ -53,6 +56,7 @@ class ScanPipelineResult:
     mole_anchors: list[dict[str, Any]] = field(default_factory=list)
     ayurvedic_prakriti: dict[str, Any] = field(default_factory=dict)
     timeline_100_summary: dict[str, Any] = field(default_factory=dict)
+    face_insights: dict[str, Any] = field(default_factory=dict)
     landmark_mapping_version: str = "canonical_478_v1"
     model_version: str = "mediapipe_tasks_vision_1.1.1"
 
@@ -192,7 +196,7 @@ def execute_scan_pipeline(
     measurements["forehead_lines_continuous"] = float(forehead_analysis.continuity_ratio)
 
     details["forehead_lines"] = MeasurementDetail(
-        name="Forehead Line Count (কপালের রেখা সংখ্যা)",
+        name="Forehead Line Count",
         value=float(forehead_analysis.lines_count),
         description="Detected horizontal forehead wrinkles / planetary crease lines (0 to 7)",
         formula="Gabor filter bank + ridge contour clustering",
@@ -246,12 +250,35 @@ def execute_scan_pipeline(
         if detection.landmarks_px
         else []
     )
+    lines_data = [
+        {
+            "y_center": int(line_item.y_center),
+            "x_start": int(line_item.x_start),
+            "x_end": int(line_item.x_end),
+            "width_px": int(line_item.width_px),
+            "prominence": float(line_item.prominence),
+            "is_continuous": bool(line_item.is_continuous),
+            "planet": line_item.planet,
+            "planet_name": PLANETS[line_item.planet][0] if line_item.planet else "",
+            "planet_name_bn": PLANETS[line_item.planet][1] if line_item.planet else "",
+            "planet_name_hi": PLANETS[line_item.planet][2] if line_item.planet else "",
+        }
+        for line_item in forehead_analysis.lines
+    ]
+    # The client's face-reading course: extra measurements, then its readings.
+    insights = build_insights(
+        measurements,
+        measure_course(img_rgb, detection.landmarks_px, canonical_landmarks),
+        tri_zone_res,
+        lines_data,
+    )
     ayurveda_res = analyze_ayurvedic_prakriti(measurements, img_rgb)
     # The reading opens on the person's own age when their birth date is known.
     timeline_res = get_timeline_forecast_for_age(
         age if age and 1 <= age <= 100 else 28,
         measurements,
         gender=gender if gender_known else "male",
+        insights=insights,
     )
     timeline_res["age_known"] = bool(age and 1 <= age <= 100)
     timeline_res["gender"] = gender if gender_known else None
@@ -263,19 +290,6 @@ def execute_scan_pipeline(
         quality_assessment.checks, quality_assessment.status, detection.face_count
     )
     details_dict = {k: asdict(v) for k, v in details.items()}
-
-    lines_data = [
-        {
-            "y_center": int(line_item.y_center),
-            "x_start": int(line_item.x_start),
-            "x_end": int(line_item.x_end),
-            "width_px": int(line_item.width_px),
-            "prominence": float(line_item.prominence),
-            "is_continuous": bool(line_item.is_continuous),
-            "planet_name": str(line_item.planet_name),
-        }
-        for line_item in forehead_analysis.lines
-    ]
 
     all_warnings = quality_assessment.checks.issues + quality_assessment.checks.recommendations
     # An open mouth or broad smile drops the chin, which shifts every ratio
@@ -318,6 +332,7 @@ def execute_scan_pipeline(
         mole_anchors=anchors_res,
         ayurvedic_prakriti=ayurveda_res,
         timeline_100_summary=timeline_res,
+        face_insights=insights,
         landmark_mapping_version=config.landmark_mapping_version,
         model_version=config.model_version,
     )

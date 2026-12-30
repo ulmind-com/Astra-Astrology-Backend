@@ -38,7 +38,7 @@ def test_knowledge_bundle_v5_completeness():
     with gzip.open(BUNDLE_PATH, "rt", encoding="utf-8") as fh:
         payload = json.load(fh)
 
-    assert payload.get("version") == 8
+    assert payload.get("version") == 9
     docs = payload.get("docs", [])
     assert len(docs) >= 6400
 
@@ -77,6 +77,9 @@ def test_knowledge_bundle_v5_completeness():
         "app/services/astrology/name_correction.py",
         "app/services/astrology/badhak_knowledge.py",
         "kundli/badhak-planet.txt",
+        "app/services/face_cv/face_knowledge.py",
+        "app/services/face_cv/face_knowledge.py#mole",
+        "app/services/face_cv/face_knowledge.py#trait",
     )
     for substr in expected_source_substrings:
         assert any(substr in s for s in sources), f"Missing source containing {substr!r}"

@@ -80,6 +80,22 @@ def _closeness(x: float, y: float, spread: float) -> float:
     return max(0.0, 1.0 - abs(x - y) / spread)
 
 
+# What the screens fill in until someone types a name.
+_NO_NAME = {
+    "", "partner", "partner 1", "partner 2", "partner a", "partner b", "you",
+    "আপনি", "জীবনসঙ্গী", "आप", "जीवनसाथी",
+}
+
+
+def partner_label(name: str | None, index: int) -> tuple[str, str, str]:
+    """The name as given, or "partner 1 / 2" in each language when none was."""
+    given = (name or "").strip()
+    if given.lower() not in _NO_NAME:
+        return given, given, given
+    n = index + 1
+    return f"Partner {n}", f"সঙ্গী {'১২'[index]}", f"साथी {n}"
+
+
 def calculate_couple_face_compatibility(
     partner_a_measurements: dict[str, float],
     partner_b_measurements: dict[str, float],
@@ -115,7 +131,8 @@ def calculate_couple_face_compatibility(
     overall = 100.0 * (0.40 * element + 0.25 * dosha + 0.15 * lips + 0.10 * eyes + 0.10 * jaw)
     overall = round(overall, 1)
 
-    na, nb = partner_a_name, partner_b_name
+    na, na_bn, na_hi = partner_label(partner_a_name, 0)
+    nb, nb_bn, nb_hi = partner_label(partner_b_name, 1)
     ea, eb = _ELEMENT_NAMES[el_a], _ELEMENT_NAMES[el_b]
     strengths_en: list[str] = []
     strengths_bn: list[str] = []
@@ -125,8 +142,8 @@ def calculate_couple_face_compatibility(
     challenges_hi: list[str] = []
 
     pair_en = f"{na} reads {ea[0]}, {nb} reads {eb[0]}"
-    pair_bn = f"{na}-এর মুখে {ea[1]} তত্ত্ব, {nb}-এর মুখে {eb[1]} তত্ত্ব"
-    pair_hi = f"{na} के चेहरे में {ea[2]} तत्व, {nb} के चेहरे में {eb[2]} तत्व"
+    pair_bn = f"{na_bn}-এর মুখে {ea[1]} তত্ত্ব, {nb_bn}-এর মুখে {eb[1]} তত্ত্ব"
+    pair_hi = f"{na_hi} के चेहरे में {ea[2]} तत्व, {nb_hi} के चेहरे में {eb[2]} तत्व"
     if element >= 0.75:
         strengths_en.append(f"{pair_en}: elements that support each other.")
         strengths_bn.append(f"{pair_bn}: এই দুই তত্ত্ব একে অপরকে পুষ্ট করে।")
@@ -199,6 +216,10 @@ def calculate_couple_face_compatibility(
         "destiny_alignment_score": round(destiny, 1),
         "partner_a_element": ea[0],
         "partner_b_element": eb[0],
+        "partner_a_element_bn": ea[1],
+        "partner_a_element_hi": ea[2],
+        "partner_b_element_bn": eb[1],
+        "partner_b_element_hi": eb[2],
         "strengths_en": strengths_en,
         "strengths_bn": strengths_bn,
         "strengths_hi": strengths_hi,

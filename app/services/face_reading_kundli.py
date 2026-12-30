@@ -14,12 +14,13 @@ Key capabilities:
 """
 
 from typing import Any
+
 from loguru import logger
 
 from app.schemas.astrology import KundliCalculateRequest
 from app.services.astrology.badhak import names_badhak_stone
 from app.services.astrology.kundli_service import calculate_kundli
-
+from app.services.astrology.vastu_ayadi import NAKSHATRA as NAKSHATRAS
 
 # 12 Zodiac Signs and their Lords (Bansal Lesson 2 & 9)
 SIGN_LORDS = {
@@ -196,7 +197,7 @@ BHAVAS_TO_FACE = [
         "name_bn": "৫ম ভাব (বুদ্ধি ও সন্তান ভাব)",
         "name_hi": "पंचम भाव (बुद्धि व संतान)",
         "face_part_en": "Upper Eyelids",
-        "face_part_bn": "চোখের উপরের পাতা (Eyelids)",
+        "face_part_bn": "চোখের উপরের পাতা",
         "face_part_hi": "आंखों की ऊपरी पलकें",
         "significance_en": "Governs intellectual sharpness, past-life merit (Purva Punya), progeny, and intuitive vision.",
         "significance_bn": "সূক্ষ্ম মেধা, পূর্বপুণ্য, উদ্ভাবনী শক্তি ও আধ্যাত্মিক দূরদর্শিতা নির্দেশ করে।",
@@ -417,6 +418,128 @@ CONJUNCTION_RULES = {
 }
 
 
+def _nakshatra_names(name: str) -> tuple[str, str]:
+    """Bengali and Hindi names; the English one again when it is unknown."""
+    key = name.lower().replace(" ", "")
+    for en, bn, hi in NAKSHATRAS:
+        if en.lower().replace(" ", "") == key:
+            return bn, hi
+    return name, name
+
+
+PLANET_NAMES: dict[str, tuple[str, str, str]] = {
+    "Sun": ("Sun", "সূর্য", "सूर्य"),
+    "Moon": ("Moon", "চন্দ্র", "चंद्र"),
+    "Mars": ("Mars", "মঙ্গল", "मंगल"),
+    "Mercury": ("Mercury", "বুধ", "बुध"),
+    "Jupiter": ("Jupiter", "বৃহস্পতি", "बृहस्पति"),
+    "Venus": ("Venus", "শুক্র", "शुक्र"),
+    "Saturn": ("Saturn", "শনি", "शनि"),
+    "Rahu": ("Rahu", "রাহু", "राहु"),
+    "Ketu": ("Ketu", "কেতু", "केतु"),
+}
+
+# house -> (measurement, usual value, reading when larger, reading when smaller)
+_HOUSE_FACE: dict[int, tuple[str, float, tuple[str, str, str], tuple[str, str, str]]] = {
+    1: ("brow_cheek", 0.728,
+        ("Your forehead is broad for your face: presence and self-belief support this house.", "মুখের তুলনায় কপাল চওড়া: ব্যক্তিত্ব ও আত্মবিশ্বাস এই ভাবকে শক্তি দেয়।", "चेहरे की तुलना में माथा चौड़ा है: व्यक्तित्व और आत्मविश्वास इस भाव को बल देते हैं।"),
+        ("Your forehead is compact: you build your own place by effort.", "কপাল ছোট গড়নের: নিজের চেষ্টায় জায়গা তৈরি করেন।", "माथा छोटा है: अपने प्रयास से जगह बनाते हैं।")),
+    2: ("eye_size", 0.205,
+        ("Your eyes are large: warm speech helps family and savings.", "চোখ বড়: আন্তরিক কথা পরিবার ও সঞ্চয়ে সহায়ক।", "आँखें बड़ी हैं: स्नेह भरी वाणी परिवार और बचत में सहायक है।"),
+        ("Your eyes are small: careful attention protects savings.", "চোখ ছোট: খুঁটিয়ে দেখার অভ্যাস সঞ্চয় রক্ষা করে।", "आँखें छोटी हैं: बारीकी से देखने की आदत बचत की रक्षा करती है।")),
+    4: ("brow_gap", 0.943,
+        ("The space between your brows is open: the mind settles easily at home.", "দুই ভ্রুর মাঝে জায়গা খোলা: ঘরে মন সহজে শান্ত হয়।", "भौंहों के बीच जगह खुली है: घर में मन जल्दी शांत होता है।"),
+        ("The space between your brows is narrow: give your mind quiet time at home.", "দুই ভ্রুর মাঝে জায়গা কম: ঘরে মনকে একটু নিরিবিলি দিন।", "भौंहों के बीच जगह कम है: घर में मन को शांत समय दें।")),
+    5: ("eye_open", 0.332,
+        ("Your eyelids sit wide open: you learn by being curious.", "চোখের পাতা বেশ খোলা: কৌতূহলে শেখেন।", "पलकें खुली रहती हैं: जिज्ञासा से सीखते हैं।"),
+        ("Your eyelids sit low: you think deeply before you speak.", "চোখের পাতা একটু নামানো: বলার আগে গভীরভাবে ভাবেন।", "पलकें थोड़ी झुकी हैं: बोलने से पहले गहराई से सोचते हैं।")),
+    7: ("lip_thick", 0.368,
+        ("Your lips are full: affection is shown openly in marriage and partnership.", "ঠোঁট ভরাট: দাম্পত্য ও অংশীদারিত্বে ভালোবাসা খোলাখুলি দেখান।", "होंठ भरे हैं: विवाह और साझेदारी में प्रेम खुलकर दिखाते हैं।"),
+        ("Your lips are slim: you show care by deeds more than words.", "ঠোঁট পাতলা: কথার চেয়ে কাজে যত্ন দেখান।", "होंठ पतले हैं: शब्दों से अधिक कामों से स्नेह दिखाते हैं।")),
+    9: ("forehead_h", 0.205,
+        ("Your forehead is high: study and good teachers open fortune.", "কপাল উঁচু: পড়াশোনা ও ভালো শিক্ষক ভাগ্য খোলে।", "माथा ऊँचा है: अध्ययन और अच्छे गुरु भाग्य खोलते हैं।"),
+        ("Your forehead is low: fortune comes through practice and patience.", "কপাল নিচু: অভ্যাস ও ধৈর্যে ভাগ্য আসে।", "माथा नीचा है: अभ्यास और धैर्य से भाग्य बनता है।")),
+    10: ("cheek_full", 0.895,
+         ("Your cheeks are full: people support your work and position.", "গাল ভরাট: কাজ ও প্রতিষ্ঠায় মানুষের সহায়তা পান।", "गाल भरे हैं: काम और पद में लोगों का साथ मिलता है।"),
+         ("Your cheeks are lean: you rise by independent, focused work.", "গাল পাতলা: স্বাধীন ও একাগ্র কাজে উন্নতি করেন।", "गाल पतले हैं: स्वतंत्र और एकाग्र काम से बढ़ते हैं।")),
+    12: ("eye_gap", 1.202,
+         ("Your eyes are set wide apart: far places and big ideas attract you.", "দুই চোখের দূরত্ব বেশি: দূরের জায়গা ও বড় ভাবনা টানে।", "आँखों के बीच दूरी अधिक है: दूर के स्थान और बड़े विचार खींचते हैं।"),
+         ("Your eyes are set close: watch small expenses, they add up.", "দুই চোখ কাছাকাছি: ছোট খরচে নজর রাখুন, জমে বড় হয়।", "आँखें पास-पास हैं: छोटे ख़र्चों पर ध्यान दें, वे जुड़कर बड़े हो जाते हैं।")),
+}
+_HOUSE_UNSEEN = (
+    "A front photo does not show this part, so read this house from its planets.",
+    "সামনের ছবিতে এই অংশ দেখা যায় না, তাই গ্রহ দেখেই এই ভাব বিচার করুন।",
+    "सामने की फ़ोटो में यह भाग नहीं दिखता, इसलिए इस भाव को ग्रहों से देखें।",
+)
+
+
+def _house_note(house: int, measurements: dict[str, float]) -> tuple[str, str, str]:
+    row = _HOUSE_FACE.get(house)
+    value = measurements.get(row[0]) if row else None
+    if row is None or value is None:
+        return _HOUSE_UNSEEN
+    return row[2] if value >= row[1] else row[3]
+
+
+# planets -> (title, practice, stones)
+_REMEDY_ROWS: tuple[tuple[tuple[str, ...], tuple[str, str, str], tuple[str, str, str], tuple[tuple[str, str, str], ...]], ...] = (
+    (("Sun", "Jupiter"), ("Sun and Jupiter: forehead and fortune", "সূর্য ও বৃহস্পতি: কপাল ও ভাগ্য", "सूर्य और बृहस्पति: माथा और भाग्य"),
+     ("Greet the rising sun each morning and wear a sandalwood or saffron tilak between the eyebrows.", "রোজ সকালে সূর্যকে প্রণাম করুন, দুই ভ্রুর মাঝে চন্দন বা জাফরানের তিলক পরুন।", "रोज़ सुबह सूर्य को प्रणाम करें और भौंहों के बीच चंदन या केसर का तिलक लगाएँ।"),
+     (("Ruby", "চুনি", "माणिक"), ("Yellow Sapphire", "পোখরাজ", "पुखराज"))),
+    (("Moon", "Venus"), ("Moon and Venus: eyes and expression", "চন্দ্র ও শুক্র: চোখ ও ভাব", "चंद्र और शुक्र: आँखें और भाव"),
+     ("Drink water from a silver glass in the morning and care for your mother and elder women.", "সকালে রুপোর গ্লাসে জল খান, মা ও বয়োজ্যেষ্ঠ নারীদের যত্ন নিন।", "सुबह चाँदी के गिलास में पानी पिएँ, माँ और बड़ी महिलाओं की सेवा करें।"),
+     (("Pearl", "মুক্তা", "मोती"), ("Diamond", "হীরা", "हीरा"))),
+    (("Mercury", "Saturn"), ("Mercury and Saturn: speech and patience", "বুধ ও শনি: কথা ও ধৈর্য", "बुध और शनि: वाणी और धैर्य"),
+     ("Chant the Budha Gayatri for clear speech and light a sesame-oil lamp on Saturdays.", "স্পষ্ট কথার জন্য বুধ গায়ত্রী জপ করুন, শনিবার তিলের তেলের প্রদীপ জ্বালান।", "स्पष्ट वाणी के लिए बुध गायत्री का जप करें और शनिवार को तिल के तेल का दीपक जलाएँ।"),
+     (("Emerald", "পান্না", "पन्ना"), ("Blue Sapphire", "নীলা", "नीलम"))),
+    (("Mars",), ("Mars: jaw and courage", "মঙ্গল: চোয়াল ও সাহস", "मंगल: जबड़ा और साहस"),
+     ("Recite the Hanuman Chalisa on Tuesdays and use your energy in daily exercise.", "মঙ্গলবার হনুমান চালিশা পাঠ করুন, রোজ ব্যায়ামে শক্তি কাজে লাগান।", "मंगलवार को हनुमान चालीसा पढ़ें और रोज़ व्यायाम में ऊर्जा लगाएँ।"),
+     (("Red Coral", "লাল প্রবাল", "लाल मूंगा"),)),
+)
+
+
+def _face_remedies(lagna_lord: str, in_first: list[str], asc_index: int) -> list[dict[str, Any]]:
+    """Practices for the planets that shape this face: the lagna lord first,
+    then planets in the first house. The Badhak planet's stone is never named."""
+    out: list[dict[str, Any]] = []
+    for planet in [lagna_lord, *in_first]:
+        for planets, title, practice, stones in _REMEDY_ROWS:
+            if planet not in planets or any(r["category"] == title[0] for r in out):
+                continue
+            # only the stone of the planet itself, and never the Badhak planet's
+            stone = stones[planets.index(planet)]
+            named = planet == lagna_lord and not names_badhak_stone(asc_index, stone[0])
+            out.append({
+                "category": title[0], "category_bn": title[1], "category_hi": title[2],
+                "planet": planet, "planet_bn": PLANET_NAMES[planet][1], "planet_hi": PLANET_NAMES[planet][2],
+                "upaya_en": practice[0], "upaya_bn": practice[1], "upaya_hi": practice[2],
+                "gemstone": stone[0] if named else "",
+                "gemstone_bn": stone[1] if named else "", "gemstone_hi": stone[2] if named else "",
+            })
+    return out
+
+
+_BODY_PART_HI = {
+    "Crown / Head": "सिर", "Forehead": "माथा", "Eyebrows": "भौंहें", "Eyes": "आँखें", "Nose": "नाक",
+    "Ears": "कान", "Cheeks & Nose Head": "गाल और नाक की नोक", "Lips & Philtrum": "होंठ और नाक के नीचे का भाग",
+    "Chin": "ठोड़ी", "Neck": "गर्दन",
+}
+
+_MARK_HI = {
+    "Sun": "सुनहरा या शहद जैसा तिल, या हल्की झाई।",
+    "Moon": "हल्के रंग का तिल या जन्मचिह्न।",
+    "Mars": "लाल तिल, छोटा निशान या लाल झाई।",
+    "Mercury": "छोटे, साफ़ तिल या त्वचा के बिंदु।",
+    "Jupiter": "उभरा, शुभ सुनहरा-भूरा तिल।",
+    "Venus": "होंठ, गाल या ठोड़ी के पास सुंदर तिल।",
+    "Saturn": "गहरा काला तिल या स्थायी निशान।",
+}
+_MARK_ZONE = {
+    "Sun": ("Forehead", "কপাল", "माथा"), "Jupiter": ("Forehead", "কপাল", "माथा"),
+    "Moon": ("Eyes", "চোখ", "आँखें"), "Venus": ("Cheeks", "গাল", "गाल"),
+}
+
+
 def synchronize_face_with_kundli(
     *,
     birth_data: dict[str, Any],
@@ -524,9 +647,9 @@ def synchronize_face_with_kundli(
 
     if conjunction_info is None:
         conjunction_info = {
-            "title_en": f"{lagna_lord} Ascendant Lord Signature",
-            "title_bn": f"লগ্নাধিপতি {lagna_lord}-এর শাস্ত্রীয় মুখচ্ছবি",
-            "title_hi": f"लग्नेश {lagna_lord} का मुखाकृति प्रभाव",
+            "title_en": f"{lagna_lord}, lord of your ascendant",
+            "title_bn": f"লগ্নাধিপতি {PLANET_NAMES[lagna_lord][1]}-এর মুখচ্ছবি",
+            "title_hi": f"लग्नेश {PLANET_NAMES[lagna_lord][2]} का मुख-प्रभाव",
             "meaning_en": lord_phys["facial_traits_en"],
             "meaning_bn": lord_phys["facial_traits_bn"],
             "meaning_hi": lord_phys["facial_traits_hi"],
@@ -537,32 +660,11 @@ def synchronize_face_with_kundli(
     for bhava in BHAVAS_TO_FACE:
         h_idx = bhava["house"]
         planets_here = house_planets_map.get(h_idx, [])
-        planets_str = ", ".join(planets_here) if planets_here else "Unoccupied (স্বাভাবিক শুভ)"
-
-        # Check biometric status for that part
-        status_note_en = ""
-        status_note_bn = ""
-        if h_idx in (1, 9):
-            fh = measurements.get("forehead_h", 0.25)
-            status_note_en = "Broad forehead aligns with strong Lagna/9th house merits." if fh >= 0.26 else "Compact forehead indicates self-made resilience."
-            status_note_bn = "উন্মুক্ত কপাল শক্তিশালী লগ্ন ও ৯ম ভাবের শুভত্বের পরিচায়ক।" if fh >= 0.26 else "পরিমিত কপাল স্বোপার্জিত পুরুষকারের নির্দেশক।"
-        elif h_idx == 2:
-            status_note_en = "Right eye axis indicates stable financial preservation."
-            status_note_bn = "ডান চোখের গঠন সুরক্ষিত ধন ও পারিবারিক স্থায়িত্ব প্রকাশ করে।"
-        elif h_idx == 12:
-            status_note_en = "Left eye structure governs expenditure discernment."
-            status_note_bn = "বাঁ চোখের গঠন দূরদর্শী ব্যয় নিয়ন্ত্রণ ও চিন্তাশীলতার নির্দেশক।"
-        elif h_idx == 10:
-            cf = measurements.get("cheek_full", 0.92)
-            status_note_en = "Cheekbone alignment signifies visible social authority." if cf >= 0.92 else "Reflects focused, individual career pursuit."
-            status_note_bn = "উন্নত গণ্ডাস্থি কর্মক্ষেত্রে প্রতিপত্তি ও সুনামের প্রতীক।" if cf >= 0.92 else "একাগ্র স্বাধীন কর্মোদ্যোগের পরিচায়ক।"
-        elif h_idx == 7:
-            lt = measurements.get("lip_thick", 0.35)
-            status_note_en = "Well-defined vermilion border indicates sincere partner relations."
-            status_note_bn = "সুস্পষ্ট ঠোঁটের গঠন বিশ্বস্ত দাম্পত্য ও মধুর বাক্যালাপের নির্দেশক।"
-        else:
-            status_note_en = "Harmoniously positioned in classical Samudrika proportion."
-            status_note_bn = "সামুদ্রিক শাস্ত্রীয় সুসমন্বিত অনুপাতে অবস্থিত।"
+        names = [PLANET_NAMES.get(p, (p, p, p)) for p in planets_here]
+        planets_str, planets_bn, planets_hi = (
+            ", ".join(n[i] for n in names) for i in range(3)
+        )
+        note = _house_note(h_idx, measurements)
 
         house_correlations.append({
             "house": h_idx,
@@ -573,10 +675,14 @@ def synchronize_face_with_kundli(
             "face_part_bn": bhava["face_part_bn"],
             "face_part_hi": bhava["face_part_hi"],
             "planets_occupying": planets_str,
+            "planets_occupying_bn": planets_bn,
+            "planets_occupying_hi": planets_hi,
             "significance_en": bhava["significance_en"],
             "significance_bn": bhava["significance_bn"],
-            "status_note_en": status_note_en,
-            "status_note_bn": status_note_bn,
+            "significance_hi": bhava["significance_hi"],
+            "status_note_en": note[0],
+            "status_note_bn": note[1],
+            "status_note_hi": note[2],
         })
 
     # 5. Kalpurush Nakshatras on Face Highlight
@@ -618,45 +724,41 @@ def synchronize_face_with_kundli(
             "explanation_bn": f"আপনার জন্ম নক্ষত্র {true_name} (অধিপতি {lord_label}) কালপুরুষের মুখমণ্ডলে '{zone['part_bn']}' কেন্দ্রকে আপনার মূল প্রাণবিন্দু হিসেবে সক্রিয় করে।",
         }
 
+    part_hi = _BODY_PART_HI.get(kalpurush_highlight["body_part_en"], "")
+    nak = kalpurush_highlight["nakshatra"]
+    lord_names = PLANET_NAMES.get(kalpurush_highlight["lord"], (kalpurush_highlight["lord"],) * 3)
+    nak_names = _nakshatra_names(nak)
+    kalpurush_highlight |= {
+        "nakshatra_bn": nak_names[0],
+        "nakshatra_hi": nak_names[1],
+        "lord_bn": lord_names[1],
+        "lord_hi": lord_names[2],
+        "body_part_hi": part_hi,
+        "explanation_bn": f"আপনার জন্ম নক্ষত্র {nak_names[0]} (অধিপতি {lord_names[1]}) মুখের {kalpurush_highlight['body_part_bn']} অংশের সঙ্গে যুক্ত; এটিই আপনার মূল শক্তিকেন্দ্র।",
+        "explanation_hi": f"आपका जन्म नक्षत्र {nak_names[1]} (स्वामी {lord_names[2]}) चेहरे के {part_hi} भाग से जुड़ा है; यही आपका मुख्य ऊर्जा केंद्र है।",
+    }
+
     # 6. Til / Masaka Vichar (Astrological Moles & Marks)
+    zone = _MARK_ZONE.get(lagna_lord, ("Jaw and chin", "চোয়াল ও চিবুক", "जबड़ा और ठोड़ी"))
     til_masaka: list[dict[str, Any]] = [
         {
             "planet": lagna_lord,
+            "planet_bn": PLANET_NAMES[lagna_lord][1],
+            "planet_hi": PLANET_NAMES[lagna_lord][2],
             "type_en": lord_phys["mole_type_en"],
-            "type_bn": lord_phys["mole_type_bn"],
-            "zone_en": f"Zone governed by {lagna_lord} ({'Forehead' if lagna_lord in ('Sun', 'Jupiter') else 'Eyes' if lagna_lord == 'Moon' else 'Cheeks' if lagna_lord == 'Venus' else 'Jaw/Chin'})",
-            "zone_bn": f"{lagna_lord}-এর শাসিত অংশ",
-            "body_correlation_en": "Bansal cross-body reflection: Planetary marks on facial zones reflect corresponding energy on limbs and trunk.",
-            "body_correlation_bn": "বনসল শাস্ত্রীয় সূত্র: মুখের তিল বা চিহ্ন শরীরের সংশ্লিষ্ট ভাবের (যেমন ২য় ভাবে তিল বাঁ উরুতে এবং ৭ম ভাবে তিল নাভিতে) শুভাশুভ প্রকাশ করে।",
+            "type_bn": lord_phys["mole_type_bn"].split(" (")[0],
+            "type_hi": _MARK_HI.get(lagna_lord, ""),
+            "zone_en": zone[0],
+            "zone_bn": zone[1],
+            "zone_hi": zone[2],
+            "body_correlation_en": "A mark on a part of the face is read together with the same house on the body.",
+            "body_correlation_bn": "মুখের কোনো অংশের চিহ্ন শরীরের একই ভাবের অংশের সঙ্গে মিলিয়ে দেখা হয়।",
+            "body_correlation_hi": "चेहरे के किसी भाग का चिह्न शरीर के उसी भाव वाले भाग के साथ देखा जाता है।",
         }
     ]
 
-    # 7. Vedic Samudrika Remedies (Upayas)
-    remedies: list[dict[str, Any]] = [
-        {
-            "category": "Surya & Brihaspati (Forehead / Destiny)",
-            "upaya_en": "Practice morning Surya Namaskar and apply sandalwood or saffron tilak between the eyebrows (Ajna/4th house) to enhance clarity and mental peace.",
-            "upaya_bn": "প্রাতঃকালে সূর্য প্রণাম এবং দুই ভ্রুর মধ্যস্থলে (আজ্ঞা চক্র/৪র্থ ভাব) চন্দন বা জাফরানের তিলক ধারণ করুন; এতে মানসিক শান্তি ও ভাগ্যোন্নতি ত্বরান্বিত হয়।",
-            "gemstone": "Ruby / Yellow Sapphire (or Sun/Jupiter prayer)",
-        },
-        {
-            "category": "Chandra & Shukra (Eyes & Expression)",
-            "upaya_en": "Drink water from a silver vessel in the morning and offer respect to maternal figures to nurture radiant ocular vitality and emotional serenity.",
-            "upaya_bn": "রৌপ্য পাত্রে জল পান করুন এবং গুরুজন ও মাতৃস্থানীয়াদের শ্রদ্ধা করুন; এতে চোখের লাবণ্য ও সংবেদনশীল মানসিক স্থিরতা বজায় থাকে।",
-            "gemstone": "Pearl / Diamond or White Zircon",
-        },
-        {
-            "category": "Budha & Shani (Speech & Foundation)",
-            "upaya_en": "Recite Budha Gayatri Mantra for eloquent speech and light a sesame oil lamp on Saturdays to fortify enduring patience and karmic resolve.",
-            "upaya_bn": "বাকসিদ্ধি ও ব্যবসার উন্নতির জন্য বুধ গায়ত্রী জপ করুন এবং প্রতি শনিবার তিলের তেলের প্রদীপ প্রজ্বলন করুন; এতে অটল ধৈর্য ও সংকল্প দৃঢ় হয়।",
-            "gemstone": "Emerald / Blue Sapphire",
-        },
-    ]
-
-    # The Badhak planet's stone is never worn, so it is left out of these lists.
-    for remedy in remedies:
-        stones = remedy["gemstone"].split(" / ")
-        remedy["gemstone"] = " / ".join(s for s in stones if not names_badhak_stone(int(asc_sign_num) - 1, s))
+    # 7. Remedies for the planets that shape this face
+    remedies = _face_remedies(lagna_lord, planets_in_1st, int(asc_sign_num) - 1)
 
     return {
         "sync_available": True,
@@ -664,6 +766,8 @@ def synchronize_face_with_kundli(
         "ascendant_sign_bn": sign_name_bn,
         "ascendant_sign_hi": sign_name_hi,
         "ascendant_lord": lagna_lord,
+        "ascendant_lord_bn": PLANET_NAMES[lagna_lord][1],
+        "ascendant_lord_hi": PLANET_NAMES[lagna_lord][2],
         "ascendant_sign_num": int(asc_sign_num),
         "ascendant_degree": asc_degree,
         "physiognomy_traits": lord_phys,

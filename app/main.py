@@ -138,6 +138,15 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     init_firebase()
     configure_cloudinary()
 
+    # Face rules seeded before the bands were measured gave most people the
+    # same reading; untouched rows move to the measured ones, once.
+    try:
+        from app.services.face_reading import upgrade_rules
+
+        await upgrade_rules()
+    except Exception as e:
+        logger.warning("Face rule upgrade skipped: {}", e)
+
     # Pre-warm MediaPipe Face Landmarker & 70K offline global geocoder index in background
     try:
         import asyncio

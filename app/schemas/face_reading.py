@@ -28,18 +28,35 @@ class ReadingSectionOut(BaseModel):
     label: str
     meaning: str
     area: str | None = None
+    # Present while the English text is the one we wrote; an admin's own
+    # wording has no translation and is shown as written.
+    feature_label_bn: str = ""
+    feature_label_hi: str = ""
+    label_bn: str = ""
+    label_hi: str = ""
+    meaning_bn: str = ""
+    meaning_hi: str = ""
+    area_label_en: str = ""
+    area_label_bn: str = ""
+    area_label_hi: str = ""
 
 
 class TriZoneEraDetail(BaseModel):
     model_config = ConfigDict(extra="ignore")
     era_name: str
     era_name_bn: str = ""
+    era_name_hi: str = ""
     age_span: str
+    age_span_bn: str = ""
+    age_span_hi: str = ""
     score_pct: float
     rulers: str
+    rulers_bn: str = ""
+    rulers_hi: str = ""
     deity: str = ""
     forecast_en: str
     forecast_bn: str = ""
+    forecast_hi: str = ""
 
 
 class TriZoneAnalysisOut(BaseModel):
@@ -52,6 +69,8 @@ class TriZoneAnalysisOut(BaseModel):
     # "hairline" when the hairline was seen in the photo, "estimated" otherwise
     upper_zone_source: str = "estimated"
     title_en: str = ""
+    title_bn: str = ""
+    title_hi: str = ""
     desc_en: str = ""
     desc_bn: str = ""
     desc_hi: str = ""
@@ -65,6 +84,7 @@ class PanchaMahabhutaOut(BaseModel):
     element_hi: str = ""
     mahapurusha: str
     mahapurusha_bn: str = ""
+    mahapurusha_hi: str = ""
     traits_en: str
     traits_bn: str = ""
     traits_hi: str = ""
@@ -81,10 +101,14 @@ class HouseZoneCorrelation(BaseModel):
     face_part_bn: str = ""
     face_part_hi: str = ""
     planets_occupying: str = ""
+    planets_occupying_bn: str = ""
+    planets_occupying_hi: str = ""
     significance_en: str = ""
     significance_bn: str = ""
+    significance_hi: str = ""
     status_note_en: str = ""
     status_note_bn: str = ""
+    status_note_hi: str = ""
 
 
 class KundliFaceSyncOut(BaseModel):
@@ -95,6 +119,8 @@ class KundliFaceSyncOut(BaseModel):
     ascendant_sign_bn: str = ""
     ascendant_sign_hi: str = ""
     ascendant_lord: str = ""
+    ascendant_lord_bn: str = ""
+    ascendant_lord_hi: str = ""
     physiognomy_traits: dict[str, Any] = Field(default_factory=dict)
     first_house_conjunction: dict[str, Any] | None = None
     house_correlations: list[HouseZoneCorrelation] = Field(default_factory=list)
@@ -116,6 +142,9 @@ class FaceReadingOut(BaseModel):
     kundli_sync: KundliFaceSyncOut | None = None
     subject_name: str | None = None
     name_vibration_insight: dict[str, Any] = Field(default_factory=dict)
+    # Kept with the reading since 30 Dec 2026; older readings have none.
+    face_insights: dict[str, Any] | None = None
+    self_traits: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class FaceReadingAvailability(BaseModel):
@@ -183,6 +212,10 @@ class MeasurementDetailOut(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     name: str
+    # Plain words for the person; empty when the measure has no such name.
+    name_en: str = ""
+    name_bn: str = ""
+    name_hi: str = ""
     value: float = 0.0
     description: str = ""
     formula: str = ""
@@ -223,6 +256,8 @@ class FaceScanResponse(BaseModel):
     ayurvedic_prakriti: dict[str, Any] | None = None
     timeline_100_summary: dict[str, Any] | None = None
     birth_rectification: dict[str, Any] | None = None
+    # What the face-reading course says of this face (services/face_cv/face_insights.py)
+    face_insights: dict[str, Any] | None = None
     subject_name: str | None = None
     name_vibration_insight: dict[str, Any] = Field(default_factory=dict)
 
@@ -232,6 +267,18 @@ class MoleInput(BaseModel):
     colour: Literal["black", "brown", "red"] | None = None
     twin: bool = False
     medical_flag: bool = False
+    # Number on the mole chart; "" means on none, left out means "usual for the place".
+    chart_point: str | None = Field(default=None, max_length=3)
+
+
+class TraitInterpretRequest(BaseModel):
+    """What the person sees in the mirror and the photo cannot show."""
+
+    answers: dict[str, str] = Field(default_factory=dict, max_length=60)
+    body_moles: list[str] = Field(default_factory=list, max_length=40)
+    gender: Literal["male", "female"] | None = None
+    # When given, the answers are kept with that reading and enter its PDF.
+    reading_id: str | None = Field(default=None, max_length=40)
 
 
 class MoleInterpretRequest(BaseModel):
@@ -254,6 +301,8 @@ class CoupleFaceMatchRequest(BaseModel):
     partner_b_measurements: dict[str, float] | None = Field(default=None, max_length=80)
     partner_a_name: str = Field(default="Partner 1", max_length=60)
     partner_b_name: str = Field(default="Partner 2", max_length=60)
+    partner_a_gender: Literal["male", "female"] | None = None
+    partner_b_gender: Literal["male", "female"] | None = None
 
 
 class CoupleFaceMatchResponse(BaseModel):
@@ -262,6 +311,10 @@ class CoupleFaceMatchResponse(BaseModel):
     communication_harmony_score: float
     destiny_alignment_score: float
     partner_a_element: str = ""
+    partner_a_element_bn: str = ""
+    partner_a_element_hi: str = ""
+    partner_b_element_bn: str = ""
+    partner_b_element_hi: str = ""
     partner_b_element: str = ""
     strengths_en: list[str] = Field(default_factory=list)
     strengths_bn: list[str] = Field(default_factory=list)
@@ -272,6 +325,8 @@ class CoupleFaceMatchResponse(BaseModel):
     harmonizing_advice_en: str = ""
     harmonizing_advice_bn: str = ""
     harmonizing_advice_hi: str = ""
+    # The course's own pairing of face elements; not part of any score above.
+    element_pair: dict[str, Any] | None = None
 
 
 class FaceScanBase64Request(BaseModel):

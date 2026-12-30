@@ -10,7 +10,7 @@ Tests:
    - Kalpurush 10 Nakshatras on Face
    - Til / Masaka Vichar (Astrological Moles & Marks)
    - Vedic Samudrika Remedies (Upayas)
-4. Rule database integrity across all 75 options.
+4. Rule database integrity.
 """
 
 import pytest
@@ -42,14 +42,15 @@ def test_tri_zone_balanced():
     assert len(res["eras"]) == 3
     assert res["eras"][0]["age_span"] == "0 – 28 years"
     assert res["eras"][1]["age_span"] == "28 – 50 years"
-    assert res["eras"][2]["age_span"] == "50+ years & Later Life"
+    assert res["eras"][2]["age_span"] == "After 50 years"
 
 
 def test_tri_zone_upper_dominant():
     """High forehead produces upper_dominant intellectual status."""
     res = calculate_tri_zone_analysis(measurements={"forehead_h": 0.40, "nose_len": 0.20, "chin_h": 0.10})
     assert res["status"] == "upper_dominant"
-    assert "উর্ধ্ব মণ্ডল" in res["title_en"] or "Upper" in res["title_en"]
+    assert res["title_en"] == "Thinking zone leads"
+    assert res["title_bn"] and res["title_hi"]
     assert res["upper_pct"] > res["middle_pct"]
     assert res["upper_pct"] > res["lower_pct"]
 
@@ -76,12 +77,12 @@ def test_tri_zone_lower_dominant():
 def test_pancha_mahabhuta_akasha_hamsa():
     """High forehead and balanced oval contour yields Akasha (Ether) / Hamsa Lakshana."""
     measurements = {
-        "wh_ratio": 0.96,
-        "jaw_cheek": 0.83,
-        "forehead_h": 0.28,
-        "lip_thick": 0.26,  # balanced; 0.35 is "full lips", a Jala sign
-        "cheek_full": 0.92,
-        "eye_open": 0.22,
+        "wh_ratio": 0.86,
+        "jaw_cheek": 0.795,
+        "forehead_h": 0.224,
+        "lip_thick": 0.33,
+        "cheek_full": 0.897,
+        "eye_open": 0.32,
     }
     res = calculate_pancha_mahabhuta(measurements)
     assert res["dominant_element"] == "Akasha (Ether)"
@@ -93,12 +94,12 @@ def test_pancha_mahabhuta_akasha_hamsa():
 def test_pancha_mahabhuta_prithvi_bhadra():
     """Sturdy wide jaw yields Prithvi (Earth) / Bhadra Lakshana."""
     measurements = {
-        "wh_ratio": 1.08,
-        "jaw_cheek": 0.88,
-        "forehead_h": 0.22,
-        "lip_thick": 0.34,
-        "cheek_full": 0.93,
-        "eye_open": 0.38,
+        "wh_ratio": 0.95,
+        "jaw_cheek": 0.835,
+        "forehead_h": 0.195,
+        "lip_thick": 0.31,
+        "cheek_full": 0.925,
+        "eye_open": 0.30,
     }
     res = calculate_pancha_mahabhuta(measurements)
     assert res["dominant_element"] == "Prithvi (Earth)"
@@ -110,11 +111,11 @@ def test_pancha_mahabhuta_agni_ruchaka():
     """Tapered face with sharp chin yields Agni (Fire) / Ruchaka Lakshana."""
     measurements = {
         "wh_ratio": 0.86,
-        "jaw_cheek": 0.79,
-        "forehead_h": 0.24,
-        "lip_thick": 0.33,
-        "cheek_full": 0.90,
-        "eye_open": 0.44,
+        "jaw_cheek": 0.765,
+        "forehead_h": 0.195,
+        "lip_thick": 0.38,
+        "cheek_full": 0.864,
+        "eye_open": 0.41,
     }
     res = calculate_pancha_mahabhuta(measurements)
     assert res["dominant_element"] == "Agni (Fire)"
@@ -150,7 +151,11 @@ def test_kundli_face_synchronization_aries_lagna():
     assert sync["first_house_conjunction"] is not None
     assert sync["kalpurush_highlight"] is not None
     assert len(sync["til_masaka"]) >= 1
-    assert len(sync["remedies"]) >= 3
+    # Remedies follow the ascendant's lord, so they are not the same for everyone.
+    assert sync["remedies"][0]["planet"] == sync["ascendant_lord"]
+    assert all(r["upaya_en"] and r["upaya_bn"] and r["upaya_hi"] for r in sync["remedies"])
+    # Each house note is about this face or says plainly it cannot be seen.
+    assert all(h["status_note_bn"] and h["status_note_hi"] for h in sync["house_correlations"])
 
 
 def test_kundli_face_sync_all_12_houses_mapped():
@@ -188,9 +193,9 @@ def test_kalpurush_10_nakshatras():
 # ==============================================================================
 # 4. Rules Database Integrity Tests
 # ==============================================================================
-def test_all_75_rules_integrity():
-    """Verifies that all 75 rules have non-empty meanings, valid features, and areas."""
-    assert len(RULES) == 75
+def test_rules_integrity():
+    """Every rule has a meaning, a valid feature and an area. Ears cannot be seen from the front."""
+    assert len(RULES) == 57
 
     features_present = {r["feature"] for r in RULES}
     expected_features = {
@@ -203,7 +208,6 @@ def test_all_75_rules_integrity():
         FaceFeature.LIPS,
         FaceFeature.CHIN,
         FaceFeature.CHEEKS,
-        FaceFeature.EARS,
     }
     assert expected_features == features_present
 

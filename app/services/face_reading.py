@@ -15,14 +15,16 @@ Charging happens **after** the reading is composed. A wallet should not be
 debited for a reading that then failed to build.
 """
 
+import hashlib
+from functools import lru_cache
 from typing import Any
 
 from beanie import PydanticObjectId
 from loguru import logger
 
-from app.core.pagination import Keyset, Page, PageRequest, keyset_page
 from app.core.exceptions import BadRequestError, ServiceUnavailableError
-from app.models.face_reading import FaceFeature, FaceReading, FaceRule, ReadingSection
+from app.core.pagination import Keyset, Page, PageRequest, keyset_page
+from app.models.face_reading import Condition, FaceFeature, FaceReading, FaceRule, ReadingSection
 from app.models.user import User
 
 # A capture below this is not read at all. Face landmarking stays confident
@@ -91,8 +93,10 @@ async def compose(measurements: dict[str, float]) -> list[ReadingSection]:
     for feature in FaceFeature.ALL:
         chosen = _pick(by_feature.get(feature, []), measurements)
         if not chosen:
-            # No rule at all for this feature — skip it rather than invent one.
-            logger.warning("Face reading: no rule for feature {}", feature)
+            # No rule at all for this feature: skip it rather than invent one.
+            # Ears have none on purpose; a front photo cannot show them.
+            if feature != FaceFeature.EARS:
+                logger.warning("Face reading: no rule for feature {}", feature)
             continue
         for rule in chosen:
             sections.append(
@@ -106,6 +110,48 @@ async def compose(measurements: dict[str, float]) -> list[ReadingSection]:
                 )
             )
     return sections
+
+
+def localize(section: dict[str, Any]) -> dict[str, Any]:
+    """Adds the Bengali and Hindi of one section, at read time.
+
+    Done on the way out rather than stored, so readings saved before the
+    translations existed get them too. Text an admin has rewritten is left as
+    it is: we hold no translation of it.
+    """
+    from app.data.face_rule_text import AREA_NAMES, FEATURE_NAMES, RULE_TEXT
+
+    out = dict(section)
+    if name := FEATURE_NAMES.get(section["feature"]):
+        out["feature_label"], out["feature_label_bn"], out["feature_label_hi"] = name
+    if area := AREA_NAMES.get(section.get("area") or ""):
+        out["area_label_en"], out["area_label_bn"], out["area_label_hi"] = area
+    key = f"{section['feature']}:{section['option']}"
+    ours = _seed_text().get(key)
+    text = RULE_TEXT.get(key)
+    if ours is None or text is None:
+        return out
+    if _is_legacy_text(key, section["meaning"]):
+        out["label"], out["meaning"] = ours
+    if out["meaning"] == ours[1]:
+        out["meaning_bn"], out["meaning_hi"] = text["meaning"]
+    if out["label"] == ours[0]:
+        out["label_bn"], out["label_hi"] = text["label"]
+    return out
+
+
+@lru_cache(maxsize=1)
+def _seed_text() -> dict[str, tuple[str, str]]:
+    from app.data.face_rules_seed import RULES
+
+    return {f"{r['feature']}:{r['option']}": (r["label"], r["meaning"]) for r in RULES}
+
+
+def _is_legacy_text(key: str, meaning: str) -> bool:
+    from app.data.face_rules_legacy import LEGACY
+
+    row = LEGACY.get(key)
+    return bool(row) and hashlib.sha1(meaning.encode()).hexdigest()[:12] == row["meaning_sha1"]
 
 
 def validate(measurements: dict[str, float], quality: float) -> None:
@@ -186,7 +232,7 @@ async def create(
     name_vibration_insight: dict[str, Any] | None = None,
 ) -> FaceReading:
     """Reads a face, charges for it, and keeps the result."""
-    from typing import Any
+
     from app.models.enums import TransactionReason
     from app.services import settings as settings_service
     from app.services import wallet as wallet_service
@@ -235,9 +281,12 @@ async def create(
         from app.services.astrology.numerology_engine import generate_name_vibration_insight
         name_vibration_insight = generate_name_vibration_insight(subject_name, language=chosen_lang)
 
+    from app.services.face_cv.face_insights import build_insights
+
     reading = FaceReading(
         user_id=user.id,
         measurements=measurements,
+        face_insights=build_insights(measurements),
         sections=sections,
         coins_charged=platform.face_reading_coins,
         quality=round(quality, 3),
@@ -315,7 +364,6 @@ async def seed(force: bool = False) -> dict[str, int]:
     after an admin has corrected a threshold does not undo their work.
     """
     from app.data.face_rules_seed import RULES
-    from app.models.face_reading import Condition
 
     created = updated = skipped = 0
     for row in RULES:
@@ -334,6 +382,7 @@ async def seed(force: bool = False) -> dict[str, int]:
                 area=row.get("area"),
                 priority=row.get("priority", 0),
                 is_default=row.get("is_default", False),
+                bands_version=BANDS_VERSION,
             ).insert()
             created += 1
         elif force:
@@ -343,12 +392,61 @@ async def seed(force: bool = False) -> dict[str, int]:
             existing.area = row.get("area")
             existing.priority = row.get("priority", 0)
             existing.is_default = row.get("is_default", False)
+            existing.bands_version = BANDS_VERSION
             await existing.save()
             updated += 1
         else:
             skipped += 1
 
     return {"created": created, "updated": updated, "skipped": skipped}
+
+
+# Raised when the seed's bands are re-derived.
+BANDS_VERSION = 2
+
+
+async def upgrade_rules() -> dict[str, int]:
+    """Moves untouched live rows to the measured bands. Safe to run every start.
+
+    Only fields still equal to the first seed are changed; whatever an admin
+    has edited stays. Rows for things a front photo cannot show are switched
+    off (not deleted). Each row is looked at once, then marked.
+    """
+    from app.data.face_rules_legacy import LEGACY
+    from app.data.face_rules_seed import RULES
+
+    seed_rows = {f"{r['feature']}:{r['option']}": r for r in RULES}
+    done = {"moved": 0, "switched_off": 0, "left": 0}
+    async for rule in FaceRule.find({"bands_version": {"$not": {"$gte": BANDS_VERSION}}}):
+        key = f"{rule.feature}:{rule.option}"
+        old, new = LEGACY.get(key), seed_rows.get(key)
+        change: dict[str, Any] = {"bands_version": BANDS_VERSION}
+        if old:
+            bands = [c.model_dump(exclude_none=True) for c in rule.conditions]
+            same_bands = bands == old["conditions"]
+            if new is None:
+                if same_bands:
+                    change["enabled"] = False
+            else:
+                if same_bands and rule.priority == old["priority"]:
+                    change["conditions"] = [
+                        Condition(**c).model_dump() for c in new.get("conditions", [])
+                    ]
+                    change["priority"] = new.get("priority", 0)
+                if rule.label == old["label"]:
+                    change["label"] = new["label"]
+                if _is_legacy_text(key, rule.meaning):
+                    change["meaning"] = new["meaning"]
+        # One write per row, matched on what was read, so an admin saving at
+        # the same moment is not overwritten.
+        await FaceRule.find_one(
+            {"_id": rule.id, "updated_at": rule.updated_at}
+        ).update({"$set": change})
+        kind = "switched_off" if "enabled" in change else "moved" if len(change) > 1 else "left"
+        done[kind] += 1
+    if done["moved"] or done["switched_off"]:
+        logger.info("Face rules upgraded: {}", done)
+    return done
 
 
 async def unmatched_features(measurements: dict[str, float]) -> list[str]:
@@ -376,8 +474,10 @@ __all__ = [
     "compose",
     "create",
     "for_user",
+    "localize",
     "public_rules",
     "seed",
     "unmatched_features",
+    "upgrade_rules",
     "validate",
 ]

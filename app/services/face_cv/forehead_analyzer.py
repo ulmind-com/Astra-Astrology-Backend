@@ -21,7 +21,7 @@ class ForeheadLine:
     width_px: int
     prominence: float  # 0.0 to 1.0 (normalized depth/contrast of wrinkle)
     is_continuous: bool
-    planet_name: str
+    planet: str = ""  # key of face_course_photo.PLANETS, "" when none is left
     contour_points: list[tuple[int, int]] = field(default_factory=list)
 
 
@@ -39,16 +39,55 @@ class ForeheadAnalysisResult:
     shastra_interpretation: dict[str, str]
 
 
-# Canonical planetary line names in Vedic Samudrika Shastra (from top hairline to lower brow)
-PLANETARY_LINES = [
-    ("Saturn", "শনি রেখা"),
-    ("Jupiter", "বৃহস্পতি রেখা"),
-    ("Mars", "মঙ্গল রেখা"),
-    ("Sun", "সূর্য রেখা"),
-    ("Moon", "চন্দ্র রেখা"),
-    ("Venus", "শুক্র রেখা"),
-    ("Mercury", "বুধ রেখা"),
-]
+# Planet of a line by its height on the forehead, top to bottom (the client's
+# course): (planet, lower edge as a share of the way from landmark 10 to the brows).
+PLANET_BANDS = (
+    ("saturn", 0.22),
+    ("jupiter", 0.44),
+    ("mars", 0.66),
+    ("venus", 0.84),
+    ("mercury", 1.01),
+)
+
+
+def assign_planets(
+    lines: "list[ForeheadLine]", landmarks_px: list[tuple[float, float, float]]
+) -> None:
+    """Name each line's planet from where it lies, never from how many there are.
+
+    A short line low on the forehead over one eye is the Sun's (person's right)
+    or the Moon's (left). Heights are taken along the face's own axis, so a
+    tilted head does not shift them.
+    """
+    p = np.asarray(landmarks_px, dtype=np.float64)[:, :2]
+    top, brow = p[10], p[9]
+    down = brow - top
+    length = max(1e-6, float(np.linalg.norm(down)))
+    down /= length
+    across = p[454] - p[234]
+    width = max(1e-6, float(np.linalg.norm(across)))
+    across /= width
+    order = [name for name, _ in PLANET_BANDS]
+    taken = -1
+    used: set[str] = set()
+    for line in lines:
+        mid = np.array([(line.x_start + line.x_end) / 2, line.y_center], dtype=np.float64)
+        depth = float(np.dot(mid - top, down)) / length
+        offset = float(np.dot(mid - top, across)) / width
+        if line.width_px < 0.30 * width and depth > 0.45 and abs(offset) > 0.12:
+            side = "sun" if offset < 0 else "moon"
+            if side not in used:
+                line.planet = side
+                used.add(side)
+                continue
+        band = next((i for i, (_, edge) in enumerate(PLANET_BANDS) if depth < edge), 4)
+        band = max(band, taken + 1)  # two lines never share a planet
+        if band >= len(order):
+            line.planet = ""
+            continue
+        taken = band
+        line.planet = order[band]
+        used.add(order[band])
 
 
 def _build_gabor_bank(
@@ -246,7 +285,6 @@ def analyze_forehead_lines(
                 width_px=span_w,
                 prominence=round(avg_prom, 2),
                 is_continuous=is_cont,
-                planet_name="",  # Assigned below
                 contour_points=all_pts,
             )
         )
@@ -258,18 +296,7 @@ def analyze_forehead_lines(
     merged_lines = merged_lines[:7]
     lines_count = len(merged_lines)
 
-    # Assign Vedic Planetary Line names based on relative vertical position
-    for idx, line in enumerate(merged_lines):
-        if lines_count == 1:
-            line.planet_name = "Sun (সূর্য রেখা)"
-        elif lines_count == 2:
-            line.planet_name = "Jupiter (বৃহস্পতি)" if idx == 0 else "Mars (মঙ্গল)"
-        elif lines_count == 3:
-            names = ["Saturn (শনি রেখা)", "Jupiter (বৃহস্পতি রেখা)", "Mars (মঙ্গল রেখা)"]
-            line.planet_name = names[idx]
-        else:
-            p_idx = min(idx, len(PLANETARY_LINES) - 1)
-            line.planet_name = f"{PLANETARY_LINES[p_idx][0]} ({PLANETARY_LINES[p_idx][1]})"
+    assign_planets(merged_lines, landmarks_px)
 
     # Overall Metrics
     avg_prom = (
@@ -295,7 +322,7 @@ def analyze_forehead_lines(
     else:
         area_type = "multi_lines"
 
-    interp = _get_shastra_interpretation(lines_count, cont_ratio, merged_lines)
+    interp = _get_shastra_interpretation(lines_count)
 
     return ForeheadAnalysisResult(
         lines_count=lines_count,
@@ -318,83 +345,18 @@ def _empty_result(w: float, h: float) -> ForeheadAnalysisResult:
         forehead_height_px=round(h, 1),
         forehead_width_px=round(w, 1),
         area_type="smooth",
-        shastra_interpretation=_get_shastra_interpretation(0, 1.0, []),
+        shastra_interpretation=_get_shastra_interpretation(0),
     )
 
 
-def _get_shastra_interpretation(
-    count: int,
-    continuity: float,
-    lines: list[ForeheadLine],
-) -> dict[str, str]:
-    """Provides authentic Samudrika Shastra (Vedic face reading) meanings for forehead lines."""
-    lookup = {
-        0: {
-            "title_bn": "মসৃণ ও রেখাহীন কপাল (Smooth Forehead)",
-            "title_en": "Smooth & Uncreased Forehead",
-            "meaning_bn": (
-                "কপালে কোনো দৃশ্যমান ভাঁজ বা রেখা না থাকা চঞ্চল মন, মুক্তচিন্তা এবং তরুণসুলভ "
-                "প্রাণশক্তির নির্দেশক। আপনি জটিল চিন্তাভাবনা এড়িয়ে সোজা পথে কাজ করতে পছন্দ করেন।"
-            ),
-            "meaning_en": (
-                "A smooth forehead without prominent lines signifies a clear mind, free-spirited "
-                "nature, and natural vitality. You prefer straightforward action over complicated "
-                "speculation."
-            ),
-        },
-        1: {
-            "title_bn": "একরেখা কপাল (Single Prominent Line)",
-            "title_en": "Single Prominent Forehead Line",
-            "meaning_bn": (
-                "কপালে একটি সুস্পষ্ট রেখা গভীর একাগ্রতা এবং আত্মকেন্দ্রিক দৃঢ় সংকল্পের প্রতীক। "
-                "সমুদ্র শাস্ত্র অনুযায়ী আপনি যেকোনো একটি লক্ষ্য বা দর্শনে অবিচল থেকে পথ তৈরি করেন।"
-            ),
-            "meaning_en": (
-                "A single clear horizontal line represents laser-sharp focus and determined "
-                "willpower. You forge your own unique path and achieve success through steadfast "
-                "commitment."
-            ),
-        },
-        2: {
-            "title_bn": "দ্বিরেখা কপাল (Two Balanced Lines - বৃহস্পতি ও মঙ্গল)",
-            "title_en": "Two Balanced Planetary Lines",
-            "meaning_bn": (
-                "কপালে দুটি সমান্তরাল রেখা জ্ঞান এবং কর্মের অপূর্ব ভারসাম্য প্রকাশ করে। আপনি একই সাথে "
-                "তাত্ত্বিক প্রজ্ঞা এবং বাস্তবিক পদক্ষেপ নিতে পারদর্শী। সমাজে সুসিদ্ধান্তের জন্য সমাদৃত।"
-            ),
-            "meaning_en": (
-                "Two parallel lines reveal an auspicious equilibrium between wisdom and decisive "
-                "action. You balance strategic thinking with practical execution, earning trust."
-            ),
-        },
-        3: {
-            "title_bn": "ত্রিরেখা কপাল (Three Auspicious Lines - রাজযোগ লক্ষণ)",
-            "title_en": "Three Auspicious Royal Lines (Trishula Yoga)",
-            "meaning_bn": (
-                "সমুদ্র শাস্ত্রে কপালে তিনটি অটুট রেখা থাকা অত্যন্ত সৌভাগ্য ও রাজযোগের লক্ষণ "
-                "(শনি, বৃহস্পতি ও মঙ্গল রেখা)। এটি দীর্ঘায়ু, বিপুল জ্ঞান, সামাজিক খ্যাতি এবং "
-                "অর্থভাগ্যের নির্দেশ করে।"
-            ),
-            "meaning_en": (
-                "In Samudrika Shastra, three distinct, unbroken horizontal lines represent high "
-                "fortune, leadership, and intellectual eminence. It bestows longevity, prosperity, "
-                "and societal honor."
-            ),
-        },
-    }
+def _get_shastra_interpretation(count: int) -> dict[str, str]:
+    """What the number of lines means, in all three languages."""
+    from app.data.face_rules_seed import FOREHEAD_LINE_TEXT
 
-    if count in lookup:
-        return lookup[count]
-
-    return {
-        "title_bn": f"বহুরেখা কপাল ({count}টি গ্রহীয় রেখা)",
-        "title_en": f"Multiple Planetary Lines ({count} Lines)",
-        "meaning_bn": (
-            f"কপালে {count}টি রেখা থাকা গভীর দার্শনিক প্রবৃত্তি, বহুমুখী চিন্তাধারা এবং "
-            "বহুদর্শী অভিজ্ঞতার পরিচায়ক। আপনি যেকোনো বিষয়ের গভীর তলিয়ে দেখতে পারেন।"
-        ),
-        "meaning_en": (
-            f"Having {count} forehead lines denotes a multifaceted mind with philosophical "
-            "depth and keen analytical perception. You look beyond surface appearances."
-        ),
-    }
+    option = ("smooth", "single_line", "two_lines", "three_lines", "multi_lines")[min(count, 4)]
+    title, meaning = FOREHEAD_LINE_TEXT[option]
+    out: dict[str, str] = {}
+    for i, lang in enumerate(("en", "bn", "hi")):
+        out[f"title_{lang}"] = title[i]
+        out[f"meaning_{lang}"] = meaning[i]
+    return out

@@ -37,6 +37,7 @@ from typing import Any
 import cv2
 import numpy as np
 
+from app.data.face_course_moles import ANCHORS
 from app.services.face_cv import mole_rules
 from app.services.face_cv.landmarks import (
     FACE_OVAL_INDICES,
@@ -173,6 +174,24 @@ def nearest_zone(
             if d < best_d:
                 best, best_d = zid, d
     return best, best_d / max(fw, 1e-6)
+
+
+# A mole further than this from every numbered point is not on the chart.
+CHART_REACH = 0.06
+
+
+def nearest_chart_point(x: float, y: float, landmarks_px: list[list[int]]) -> str | None:
+    """The numbered point of the course's mole chart at this place, if any."""
+    p = _pts(landmarks_px)
+    u, v, fw = _axes(p)
+    q = np.array([x, y], dtype=np.float64)
+    best, best_d = None, CHART_REACH * fw
+    for point, specs in ANCHORS.items():
+        for spec in specs:
+            d = float(np.linalg.norm(_anchor_point(p, spec, u, v, fw) - q))
+            if d < best_d:
+                best, best_d = point, d
+    return best
 
 
 def _poly(p: np.ndarray, idx: list[int]) -> np.ndarray:
@@ -548,6 +567,7 @@ def detect_and_interpret(
             twin=m["twin"],
             medical_flag=m["medical_flag"],
             cosmetic_suspect=m["cosmetic_suspect"],
+            chart_point=nearest_chart_point(m["x"], m["y"], landmarks_px) or "",
         )
         if reading:
             # Shown as selected in the confirmation step; "possible" spots,

@@ -175,9 +175,9 @@ async def seed_initial_knowledge_from_resources(force_reseed: bool = False) -> i
     gochar_count = await AIKnowledgeDoc.find(
         AIKnowledgeDoc.category == "gochar", AIKnowledgeDoc.is_active == True
     ).count()
-    # Present only from bundle v8 on, so an older corpus is replaced once.
-    v8_sentinel = await AIKnowledgeDoc.find_one(
-        AIKnowledgeDoc.source_file == "app/services/astrology/badhak_knowledge.py",
+    # Present only from bundle v9 on, so an older corpus is replaced once.
+    v9_sentinel = await AIKnowledgeDoc.find_one(
+        AIKnowledgeDoc.source_file == "app/services/face_cv/face_knowledge.py",
         AIKnowledgeDoc.is_active == True,
     )
     general_leak = await AIKnowledgeDoc.find_one(
@@ -193,7 +193,7 @@ async def seed_initial_knowledge_from_resources(force_reseed: bool = False) -> i
         or bnn_count < 100
         or panchang_count == 0
         or gochar_count == 0
-        or v8_sentinel is None
+        or v9_sentinel is None
         or general_leak is not None
     )
     if not force_reseed and not needs_upgrade:

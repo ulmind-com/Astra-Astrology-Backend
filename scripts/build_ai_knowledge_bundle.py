@@ -8,7 +8,7 @@ zero-garble, chunk-bounded (<= 900 chars) corpus across all disciplines:
 - Tarot Master Course & 78-Card Canon (Sidereal Ingress, Vedic Graha, Yes/No, Remedies)
 - New Palmistry & Samudrika Shastra (9 .docx Elemental Chirology, Loops, Biometric Height,
   Clinical Health/Lunula, 120p Arun Pandit Samudrika Canon, 129 structured palm rules)
-- Face Reading (75 Samudrika physiognomy rules & 12 Palaces)
+- Face Reading (Samudrika rules, 12 Palaces & the client's face-reading course)
 - Numerology (Chaldean Name Sound, Royal Compounds, 9x9 Matrix, Mobile Numerology, Lo Shu)
 - Vastu Shastra (16-Zone MahaVastu, Ayadi, Classical Remedies)
 - Matchmaking (Ashtakoot 36-Guna & Manglik Dosha Cancellation Rules)
@@ -84,6 +84,7 @@ from app.services.astrology.lal_kitab_rules import (  # noqa: E402
 )
 from app.data import foreign_travel_text as ftt, palm_rules_extra as pre  # noqa: E402
 from app.services.astrology import badhak_knowledge  # noqa: E402
+from app.services.face_cv import face_knowledge  # noqa: E402
 from app.services.astrology import (  # noqa: E402
     bnn_natal_engine as bnn_mod,
     dasha_extensions as dasha_ext,
@@ -162,7 +163,7 @@ from app.services.astrology.vedic_numerology import (  # noqa: E402
 )
 from app.services.tarot.cards_data import ALL_TAROT_CARDS  # noqa: E402
 
-BUNDLE_VERSION = 8
+BUNDLE_VERSION = 9
 BUNDLE_PATH = BACKEND_ROOT / "app" / "data" / "ai_knowledge_bundle.json.gz"
 VECTORS_PATH = BACKEND_ROOT / "app" / "data" / "ai_knowledge_vectors.npz"
 
@@ -557,7 +558,7 @@ def build_bundle() -> tuple[list[dict[str, Any]], dict[str, int]]:
             source_file="app/data/palm_rules_seed.py",
         )
 
-    # 4. 75 Structured Face Reading Rules (grouped by feature)
+    # 4. Structured Face Reading Rules (grouped by feature)
     face_by_feat: dict[str, list[str]] = {}
     for r in FACE_RULES_SEED:
         feat = str(r.get("feature", "face"))
@@ -961,6 +962,18 @@ def build_bundle() -> tuple[list[dict[str, Any]], dict[str, int]]:
         )
         if not added:
             raise SystemExit(f"Badhak passage was rejected: {title}")
+
+    # 11c. The client's face-reading course, from the same tables the scan reads.
+    for title, text, source in face_knowledge.passages():
+        added = b.add_doc(
+            title=title,
+            category="face_reading",
+            content=text,
+            tags=["face_reading", "samudrika", "mukh", "মুখ", "चेहरा", source.rpartition("#")[2] if "#" in source else "feature"],
+            source_file=source,
+        )
+        if not added:
+            raise SystemExit(f"Face passage was rejected: {title}")
 
     # 12. Face Reading Master Canon (43 Moles M/F, 3 Zones, 12 Palaces, ABCDE)
     face_canon_path = REPO_ROOT / "Resource Documents" / "FACE-READING-CANON.md"

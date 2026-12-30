@@ -13,16 +13,17 @@ copied, because the supplied book is a watermarked copy with no named publisher
 set around values actually produced by this pipeline, using ratios normalised
 against the person's own face so camera distance cancels out.
 
-They were first written as guesses, and measuring three real faces showed about
-half of those guesses put every real face at an extreme — every forehead read
-"low", every nose "broad". The bands below are centred on measured values
-instead. Three faces is a starting point, not a distribution: the right fix is
-`scripts.recalibrate_face_rules`, which re-derives every band by percentile
-once enough real readings have accumulated.
+The bands were re-derived in December 2026 from 98 front-facing portraits, so
+that an "unusual" trait is one that roughly one face in six has. The earlier
+bands came from three faces, and against the larger set they called 98 % of
+people thick-browed, 87 % lean-cheeked and 74 % long-faced: nearly everyone got
+the same reading.
 
-They are a calibration, and they are meant to be argued with — which is why
-they live in the database. When the client's astrologer sends numbers, these
-rows get edited and nothing is rebuilt.
+Traits a front photo cannot show (ears hidden by hair, a cleft, dimples, a
+hooked bridge, deep-set eyes) are not here any more. The person is asked about
+them instead; see `app/data/face_course.py`.
+
+They live in the database so the client's astrologer can correct them.
 
 Loaded by `scripts.seed_face_rules`. Re-running it leaves edited rows alone
 unless `--force` is passed.
@@ -52,17 +53,66 @@ unless `--force` is passed.
 #   nose_dev           tip offset from the face midline / face_w
 #   lip_thick          lip height / mouth width
 #   mouth_w            mouth width / face_w
-#   lip_corner         corner height vs lip centre, / mouth width
+#   lip_corner         corners above (+) or below (−) the lip line, / mouth width
 #   lip_asym           left/right lip height difference, / mean
 #   chin_h             chin height / face_h
 #   cheek_full         cheek width at mouth height / face_w
+
+# How many lines cross the forehead: option -> (label, meaning), each (en, bn, hi).
+# Which planet a line belongs to is decided by its height, not by the count; see
+# `face_course_photo.PLANET_LINES`.
+FOREHEAD_LINE_TEXT: dict[str, tuple[tuple[str, str, str], tuple[str, str, str]]] = {
+    "smooth": (
+        ("Smooth forehead, no clear lines", "মসৃণ কপাল, স্পষ্ট রেখা নেই", "चिकना माथा, स्पष्ट रेखा नहीं"),
+        (
+            "No visible crease is read as an open, youthful mind and a cheerful nature. You prefer direct action to long theory, and adapt quickly when things change.",
+            "কপালে দৃশ্যমান রেখা না থাকা খোলা মন, তারুণ্য ও হাসিখুশি স্বভাবের লক্ষণ। লম্বা তত্ত্বের চেয়ে সরাসরি কাজ পছন্দ করেন, আর বদল এলে দ্রুত মানিয়ে নেন।",
+            "माथे पर दिखने वाली रेखा न होना खुले, युवा मन और हँसमुख स्वभाव का संकेत है। लंबे सिद्धांत से अधिक सीधा काम पसंद है, और बदलाव आने पर जल्दी ढल जाते हैं।",
+        ),
+    ),
+    "single_line": (
+        ("One clear line", "একটি স্পষ্ট রেখা", "एक स्पष्ट रेखा"),
+        (
+            "A single line shows focus and strong will. You choose one goal, stay with it, and people come to know you for it.",
+            "একটি রেখা একাগ্রতা ও দৃঢ় ইচ্ছাশক্তি বোঝায়। একটি লক্ষ্য বেছে নিয়ে তাতেই লেগে থাকেন, মানুষ সেই গুণেই আপনাকে চেনে।",
+            "एक रेखा एकाग्रता और दृढ़ इच्छाशक्ति दिखाती है। एक लक्ष्य चुनकर उसी पर टिके रहते हैं, और लोग आपको उसी से पहचानते हैं।",
+        ),
+    ),
+    "two_lines": (
+        ("Two clear lines", "দুটি স্পষ্ট রেখা", "दो स्पष्ट रेखाएँ"),
+        (
+            "Two lines show thought and action working together. You weigh a matter before deciding and then carry the plan through; family and friends value your advice.",
+            "দুটি রেখা চিন্তা ও কাজের মিল বোঝায়। সিদ্ধান্তের আগে ভালোমন্দ ভাবেন, তারপর পরিকল্পনা মেনে শেষ করেন; পরিবার ও বন্ধুরা আপনার পরামর্শের মূল্য দেয়।",
+            "दो रेखाएँ विचार और कर्म का मेल दिखाती हैं। फ़ैसले से पहले अच्छा-बुरा तौलते हैं, फिर योजना पूरी करते हैं; परिवार और मित्र आपकी सलाह को महत्व देते हैं।",
+        ),
+    ),
+    "three_lines": (
+        ("Three lines: a fortunate sign", "তিনটি রেখা: শুভ লক্ষণ", "तीन रेखाएँ: शुभ लक्षण"),
+        (
+            "Three lines are one of the most fortunate signs of the forehead: learning, respect in society and steady wealth. Obstacles come, yet firmness carries you to your place.",
+            "তিনটি রেখা কপালের অন্যতম শুভ লক্ষণ: জ্ঞান, সামাজিক সম্মান ও স্থির সম্পদ। বাধা আসে, তবু দৃঢ়তায় নিজের জায়গায় পৌঁছান।",
+            "तीन रेखाएँ माथे के सबसे शुभ लक्षणों में हैं: ज्ञान, समाज में सम्मान और स्थिर धन। बाधाएँ आती हैं, फिर भी दृढ़ता से अपनी जगह बना लेते हैं।",
+        ),
+    ),
+    "multi_lines": (
+        ("Four or more lines", "চার বা তার বেশি রেখা", "चार या अधिक रेखाएँ"),
+        (
+            "Many lines show wide experience and a mind that keeps asking why. You have several talents and can guide others; give your mind regular rest.",
+            "অনেক রেখা বিস্তৃত অভিজ্ঞতা ও কৌতূহলী মনের লক্ষণ। একাধিক গুণ আছে, অন্যকে পথ দেখাতে পারেন; মনকে নিয়মিত বিশ্রাম দিন।",
+            "कई रेखाएँ व्यापक अनुभव और लगातार प्रश्न करते मन का संकेत हैं। आपमें कई गुण हैं और दूसरों को राह दिखा सकते हैं; मन को नियमित आराम दें।",
+        ),
+    ),
+}
 
 RULES: list[dict] = [
     # ======================================================== FACE SHAPE
     {
         "feature": "face_shape", "option": "round", "label": "Round face",
         "priority": 20, "area": "temperament",
-        "conditions": [{"metric": "wh_ratio", "min": 1.08}, {"metric": "jaw_cheek", "min": 0.80}],
+        "conditions": [
+            {"metric": "wh_ratio", "min": 0.9},
+            {"metric": "jaw_cheek", "max": 0.815},
+        ],
         "meaning": (
             "A face as wide as it is long, with a soft jaw and little angle "
             "anywhere, is read as the mark of an approachable nature. The "
@@ -78,7 +128,10 @@ RULES: list[dict] = [
     {
         "feature": "face_shape", "option": "square", "label": "Square face",
         "priority": 25, "area": "temperament",
-        "conditions": [{"metric": "wh_ratio", "min": 1.05}, {"metric": "jaw_cheek", "min": 0.86}],
+        "conditions": [
+            {"metric": "wh_ratio", "min": 0.87},
+            {"metric": "jaw_cheek", "min": 0.815},
+        ],
         "meaning": (
             "A strong jaw carried at nearly the width of the cheekbones is one "
             "of the oldest marks of endurance in the tradition. It is read as "
@@ -93,7 +146,9 @@ RULES: list[dict] = [
     {
         "feature": "face_shape", "option": "long", "label": "Long face",
         "priority": 20, "area": "temperament",
-        "conditions": [{"metric": "wh_ratio", "max": 0.92}],
+        "conditions": [
+            {"metric": "wh_ratio", "max": 0.805},
+        ],
         "meaning": (
             "A face noticeably longer than it is wide is associated with a "
             "considered, interior temperament. The reading is of someone who "
@@ -109,7 +164,10 @@ RULES: list[dict] = [
     {
         "feature": "face_shape", "option": "heart", "label": "Heart-shaped face",
         "priority": 30, "area": "temperament",
-        "conditions": [{"metric": "brow_cheek", "min": 0.74}, {"metric": "jaw_cheek", "max": 0.77}],
+        "conditions": [
+            {"metric": "brow_cheek", "min": 0.75},
+            {"metric": "jaw_cheek", "max": 0.79},
+        ],
         "meaning": (
             "A broad upper face tapering to a fine chin is read as imagination "
             "sitting above a light practical anchor. The association is with "
@@ -124,7 +182,10 @@ RULES: list[dict] = [
     {
         "feature": "face_shape", "option": "diamond", "label": "Diamond face",
         "priority": 30, "area": "temperament",
-        "conditions": [{"metric": "brow_cheek", "max": 0.7}, {"metric": "jaw_cheek", "max": 0.78}],
+        "conditions": [
+            {"metric": "brow_cheek", "max": 0.71},
+            {"metric": "jaw_cheek", "max": 0.785},
+        ],
         "meaning": (
             "Cheekbones that are the widest part of the face, with both brow "
             "and jaw narrower, are read as a self-directed nature. The "
@@ -139,7 +200,10 @@ RULES: list[dict] = [
     {
         "feature": "face_shape", "option": "triangular", "label": "Triangular face",
         "priority": 28, "area": "temperament",
-        "conditions": [{"metric": "jaw_cheek", "min": 0.88}, {"metric": "brow_cheek", "max": 0.7}],
+        "conditions": [
+            {"metric": "jaw_cheek", "min": 0.81},
+            {"metric": "brow_cheek", "max": 0.7},
+        ],
         "meaning": (
             "A jaw broader than the upper face reverses the usual proportion, "
             "and the tradition reads it as practical force. The association is "
@@ -172,7 +236,10 @@ RULES: list[dict] = [
     {
         "feature": "forehead", "option": "broad_high", "label": "Broad and high forehead",
         "priority": 30, "area": "intellect",
-        "conditions": [{"metric": "forehead_h", "min": 0.180}, {"metric": "brow_cheek", "min": 0.725}],
+        "conditions": [
+            {"metric": "forehead_h", "min": 0.214},
+            {"metric": "brow_cheek", "min": 0.742},
+        ],
         "meaning": (
             "Height and width together make the forehead the most prominent "
             "region of the face, and the tradition treats it as the seat of "
@@ -187,7 +254,9 @@ RULES: list[dict] = [
     {
         "feature": "forehead", "option": "high", "label": "High forehead",
         "priority": 20, "area": "intellect",
-        "conditions": [{"metric": "forehead_h", "min": 0.180}],
+        "conditions": [
+            {"metric": "forehead_h", "min": 0.219},
+        ],
         "meaning": (
             "A tall forehead is associated with reflection and with learning "
             "that continues past the age most people stop. The reading is of "
@@ -202,7 +271,9 @@ RULES: list[dict] = [
     {
         "feature": "forehead", "option": "low", "label": "Low forehead",
         "priority": 20, "area": "intellect",
-        "conditions": [{"metric": "forehead_h", "max": 0.145}],
+        "conditions": [
+            {"metric": "forehead_h", "max": 0.188},
+        ],
         "meaning": (
             "A short forehead is read not as less capacity but as a different "
             "route to it: conclusions arrive quickly and by instinct rather "
@@ -217,7 +288,9 @@ RULES: list[dict] = [
     {
         "feature": "forehead", "option": "wide", "label": "Wide forehead",
         "priority": 15, "area": "intellect",
-        "conditions": [{"metric": "brow_cheek", "min": 0.735}],
+        "conditions": [
+            {"metric": "brow_cheek", "min": 0.752},
+        ],
         "meaning": (
             "Width across the brow is read as range rather than depth — an "
             "interest in many things at once and an ease in moving between "
@@ -232,7 +305,9 @@ RULES: list[dict] = [
     {
         "feature": "forehead", "option": "narrow", "label": "Narrow forehead",
         "priority": 15, "area": "intellect",
-        "conditions": [{"metric": "brow_cheek", "max": 0.675}],
+        "conditions": [
+            {"metric": "brow_cheek", "max": 0.695},
+        ],
         "meaning": (
             "A narrow brow concentrates rather than spreads. It is read as "
             "focus — the ability to stay with one matter until it yields, and "
@@ -260,58 +335,45 @@ RULES: list[dict] = [
         ),
     },
 
-    # ========================================================== FOREHEAD LINES (কপালের রেখা / ভাঁজ)
+    # ========================================================== FOREHEAD LINES
     {
-        "feature": "forehead_lines", "option": "smooth", "label": "Smooth & Uncreased Forehead (মসৃণ ও রেখাহীন কপাল)",
+        "feature": "forehead_lines", "option": "smooth", "label": FOREHEAD_LINE_TEXT["smooth"][0][0],
         "priority": 10, "area": "intellect", "is_default": True,
         "conditions": [{"metric": "forehead_lines", "max": 0.5}],
-        "meaning": (
-            "কপালে কোনো দৃশ্যমান ভাঁজ বা রেখা না থাকা মুক্তচিন্তা, তরুণসুলভ প্রাণশক্তি এবং প্রত্যক্ষ পদক্ষেপের নির্দেশক। "
-            "আপনি জটিল তাত্ত্বিক আলোচনায় সময় ব্যয় না করে বাস্তবিক পদক্ষেপ নিতে ভালোবাসেন। খোলামনের দৃষ্টিভঙ্গি আপনাকে প্রতিকূলতায় দ্রুত মানিয়ে নিতে সাহায্য করে।"
-        ),
+        "meaning": FOREHEAD_LINE_TEXT["smooth"][1][0],
     },
     {
-        "feature": "forehead_lines", "option": "single_line", "label": "Single Prominent Line - Sun (একরেখা কপাল - সূর্য রেখা)",
+        "feature": "forehead_lines", "option": "single_line", "label": FOREHEAD_LINE_TEXT["single_line"][0][0],
         "priority": 20, "area": "ambition",
         "conditions": [{"metric": "forehead_lines", "min": 0.5, "max": 1.5}],
-        "meaning": (
-            "কপালে একটি সুস্পষ্ট রেখা (সূর্য রেখা) প্রবল ইচ্ছাশক্তি এবং গভীর আত্মবিশ্বাসের পরিচায়ক। "
-            "সমুদ্র শাস্ত্র অনুযায়ী আপনি যেকোনো একটি নির্দিষ্ট লক্ষ্য স্থির করে একাগ্রচিত্তে তা অর্জন করতে সক্ষম। সমাজে স্বকীয় বৈশিষ্ট্য ও দৃঢ় নেতৃত্বের গুণে পরিচিতি লাভ করেন।"
-        ),
+        "meaning": FOREHEAD_LINE_TEXT["single_line"][1][0],
     },
     {
-        "feature": "forehead_lines", "option": "two_lines", "label": "Two Balanced Lines - Jupiter & Mars (দ্বিরেখা কপাল - বৃহস্পতি ও মঙ্গল)",
+        "feature": "forehead_lines", "option": "two_lines", "label": FOREHEAD_LINE_TEXT["two_lines"][0][0],
         "priority": 25, "area": "intellect",
         "conditions": [{"metric": "forehead_lines", "min": 1.5, "max": 2.5}],
-        "meaning": (
-            "কপালে দুটি সুস্পষ্ট সমান্তরাল রেখা প্রজ্ঞা (বৃহস্পতি) এবং কর্মশক্তি (মঙ্গল)-র সুসমন্বিত ভারসাম্যের লক্ষণ। "
-            "আপনি যেকোনো সিদ্ধান্ত নেওয়ার আগে ভালোমন্দ বিচার করেন এবং নির্ভুলভাবে পরিকল্পনা বাস্তবায়ন করেন। পারিবারিক ও সামাজিক ক্ষেত্রে সুপরামর্শদাতা হিসেবে সম্মান লাভ করেন।"
-        ),
+        "meaning": FOREHEAD_LINE_TEXT["two_lines"][1][0],
     },
     {
-        "feature": "forehead_lines", "option": "three_lines", "label": "Three Royal Lines - Trishula Yoga (ত্রিরেখা কপাল - রাজযোগ লক্ষণ)",
+        "feature": "forehead_lines", "option": "three_lines", "label": FOREHEAD_LINE_TEXT["three_lines"][0][0],
         "priority": 30, "area": "wealth",
         "conditions": [{"metric": "forehead_lines", "min": 2.5, "max": 3.5}],
-        "meaning": (
-            "সমুদ্র শাস্ত্রে কপালে তিনটি অটুট সমান্তরাল রেখা থাকা পরম সৌভাগ্য ও রাজযোগের প্রতীক (শনি, বৃহস্পতি ও মঙ্গল রেখা)। "
-            "এই লক্ষণ দীর্ঘায়ু, অগাধ জ্ঞান, সামাজিক প্রতিপত্তি এবং অর্থভাগ্যের দ্বার উন্মোচন করে। জীবনে বাধা এলেও আপনি দৃঢ়তার সাথে জয়ী হয়ে প্রতিষ্ঠিত হন।"
-        ),
+        "meaning": FOREHEAD_LINE_TEXT["three_lines"][1][0],
     },
     {
-        "feature": "forehead_lines", "option": "multi_lines", "label": "Multiple Planetary Lines (বহুরেখা কপাল - বহুদর্শী প্রজ্ঞা)",
+        "feature": "forehead_lines", "option": "multi_lines", "label": FOREHEAD_LINE_TEXT["multi_lines"][0][0],
         "priority": 25, "area": "intellect",
         "conditions": [{"metric": "forehead_lines", "min": 3.5}],
-        "meaning": (
-            "কপালে চার বা ততোধিক গ্রহীয় রেখা থাকা বহুদর্শী অভিজ্ঞতা, দূরদৃষ্টি এবং দার্শনিক চিন্তাশীলতার পরিচায়ক। "
-            "আপনি জীবনের বাহ্যিক বিষয়ের চেয়ে অন্তর্নিহিত সত্য অন্বেষণে বেশি আগ্রহী। বহুমুখী প্রতিভার অধিকারী হয়ে বিভিন্ন ক্ষেত্রে পথপ্রদর্শকের ভূমিকা পালন করতে পারেন।"
-        ),
+        "meaning": FOREHEAD_LINE_TEXT["multi_lines"][1][0],
     },
 
     # ========================================================== EYEBROWS
     {
         "feature": "eyebrows", "option": "thick", "label": "Thick eyebrows",
         "priority": 20, "area": "drive",
-        "conditions": [{"metric": "brow_thick", "min": 0.155}],
+        "conditions": [
+            {"metric": "brow_thick", "min": 0.217},
+        ],
         "meaning": (
             "Heavy brows are read as vitality that is visible before you speak. "
             "The tradition associates them with physical confidence, a strong "
@@ -325,7 +387,9 @@ RULES: list[dict] = [
     {
         "feature": "eyebrows", "option": "thin", "label": "Thin eyebrows",
         "priority": 20, "area": "drive",
-        "conditions": [{"metric": "brow_thick", "max": 0.125}],
+        "conditions": [
+            {"metric": "brow_thick", "max": 0.182},
+        ],
         "meaning": (
             "Fine brows are associated with sensitivity of perception — "
             "noticing mood, tone and the thing not said. The reading is of "
@@ -339,7 +403,9 @@ RULES: list[dict] = [
     {
         "feature": "eyebrows", "option": "arched", "label": "Arched eyebrows",
         "priority": 25, "area": "expression",
-        "conditions": [{"metric": "brow_arch", "min": 0.49}],
+        "conditions": [
+            {"metric": "brow_arch", "min": 0.352},
+        ],
         "meaning": (
             "A pronounced arch is read as expressiveness — a face that shows "
             "interest and doubt before its owner decides to show them. The "
@@ -353,7 +419,9 @@ RULES: list[dict] = [
     {
         "feature": "eyebrows", "option": "straight", "label": "Straight eyebrows",
         "priority": 25, "area": "expression",
-        "conditions": [{"metric": "brow_arch", "max": 0.28}],
+        "conditions": [
+            {"metric": "brow_arch", "max": 0.311},
+        ],
         "meaning": (
             "Brows with little curve are read as a direct, unornamented "
             "manner. The tradition associates them with logic, plain speech "
@@ -368,7 +436,9 @@ RULES: list[dict] = [
     {
         "feature": "eyebrows", "option": "joined", "label": "Close-set eyebrows",
         "priority": 30, "area": "drive",
-        "conditions": [{"metric": "brow_gap", "max": 0.95}],
+        "conditions": [
+            {"metric": "brow_gap", "max": 0.868},
+        ],
         "meaning": (
             "Brows set close together, with little space above the nose, are "
             "read as concentration — attention that settles on one thing and "
@@ -382,7 +452,9 @@ RULES: list[dict] = [
     {
         "feature": "eyebrows", "option": "long", "label": "Long eyebrows",
         "priority": 15, "area": "relationships",
-        "conditions": [{"metric": "brow_len", "min": 1.56}],
+        "conditions": [
+            {"metric": "brow_len", "min": 1.66},
+        ],
         "meaning": (
             "Brows extending well past the eye are traditionally a friendly "
             "sign, associated with wide and lasting connection. The reading is "
@@ -396,7 +468,9 @@ RULES: list[dict] = [
     {
         "feature": "eyebrows", "option": "short", "label": "Short eyebrows",
         "priority": 15, "area": "relationships",
-        "conditions": [{"metric": "brow_len", "max": 1.48}],
+        "conditions": [
+            {"metric": "brow_len", "max": 1.51},
+        ],
         "meaning": (
             "Brows stopping short of the eye\'s end are read as "
             "self-sufficiency. The association is with independence, a small "
@@ -426,7 +500,10 @@ RULES: list[dict] = [
     {
         "feature": "eyes", "option": "large", "label": "Large, open eyes",
         "priority": 20, "area": "temperament",
-        "conditions": [{"metric": "eye_open", "min": 0.25}, {"metric": "eye_size", "min": 0.19}],
+        "conditions": [
+            {"metric": "eye_open", "min": 0.29},
+            {"metric": "eye_size", "min": 0.215},
+        ],
         "meaning": (
             "Wide, open eyes are read throughout the tradition as openness of "
             "nature — feeling that reaches the surface and is not hidden well. "
@@ -440,7 +517,9 @@ RULES: list[dict] = [
     {
         "feature": "eyes", "option": "narrow", "label": "Narrow eyes",
         "priority": 20, "area": "temperament",
-        "conditions": [{"metric": "eye_open", "max": 0.19}],
+        "conditions": [
+            {"metric": "eye_open", "max": 0.262},
+        ],
         "meaning": (
             "Narrow eyes are read as discernment — a gaze that assesses before "
             "it accepts. The tradition associates them with concentration, "
@@ -454,7 +533,9 @@ RULES: list[dict] = [
     {
         "feature": "eyes", "option": "close_set", "label": "Close-set eyes",
         "priority": 25, "area": "intellect",
-        "conditions": [{"metric": "eye_gap", "max": 1.18}],
+        "conditions": [
+            {"metric": "eye_gap", "max": 1.09},
+        ],
         "meaning": (
             "Eyes set near together are associated with focus and precision — "
             "attention that narrows onto a single matter and holds it. The "
@@ -468,7 +549,9 @@ RULES: list[dict] = [
     {
         "feature": "eyes", "option": "wide_set", "label": "Wide-set eyes",
         "priority": 25, "area": "intellect",
-        "conditions": [{"metric": "eye_gap", "min": 1.35}],
+        "conditions": [
+            {"metric": "eye_gap", "min": 1.3},
+        ],
         "meaning": (
             "Eyes set well apart are read as breadth of view — taking in the "
             "whole situation rather than its parts, and being slow to panic "
@@ -482,7 +565,9 @@ RULES: list[dict] = [
     {
         "feature": "eyes", "option": "upturned", "label": "Upturned eyes",
         "priority": 15, "area": "temperament",
-        "conditions": [{"metric": "eye_tilt", "min": 0.075}],
+        "conditions": [
+            {"metric": "eye_tilt", "min": 0.115},
+        ],
         "meaning": (
             "Outer corners carried above the inner are read as optimism "
             "visible at rest — a face that looks receptive before it has "
@@ -496,7 +581,9 @@ RULES: list[dict] = [
     {
         "feature": "eyes", "option": "downturned", "label": "Downturned eyes",
         "priority": 15, "area": "temperament",
-        "conditions": [{"metric": "eye_tilt", "max": 0.005}],
+        "conditions": [
+            {"metric": "eye_tilt", "max": 0.015},
+        ],
         "meaning": (
             "Outer corners resting below the inner give a gaze the tradition "
             "reads as gentle and considering. The association is with empathy, "
@@ -510,7 +597,9 @@ RULES: list[dict] = [
     {
         "feature": "eyes", "option": "uneven", "label": "Eyes of different sizes",
         "priority": 28, "area": "temperament",
-        "conditions": [{"metric": "eye_asym", "min": 0.13}],
+        "conditions": [
+            {"metric": "eye_asym", "min": 0.1},
+        ],
         "meaning": (
             "A visible difference between the two eyes is treated in the "
             "tradition as a sign of two natures held in one person — a public "
@@ -540,7 +629,10 @@ RULES: list[dict] = [
     {
         "feature": "nose", "option": "long_straight", "label": "Long, straight nose",
         "priority": 30, "area": "wealth",
-        "conditions": [{"metric": "nose_len", "min": 0.31}, {"metric": "nose_dev", "max": 0.03}],
+        "conditions": [
+            {"metric": "nose_len", "min": 0.317},
+            {"metric": "nose_dev", "max": 0.02},
+        ],
         "meaning": (
             "The nose is the tradition\'s wealth sign, and a long straight one "
             "is its most favourable form. It is read as money handled with "
@@ -555,7 +647,9 @@ RULES: list[dict] = [
     {
         "feature": "nose", "option": "long", "label": "Long nose",
         "priority": 18, "area": "wealth",
-        "conditions": [{"metric": "nose_len", "min": 0.31}],
+        "conditions": [
+            {"metric": "nose_len", "min": 0.317},
+        ],
         "meaning": (
             "Length in the nose is read as patience with money and with work. "
             "The association is with slow accumulation, a long view and a "
@@ -569,7 +663,9 @@ RULES: list[dict] = [
     {
         "feature": "nose", "option": "short", "label": "Short nose",
         "priority": 18, "area": "wealth",
-        "conditions": [{"metric": "nose_len", "max": 0.27}],
+        "conditions": [
+            {"metric": "nose_len", "max": 0.292},
+        ],
         "meaning": (
             "A short nose is associated with immediacy rather than "
             "accumulation — money that comes from quick movement, present "
@@ -583,7 +679,9 @@ RULES: list[dict] = [
     {
         "feature": "nose", "option": "broad", "label": "Broad nose",
         "priority": 20, "area": "wealth",
-        "conditions": [{"metric": "nose_w", "min": 0.32}],
+        "conditions": [
+            {"metric": "nose_w", "min": 0.295},
+        ],
         "meaning": (
             "Width in the nose is read as generosity and reach. The "
             "association is with earning through people — partnership, trade, "
@@ -597,7 +695,9 @@ RULES: list[dict] = [
     {
         "feature": "nose", "option": "narrow", "label": "Narrow nose",
         "priority": 20, "area": "wealth",
-        "conditions": [{"metric": "nose_w", "max": 0.27}],
+        "conditions": [
+            {"metric": "nose_w", "max": 0.252},
+        ],
         "meaning": (
             "A narrow nose is read as care with resources — precise about what "
             "is spent and on what, and uncomfortable with waste in any form. "
@@ -611,7 +711,9 @@ RULES: list[dict] = [
     {
         "feature": "nose", "option": "large_nostrils", "label": "Open nostrils",
         "priority": 15, "area": "wealth",
-        "conditions": [{"metric": "nostril", "min": 0.875}],
+        "conditions": [
+            {"metric": "nostril", "min": 0.926},
+        ],
         "meaning": (
             "Visibly open nostrils are read as money that moves freely — "
             "earned readily and spent readily, with comfort in both "
@@ -626,7 +728,9 @@ RULES: list[dict] = [
     {
         "feature": "nose", "option": "small_nostrils", "label": "Tight nostrils",
         "priority": 15, "area": "wealth",
-        "conditions": [{"metric": "nostril", "max": 0.862}],
+        "conditions": [
+            {"metric": "nostril", "max": 0.854},
+        ],
         "meaning": (
             "Narrow nostrils are read as retention — money that is kept once "
             "it arrives. The association is with prudence, planning for "
@@ -640,7 +744,9 @@ RULES: list[dict] = [
     {
         "feature": "nose", "option": "deviated", "label": "Uneven nose line",
         "priority": 26, "area": "wealth",
-        "conditions": [{"metric": "nose_dev", "min": 0.085}],
+        "conditions": [
+            {"metric": "nose_dev", "min": 0.06},
+        ],
         "meaning": (
             "A nose whose line departs from the face\'s midline is read as "
             "fortune that arrives irregularly rather than steadily. The "
@@ -670,7 +776,9 @@ RULES: list[dict] = [
     {
         "feature": "lips", "option": "full", "label": "Full lips",
         "priority": 20, "area": "relationships",
-        "conditions": [{"metric": "lip_thick", "min": 0.31}],
+        "conditions": [
+            {"metric": "lip_thick", "min": 0.44},
+        ],
         "meaning": (
             "Full lips are read as warmth that is given rather than withheld. "
             "The association is with generosity in affection, ease in speaking "
@@ -684,7 +792,9 @@ RULES: list[dict] = [
     {
         "feature": "lips", "option": "thin", "label": "Thin lips",
         "priority": 20, "area": "relationships",
-        "conditions": [{"metric": "lip_thick", "max": 0.21}],
+        "conditions": [
+            {"metric": "lip_thick", "max": 0.29},
+        ],
         "meaning": (
             "Thin lips are read as economy of speech — saying what is needed "
             "and stopping. The tradition associates them with discretion, "
@@ -698,7 +808,9 @@ RULES: list[dict] = [
     {
         "feature": "lips", "option": "upturned", "label": "Upturned mouth",
         "priority": 22, "area": "relationships",
-        "conditions": [{"metric": "lip_corner", "min": 0.095}],
+        "conditions": [
+            {"metric": "lip_corner", "min": 0.033},
+        ],
         "meaning": (
             "Corners that rest above the centre of the mouth give a face that "
             "appears willing before it speaks. The tradition reads this as "
@@ -712,7 +824,9 @@ RULES: list[dict] = [
     {
         "feature": "lips", "option": "downturned", "label": "Downturned mouth",
         "priority": 22, "area": "relationships",
-        "conditions": [{"metric": "lip_corner", "max": 0.045}],
+        "conditions": [
+            {"metric": "lip_corner", "max": -0.075},
+        ],
         "meaning": (
             "Corners resting below the mouth\'s centre are read as "
             "seriousness rather than unhappiness — a face that does not "
@@ -727,7 +841,9 @@ RULES: list[dict] = [
     {
         "feature": "lips", "option": "uneven", "label": "Uneven lips",
         "priority": 26, "area": "expression",
-        "conditions": [{"metric": "lip_asym", "min": 0.3}],
+        "conditions": [
+            {"metric": "lip_asym", "min": 0.11},
+        ],
         "meaning": (
             "A mouth that sits differently on each side is read as wit and "
             "independence of mind — the face of someone who finds the angle "
@@ -756,7 +872,9 @@ RULES: list[dict] = [
     {
         "feature": "chin", "option": "square", "label": "Square jaw",
         "priority": 25, "area": "resolve",
-        "conditions": [{"metric": "jaw_cheek", "min": 0.835}],
+        "conditions": [
+            {"metric": "jaw_cheek", "min": 0.826},
+        ],
         "meaning": (
             "A broad, defined jaw is the tradition's clearest mark of "
             "resolve. It is read as the capacity to hold a position under "
@@ -771,7 +889,9 @@ RULES: list[dict] = [
     {
         "feature": "chin", "option": "pointed", "label": "Pointed chin",
         "priority": 25, "area": "resolve",
-        "conditions": [{"metric": "jaw_cheek", "max": 0.812}],
+        "conditions": [
+            {"metric": "jaw_cheek", "max": 0.772},
+        ],
         "meaning": (
             "A fine, tapering chin is read as refinement rather than force — "
             "achieving by precision, charm and timing what a heavier jaw "
@@ -780,34 +900,6 @@ RULES: list[dict] = [
             "crudely. The tradition's caution concerns endurance: this chin "
             "is said to withdraw from a long contest it could have won, and "
             "is advised to stay in them longer."
-        ),
-    },
-    {
-        "feature": "chin", "option": "round", "label": "Rounded chin",
-        "priority": 15, "area": "resolve",
-        "conditions": [{"metric": "chin_h", "min": 0.222}],
-        "meaning": (
-            "A full, rounded chin is read as good nature with staying power "
-            "underneath — accommodating by preference but not weak, and "
-            "capable of settling in when something matters. The association is "
-            "with family loyalty, hospitality and being the person a group "
-            "organises itself around. Its difficulty is saying no early: this "
-            "chin agrees first and resents later, and the tradition advises "
-            "refusing at the outset rather than withdrawing afterwards."
-        ),
-    },
-    {
-        "feature": "chin", "option": "receding", "label": "Receding chin",
-        "priority": 20, "area": "resolve",
-        "conditions": [{"metric": "chin_h", "max": 0.188}],
-        "meaning": (
-            "A chin that sits back from the face\'s line is read as a nature "
-            "that prefers accommodation to confrontation. The tradition gives "
-            "it sensitivity, adaptability and skill at working around "
-            "obstacles rather than through them — useful where force would "
-            "only harden a situation. What it is advised to practise is the "
-            "direct statement: this face is heard less than it should be, not "
-            "for lack of a view but for not pressing it."
         ),
     },
     {
@@ -829,8 +921,8 @@ RULES: list[dict] = [
         "feature": "cheeks", "option": "high", "label": "High cheekbones",
         "priority": 25, "area": "standing",
         "conditions": [
-            {"metric": "cheek_full", "min": 0.9, "max": 0.925},
-            {"metric": "wh_ratio", "max": 0.80},
+            {"metric": "cheek_full", "min": 0.866, "max": 0.89},
+            {"metric": "jaw_cheek", "max": 0.782},
         ],
         "meaning": (
             "Cheekbones set high and clearly defined are read as standing — "
@@ -845,7 +937,9 @@ RULES: list[dict] = [
     {
         "feature": "cheeks", "option": "full", "label": "Full cheeks",
         "priority": 20, "area": "standing",
-        "conditions": [{"metric": "cheek_full", "min": 0.932}],
+        "conditions": [
+            {"metric": "cheek_full", "min": 0.914},
+        ],
         "meaning": (
             "Full cheeks are read as vitality and welcome. The tradition "
             "associates them with physical robustness, good relations across "
@@ -859,7 +953,9 @@ RULES: list[dict] = [
     {
         "feature": "cheeks", "option": "hollow", "label": "Lean cheeks",
         "priority": 20, "area": "standing",
-        "conditions": [{"metric": "cheek_full", "max": 0.918}],
+        "conditions": [
+            {"metric": "cheek_full", "max": 0.866},
+        ],
         "meaning": (
             "Lean cheeks are read as intensity and self-containment — energy "
             "directed inward at a purpose rather than outward at company. The "
@@ -868,31 +964,6 @@ RULES: list[dict] = [
             "face effective and occasionally isolated. The tradition's "
             "counsel is maintenance: this face neglects rest and company while "
             "something is unfinished, and pays for it later."
-        ),
-    },
-    {
-        "feature": "cheeks", "option": "dimpled", "label": "Dimpled cheeks",
-        "priority": 22, "area": "standing",
-        "conditions": [{"metric": "cheek_full", "min": 0.922, "max": 0.938}],
-        "meaning": (
-            "Natural dimples or soft indentations on the cheeks are celebrated in "
-            "Samudrika Shastra as marks of innate charm, affectionate warmth, and "
-            "favorable partner fortune (the 10th house being 4th from the 7th). "
-            "People find you disarmingly approachable and forgive small lapses easily. "
-            "The caution is in discernment: your instinctive kindness can attract "
-            "those who lean on you without reciprocating, so choose inner-circle confidants with care."
-        ),
-    },
-    {
-        "feature": "cheeks", "option": "low", "label": "Soft / Low cheekbones",
-        "priority": 18, "area": "standing",
-        "conditions": [{"metric": "cheek_full", "min": 0.910, "max": 0.924}],
-        "meaning": (
-            "Gently contoured, low cheekbones indicate an unassuming, supportive, and "
-            "collaborative nature. You prefer quiet dedication and mutual success over "
-            "ostentatious displays of personal authority. Team environments flourish under "
-            "your presence. The tradition advises speaking up more decisively when your "
-            "work is discussed, so others do not claim credit for your tireless groundwork."
         ),
     },
     {
@@ -910,71 +981,15 @@ RULES: list[dict] = [
     },
 
     # ======================================================== ADDITIONAL CHIN & JAW
-    {
-        "feature": "chin", "option": "cleft", "label": "Cleft chin",
-        "priority": 28, "area": "resolve",
-        "conditions": [{"metric": "chin_h", "min": 0.205, "max": 0.228}, {"metric": "jaw_cheek", "min": 0.825}],
-        "meaning": (
-            "A distinct cleft or vertical furrow at the chin center is celebrated in "
-            "Vedic physiognomy as the signature of magnetic individualism and creative "
-            "vitality. It bestows an unyielding desire for distinction, artistic flair, "
-            "and natural stage presence. In partnerships, you require appreciation for your "
-            "uniqueness; your challenge is keeping your artistic self-expression grounded in daily patience."
-        ),
-    },
-    {
-        "feature": "chin", "option": "double", "label": "Full / Double chin",
-        "priority": 22, "area": "resolve",
-        "conditions": [{"metric": "chin_h", "min": 0.235}],
-        "meaning": (
-            "A fleshy, full lower chin contour is regarded in classical Samudrika Shastra as "
-            "an auspicious indicator of accumulated wealth, physical comfort, and a peaceful, "
-            "generous retirement. It signifies abundant nourishment, domestic stability, and "
-            "the accumulation of real-estate and family goodwill. Its counsel is active physical "
-            "moderation so that comfort does not turn into sluggish inertia."
-        ),
-    },
-    {
-        "feature": "chin", "option": "protruding", "label": "Protruding chin",
-        "priority": 26, "area": "resolve",
-        "conditions": [{"metric": "jaw_cheek", "min": 0.850}, {"metric": "chin_h", "min": 0.218}],
-        "meaning": (
-            "A chin that projects boldly forward signifies unyielding willpower, commanding "
-            "assertiveness, and absolute confidence in your convictions. In Samudrika Shastra, "
-            "this feature marks individuals who conquer resistance and establish their own laws. "
-            "The caution is authoritarian inflexibility: you are advised to listen to counsel before "
-            "charging forward into battle."
-        ),
-    },
 
     # ======================================================== ADDITIONAL NOSE
     {
-        "feature": "nose", "option": "hooked", "label": "Hooked / Aquiline nose",
-        "priority": 28, "area": "wealth",
-        "conditions": [{"metric": "nose_len", "min": 0.355}, {"metric": "nose_w", "max": 0.285}],
-        "meaning": (
-            "An aquiline or eagle-shaped nose (Garuda Nasika) is one of the premier classical "
-            "signatures of commercial acumen, strategic negotiation, and shrewd financial vision. "
-            "You assess value instantly, identify lucrative opportunities ahead of others, and "
-            "guard resources tenaciously. The shastra advises blending your formidable business drive "
-            "with charitable generosity to safeguard long-term dharmic wealth."
-        ),
-    },
-    {
-        "feature": "nose", "option": "prominent_bridge", "label": "Prominent bridge / Roman nose",
-        "priority": 26, "area": "wealth",
-        "conditions": [{"metric": "nose_len", "min": 0.345}, {"metric": "bridge_w", "min": 0.34}],
-        "meaning": (
-            "A high, prominent nasal bridge represents royal pride, noble ambition, and an "
-            "innate instinct for leadership. People instinctively recognize your self-respect and "
-            "hesitate to compromise with you. You achieve high rank through sheer merit and uncompromising "
-            "principles. The counsel is humility: do not let justified pride turn into aloof distance."
-        ),
-    },
-    {
         "feature": "nose", "option": "flat", "label": "Broad flat nose",
         "priority": 22, "area": "wealth",
-        "conditions": [{"metric": "nose_len", "max": 0.315}, {"metric": "nose_w", "min": 0.295}],
+        "conditions": [
+            {"metric": "nose_len", "max": 0.297},
+            {"metric": "nose_w", "min": 0.29},
+        ],
         "meaning": (
             "A nose that sits closer to the facial contour with a wide base signifies unpretentious "
             "humility, grounded practicality, and an easygoing social temperament. You connect effortlessly "
@@ -984,99 +999,6 @@ RULES: list[dict] = [
     },
 
     # ======================================================== ADDITIONAL EYES
-    {
-        "feature": "eyes", "option": "deep_set", "label": "Deep-set thoughtful eyes",
-        "priority": 26, "area": "perception",
-        "conditions": [{"metric": "eye_open", "min": 0.35, "max": 0.44}, {"metric": "eye_size", "min": 0.22, "max": 0.27}],
-        "meaning": (
-            "Eyes nestled deeply beneath the brow ridge reflect a profoundly analytical, cautious, and "
-            "observant mind (Saturnian contemplation). You absorb everything quietly, discern hidden "
-            "motives with uncanny accuracy, and never reveal your hand prematurely. The shastra encourages "
-            "you to express your feelings aloud, as your quiet intensity can be mistaken for coolness."
-        ),
-    },
-    {
-        "feature": "eyes", "option": "droopy", "label": "Droopy / Relaxed eyelids",
-        "priority": 24, "area": "perception",
-        "conditions": [{"metric": "eye_tilt", "max": 0.015}, {"metric": "eye_open", "max": 0.36}],
-        "meaning": (
-            "Gently descending or relaxed eyelid contours signify an unhurried, patient, and philosophical "
-            "nature. You remain remarkably calm when others panic, viewing crises through a wide lens of time. "
-            "Your challenge is proactive initiative: beware of allowing a relaxed outlook to delay necessary "
-            "timely action."
-        ),
-    },
-    {
-        "feature": "eyes", "option": "bright", "label": "Bright luminous eyes",
-        "priority": 27, "area": "perception",
-        "conditions": [{"metric": "eye_open", "min": 0.435}, {"metric": "eye_size", "min": 0.26}],
-        "meaning": (
-            "Luminous, sparkling eyes with clear sclera (Netra Tejas) signify Solar vitality, honest "
-            "moral transparency, and keen mental alertness. You inspire optimism in demoralized groups and "
-            "possess an infectious zest for life. The tradition commends your honesty while advising you to "
-            "protect your energetic boundaries from draining environments."
-        ),
-    },
 
     # ============================================================ EARS (কর্ণ লক্ষণ)
-    {
-        "feature": "ears", "option": "large", "label": "Large ears",
-        "priority": 25, "area": "vitality",
-        "conditions": [],
-        "meaning": (
-            "Large ears (Maha Karna) are one of the most auspicious marks of longevity, deep listening, "
-            "and expansive intellectual absorption in Samudrika Shastra. Ruled by the 3rd and 11th houses, "
-            "they indicate a mind that digests complex knowledge calmly, seeks wisdom, and enjoys lasting societal respect."
-        ),
-    },
-    {
-        "feature": "ears", "option": "long_lobe", "label": "Long earlobes (Buddha Karna)",
-        "priority": 28, "area": "wealth",
-        "conditions": [],
-        "meaning": (
-            "Long, fleshy, detached earlobes represent high spiritual merit, benevolent leadership, and "
-            "abundant financial fortune. Similar to representations of sages and noble monarchs, this trait "
-            "blesses you with generosity, good counsel, and wealth that endures into elderhood."
-        ),
-    },
-    {
-        "feature": "ears", "option": "small", "label": "Small compact ears",
-        "priority": 20, "area": "vitality",
-        "conditions": [],
-        "meaning": (
-            "Small, finely proportioned ears indicate rapid instinctive perception, quick reflexes, and an "
-            "impatience with prolonged hesitation. You grasp points quickly and act immediately. The shastra "
-            "advises cultivating deeper patience when listening to detailed plans."
-        ),
-    },
-    {
-        "feature": "ears", "option": "protruding", "label": "Protruding ears",
-        "priority": 22, "area": "vitality",
-        "conditions": [],
-        "meaning": (
-            "Ears that extend outwards from the head signify intense curiosity, independent thinking, and a "
-            "rebellious creative spark. You dislike rigid orthodoxy and forge your own unconventional methodologies. "
-            "You are inventive, articulate, and alert to changes in your environment."
-        ),
-    },
-    {
-        "feature": "ears", "option": "close_to_head", "label": "Ears close to head",
-        "priority": 22, "area": "vitality",
-        "conditions": [],
-        "meaning": (
-            "Ears set closely against the skull indicate disciplined discretion, methodical caution, and "
-            "prudent financial management. You keep confidences securely and execute long-term strategies "
-            "without fanfare. You excel in confidential and high-trust positions."
-        ),
-    },
-    {
-        "feature": "ears", "option": "balanced", "label": "Harmonious ears", "is_default": True,
-        "priority": 0, "area": "vitality",
-        "conditions": [],
-        "meaning": (
-            "Ears in balanced proportion to the head signify steady working capacity, wholesome relations with "
-            "colleagues and siblings (3rd and 11th house harmony), and balanced receptivity. It is the settled, "
-            "fortunate form carrying no adverse omens."
-        ),
-    },
 ]

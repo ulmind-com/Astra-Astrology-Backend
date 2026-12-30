@@ -25,6 +25,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.data.face_course_moles import MONEY_POINTS, POINTS, ZONE_POINT
+
 RULES_VERSION = "mol-2026-12-03.v1"
 RULES_STATUS = "draft"  # becomes "approved" once the client's astrologer signs off
 
@@ -744,6 +746,21 @@ def polarity_for(side: str, gender: str) -> str:
     return "favourable" if side == favoured else "mixed"
 
 
+def chart_text(point: str | None, gender: str, colour: str | None) -> tuple[str, str, str] | None:
+    """The numbered chart's words for a mole at `point`, or None off the chart."""
+    row = POINTS.get(point or "")
+    if row is None:
+        return None
+    key = "f" if gender == "female" and "f" in row else "m" if gender != "female" and "m" in row else "b"
+    if key not in row or row[key][0].startswith(("No special result", "A neutral point")):
+        return None
+    parts = [row[key]]
+    shade = {"black": "black", "red": "red"}.get(colour or "")
+    if shade and f"{key}.{shade}" in row:
+        parts.append(row[f"{key}.{shade}"])
+    return tuple(" ".join(part[i] for part in parts) for i in range(3))  # type: ignore[return-value]
+
+
 def interpret(
     zone_id: str,
     gender: str,
@@ -753,10 +770,20 @@ def interpret(
     medical_flag: bool = False,
     cosmetic_suspect: bool = False,
     mirrored: bool = False,
+    chart_point: str | None = None,
 ) -> dict[str, Any] | None:
-    """Reading for one mole. `mirrored` swaps right and left first."""
+    """Reading for one mole. `mirrored` swaps right and left first.
+
+    `chart_point` is the numbered point of the course's chart the mole lies on
+    ("" when it lies on none). Left out, or on a mirrored photo, the point
+    usual for the place is used.
+    """
     if mirrored:
         zone_id = MIRROR.get(zone_id, zone_id)
+        if chart_point != "":
+            chart_point = None
+    if chart_point is None:
+        chart_point = ZONE_POINT.get(zone_id, "")
     zone = MOLE_ZONES.get(zone_id)
     if zone is None:
         return None
@@ -776,6 +803,7 @@ def interpret(
         return " ".join(parts)
 
     readable = not medical_flag and not cosmetic_suspect
+    chart = chart_text(chart_point, gender, colour) if readable else None
     return {
         "zone_id": zone_id,
         "group": zone["group"],
@@ -799,4 +827,10 @@ def interpret(
         "source": zone["source"],
         "rules_version": RULES_VERSION,
         "rules_status": RULES_STATUS,
+        # The client's numbered mole chart: a second reading for the exact point.
+        "chart_point": chart_point or None,
+        "chart_money": chart_point in MONEY_POINTS,
+        "chart_en": chart[0] if chart else "",
+        "chart_bn": chart[1] if chart else "",
+        "chart_hi": chart[2] if chart else "",
     }

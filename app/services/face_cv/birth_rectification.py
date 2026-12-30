@@ -181,6 +181,8 @@ def evaluate_birth_time_rectification(
         "lord_fit_pct": {k: round(v * 100.0, 1) for k, v in ranked},
         "is_exact_match": consistent,
         "suggested_lagna": best_alt[1][0] if best_alt else None,
+        "suggested_lagna_bn": best_alt[1][2] if best_alt else None,
+        "suggested_lagna_hi": best_alt[1][3] if best_alt else None,
         "suggested_offset_minutes": offset,
         "rectification_guidance_en": en,
         "rectification_guidance_bn": bn,

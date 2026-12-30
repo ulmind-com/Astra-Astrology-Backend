@@ -263,11 +263,12 @@ FEATURES: tuple[Feature, ...] = (
         key="face",
         name="Face Reading",
         route="/face-reading",
-        does="Samudrik face analysis from a live camera scan.",
+        does="Samudrik face analysis from a live camera scan: features, life by age, forehead lines, moles, health map, Kundli link and remedies, with a PDF.",
         steps=(
             "Open Face Reading, or go to /face-reading.",
             "Allow the camera and keep your face inside the guide.",
             "It captures once you are aligned.",
+            "Answer the short questions on hair, ears, teeth and body moles to add what a photo cannot show.",
         ),
         coins_field="face_reading_coins",
         enabled_field="face_reading_enabled",

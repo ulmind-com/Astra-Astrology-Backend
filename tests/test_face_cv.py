@@ -137,7 +137,9 @@ def test_measurement_extraction_values():
         val = measurements[key]
         assert not math.isnan(val), f"{key} is NaN"
         assert not math.isinf(val), f"{key} is Inf"
-        assert 0.0 <= val <= 10.0, f"{key} = {val} is outside [0.0, 10.0]"
+        # Slopes are signed: below zero means pointing down.
+        low = -1.0 if key in ("eye_tilt", "lip_corner") else 0.0
+        assert low <= val <= 10.0, f"{key} = {val} is outside [{low}, 10.0]"
         assert key in details
 
 

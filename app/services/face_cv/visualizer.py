@@ -145,7 +145,7 @@ def draw_facial_mesh_overlay(
             x_e = getattr(f_line, "x_end", 0)
             y_c = getattr(f_line, "y_center", 0)
             c_pts = getattr(f_line, "contour_points", [])
-            p_name = getattr(f_line, "planet_name", "")
+            p_name = getattr(f_line, "planet", "").title()
 
             # If contour points are present, draw conforming curved crease path
             if c_pts and len(c_pts) >= 2:
