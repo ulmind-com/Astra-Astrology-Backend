@@ -19,6 +19,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from app.services.astrology import kp_words
 from app.services.astrology.ephemeris import swe
 from app.services.astrology.gochar import SIGNS_BN as SIGN_BN
 from app.services.astrology.gochar import SIGNS_EN as SIGN_EN
@@ -123,15 +124,15 @@ SPECIAL_KP_PROTOCOLS: list[dict[str, tuple[str, str, str]]] = [
     {
         "key": ("priority", "Priority Rule (Mercury & Rahu First)", "সর্বপ্রথম বুধ ও রাহু প্রতিকার", "प्रथम नियम (बुध व राहु)"),
         "desc": (
-            "Per KP Ch. 9 (P70): In acute/multi-front hurdles, pacify Mercury (intellect/contracts) and Rahu (confusion/obstacles) first, then treat active MAP (Dasha/Antardasha) lords.",
-            "কেপি অধ্যায় ৯ (পৃষ্ঠা ৭০): জটিল সমস্যার ক্ষেত্রে সর্বপ্রথম বুধ (সিদ্ধান্ত/চুক্তি) ও রাহু (বাধা/বিভ্রান্তি) শান্ত করে তারপর চলমান দশা অধিপতির প্রতিকার করুন।",
-            "केपी अध्याय 9 (पृष्ठ 70): अत्यंत कठिन परिस्थिति में सर्वप्रथम बुध व राहु का उपाय करें, फिर सक्रिय दशा स्वामी का उपचार करें।",
+            "When trouble comes from many sides, calm Mercury (decisions, agreements) and Rahu (confusion, obstacles) first. Then do the remedies of the planets whose dasha is running.",
+            "জটিল সমস্যার ক্ষেত্রে সর্বপ্রথম বুধ (সিদ্ধান্ত/চুক্তি) ও রাহু (বাধা/বিভ্রান্তি) শান্ত করে তারপর চলমান দশা অধিপতির প্রতিকার করুন।",
+            "अत्यंत कठिन परिस्थिति में सर्वप्रथम बुध व राहु का उपाय करें, फिर सक्रिय दशा स्वामी का उपचार करें।",
         ),
     },
     {
         "key": ("litigation", "Litigation & Court Cases", "মামলা-মোকদ্দমা ও আইনি জট", "मुकदमा व कानूनी विवाद"),
         "desc": (
-            "Take 4 dry coconuts, 4 kg lead pieces and 10 kg barley; mix them and float in flowing water to neutralize 6th/8th/12th litigation hurdles.",
+            "Take 4 dry coconuts, 4 kg lead pieces and 10 kg barley; mix them and float in flowing water to ease court cases.",
             "আইনি ঝামেলা বা মামলা প্রশমনে ৪টি শুকনো নারকেল, ৪ কেজি সীসা ও ১০ কেজি যব একসাথে প্রবাহিত জলে বিসর্জন দিন।",
             "कानूनी विवाद शांति हेतु 4 सूखे नारियल, 4 किलो सीसा व 10 किलो जौ मिलाकर बहते जल में प्रवाहित करें।",
         ),
@@ -147,13 +148,13 @@ SPECIAL_KP_PROTOCOLS: list[dict[str, tuple[str, str, str]]] = [
     {
         "key": ("finance", "Continuous Financial Drain", "ধারাবাহিক আর্থিক সংকট", "निरंतर आर्थिक संकट"),
         "desc": (
-            "Make a pot of pure silver, fill it with pure raw Basmati rice and keep inside your kitchen to stabilize 2nd/11th wealth flow.",
+            "Make a pot of pure silver, fill it with pure raw Basmati rice and keep inside your kitchen to steady the flow of money.",
             "টানা আর্থিক টানাপোড়েন কাটাতে খাঁটি রূপার পাত্রে বাসমতি চাল ভরে রান্নাঘরে সংরক্ষণ করুন।",
             "लगातार आर्थिक तनाव दूर करने हेतु शुद्ध चांदी के बर्तन में बासमती चावल भरकर रसोई में रखें।",
         ),
     },
     {
-        "key": ("icu", "Critical Health / ICU Protection", "গুরুতর অসুস্থতা / ICU সুরক্ষা", "गंभीर स्वास्थ्य / आईसीयू"),
+        "key": ("icu", "Protection in Serious Illness", "গুরুতর অসুস্থতায় সুরক্ষা", "गंभीर बीमारी में सुरक्षा"),
         "desc": (
             "Take barley equal to the patient's body weight, mix with milk equal to one-fourth of that barley weight, and immerse in running water.",
             "গুরুতর রোগ বা হাসপাতালে ভর্তির ক্ষেত্রে রোগীর ওজনের সমান যব নিয়ে তার এক-চতুর্থাংশ দুধ মিশিয়ে প্রবাহিত জলে বিসর্জন দিন।",
@@ -163,9 +164,9 @@ SPECIAL_KP_PROTOCOLS: list[dict[str, tuple[str, str, str]]] = [
     {
         "key": ("rahu_weight", "Sweet Pudding Weight-Donation (Rahu Shield)", "রাহু-জনিত বাধা কাটাতে সম-ওজন পায়েস দান", "राहु बाधा शांति हेतु भार तुल्य खीर दान"),
         "desc": (
-            "Per Book P69: Donating sweet pudding (kheer/halwa) equivalent to your body weight nullifies heavy Rahu obstacles & sudden calamities.",
-            "বই পৃষ্ঠা ৬৯: নিজের ওজনের সমান মিষ্টি পায়েস বা হালুয়া দান করলে রাহু-জনিত হঠাৎ বিপদ ও বড় বাধা প্রশমিত হয়।",
-            "पुस्तक पृष्ठ 69: अपने भार के बराबर मीठी खीर/हलवा दान करने से राहु से जुड़े बड़े संकट शांत होते हैं।",
+            "Donating sweet pudding (kheer/halwa) equivalent to your body weight is said to ease Rahu's heavy obstacles and sudden trouble.",
+            "নিজের ওজনের সমান মিষ্টি পায়েস বা হালুয়া দান করলে রাহু-জনিত হঠাৎ বিপদ ও বড় বাধা প্রশমিত হয়।",
+            "अपने भार के बराबर मीठी खीर/हलवा दान करने से राहु से जुड़े बड़े संकट शांत होते हैं।",
         ),
     },
 ]
@@ -204,13 +205,13 @@ PLANET_43DAY_BOOK_DATA: list[dict[str, Any]] = [
     },
     {
         "planet": "Saturn",
-        "diseases": ("Eyesight, chronic cough, asthma, gout/arthritis, gall bladder, phobias", "দৃষ্টিশক্তি, দীর্ঘমেয়াদি কাশি, হাঁপানি, বাত (Arthritis) ও গলব্লাডার", "दृष्टि, पुरानी खांसी, अस्थमा, गठिया व पित्ताशय"),
-        "remedy": ("Look at your reflection in mustard oil in a steel bowl and donate on Saturdays; float 7 dry coconuts for 7 Saturdays (P66/69).", "স্টিলের বাটিতে সর্ষের তেলে নিজের ছায়া দেখে শনিবার দান করুন; ৭টি শনিবার ৭টি শুকনো নারকেল বিসর্জন দিন।", "स्टील की कटोरी में सरसों के तेल में छाया देखकर शनिवार को दान करें; 7 शनिवार 7 सूखे नारियल बहाएं।"),
+        "diseases": ("Eyesight, chronic cough, asthma, gout/arthritis, gall bladder, phobias", "দৃষ্টিশক্তি, দীর্ঘমেয়াদি কাশি, হাঁপানি, বাত ও গলব্লাডার", "दृष्टि, पुरानी खांसी, अस्थमा, गठिया व पित्ताशय"),
+        "remedy": ("Look at your reflection in mustard oil in a steel bowl and donate on Saturdays; float 7 dry coconuts for 7 Saturdays.", "স্টিলের বাটিতে সর্ষের তেলে নিজের ছায়া দেখে শনিবার দান করুন; ৭টি শনিবার ৭টি শুকনো নারকেল বিসর্জন দিন।", "स्टील की कटोरी में सरसों के तेल में छाया देखकर शनिवार को दान करें; 7 शनिवार 7 सूखे नारियल बहाएं।"),
     },
     {
         "planet": "Rahu",
         "diseases": ("High/unknown fever, brain trauma, sudden accidents, sudden misfortune", "অজ্ঞাত জ্বর, মস্তিষ্কের চাপ, আকস্মিক দুর্ঘটনা ও হঠাৎ বিপত্তি", "अज्ञात ज्वर, मस्तिष्क विकार, आकस्मिक दुर्घटना व संकट"),
-        "remedy": ("Donate radish or throw wooden coal into flowing water for 43 days; donate sweet pudding equal to body weight (P69).", "৪৩ দিন মূলো দান বা কাঠের কয়লা প্রবাহিত জলে ফেলুন; নিজের ওজনের সমান পায়েস দান করুন।", "43 दिन मूली दान करें या लकड़ी का कोयला बहते जल में डालें; भार तुल्य खीर दान करें।"),
+        "remedy": ("Donate radish or throw wooden coal into flowing water for 43 days; donate sweet pudding equal to body weight.", "৪৩ দিন মূলো দান বা কাঠের কয়লা প্রবাহিত জলে ফেলুন; নিজের ওজনের সমান পায়েস দান করুন।", "43 दिन मूली दान करें या लकड़ी का कोयला बहते जल में डालें; भार तुल्य खीर दान करें।"),
     },
     {
         "planet": "Ketu",
@@ -247,33 +248,33 @@ PATHY_P24: dict[str, tuple[str, str, str]] = {
 PROPERTY_4CSL_P42_44: dict[str, tuple[str, str, str]] = {
     "Sun": ("Property via inheritance or govt allotment; often near government offices.", "পৈতৃক বা সরকারি সূত্রে প্রাপ্তি; বাড়ির কাছে সরকারি ভবন বা প্রতিষ্ঠানের সান্নিধ্য।", "पैतृक या सरकारी माध्यम से संपत्ति; घर के पास सरकारी भवन होने का योग।"),
     "Moon": ("Property often in mother's name or near a major water body; manage dampness/water.", "মায়ের নামে গৃহ বা জলাশয়ের নিকটবর্তী বসতি; জল/স্যাঁতসেঁতে ভাব সামলে চলা শ্রেয়।", "माता के नाम संपत्ति या जल स्रोत के निकट निवास; जल रिसाव का ध्यान रखें।"),
-    "Mars": ("Easy real-estate acquisition, active home energy; keep 8/12 fire/electrical safety sharp.", "দ্রুত গৃহ/ভূমি লাভ; বাড়িতে বৈদ্যুতিক ও অগ্নি-সুরক্ষা বজায় রাখা উচিত।", "शीघ्र भूमि/भवन प्राप्ति; घर में अग्नि व विद्युत सुरक्षा का विशेष ध्यान रखें।"),
+    "Mars": ("Easy real-estate acquisition, active home energy; keep fire and electrical safety in order.", "দ্রুত গৃহ/ভূমি লাভ; বাড়িতে বৈদ্যুতিক ও অগ্নি-সুরক্ষা বজায় রাখা উচিত।", "शीघ्र भूमि/भवन प्राप्ति; घर में अग्नि व विद्युत सुरक्षा का विशेष ध्यान रखें।"),
     "Mercury": ("Modern home with ample windows/gates, terrace garden or green/hilly surroundings.", "বহু জানালা-দরজা যুক্ত খোলামেলা বাগান-ঘেরা পরিবেশে প্রিয় আবাস।", "कई खिड़की-दरवाजों वाला खुला, हरा-भरा या बाग़ीचे वाला घर पसंद।"),
     "Jupiter": ("Spacious dwelling with peaceful, devotional ambiance & auspicious ceremonies.", "প্রশস্ত ও বৃহৎ গৃহ, শান্তিপূর্ণ আধ্যাত্মিক পরিবেশ ও শুভ অনুষ্ঠানের যোগ।", "विशाल, शांत व आध्यात्मिक वातावरण वाला घर जहाँ मांगलिक कार्य होते रहें।"),
     "Venus": ("Aesthetically decorated luxury home, comfort-filled interiors & easy home loans.", "নান্দনিক সাজসজ্জা, আধুনিক বিলাসবহুল পরিবেশ ও সহজ গৃহঋণের যোগ।", "सुंदर सजावट, सुख-सुविधाओं से परिपूर्ण घर व सरल होम लोन योग।"),
     "Saturn": ("Older/lived-in or rented preference initially; stability & ownership strengthen with maturity.", "প্রবীণদের উপস্থিতি বা পুরোনো/ভাড়া বাড়িতে বসবাস; বয়সের সাথে স্থায়ী গৃহযোগ দৃঢ় হয়।", "बुजुर्गों वाला या किराए/पुराने घर का योग; परिपक्वता के साथ स्थायी संपत्ति लाभ।"),
     "Rahu": ("Verify land title, history & Vastu cleansing thoroughly before purchase; often registered in spouse/family name.", "জমির ইতিহাস, দলিল ও বাস্তুশুদ্ধি ভালোভাবে যাচাই করে পরিবারের নামে কেনা বুদ্ধিমানের কাজ।", "खरीद से पहले जमीन का इतिहास, दस्तावेज व वास्तु जाँच अवश्य करें; परिवार के नाम खरीद शुभ।"),
-    "Ketu": ("Early-childhood residence change possible; often a 2- or 3-side open corner property (sign lord refines outcome).", "শৈশবে বাসস্থান পরিবর্তন বা ২-৩ দিক খোলা কর্নার প্লটের যোগ (রাশিপতি চূড়ান্ত ফল দেয়)।", "बाल्यकाल में निवास परिवर्तन या 2-3 तरफ खुली कॉर्नर प्रॉपर्टी (राशि स्वामी फल तय करेगा)।"),
+    "Ketu": ("Early-childhood residence change possible; often a 2- or 3-side open corner property.", "শৈশবে বাসস্থান পরিবর্তন বা ২-৩ দিক খোলা কর্নার প্লটের যোগ।", "बाल्यकाल में निवास परिवर्तन या 2-3 तरफ खुली कॉर्नर प्रॉपर्टी।"),
 }
 
 KARMA_GST_P15: dict[int, tuple[str, str, str, str]] = {
     6: (
-        "6th House Activation",
+        "6th house active",
         "Channel into daily fitness/exercise, competitive exam preparation, structured service & legal discipline.",
         "নিয়মিত শরীরচর্চা, প্রতিযোগিতামূলক পরীক্ষার প্রস্তুতি, সেবামূলক কাজ ও আইনি নিয়মানুবর্তিতায় শক্তি লাগান।",
-        "नियमित व्यायाम, प्रतियोगी परीक्षा की तैयारी, सेवा कार्य व अनुशासन से 6ठे भाव की ऊर्जा को शुभ बनाएं।",
+        "नियमित व्यायाम, प्रतियोगी परीक्षा की तैयारी, सेवा कार्य व अनुशासन से छठे भाव की ऊर्जा को शुभ बनाएं।",
     ),
     8: (
-        "8th House Activation",
+        "8th house active",
         "Channel into deep research/data/occult astrology, insurance/audit work & periodic blood donation.",
         "গবেষণা, জ্যোতিষ/তথ্য বিশ্লেষণ, বিমা বা অডিট ক্ষেত্র এবং নিয়মিত রক্তদানের মাধ্যমে ৮ম ভাবকে শান্ত রাখুন।",
-        "अनुसंधान, ज्योतिष/डेटा विश्लेषण, बीमा/ऑडिट कार्य व नियमित रक्तदान से 8वें भाव की ऊर्जा का सदुपयोग करें।",
+        "अनुसंधान, ज्योतिष/डेटा विश्लेषण, बीमा/ऑडिट कार्य व नियमित रक्तदान से आठवें भाव की ऊर्जा का सदुपयोग करें।",
     ),
     12: (
-        "12th House Activation",
-        "Channel into daily meditation, planned investments, export/remote global work & regular charity (avoid sudden nature penalties).",
+        "12th house active",
+        "Channel into daily meditation, planned investments, export/remote global work & regular charity.",
         "নিয়মিত ধ্যান, পরিকল্পিত বিনিয়োগ, আমদানি-রপ্তানি/বহুজাতিক কাজ ও নিয়মিত দানের মাধ্যমে ১২শ ভাবের ব্যয়কে শুভ পথে চালিত করুন।",
-        "ध्यान, सुनियोजित निवेश, एक्सपोर्ट/वैश्विक कार्य व नियमित दान से 12वें भाव के व्यय को सकारात्मक दिशा दें।",
+        "ध्यान, सुनियोजित निवेश, एक्सपोर्ट/वैश्विक कार्य व नियमित दान से बारहवें भाव के व्यय को सकारात्मक दिशा दें।",
     ),
 }
 
@@ -354,13 +355,13 @@ def _build_planet_scripts(
         sub_pos = len(set(sub_h) & {1, 2, 5, 6, 9, 10, 11})
         sub_neg = len(set(sub_h) & {8, 12})
         if sub_pos > sub_neg:
-            quality = _pick(lang, "Approves / Favorable", "অনুমোদন দেয় / শুভ", "स्वीकृति / शुभ")
+            quality = _pick(lang, "Approves", "সমর্থন দেয়", "समर्थन देता है")
             tone = "positive"
         elif sub_neg > sub_pos:
-            quality = _pick(lang, "Restrictive / 8-12 Guard", "বাধা দেয় (৮/১২ সতর্কতা)", "अवरोधक (8/12 सावधानी)")
+            quality = _pick(lang, "Holds back", "বাধা দেয়", "रोकता है")
             tone = "caution"
         else:
-            quality = _pick(lang, "Mixed / Conditional", "মিশ্র / শর্তসাপেক্ষ", "मिश्रित / सशर्त")
+            quality = _pick(lang, "Mixed", "মিশ্র", "मिश्रित")
             tone = "neutral"
 
         agents = node_agents_fn(p, planets) if p.name in ("Rahu", "Ketu") else []
@@ -431,7 +432,7 @@ def _build_comprehensive_queries(
         ("bank_loan", "wealth", "Bank Loan / Overdraft Approval", "ব্যাংক লোন ও ঋণ মঞ্জুর", "बैंक ऋण / ओवरड्राफ्ट स्वीकृति", 6, [2, 6, 11], [5, 8, 12], "Jupiter"),
         ("loan_repayment", "wealth", "Paying Back / Closing Debt", "ঋণ পরিশোধ ও দায়মুক্তি", "ऋण चुकाने व कर्ज मुक्ति", 12, [5, 8, 6], [2, 11], "Mars"),
         ("bank_account_jewels", "wealth", "Jewellery, Gold & Bank Deposits", "স্বর্ণালংকার ও ব্যাংক সঞ্চয়", "आभूषण व बैंक जमा पूंजी", 2, [2, 6, 11], [12, 8], "Venus"),
-        ("insurance_medical_claim", "wealth", "Insurance & Medical Claims", "বিমা (Insurance) ও মেডিকেল ক্লেম", "बीमा व मेडिकल क्लेम प्राप्ति", 2, [2, 6, 8, 11], [5, 12], "Saturn"),
+        ("insurance_medical_claim", "wealth", "Insurance & Medical Claims", "বিমা ও মেডিকেল ক্লেম", "बीमा व मेडिकल क्लेम प्राप्ति", 2, [2, 6, 8, 11], [5, 12], "Saturn"),
         ("speculation", "wealth", "Speculation, Stocks & Sudden Gain", "শেয়ার বাজার ও আকস্মিক লাভ", "शेयर व आकस्मिक धन लाभ", 8, [2, 6, 11], [5, 8, 12], "Rahu"),
         ("investment_gain", "wealth", "Profitable Capital Investment", "বিনিয়োগ থেকে নিরাপদ মুনাফা", "निवेश में लाभ प्राप्ति", 12, [2, 6, 11], [5, 8], "Jupiter"),
         ("inheritance", "wealth", "Inheritance, Legacy & Gifts", "উত্তরাধিকার ও পৈতৃক সম্পদ লাভ", "पैतृक संपत्ति व उपहार", 8, [2, 4, 6, 8, 11], [5, 12], "Saturn"),
@@ -447,7 +448,7 @@ def _build_comprehensive_queries(
         ("desire_fulfillment", "marriage", "Fulfillment of Core Wishes", "মনোবাসনা পূরণ ও তৃপ্তি", "मनोकामना पूर्ति व संतोष", 11, [1, 5, 11], [8, 12], "Jupiter"),
         # --- Property & Tenancy (6) ---
         ("property_buy", "property", "Buying Home, Land or Vehicle", "বাড়ি, জমি বা গাড়ি ক্রয়", "भूमि, मकान या वाहन क्रय", 4, [4, 9, 11, 12], [3, 5, 8], "Mars"),
-        ("property_sell", "property", "Selling Property / Real Estate", "সম্পত্তি বা জমি বিক্রি (১০ম ভাব)", "संपत्ति बिक्री (10वां भाव)", 10, [3, 5, 10], [4, 11], "Mars"),
+        ("property_sell", "property", "Selling Property / Real Estate", "সম্পত্তি বা জমি বিক্রি", "संपत्ति की बिक्री", 10, [3, 5, 10], [4, 11], "Mars"),
         ("flat_possession", "property", "Possession / Moving into New Home", "নতুন ফ্ল্যাট বা গৃহে প্রবেশ", "नए घर / फ्लैट में प्रवेश", 4, [4, 9, 11], [3, 8], "Mars"),
         ("inherited_property", "property", "Inherited Real Estate / Vehicle", "পৈতৃক বাড়ি বা জমি প্রাপ্তি", "पैतृक मकान/वाहन प्राप्ति", 8, [4, 8, 11], [3, 12], "Saturn"),
         ("tenant_get", "property", "Getting a Good Tenant / Rent", "ভালো ভাড়াটিয়া ও ভাড়া আয়", "अच्छे किरायेदार की प्राप्ति", 6, [4, 6, 11], [3, 12], "Saturn"),
@@ -457,7 +458,7 @@ def _build_comprehensive_queries(
         ("higher_edu", "education", "Higher Education & Scholarship", "উচ্চশিক্ষা ও স্কলারশিপ", "उच्च शिक्षा व छात्रवृत्ति", 9, [4, 9, 11], [3, 8], "Jupiter"),
         ("edu_engineering", "education", "Engineering & Technical Stream", "ইঞ্জিনিয়ারিং ও প্রযুক্তি বিদ্যা", "इंजीनियरिंग / तकनीकी शिक्षा", 4, [4, 10, 11], [3, 8], "Mars"),
         ("edu_medical", "education", "Medical & Clinical Science", "মেডিকেল বা চিকিৎসা শাস্ত্র", "चिकित्सा विज्ञान शिक्षा", 4, [4, 6, 11], [3, 8], "Sun"),
-        ("edu_law", "education", "Law, Judiciary & Finance Study", "আইন (Law) ও অর্থনীতি শিক্ষা", "कानून व वित्त शिक्षा", 4, [4, 6, 9], [3, 8], "Jupiter"),
+        ("edu_law", "education", "Law, Judiciary & Finance Study", "আইন ও অর্থনীতি শিক্ষা", "कानून व वित्त शिक्षा", 4, [4, 6, 9], [3, 8], "Jupiter"),
         ("edu_arts_sports", "education", "Fine Arts, Film & Sports Talent", "চারুকলা, অভিনয় ও ক্রীড়া প্রতিভা", "ललित कला, फिल्म व खेल प्रतिभा", 5, [4, 5, 6, 11], [3, 8], "Venus"),
         ("research_success", "education", "Deep Research, PhD & Invention", "গবেষণা, পিএইচডি ও উদ্ভাবন", "गहन शोध व अनुसंधान सफलता", 12, [6, 8, 11, 12], [5, 10], "Ketu"),
         # --- Legal, Travel & Health (8) ---
@@ -495,32 +496,32 @@ def _build_comprehensive_queries(
         if key == "property_buy" and not ({"Mars", "Saturn"} & {csl, csl_star, csl_sub}):
             book_note = _pick(
                 lang,
-                "Book P40: Mars or Saturn linkage in Dasha strengthens property registry.",
-                "বই পৃষ্ঠা ৪০: দশায় মঙ্গল বা শনির সংযোগ থাকলে জমি/বাড়ি রেজিস্ট্রি সহজ হয়।",
-                "पुस्तक पृष्ठ 40: दशा में मंगल या शनि के जुड़ाव से संपत्ति पंजीकरण पक्का होता है।",
+                "When a dasha of Mars or Saturn joins in, buying becomes easier.",
+                "মঙ্গল বা শনির দশা যুক্ত হলে কেনা ও রেজিস্ট্রি সহজ হয়।",
+                "मंगल या शनि की दशा जुड़ने पर खरीद और रजिस्ट्री आसान होती है।",
             )
         elif key == "job_transfer" and (csl_retro or star_retro):
             book_note = _pick(
                 lang,
-                "Book P35: Retrograde CSL/Star indicates transfer name may pause until planet turns direct.",
-                "বই পৃষ্ঠা ৩৫: CSL বা তার নক্ষত্র বক্রী থাকলে ট্রান্সফার লিস্টে নাম আসতে বিলম্ব হয়।",
-                "पुस्तक पृष्ठ 35: वक्री CSL/नक्षत्र होने पर तबादला सूची में नाम आने में प्रतीक्षा संभव है।",
+                "The deciding planet moves backwards, so the transfer may wait until it turns direct.",
+                "নির্ণায়ক গ্রহ বক্রী, তাই সোজা গতিতে ফেরা পর্যন্ত বদলিতে দেরি হতে পারে।",
+                "निर्णायक ग्रह वक्री है, इसलिए सीधी चाल तक तबादले में देरी हो सकती है।",
             )
 
         if is_horary and star_retro:
-            status = _pick(lang, "Strict Denial (Horary Star Retro)", "হোরারি অস্বীকার (CSL নক্ষত্র বক্রী)", "होरारी अस्वीकृति (CSL नक्षत्र वक्री)")
+            status = _pick(lang, "Not this time", "এবার নয়", "इस बार नहीं")
             tone = "caution"
         elif is_horary and csl_retro:
-            status = _pick(lang, "On Hold Until CSL Direct", "CSL মার্গী হওয়া পর্যন্ত স্থগিত", "CSL मार्गी होने तक प्रतीक्षा")
+            status = _pick(lang, "On hold for now", "আপাতত থেমে আছে", "अभी रुका हुआ")
             tone = "neutral"
         elif len(fav_hits) >= 2 and (len(fav_hits) > len(neg_hits) or untenanted_csl):
-            status = _pick(lang, "Promised (Yes)", "শাস্ত্রসম্মত প্রতিশ্রুত (হ্যাঁ)", "पूर्ण वचन (हाँ)")
+            status = _pick(lang, "Promised", "সম্ভাবনা ভালো", "अच्छी संभावना")
             tone = "positive"
         elif fav_hits:
-            status = _pick(lang, "Conditional / Effort", "শর্তসাপেক্ষ / প্রচেষ্টা", "सशर्त / प्रयास से")
+            status = _pick(lang, "With effort", "চেষ্টায় সম্ভব", "प्रयास से संभव")
             tone = "neutral"
         else:
-            status = _pick(lang, "Weak / Denied", "দুর্বল বা অপ্রতুল যোগ", "दुर्बल / अवरोध")
+            status = _pick(lang, "Little support", "সমর্থন কম", "समर्थन कम")
             tone = "caution"
 
         c_tri = cat_labels.get(cat, (cat, cat, cat))
@@ -563,13 +564,13 @@ def _rp_hierarchy_and_transits(
     fruitful_set = set(fruitful)
 
     raw_slots = [
-        ("Lagna Star (Top Rank)", "লগ্ন নক্ষত্র (সর্বোচ্চ)", "लग्न नक्षत्र (शीर्ष)", str(rp_casting.lagna_nakshatra_lord).split(" ")[0]),
-        ("Lagna Sign Lord", "লগ্ন রাশি পতি", "लग्न राशि स्वामी", str(rp_casting.lagna_rashi_lord).split(" ")[0]),
-        ("Moon Star Lord", "চন্দ্র নক্ষত্র পতি", "चंद्र नक्षत्र स्वामी", str(rp_casting.moon_nakshatra_lord).split(" ")[0]),
-        ("Moon Sign Lord", "চন্দ্র রাশি পতি", "चंद्र राशि स्वामी", str(rp_casting.moon_rashi_lord).split(" ")[0]),
-        ("Lagna Sub Lord", "লগ্ন সাব লর্ড", "लग्न सब लार्ड", str(rp_casting.lagna_sub_lord).split(" ")[0]),
-        ("Moon Sub Lord", "চন্দ্র সাব লর্ড", "चंद्र सब लार्ड", str(rp_casting.moon_sub_lord).split(" ")[0]),
-        ("Day Lord (Lowest)", "বার অধিপতি (সর্বনিম্ন)", "वार स्वामी (न्यूनतम)", str(rp_casting.day_lord).split(" ")[0]),
+        ("Star of the Lagna", "লগ্নের নক্ষত্রপতি", "लग्न का नक्षत्र स्वामी", str(rp_casting.lagna_nakshatra_lord).split(" ")[0]),
+        ("Sign of the Lagna", "লগ্নের রাশিপতি", "लग्न का राशि स्वामी", str(rp_casting.lagna_rashi_lord).split(" ")[0]),
+        ("Star of the Moon", "চন্দ্রের নক্ষত্রপতি", "चंद्र का नक्षत्र स्वामी", str(rp_casting.moon_nakshatra_lord).split(" ")[0]),
+        ("Sign of the Moon", "চন্দ্রের রাশিপতি", "चंद्र का राशि स्वामी", str(rp_casting.moon_rashi_lord).split(" ")[0]),
+        ("Sub lord of the Lagna", "লগ্নের উপপতি", "लग्न का उप स्वामी", str(rp_casting.lagna_sub_lord).split(" ")[0]),
+        ("Sub lord of the Moon", "চন্দ্রের উপপতি", "चंद्र का उप स्वामी", str(rp_casting.moon_sub_lord).split(" ")[0]),
+        ("Lord of the day", "বারের অধিপতি", "वार का स्वामी", str(rp_casting.day_lord).split(" ")[0]),
     ]
     hierarchy = [
         {
@@ -662,9 +663,9 @@ def _rp_hierarchy_and_transits(
         "lagna_hour_windows": lagna_windows,
         "lagna_hour_rule": _pick(
             lang,
-            "Book P60: For events within 24 hours, watch rising Ascendant (Lagna) transiting a Fruitful RP Sign & Nakshatra.",
-            "বই পৃষ্ঠা ৬০: ২৪ ঘণ্টার ভেতর ঘটনা ঘটার সময় নির্ণয়ে বর্তমান লগ্ন যখন আপনার Fruitful Ruling Planets-এর রাশি ও নক্ষত্রে প্রবেশ করে, ঠিক তখনই ঘটনা ঘটে।",
-            "पुस्तक पृष्ठ 60: 24 घंटे के भीतर घटना हेतु जब गोचर लग्न सक्रिय Fruitful Ruling Planets की राशि व नक्षत्र में प्रवेश करता है, तब घटना घटती है।",
+            "For something due within a day, watch the hour when the rising sign and its star both belong to your ruling planets.",
+            "এক দিনের মধ্যে যা ঘটার কথা, তার জন্য সেই সময়টা দেখুন যখন উদিত রাশি ও তার নক্ষত্র দুটোই আপনার শাসক গ্রহের।",
+            "एक दिन के भीतर होने वाली बात के लिए वह समय देखें जब उदित राशि और उसका नक्षत्र दोनों आपके शासक ग्रहों के हों।",
         ),
     }
 
@@ -714,9 +715,9 @@ def _dasha_pravesh_paddhati(
 
             verdict = _pick(
                 lang,
-                f"At {md_lord}/{ad.lord} AD entry ({ad.start_date}), {ad.lord} transits {SIGN_EN[s_idx]} (Sign Lord: {sign_lord}, Star: {nak_name}) — activating {sign_lord}'s natal houses {sl_houses}.",
-                f"{_pl(md_lord, 'bn')}/{_pl(ad.lord, 'bn')} অন্তর্দশা প্রবেশের দিন ({ad.start_date}) {SIGN_BN[s_idx]} রাশিতে ({_pl(sign_lord, 'bn')}-এর ক্ষেত্র, {_pl(star_lord, 'bn')} নক্ষত্র) অবস্থান করে — ফলে {_pl(sign_lord, 'bn')}-এর {sl_houses} ভাবের ফল সক্রিয় হয়।",
-                f"{_pl(md_lord, 'hi')}/{_pl(ad.lord, 'hi')} अंतर्दशा प्रवेश ({ad.start_date}) पर {SIGN_HI[s_idx]} राशि (स्वामी {_pl(sign_lord, 'hi')}, नक्षत्र {_pl(star_lord, 'hi')}) में रहेगा — इस अवधि में {_pl(sign_lord, 'hi')} के भाव {sl_houses} मुख्य फल देंगे।",
+                f"On the day it begins, {_pl(ad.lord, 'en')} is in {SIGN_EN[s_idx]}, the sign of {_pl(sign_lord, 'en')}. So this period mostly gives {kp_words.of(sign_lord, 'en')} results: {kp_words.houses(sl_houses, 'en')}.",
+                f"শুরুর দিন {_pl(ad.lord, 'bn')} থাকে {SIGN_BN[s_idx]} রাশিতে, যার অধিপতি {_pl(sign_lord, 'bn')}। তাই এই সময় মূলত {kp_words.of(sign_lord, 'bn')} ফল দেয়: {kp_words.houses(sl_houses, 'bn')}।",
+                f"आरंभ के दिन {_pl(ad.lord, 'hi')} {SIGN_HI[s_idx]} राशि में रहता है, जिसका स्वामी {_pl(sign_lord, 'hi')} है। इसलिए यह समय मुख्यतः {kp_words.of(sign_lord, 'hi')} फल देता है: {kp_words.houses(sl_houses, 'hi')}।",
             )
             entries.append(
                 {
@@ -805,13 +806,13 @@ def _build_clinical_profile(
     long_hits = sorted(h1 & {1, 5, 9, 11})
     short_hits = sorted(h1 & {2, 7, 12, badhaka_house})
     if len(long_hits) > len(short_hits) or len(long_hits) >= 2:
-        long_label = _pick(lang, "Long & Resilient Span", "দীর্ঘ ও স্থিতিশীল আয়ু যোগ", "दीर्घ एवं सुदृढ़ आयु योग")
+        long_label = _pick(lang, "Strong vitality", "জীবনীশক্তি ভালো", "जीवन शक्ति अच्छी")
         long_tone = "positive"
     elif len(short_hits) > len(long_hits):
-        long_label = _pick(lang, "Sensitive Vitality (Preventive Care)", "স্বাস্থ্য-সতর্কতা প্রয়োজনীয়", "स्वास्थ्य व सावधानी आवश्यक")
+        long_label = _pick(lang, "Look after your health", "স্বাস্থ্যের যত্ন নিন", "स्वास्थ्य का ध्यान रखें")
         long_tone = "caution"
     else:
-        long_label = _pick(lang, "Balanced Medium Span", "মধ্যম ও ভারসাম্যপূর্ণ আয়ু যোগ", "संतुलित मध्यम आयु योग")
+        long_label = _pick(lang, "Steady vitality", "জীবনীশক্তি মাঝারি", "जीवन शक्ति मध्यम")
         long_tone = "neutral"
 
     # 2. Recommended Pathy (5th CSL P24)
@@ -829,9 +830,9 @@ def _build_clinical_profile(
     horary_doctor_note = (
         _pick(
             lang,
-            "Horary Rule P23: 6th CSL/Star connects Mercury — consult a second medical opinion or adjust current medicine.",
-            "বই পৃষ্ঠা ২৩: ৬ষ্ঠ CSL বা তার নক্ষত্র বুধ যুক্ত হলে ডাক্তার বা বর্তমান ওষুধ পরিবর্তনের পরামর্শ নিতে হয়।",
-            "पुस्तक पृष्ठ 23: 6ठा CSL/नक्षत्र बुध से जुड़ा होने पर डॉक्टर या दवा बदलने का परामर्श शुभ रहता है।",
+            "Mercury is linked to the house of illness. A second doctor's opinion on the current treatment can help.",
+            "রোগের ভাবে বুধ যুক্ত। বর্তমান চিকিৎসা নিয়ে আরেকজন ডাক্তারের মত নিলে ভালো।",
+            "रोग के भाव से बुध जुड़ा है। वर्तमान इलाज पर दूसरे डॉक्टर की राय लेना अच्छा रहेगा।",
         )
         if is_horary and ("Mercury" in (csl6, st6))
         else ""
@@ -849,7 +850,7 @@ def _build_clinical_profile(
         if h_num in active_houses and h_num in KARMA_GST_P15:
             t_en, d_en, d_bn, d_hi = KARMA_GST_P15[h_num]
             bn_t = {6: "৬ষ্ঠ ভাব সক্রিয়", 8: "৮ম ভাব সক্রিয়", 12: "১২শ ভাব সক্রিয়"}[h_num]
-            hi_t = {6: "6ठा भाव सक्रिय", 8: "8वां भाव सक्रिय", 12: "12वां भाव सक्रिय"}[h_num]
+            hi_t = {6: "छठा भाव सक्रिय", 8: "आठवाँ भाव सक्रिय", 12: "बारहवाँ भाव सक्रिय"}[h_num]
             gst_advice.append(
                 {
                     "house": h_num,
@@ -919,25 +920,17 @@ def _build_deep_life_insights(
             if rel_h == 2:
                 md_ad_relation = _pick(
                     lang,
-                    f"Book P33: Active AD {_pl(cur_ad.lord, 'en')} sits 2nd from MD {_pl(cur_md.lord, 'en')} — favorable wealth accumulation flow.",
-                    f"বই পৃষ্ঠা ৩৩: বর্তমান অন্তর্দশা {_pl(cur_ad.lord, 'bn')} মহাদশা {_pl(cur_md.lord, 'bn')}-এর ২য় স্থানে থাকায় অর্থ সঞ্চয় ও আয় বৃদ্ধি পাবে।",
-                    f"पुस्तक पृष्ठ 33: वर्तमान अंतर्दशा {_pl(cur_ad.lord, 'hi')} महादशा {_pl(cur_md.lord, 'hi')} से दूसरे स्थान में है — धन वृद्धि का योग।",
+                    f"The running antardasha planet {_pl(cur_ad.lord, 'en')} sits 2nd from {_pl(cur_md.lord, 'en')}, which helps savings grow.",
+                    f"চলতি অন্তর্দশার গ্রহ {_pl(cur_ad.lord, 'bn')} আছে {_pl(cur_md.lord, 'bn')} থেকে ২য় ঘরে, এতে সঞ্চয় বাড়ে।",
+                    f"चल रही अंतर्दशा का ग्रह {_pl(cur_ad.lord, 'hi')}, {_pl(cur_md.lord, 'hi')} से दूसरे भाव में है, इससे बचत बढ़ती है।",
                 )
             elif rel_h == 12:
                 md_ad_relation = _pick(
                     lang,
-                    f"Book P33: Active AD {_pl(cur_ad.lord, 'en')} sits 12th from MD {_pl(cur_md.lord, 'en')} — control expenditure & unplanned outflows.",
-                    f"বই পৃষ্ঠা ৩৩: বর্তমান অন্তর্দশা {_pl(cur_ad.lord, 'bn')} মহাদশা {_pl(cur_md.lord, 'bn')}-এর ১২শ স্থানে থাকায় খরচ ও ক্ষতির বিষয়ে সংযত থাকুন।",
-                    f"पुस्तक पृष्ठ 33: वर्तमान अंतर्दशा {_pl(cur_ad.lord, 'hi')} महादशा {_pl(cur_md.lord, 'hi')} से 12वें स्थान में है — अनावश्यक खर्च से बचें।",
+                    f"The running antardasha planet {_pl(cur_ad.lord, 'en')} sits 12th from {_pl(cur_md.lord, 'en')}, so keep an eye on spending.",
+                    f"চলতি অন্তর্দশার গ্রহ {_pl(cur_ad.lord, 'bn')} আছে {_pl(cur_md.lord, 'bn')} থেকে ১২শ ঘরে, তাই খরচে নজর রাখুন।",
+                    f"चल रही अंतर्दशा का ग्रह {_pl(cur_ad.lord, 'hi')}, {_pl(cur_md.lord, 'hi')} से बारहवें भाव में है, इसलिए खर्च पर नज़र रखें।",
                 )
-            else:
-                md_ad_relation = _pick(
-                    lang,
-                    f"Active AD {_pl(cur_ad.lord, 'en')} sits {rel_h}th from MD {_pl(cur_md.lord, 'en')} in Bhava Chalit.",
-                    f"চলতি অন্তর্দশা {_pl(cur_ad.lord, 'bn')} ভব চলিত ছকে মহাদশা {_pl(cur_md.lord, 'bn')} থেকে {rel_h}-ম স্থানে অবস্থিত।",
-                    f"सक्रिय अंतर्दशा {_pl(cur_ad.lord, 'hi')} महादशा {_pl(cur_md.lord, 'hi')} से {rel_h}वें भाव में स्थित है।",
-                )
-
     # --- 2. Property Ambience (4th CSL P42-44) & Loan Medium (6th CSL P37-38) ---
     csl4 = cusps[3].sub_lord
     prop_text = _pick(lang, *PROPERTY_4CSL_P42_44.get(csl4, ("Standard residential acquisition dynamics.", "সাধারণ গৃহ/ভূমি ক্রয়ের যোগ।", "सामान्य संपत्ति योग।")))
@@ -946,16 +939,16 @@ def _build_deep_life_insights(
     ambience_note = (
         _pick(
             lang,
-            f"Book P41: Active AD ({_pl(cur_ad.lord, 'en') if cur_ad else ''}) is a natural benefic — property bought now tends to have pleasing aesthetics.",
-            f"বই পৃষ্ঠা ৪১: চলতি অন্তর্দশা ({_pl(cur_ad.lord, 'bn') if cur_ad else ''}) শুভ গ্রহ হওয়ায় এই সময়ে কেনা বাড়ি/গাড়ি দৃষ্টিনন্দন ও মনোরম হয়।",
-            f"पुस्तक पृष्ठ 41: सक्रिय अंतर्दशा ({_pl(cur_ad.lord, 'hi') if cur_ad else ''}) शुभ ग्रह होने से इस समय खरीदी गई संपत्ति आकर्षक होती है।",
+            f"The running antardasha of {_pl(cur_ad.lord, 'en') if cur_ad else ''} is gentle, so a home or vehicle bought now tends to be a pleasing one.",
+            f"চলতি অন্তর্দশার গ্রহ {_pl(cur_ad.lord, 'bn') if cur_ad else ''} শুভ, তাই এখন কেনা বাড়ি বা গাড়ি সুন্দর হয়।",
+            f"चल रही अंतर्दशा का ग्रह {_pl(cur_ad.lord, 'hi') if cur_ad else ''} शुभ है, इसलिए अभी खरीदा घर या वाहन सुंदर होता है।",
         )
         if cur_dasha_benefic
         else _pick(
             lang,
-            f"Book P41: Active AD ({_pl(cur_ad.lord, 'en') if cur_ad else ''}) is a natural malefic — focus on structural quality & paperwork.",
-            f"বই পৃষ্ঠা ৪১: চলতি অন্তর্দশা ({_pl(cur_ad.lord, 'bn') if cur_ad else ''}) ক্রূর গ্রহ হওয়ায় সম্পত্তি কেনার সময় কাঠামো ও দলিল যাচাই অগ্রাধিকার দিন।",
-            f"पुस्तक पृष्ठ 41: सक्रिय अंतर्दशा ({_pl(cur_ad.lord, 'hi') if cur_ad else ''}) क्रूर ग्रह होने से निर्माण व दस्तावेज पर ध्यान दें।",
+            f"The running antardasha of {_pl(cur_ad.lord, 'en') if cur_ad else ''} is stern, so check the building and the papers well before buying.",
+            f"চলতি অন্তর্দশার গ্রহ {_pl(cur_ad.lord, 'bn') if cur_ad else ''} কঠোর, তাই কেনার আগে নির্মাণ ও দলিল ভালো করে দেখে নিন।",
+            f"चल रही अंतर्दशा का ग्रह {_pl(cur_ad.lord, 'hi') if cur_ad else ''} कठोर है, इसलिए खरीदने से पहले निर्माण और दस्तावेज़ अच्छे से जाँचें।",
         )
     )
 
@@ -964,13 +957,13 @@ def _build_deep_life_insights(
     csl6_h = _h(csl6) | (_h(csl6_p.star_lord) if csl6_p else set())
     collateral_notes = []
     if 4 in csl6_h:
-        collateral_notes.append(_pick(lang, "Property mortgage (4th)", "সম্পত্তি বন্ধক (৪র্থ)", "संपत्ति गिरवी (चौथा)"))
+        collateral_notes.append(_pick(lang, "Property as security", "সম্পত্তি বন্ধক রেখে", "संपत्ति गिरवी रखकर"))
     if 2 in csl6_h:
-        collateral_notes.append(_pick(lang, "Gold / jewelry / savings (2nd)", "স্বর্ণালংকার বা সঞ্চয় (২য়)", "स्वर्ण / बचत (दूसरा)"))
+        collateral_notes.append(_pick(lang, "Gold, jewellery or savings", "সোনা বা সঞ্চয়ের বিপরীতে", "सोने या बचत पर"))
     if 8 in csl6_h:
-        collateral_notes.append(_pick(lang, "Insurance / PF / in-laws (8th)", "বিমা বা পলিসি (৮ম)", "बीमा पॉलिसी (आठवां)"))
+        collateral_notes.append(_pick(lang, "Insurance, provident fund or in-laws", "বিমা, পিএফ বা শ্বশুরবাড়ি", "बीमा, पीएफ या ससुराल"))
     if 6 in csl6_h:
-        collateral_notes.append(_pick(lang, "Employer / workplace loan (6th)", "কর্মক্ষেত্র বা ব্যাংক (৬ষ্ঠ)", "कार्यस्थल / बैंक ऋण (छठा)"))
+        collateral_notes.append(_pick(lang, "Employer or bank", "কর্মস্থল বা ব্যাংক", "कार्यस्थल या बैंक"))
 
     # --- 3. Partner & Relationship Profile (7th CSL & 4th CSL P46-51) ---
     csl7 = cusps[6].sub_lord
@@ -980,21 +973,21 @@ def _build_deep_life_insights(
     working_spouse = {4, 8, 12}.issubset(csl4_h) or len(csl4_h & {4, 8, 12}) >= 2
 
     if csl7 == "Saturn":
-        age_gap = _pick(lang, "Larger age difference or mature/older partner tendency (Book P49).", "বয়সের ব্যবধান তুলনামূলক বেশি বা পরিণত জীবনসঙ্গী (বই পৃষ্ঠা ৪৯)।", "आयु अंतर अधिक या परिपक्व जीवनसाथी का योग (पृष्ठ 49)।")
+        age_gap = _pick(lang, "A larger age gap, or a mature partner, is likely.", "বয়সের ব্যবধান কিছু বেশি, বা সঙ্গী পরিণত স্বভাবের হতে পারেন।", "आयु का अंतर कुछ अधिक, या जीवनसाथी परिपक्व स्वभाव का हो सकता है।")
     elif csl7 in ("Rahu", "Ketu"):
-        age_gap = _pick(lang, "Unorthodox / inter-caste, cross-cultural or distinctive background match (Book P49).", "ভিন্ন সংস্কৃতি, প্রথা-বহির্ভূত বা দূরবর্তী পটভূমির সঙ্গী (বই পৃষ্ঠা ৪৯)।", "गैर-पारंपरिक या अंतर-सांस्कृतिक विवाह का संकेत (पृष्ठ 49)।")
+        age_gap = _pick(lang, "A partner from a different community or background is likely.", "সঙ্গী ভিন্ন সমাজ বা পরিবেশের হতে পারেন।", "जीवनसाथी अलग समाज या परिवेश का हो सकता है।")
     else:
-        age_gap = _pick(lang, "Normal 2–4 year age balance typical (Book P49).", "স্বাভাবিক ২–৪ বছরের বয়স ব্যবধান (বই পৃষ্ঠা ৪৯)।", "सामान्य 2–4 वर्ष का आयु अंतर (पृष्ठ 49)।")
+        age_gap = _pick(lang, "The usual age gap of 2 to 4 years is likely.", "বয়সের স্বাভাবিক ব্যবধান, ২ থেকে ৪ বছর।", "आयु का सामान्य अंतर, 2 से 4 वर्ष।")
 
     how_meet = []
     if 4 in csl7_h:
-        how_meet.append(_pick(lang, "Same city or familiar locality (4th house)", "একই শহর বা পরিচিত এলাকা (৪র্থ ভাব)", "समान शहर या परिचित क्षेत्र"))
+        how_meet.append(_pick(lang, "Same city or a familiar area", "একই শহর বা পরিচিত এলাকা", "समान शहर या परिचित क्षेत्र"))
     if (csl7 == "Mercury" or (csl7_p and csl7_p.star_lord == "Mercury")) and 3 in csl7_h:
-        how_meet.append(_pick(lang, "Online portal, social media or news link (Mercury + 3rd)", "অনলাইন পোর্টাল বা যোগাযোগ মাধ্যম (বুধ + ৩য়)", "ऑनलाइन माध्यम / सोशल मीडिया"))
+        how_meet.append(_pick(lang, "Online, social media or a portal", "অনলাইন বা সামাজিক মাধ্যম", "ऑनलाइन या सोशल मीडिया"))
     if (csl7 == "Venus" or (csl7_p and csl7_p.star_lord == "Venus")) and 3 in csl7_h:
-        how_meet.append(_pick(lang, "Formal matrimony bureau / Vivah Mandal (Venus + 3rd)", "বিবাহ মণ্ডল বা আনুষ্ঠানিক ঘটকালি (শুক্র + ৩য়)", "विवाह मंडल / पारिवारिक माध्यम"))
+        how_meet.append(_pick(lang, "A marriage bureau", "ঘটক বা বিবাহ-সংস্থা", "विवाह संस्था"))
     if not how_meet:
-        how_meet.append(_pick(lang, "Introduced via extended family / friend network (2/11th)", "পরিবার বা বন্ধুমহলের মাধ্যমে পরিচয় (২/১১শ)", "परिवार व मित्रों के माध्यम से परिचय"))
+        how_meet.append(_pick(lang, "Through family or friends", "পরিবার বা বন্ধুদের মাধ্যমে", "परिवार या मित्रों के माध्यम से"))
 
     return {
         "career_selector": {

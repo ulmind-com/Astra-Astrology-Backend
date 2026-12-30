@@ -320,7 +320,9 @@ def kp_cache_key(payload: Any) -> str:
     name_hash = _sha16(_norm_str(getattr(payload, "name", "")))
     gender = _norm_str(getattr(payload, "gender", "male"))
     lang = getattr(payload, "language", "en") or "en"
-    return f"kp:v2:{chart_sig}:{utc_minute}:{name_hash}:{gender}:{lang}"
+    # A KP question (1 to 249) and the clock it is asked by change the answer too.
+    question = f"{getattr(payload, 'horary_number', None) or 0}:{getattr(payload, 'query_timezone', None)}"
+    return f"kp:v3:{chart_sig}:{utc_minute}:{name_hash}:{gender}:{question}:{lang}"
 
 
 def kundli_matching_cache_key(payload: Any) -> str:

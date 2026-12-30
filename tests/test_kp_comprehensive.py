@@ -315,7 +315,7 @@ def test_kp_csl_negation_rule_denies_unfavorable_promise():
     events = _calculate_kp_life_events(cusps, sigs, planets, badhaka_house=11, language="en")
     marriage = next(e for e in events if e.category == "marriage")
     assert marriage.promise_score <= 35
-    assert "Denied" in marriage.verdict or "Negated" in marriage.verdict
+    assert marriage.verdict == "Little support"
 
 
 def test_unified_kp_ashtakavarga_dasha_calculator_trilingual():
@@ -502,7 +502,7 @@ def test_kp_horary_retrograde_guards_and_p71_gayatri():
     evs = _calculate_kp_life_events(base.cusps, base.planet_significators, p_copy, badhaka_house=11, language="en", is_horary=True)
     mar_ev = next(e for e in evs if e.primary_cusp == 7)
     assert mar_ev.promise_score == 15
-    assert "Strict Denial" in mar_ev.verdict
+    assert mar_ev.verdict == "Not this time"
     uni = evaluate_unified_event_timing(
         cusps=base.cusps,
         planet_sigs=base.planet_significators,
@@ -514,7 +514,8 @@ def test_kp_horary_retrograde_guards_and_p71_gayatri():
     mar_uni = next(u for u in uni if u.question_key == "marriage")
     assert mar_uni.promise_status == "no"
     assert mar_uni.promise_score == 15
-    assert "Retrograde" in mar_uni.answer_badge
+    assert mar_uni.answer_badge == "Not this time"
+    assert "moving backwards" in mar_uni.summary
 
     # True Pushya + Horary 108 regression (guarantees Rahu/Ketu Dasha Pravesh safety)
     tp_res = calculate_kp(
@@ -540,3 +541,76 @@ def test_kp_horary_retrograde_guards_and_p71_gayatri():
     assert tp_res.panchang.ayanamsa_name == "True Pushya"
     assert len(tp_res.kp_extensions.get("dasha_pravesh", [])) >= 4
 
+
+def _asha(language: str = "en", **extra) -> KPCalculateRequest:
+    return KPCalculateRequest(
+        name="Asha", gender="female", day=14, month=8, year=1996, hour=9, minute=35, second=0, period="24H",
+        place="Kolkata", latitude=22.5726, longitude=88.3639, timezone_name="Asia/Kolkata", language=language, **extra,
+    )  # fmt: skip
+
+
+def test_kp_question_number_is_part_of_the_short_memory():
+    """Two numbers asked in the same minute must not share one answer."""
+    from app.core.cache_keys import kp_cache_key
+
+    keys = {
+        kp_cache_key(_asha()),
+        kp_cache_key(_asha(horary_number=108)),
+        kp_cache_key(_asha(horary_number=109)),
+        kp_cache_key(_asha(horary_number=109, query_timezone=0.0)),
+    }
+    assert len(keys) == 4
+
+
+@pytest.mark.parametrize("language", ["en", "bn", "hi"])
+@pytest.mark.parametrize("number", [None, 108])
+def test_kp_reading_is_in_plain_words(language, number):
+    """No rule numbers, page references, code words or other languages in what a person reads."""
+    import re
+
+    data = calculate_kp(_asha(language, horary_number=number)).model_dump(mode="json")
+    data.pop("translations", None)
+    jargon = re.compile(r"CSL|\bSAV\b|→|\[|\{|Book|Rahul|বই পৃষ্ঠা|पुस्तक|पृष्ठ|\bCh\.|\(P\d|Untenanted|হোরারি|होरारी")
+    other = {"en": r"[\u0900-\u09ff]", "bn": r"[\u0904-\u0939]", "hi": r"[\u0985-\u09b9]"}[language]
+
+    def walk(value, path=""):
+        if isinstance(value, dict):
+            for key, item in value.items():
+                walk(item, f"{path}.{key}")
+        elif isinstance(value, list):
+            for item in value:
+                walk(item, path)
+        elif isinstance(value, str):
+            assert not jargon.search(value), (path, value)
+            assert not re.search(other, value), (path, value)
+            if language != "en" and re.search(r"[\u0900-\u09ff]", value):
+                assert not re.search(r"[A-Za-z]{3,}", value), (path, value)
+
+    walk(data)
+
+
+@pytest.mark.parametrize("language", ["en", "bn", "hi"])
+def test_kp_pdf_has_every_part_and_no_raw_data(language):
+    import pymupdf
+
+    from app.services.report_store.kp_dasha_pdf import generate_kp_pdf
+
+    data = calculate_kp(_asha(language)).model_dump(mode="json")
+    doc = pymupdf.open(stream=generate_kp_pdf(data, lang=language))
+    text = "".join(page.get_text() for page in doc)
+    assert len(doc) >= 8
+    assert "{'" not in text and "None" not in text and "CSL" not in text
+    if language == "en":
+        for title in ("Four big questions", "Fifty questions", "Ruling planets", "43-day remedies", "Gayatri"):
+            assert title in text
+
+
+def test_kp_two_planet_support_is_said_only_of_the_time_that_has_it():
+    seen = set()
+    for year in range(1984, 2000, 2):
+        for answer in calculate_kp(_asha().model_copy(update={"year": year})).unified_event_timing:
+            first = answer.timing_windows[0].double_transit_overlap if answer.timing_windows else False
+            assert answer.double_transit_active == first
+            assert ("Jupiter and Saturn both support" in answer.timing_verdict) == first
+            seen.add(first)
+    assert seen == {True, False}

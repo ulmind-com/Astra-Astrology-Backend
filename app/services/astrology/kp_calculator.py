@@ -30,6 +30,7 @@ from app.schemas.astrology import (
     UnifiedEventDashaWindow,
     UnifiedEventTimingItem,
 )
+from app.services.astrology import kp_words
 from app.services.astrology.house_utils import sidereal_houses
 from app.services.astrology.timezone_resolver import resolve as resolve_timezone
 from app.services.astrology.rashi_rules import (
@@ -172,7 +173,7 @@ DASHA_INSIGHTS: dict[str, KPDashaInsight] = {
             "Stay clear of hasty legal or unverified business contracts",
         ],
         remedies=[
-            "Offer sweet bread or chapatis to stray dogs regularly (as per KP & Lal Kitab)",
+            "Offer sweet bread or chapatis to stray dogs regularly",
             "Chant Ketu Gayatri Mantra daily: 'Om Chitra varnaya vidhmahe, sarparoopaya dhimahi, Tanno Ketu Prachodayat !'",
             "Worship Lord Ganesha with Modaks and Durva grass to dissolve hurdles",
             "Maintain cordial, respectful relations with maternal grandfather",
@@ -307,7 +308,7 @@ DASHA_INSIGHTS: dict[str, KPDashaInsight] = {
             "Verify all facts independently before reacting to unverified rumours",
         ],
         remedies=[
-            "Donate radish or throw wooden coal into flowing water (as per KP & Lal Kitab)",
+            "Donate radish or throw wooden coal into flowing water",
             "Chant Rahu Gayatri Mantra: 'Om Sook dantaya vidmahe, Ugra roopaya dhimahi, Tanno Rahuh Prachodayat !'",
             "Feed birds and fish with grains regularly on Saturday mornings",
             "Worship Goddess Saraswati or Lord Bhairava for intellectual clarity",
@@ -389,7 +390,7 @@ DASHA_INSIGHTS: dict[str, KPDashaInsight] = {
         ],
         remedies=[
             "Feed fresh green fodder or spinach to cows on Wednesday mornings",
-            "Throw a round copper coin with a central hole into running water (as per KP & Lal Kitab)",
+            "Throw a round copper coin with a central hole into running water",
             "Chant Mercury Gayatri Mantra: 'Om Budha grahaya vidmahe, indu putraya dhimahi, Tanno somya prachodayat !'",
             "Worship Lord Ganesha with fresh Durva grass and green moong dal on Wednesdays",
         ],
@@ -821,51 +822,51 @@ def _calculate_badhaka_maraka(
     """
     if asc_sign_idx in (0, 3, 6, 9):
         asc_type = (
-            "চর (Movable)"
+            "চর"
             if language == "bn"
-            else "चर (Movable)"
+            else "चर"
             if language == "hi"
-            else "Movable (Chara)"
+            else "Movable"
         )
         badhaka_house = 11
         note = (
-            "চর লগ্নের ক্ষেত্রে একাদশ (১১শ) ভাব হলো বাধক স্থান। ১১শ ভাবে গ্রহের সক্রিয়তা আকস্মিক বাধা বা বিলম্ব আনতে পারে।"
+            "আপনার লগ্ন চর, তাই ১১শ ভাব বাধার স্থান। এই ভাবের গ্রহ সক্রিয় হলে কাজে হঠাৎ দেরি আসতে পারে।"
             if language == "bn"
-            else "चर लग्न के लिए एकादश (११वां) भाव बाधक स्थान होता है। ११वें भाव की सक्रियता से कार्यों में अचानक बाधा आ सकती है।"
+            else "आपका लग्न चर है, इसलिए ग्यारहवाँ भाव बाधा का स्थान है। इसके ग्रह सक्रिय हों तो काम में अचानक देरी आ सकती है।"
             if language == "hi"
-            else "For Movable Ascendant, 11th House is Badhaka Sthana. Planetary activations to 11th may bring sudden obstacles."
+            else "Your Lagna is movable, so the 11th house is the place of obstacles. When its planets are active, sudden delays can come."
         )
     elif asc_sign_idx in (1, 4, 7, 10):
         asc_type = (
-            "স্থির (Fixed)"
+            "স্থির"
             if language == "bn"
-            else "स्थिर (Fixed)"
+            else "स्थिर"
             if language == "hi"
-            else "Fixed (Sthira)"
+            else "Fixed"
         )
         badhaka_house = 9
         note = (
-            "স্থির লগ্নের ক্ষেত্রে নবম (৯ম) ভাব হলো বাধক স্থান। পিতৃপক্ষ বা উচ্চশিক্ষা/দূরযাত্রায় অপ্রত্যাশিত বাধা সৃষ্টি হতে পারে।"
+            "আপনার লগ্ন স্থির, তাই ৯ম ভাব বাধার স্থান। পিতৃপক্ষ, উচ্চশিক্ষা বা দূরযাত্রায় অপ্রত্যাশিত দেরি আসতে পারে।"
             if language == "bn"
-            else "स्थिर लग्न के लिए नवम (९वां) भाव बाधक स्थान होता है। उच्च यात्राओं या पैतृक मामलों में बाधाएं आ सकती हैं।"
+            else "आपका लग्न स्थिर है, इसलिए नौवाँ भाव बाधा का स्थान है। पैतृक मामलों, उच्च शिक्षा या लंबी यात्रा में अप्रत्याशित देरी आ सकती है।"
             if language == "hi"
-            else "For Fixed Ascendant, 9th House is Badhaka Sthana. Higher journeys or paternal matters may encounter friction."
+            else "Your Lagna is fixed, so the 9th house is the place of obstacles. Family matters on the father's side, higher study or long journeys can meet unexpected delays."
         )
     else:
         asc_type = (
-            "দ্বি-স্বভাব (Dual)"
+            "দ্বিস্বভাব"
             if language == "bn"
-            else "द्विस्वभाव (Dual)"
+            else "द्विस्वभाव"
             if language == "hi"
-            else "Dual (Dwiswabhava)"
+            else "Dual"
         )
         badhaka_house = 7
         note = (
-            "দ্বি-স্বভাব লগ্নের ক্ষেত্রে সপ্তম (৭ম) ভাব হলো বাধক স্থান। অংশীদারিত্ব বা জনসংযোগের ক্ষেত্রে সতর্ক বিচার প্রয়োজন।"
+            "আপনার লগ্ন দ্বিস্বভাব, তাই ৭ম ভাব বাধার স্থান। অংশীদারি ও লোকের সঙ্গে চুক্তিতে ভেবে এগোন।"
             if language == "bn"
-            else "द्विस्वभाव लग्न के लिए सप्तम (७वां) भाव बाधक स्थान होता है। साझेदारी एवं वैवाहिक मामलों में विशेष सावधानी आवश्यक है।"
+            else "आपका लग्न द्विस्वभाव है, इसलिए सातवाँ भाव बाधा का स्थान है। साझेदारी और समझौतों में सोचकर आगे बढ़ें।"
             if language == "hi"
-            else "For Dual Ascendant, 7th House is Badhaka Sthana. Partnerships and public dealings require extra discernment."
+            else "Your Lagna is dual, so the 7th house is the place of obstacles. Think twice in partnerships and agreements."
         )
 
     badhaka_c = cusps[badhaka_house - 1]
@@ -895,6 +896,43 @@ def _calculate_badhaka_maraka(
     )
 
 
+def _deciding_planet(csl: str, star: str, house: int, lang: str) -> str:
+    """Which planet decides a house, and through whose star it works."""
+    who, whose = kp_words.planet(csl, lang), kp_words.of(star, lang) if star else ""
+    if not star or star == csl:
+        return _kp_pick(
+            lang,
+            f"In your chart {who} decides {kp_words.house_of(house, 'en')}.",
+            f"আপনার ছকে {kp_words.house_of(house, 'bn')} ফল ঠিক করে {who}।",
+            f"आपकी कुंडली में {kp_words.house_of(house, 'hi')} फल का निर्णय {who} करता है।",
+        )
+    return _kp_pick(
+        lang,
+        f"In your chart {who} decides {kp_words.house_of(house, 'en')}, working through {whose} star.",
+        f"আপনার ছকে {kp_words.house_of(house, 'bn')} ফল ঠিক করে {who}, {whose} নক্ষত্রে থেকে।",
+        f"आपकी कुंडली में {kp_words.house_of(house, 'hi')} फल का निर्णय {who} करता है, {whose} नक्षत्र में रहकर।",
+    )
+
+
+def _horary_hold(csl: str, star: str, star_retro: bool, lang: str) -> str:
+    """Why a question asked now is refused or has to wait."""
+    if star_retro:
+        who = kp_words.planet(star, lang)
+        return _kp_pick(
+            lang,
+            f"At the moment of asking, {who} was moving backwards, so this matter does not come through this time.",
+            f"প্রশ্নের মুহূর্তে {who} বক্রী ছিল, তাই এবার কাজটি হওয়ার নয়।",
+            f"प्रश्न के समय {who} वक्री था, इसलिए इस बार काम बनता नहीं दिखता।",
+        )
+    who = kp_words.planet(csl, lang)
+    return _kp_pick(
+        lang,
+        f"{who} is moving backwards now. The matter moves again once {who} turns direct.",
+        f"{who} এখন বক্রী। সোজা গতিতে ফিরলে কাজটি আবার এগোবে।",
+        f"{who} अभी वक्री है। सीधी चाल में लौटने पर काम फिर आगे बढ़ेगा।",
+    )
+
+
 def _calculate_kp_life_events(
     cusps: list[KPCuspDetail],
     planet_sigs: list[KPPlanetSignificator],
@@ -904,7 +942,7 @@ def _calculate_kp_life_events(
     is_horary: bool = False,
 ) -> list[KPEventAnalysisItem]:
     """Analyzes 8 primary life domains based on Cuspal Sub Lord (CSL) house groups
-    and classical principles from Rahul Kaushik's client book (Ch 2, 3, 4, 5, 6).
+    and the client's KP rules.
     """
     sig_map = {ps.planet: ps for ps in planet_sigs}
     planet_map = {p.name: p for p in planets}
@@ -922,9 +960,9 @@ def _calculate_kp_life_events(
             "primary_cusp": 10,
             "favorable": [2, 6, 10, 11],
             "unfavorable": [5, 8, 12],
-            "rule_en": "10th Cuspal Sub Lord signifying 2, 6, 10, 11 grants steady employment and promotion (KP Rule Ch. 3). Houses 5, 8, 12 indicate resignation or job change.",
-            "rule_bn": "১০ম কুসপ্যাল সাব লর্ড ২, ৬, ১০, ১১ নির্দেশ করলে সম্মানজনক চাকরি ও পদোন্নতি নিশ্চিত। ৫, ৮, ১২ চাকরি পরিবর্তন বা সাময়িক বিরতি নির্দেশ করে।",
-            "rule_hi": "१०वां भाव उपस्वामी (CSL) २, ६, १०, ११ दर्शाए तो स्थायी सेवा व पदोन्नति का योग। ५, ८, १२ स्थान परिवर्तन दर्शाता है।",
+            "rule_en": "Steady work and promotion come through houses 2, 6, 10 and 11. Houses 5, 8 and 12 point to a change or a break.",
+            "rule_bn": "২, ৬, ১০ ও ১১ নম্বর ভাব স্থায়ী কাজ ও পদোন্নতি দেয়। ৫, ৮ ও ১২ নম্বর ভাব কাজ বদল বা বিরতি বোঝায়।",
+            "rule_hi": "भाव 2, 6, 10 और 11 स्थायी काम और पदोन्नति देते हैं। भाव 5, 8 और 12 बदलाव या विराम बताते हैं।",
         },
         {
             "category": "business",
@@ -934,9 +972,9 @@ def _calculate_kp_life_events(
             "primary_cusp": 7,
             "favorable": [2, 7, 10, 11],
             "unfavorable": [5, 8, 12],
-            "rule_en": "7th and 10th CSL connecting to 2, 7, 10, 11 promises fruitful enterprise and client inflow. Dual signs support profitable partnerships.",
-            "rule_bn": "৭ম ও ১০ম কুসপ্যাল সাব লর্ড ২, ৭, ১০, ১১ নির্দেশ করলে লাভজনক ব্যবসা ও গ্রাহক বৃদ্ধি ঘটে। দ্বি-স্বভাব রাশি অংশীদারিত্বের জন্য শুভ।",
-            "rule_hi": "७वां एवं १०वां CSL २, ७, १०, ११ से जुड़े तो व्यापार में भारी मुनाफा व ग्राहक वृद्धि होती है।",
+            "rule_en": "Trade and clients grow through houses 2, 7, 10 and 11. Houses 5, 8 and 12 bring loss or a slow market.",
+            "rule_bn": "২, ৭, ১০ ও ১১ নম্বর ভাব ব্যবসা ও গ্রাহক বাড়ায়। ৫, ৮ ও ১২ নম্বর ভাব ক্ষতি বা মন্দা বোঝায়।",
+            "rule_hi": "भाव 2, 7, 10 और 11 व्यापार और ग्राहक बढ़ाते हैं। भाव 5, 8 और 12 हानि या मंदी बताते हैं।",
         },
         {
             "category": "marriage",
@@ -946,9 +984,9 @@ def _calculate_kp_life_events(
             "primary_cusp": 7,
             "favorable": [2, 7, 11],
             "unfavorable": [6, 10, 12],
-            "rule_en": "7th Cuspal Sub Lord signifying 2, 7, 11 confirms marriage fructification. 6, 10, 12 indicates separation or delayed matrimony (KP Rule Ch. 5).",
-            "rule_bn": "৭ম কুসপ্যাল সাব লর্ড ২, ৭, ১১ নির্দেশ করলে বিবাহযোগ নিশ্চিত ও দাম্পত্য শুভ। ৬, ১০, ১২ দূরত্ব বা বিলম্বের ইঙ্গিত দেয়।",
-            "rule_hi": "७वां CSL २, ७, ११ दर्शाए तो विवाह निश्चित। ६, १०, १२ विलंब या वैवाहिक मतभेद दर्शाता है।",
+            "rule_en": "Marriage comes through houses 2, 7 and 11. Houses 6, 10 and 12 bring delay or distance.",
+            "rule_bn": "২, ৭ ও ১১ নম্বর ভাব বিবাহ দেয়। ৬, ১০ ও ১২ নম্বর ভাব দেরি বা দূরত্ব বোঝায়।",
+            "rule_hi": "भाव 2, 7 और 11 विवाह देते हैं। भाव 6, 10 और 12 देरी या दूरी बताते हैं।",
         },
         {
             "category": "love_marriage",
@@ -958,9 +996,9 @@ def _calculate_kp_life_events(
             "primary_cusp": 5,
             "favorable": [5, 7, 11],
             "unfavorable": [4, 6, 12],
-            "rule_en": "5th CSL connected to 7th or 11th shows romantic culmination in marriage. 4th or 6th brings pre-marital misunderstandings.",
-            "rule_bn": "৫ম কুসপ্যাল সাব লর্ড ৭ম বা ১১শ ভাবের সাথে যুক্ত হলে প্রেমের সম্পর্ক শুভ পরিণয়ে রূপ নেয়। ৪র্থ বা ৬ষ্ঠ ভুল বোঝাবুঝি নির্দেশ করে।",
-            "rule_hi": "५वां CSL ७वें या ११वें से जुड़े तो प्रेम विवाह का योग बनता है। ४ या ६ विघ्न दर्शाता है।",
+            "rule_en": "Love reaches marriage through houses 5, 7 and 11. Houses 4, 6 and 12 bring misunderstanding.",
+            "rule_bn": "৫, ৭ ও ১১ নম্বর ভাব প্রেমকে বিবাহে নিয়ে যায়। ৪, ৬ ও ১২ নম্বর ভাব ভুল বোঝাবুঝি আনে।",
+            "rule_hi": "भाव 5, 7 और 11 प्रेम को विवाह तक ले जाते हैं। भाव 4, 6 और 12 गलतफ़हमी लाते हैं।",
         },
         {
             "category": "wealth",
@@ -970,9 +1008,9 @@ def _calculate_kp_life_events(
             "primary_cusp": 2,
             "favorable": [2, 6, 11],
             "unfavorable": [5, 8, 12],
-            "rule_en": "2nd CSL signifying 2, 6, 11 ensures substantial bank balance and multiple revenue streams. 5, 8, 12 indicates sudden expenditures.",
-            "rule_bn": "২য় কুসপ্যাল সাব লর্ড ২, ৬, ১১ নির্দেশ করলে নিয়মিত ধনবৃদ্ধি ও সঞ্চয় অটুট থাকে। ৫, ৮, ১২ ব্যয়াধিক্যের ইঙ্গিত দেয়।",
-            "rule_hi": "२रा CSL २, ६, ११ दर्शाए तो प्रचुर धन लाभ व बैंक बैलेंस का योग। ५, ८, १२ आकस्मिक व्यय दर्शाता है।",
+            "rule_en": "Money and savings grow through houses 2, 6 and 11. Houses 5, 8 and 12 bring sudden spending.",
+            "rule_bn": "২, ৬ ও ১১ নম্বর ভাব আয় ও সঞ্চয় বাড়ায়। ৫, ৮ ও ১২ নম্বর ভাব হঠাৎ খরচ আনে।",
+            "rule_hi": "भाव 2, 6 और 11 आय और बचत बढ़ाते हैं। भाव 5, 8 और 12 अचानक खर्च लाते हैं।",
         },
         {
             "category": "property",
@@ -982,9 +1020,9 @@ def _calculate_kp_life_events(
             "primary_cusp": 4,
             "favorable": [4, 11, 12],
             "unfavorable": [3, 5, 8],
-            "rule_en": "4th CSL signifying 4, 11, 12 with Mars or Saturn influence brings property acquisition. 3, 5, 8 indicates selling or rented tenure.",
-            "rule_bn": "৪র্থ কুসপ্যাল সাব লর্ড ৪, ১১, ১২ নির্দেশ করলে নিজস্ব বাড়ি বা যানবাহন ক্রয় নিশ্চিত। ৩, ৫, ৮ বিক্রয় বা স্থান পরিবর্তন নির্দেশ করে।",
-            "rule_hi": "४था CSL ४, ११, १२ दर्शाए तथा मंगल/शनि का प्रभाव हो तो मकान व वाहन प्राप्ति निश्चित होती है।",
+            "rule_en": "A home, land or vehicle comes through houses 4, 11 and 12, more so with Mars or Saturn. Houses 3, 5 and 8 point to selling or renting.",
+            "rule_bn": "৪, ১১ ও ১২ নম্বর ভাব বাড়ি, জমি বা গাড়ি দেয়, মঙ্গল বা শনি যুক্ত থাকলে আরও বেশি। ৩, ৫ ও ৮ নম্বর ভাব বিক্রি বা ভাড়া বোঝায়।",
+            "rule_hi": "भाव 4, 11 और 12 मकान, भूमि या वाहन देते हैं, मंगल या शनि जुड़ें तो और अधिक। भाव 3, 5 और 8 बिक्री या किराया बताते हैं।",
         },
         {
             "category": "health",
@@ -994,9 +1032,9 @@ def _calculate_kp_life_events(
             "primary_cusp": 1,
             "favorable": [1, 5, 9, 11],
             "unfavorable": [6, 8, 12, badhaka_house],
-            "rule_en": "1st CSL signifying 1, 5, 9, 11 bestows strong vitality and quick recovery. 6, 8, 12 plus Badhaka warrants medical care.",
-            "rule_bn": "১ম কুসপ্যাল সাব লর্ড ১, ৫, ৯, ১১ নির্দেশ করলে নীরোগ দেহ ও দ্রুত রোগমুক্তি ঘটে। ৬, ৮, ১২ ও বাধক স্থান সতর্কতা নির্দেশ করে।",
-            "rule_hi": "१ला CSL १, ५, ९, ११ दर्शाए तो उत्तम स्वास्थ्य व दीर्घायु। ६, ८, १२ रोग एवं अस्पताल का संकेत देते हैं।",
+            "rule_en": "Good health and quick recovery come through houses 1, 5, 9 and 11. Houses 6, 8 and 12 and the house of obstacles ask for care.",
+            "rule_bn": "১, ৫, ৯ ও ১১ নম্বর ভাব সুস্থতা ও দ্রুত আরোগ্য দেয়। ৬, ৮, ১২ নম্বর ভাব ও বাধার ভাব যত্ন নিতে বলে।",
+            "rule_hi": "भाव 1, 5, 9 और 11 अच्छा स्वास्थ्य और जल्दी सुधार देते हैं। भाव 6, 8, 12 और बाधा का भाव देखभाल माँगते हैं।",
         },
         {
             "category": "foreign",
@@ -1006,9 +1044,9 @@ def _calculate_kp_life_events(
             "primary_cusp": 12,
             "favorable": [3, 9, 12],
             "unfavorable": [4, 11],
-            "rule_en": "12th CSL signifying 3, 9, 12 indicates international travel and overseas opportunities. 4th house keeps one rooted domestically.",
-            "rule_bn": "১২শ কুসপ্যাল সাব লর্ড ৩, ৯, ১২ নির্দেশ করলে দূরপাল্লার বিদেশ ভ্রমণ ও আন্তর্জাতিক কর্মসুযোগ ঘটে। ৪র্থ ভাব স্বদেশে থাকার ইঙ্গিত দেয়।",
-            "rule_hi": "१२वां CSL ३, ९, १२ दर्शाए तो विदेश यात्रा एवं परदेस में सफलता का योग बनता है।",
+            "rule_en": "Travel and life abroad come through houses 3, 9 and 12. Houses 4 and 11 keep a person at home.",
+            "rule_bn": "৩, ৯ ও ১২ নম্বর ভাব বিদেশ যাত্রা ও বসবাস দেয়। ৪ ও ১১ নম্বর ভাব দেশে রাখে।",
+            "rule_hi": "भाव 3, 9 और 12 विदेश यात्रा और निवास देते हैं। भाव 4 और 11 देश में रखते हैं।",
         },
     ]
 
@@ -1041,14 +1079,14 @@ def _calculate_kp_life_events(
         # - Untenanted CSL of primary cusp acts as a Fruitful Significator even with lean houses.
         if is_horary and star_retro:
             promise_score = 15
-            v_en = "Strict Denial (Horary CSL Star Retrograde)"
-            v_bn = "হোরারি অস্বীকার — মূল CSL-এর নক্ষত্র-লর্ড বক্রী"
-            v_hi = "होरारी अस्वीकृति — CSL का नक्षत्र स्वामी वक्री"
+            v_en = "Not this time"
+            v_bn = "এবার নয়"
+            v_hi = "इस बार नहीं"
         elif is_horary and csl_retro:
             promise_score = 38
-            v_en = "On Hold Until CSL Turns Direct (Horary)"
-            v_bn = "হোরারি স্থগিত — CSL মার্গী না হওয়া পর্যন্ত অপেক্ষা"
-            v_hi = "होरारी प्रतीक्षा — CSL मार्गी होने तक विलंब"
+            v_en = "On hold for now"
+            v_bn = "আপাতত থেমে আছে"
+            v_hi = "अभी रुका हुआ"
         else:
             is_hard_denied = (len(fav_matches) == 0 and len(unfav_matches) > 0) or (
                 len(sub_fav) == 0 and len(sub_unfav) > 0 and len(fav_matches) <= len(unfav_matches) and not untenanted_csl
@@ -1056,9 +1094,9 @@ def _calculate_kp_life_events(
 
             if is_hard_denied:
                 promise_score = max(15, 35 - len(unfav_matches) * 5)
-                v_en = "Denied / Negated by Cuspal Sub-Lord"
-                v_bn = "কুসপ্যাল সাব-লর্ড দ্বারা ফল অস্বীকৃত বা বাধাগ্রস্ত"
-                v_hi = "कस्पल उपस्वामी द्वारा अस्वीकृत / बाधित"
+                v_en = "Little support"
+                v_bn = "সমর্থন কম"
+                v_hi = "समर्थन कम"
             else:
                 raw_score = (
                     50
@@ -1070,36 +1108,41 @@ def _calculate_kp_life_events(
                 )
                 promise_score = max(15, min(95, raw_score))
                 if promise_score >= 70:
-                    v_en = "Promised & Highly Favorable" + (" (Untenanted CSL)" if untenanted_csl else "")
-                    v_bn = "শাস্ত্রসম্মত প্রতিশ্রুত ও অত্যন্ত শুভ" + (" (Untenanted CSL)" if untenanted_csl else "")
-                    v_hi = "कस्पल उपस्वामी द्वारा पूर्ण व शुभ फलदायी" + (" (Untenanted CSL)" if untenanted_csl else "")
+                    v_en = "Strongly promised"
+                    v_bn = "জোরালো সম্ভাবনা"
+                    v_hi = "प्रबल संभावना"
                 elif promise_score >= 45:
-                    v_en = "Promised with Delay / Mixed"
-                    v_bn = "মিশ্র ফলপ্রসূ / বিলম্বে প্রাপ্তি"
-                    v_hi = "मिश्रित फल / विलंब से सिद्धि"
+                    v_en = "Possible, with delay"
+                    v_bn = "সম্ভব, তবে দেরিতে"
+                    v_hi = "संभव, पर देरी से"
                 else:
-                    v_en = "Weak / Challenging Promise"
-                    v_bn = "দুর্বল যোগ / সতর্কতা প্রয়োজন"
-                    v_hi = "दुर्बल योग / सावधानी अपेक्षित"
+                    v_en = "Weak, needs effort"
+                    v_bn = "দুর্বল, চেষ্টা লাগবে"
+                    v_hi = "कमज़ोर, प्रयास चाहिए"
 
         title = ev.get(f"title_{language}", ev["title_en"])
         verdict = v_bn if language == "bn" else v_hi if language == "hi" else v_en
         desc = ev.get(f"rule_{language}", ev["rule_en"])
-        if language == "bn":
-            desc += f" (CSL {csl_name} → নক্ষত্র {csl_star or '—'} → সাব {csl_sub or '—'}: অনুকূল {fav_matches}, প্রতিবন্ধক {unfav_matches})।"
-        elif language == "hi":
-            desc += f" (CSL {csl_name} → नक्षत्र {csl_star or '—'} → उप {csl_sub or '—'}: अनुकूल {fav_matches}, बाधक {unfav_matches})।"
-        else:
-            desc += f" (CSL {csl_name} -> Star {csl_star or '-'} -> Sub {csl_sub or '-'}: supporting {fav_matches}, negating {unfav_matches})."
+        desc += " " + _deciding_planet(csl_name, csl_star, ev["primary_cusp"], language)
+        desc += " " + kp_words.supports(fav_matches, unfav_matches, language)
+        if is_horary and (star_retro or csl_retro):
+            desc += " " + _horary_hold(csl_name, csl_star, star_retro, language)
 
-        if language == "bn":
-            timing_hint = (
-                f"{csl_name} বা {csl_star}-এর দশা/অন্তর্দশায় {fav_matches} ভাব সক্রিয় হলে ফল পাওয়া যাবে।"
+        who = kp_words.either((csl_name, csl_star), language)
+        if fav_matches:
+            timing_hint = _kp_pick(
+                language,
+                f"Watch the dasha or antardasha of {who}: it wakes {kp_words.houses(fav_matches, 'en')}.",
+                f"{who} গ্রহের দশা বা অন্তর্দশায় {kp_words.houses(fav_matches, 'bn')} জেগে ওঠে, তখন ফল আসে।",
+                f"{who} की दशा या अंतर्दशा में {kp_words.houses(fav_matches, 'hi')} {'जागते हैं' if len(fav_matches) > 1 else 'जागता है'}, तब फल मिलता है।",
             )
-        elif language == "hi":
-            timing_hint = f"{csl_name} या {csl_star} की दशा/अंतर्दशा में भाव {fav_matches} के सक्रिय होने पर फल मिलेगा।"
         else:
-            timing_hint = f"Active during Dasha/Antardasha of {csl_name} or {csl_star} signifying houses {fav_matches}."
+            timing_hint = _kp_pick(
+                language,
+                f"The dasha of {who} does not carry this result by itself.",
+                f"শুধু {who} গ্রহের দশায় এই ফল আসে না।",
+                f"केवल {who} की दशा से यह फल नहीं मिलता।",
+            )
 
         results.append(
             KPEventAnalysisItem(
@@ -1173,6 +1216,34 @@ def _parse_iso_dt(s: str) -> datetime | None:
         return None
 
 
+def _kp_said(*sentences: str) -> str:
+    return " ".join(x for x in sentences if x)
+
+
+def _house_points(house: int, points: int, lang: str) -> str:
+    """The strength of a house in Ashtakavarga points; 28 is the average."""
+    level = 0 if points >= 30 else 1 if points >= 25 else 2
+    word = _kp_pick(
+        lang,
+        ("strong", "average", "low")[level],
+        ("বেশি", "মাঝারি", "কম")[level],
+        ("अधिक", "मध्यम", "कम")[level],
+    )
+    return _kp_pick(
+        lang,
+        f"The strength of {kp_words.house_of(house, 'en')} is {word} ({points} points).",
+        f"{kp_words.house_of(house, 'bn')} শক্তি {word} ({kp_words.digits(points, 'bn')} বিন্দু)।",
+        f"{kp_words.house_of(house, 'hi').removesuffix(' के')} की शक्ति {word} है ({points} बिंदु)।",
+    )
+
+
+_NO_WINDOW = (
+    "no clear window in the next eight years",
+    "আগামী আট বছরে স্পষ্ট কোনো সময় নেই",
+    "अगले आठ वर्षों में कोई स्पष्ट समय नहीं",
+)
+
+
 def evaluate_unified_event_timing(
     *,
     cusps: list[KPCuspDetail],
@@ -1225,10 +1296,10 @@ def evaluate_unified_event_timing(
 
     def _sav_grade(pts: int) -> str:
         if pts >= 30:
-            return _kp_pick(lang, f"Very Strong ({pts} bindus)", f"অত্যন্ত বলবান ({pts} বিন্দু)", f"अत्यंत प्रबल ({pts} बिंदु)")
+            return _kp_pick(lang, "Strong", "বেশি", "अधिक")
         if pts >= 25:
-            return _kp_pick(lang, f"Balanced ({pts} bindus)", f"সুষম ({pts} বিন্দু)", f"संतुलित ({pts} बिंदु)")
-        return _kp_pick(lang, f"Moderate / Effort ({pts} bindus)", f"পরিমিত ({pts} বিন্দু)", f"मध्यम ({pts} बिंदु)")
+            return _kp_pick(lang, "Average", "মাঝারি", "मध्यम")
+        return _kp_pick(lang, "Low", "কম", "कम")
 
     def _scan_dasha_windows(
         fav: list[int],
@@ -1321,8 +1392,8 @@ def evaluate_unified_event_timing(
         scored.sort(key=lambda x: (x[0], x[1]))
         top_items = [x[2] for x in scored[:limit]]
         top_items.sort(key=lambda w: _parse_kp_dmy(w.start_date) or now_dt)
-        any_dt = any(w.double_transit_overlap for w in top_items)
-        return top_items, any_dt
+        # The answer names the first of these, so what is said about it must be true of that one.
+        return top_items, bool(top_items) and top_items[0].double_transit_overlap
 
     items: list[UnifiedEventTimingItem] = []
 
@@ -1347,26 +1418,26 @@ def evaluate_unified_event_timing(
     if m_denied:
         m_status = "no"
         m_score = max(20, 38 - len(m_neg) * 5)
-        m_badge = _kp_pick(lang, "CHALLENGING · Negated", "প্রতিবন্ধক যোগ (প্রতিকারযোগ্য)", "बाधित योग (उपाय आवश्यक)")
+        m_badge = _kp_pick(lang, "Little support now", "এখন সমর্থন কম", "अभी समर्थन कम")
     elif m_delay and len(m_fav) <= 2:
         m_status = "conditional"
         m_score = min(74, 48 + len(m_fav) * 10 - len(m_neg) * 4 + (4 if sav7 >= 28 else 0))
-        m_badge = _kp_pick(lang, "YES (Delayed / Effort)", "হ্যাঁ (বিলম্বে / প্রচেষ্টায়)", "हाँ (विलंब / प्रयास से)")
+        m_badge = _kp_pick(lang, "Yes, with some delay", "হ্যাঁ, কিছু দেরিতে", "हाँ, कुछ देरी से")
     else:
         m_status = "yes"
         m_score = max(60, min(96, 56 + len(m_fav) * 12 - len(m_neg) * 5 + (5 if sav7 >= 28 else 0)))
-        m_badge = _kp_pick(lang, "YES · Marriage Promised", "হ্যাঁ · বিবাহ নিশ্চিত", "हाँ · विवाह प्रबल योग")
+        m_badge = _kp_pick(lang, "Yes, a strong promise", "হ্যাঁ, জোরালো যোগ", "हाँ, प्रबल योग")
 
     m_tag = (
-        _kp_pick(lang, "Love / Choice Marriage Affinity (5+7+11)", "প্রেম বা পছন্দের বিবাহ যোগ (৫+৭+১১)", "प्रेम विवाह का प्रबल संकेत (5+7+11)")
+        _kp_pick(lang, "A marriage of your own choice", "নিজের পছন্দের বিবাহের যোগ", "अपनी पसंद के विवाह का योग")
         if is_love_link and m_status != "no"
-        else _kp_pick(lang, "Classical / Family Alliance (2+7+11)", "পারিবারিক ও সুশৃঙ্খল বিবাহ যোগ", "पारिवारिक एवं पारंपरिक विवाह योग")
+        else _kp_pick(lang, "A marriage arranged through family", "পরিবারের মাধ্যমে বিবাহের যোগ", "परिवार के माध्यम से विवाह का योग")
     )
     m_wins, m_dt = _scan_dasha_windows([2, 7, 11], [6, 10, 12], ("marriage",))
-    m_rng = f"{m_wins[0].start_date} → {m_wins[0].end_date}" if m_wins else _kp_pick(lang, "Await next 2/7/11 Dasha cycle", "পরবর্তী ২/৭/১১ দশা চক্রে", "आगामी 2/7/11 दशा चक्र में")
+    m_rng = kp_words.dates(m_wins[0].start_date, m_wins[0].end_date, lang) if m_wins else _kp_pick(lang, *_NO_WINDOW)
     items.append(UnifiedEventTimingItem(
         question_key="marriage",
-        question_title=_kp_pick(lang, "When Will I Marry? (Promise & Timing)", "আমার বিয়ে কবে হবে? (সময়সীমা ও যোগ)", "मेरा विवाह कब होगा? (योग व समय)"),
+        question_title=_kp_pick(lang, "When will I marry?", "আমার বিয়ে কবে হবে?", "मेरा विवाह कब होगा?"),
         promise_status=m_status,  # type: ignore[arg-type]
         answer_badge=m_badge,
         recommendation_tag=m_tag,
@@ -1384,17 +1455,16 @@ def evaluate_unified_event_timing(
         primary_date_range=m_rng,
         timing_windows=m_wins,
         double_transit_active=m_dt,
-        summary=_kp_pick(
-            lang,
-            f"7th CSL {_kp_pl(csl7, lang)} signifies {m_fav or all7}; 7th house Ashtakavarga holds {sav7} bindus. {m_tag}.",
-            f"৭ম কাস্পাল সাব-লর্ড {_kp_pl(csl7, lang)} {m_fav or all7} ভাব নির্দেশ করছে ও ৭ম ভাবে অষ্টকবর্গ শক্তি {sav7} বিন্দু। {m_tag}।",
-            f"7वें भाव के CSL {_kp_pl(csl7, lang)} भाव {m_fav or all7} को दर्शा रहे हैं व अष्टकवर्ग बल {sav7} बिंदु है। {m_tag}।",
+        summary=_kp_said(
+            _deciding_planet(csl7, csl7_star, 7, lang),
+            kp_words.supports(m_fav, m_neg, lang),
+            _house_points(7, sav7, lang),
         ),
         timing_verdict=_kp_pick(
             lang,
-            f"Peak window: {m_rng}." + (" Double-Transit on 7th house confirms this span." if m_dt else ""),
-            f"সম্ভাব্য শুভ সময়: {m_rng}।" + (" গুরু-শনির ডাবল-ট্রানজিট এই সময়কে নিশ্চিত করছে।" if m_dt else ""),
-            f"संभावित शुभ अवधि: {m_rng}।" + (" गुरु-शनि डबल-ट्रांजिट इस समय की पुष्टि करता है।" if m_dt else ""),
+            f"Best time: {m_rng}." + (" Jupiter and Saturn both support this time." if m_dt else ""),
+            f"সবচেয়ে ভালো সময়: {m_rng}।" + (" এই সময়ে বৃহস্পতি ও শনি দুজনেই সহায়।" if m_dt else ""),
+            f"सबसे अच्छा समय: {m_rng}।" + (" इस समय बृहस्पति और शनि दोनों सहायक हैं।" if m_dt else ""),
         ),
     ))
 
@@ -1420,16 +1490,16 @@ def evaluate_unified_event_timing(
     is_biz = biz_pts >= job_pts + 8
     is_govt = (not is_biz) and (job_pts >= biz_pts or govt_bonus >= 18) and (govt_bonus >= 12 or sav10 >= 28)
     if is_govt:
-        c_tag = _kp_pick(lang, "Government / Authority Service (2+6+10+11 + Sun)", "সরকারি / উচ্চ প্রশাসনিক চাকরি যোগ", "सरकारी नौकरी / उच्च प्रशासनिक सेवा")
+        c_tag = _kp_pick(lang, "A government or senior post suits you", "সরকারি বা উচ্চপদের চাকরি মানায়", "सरकारी या ऊँचे पद की नौकरी आपके अनुकूल है")
         c_fav = [2, 6, 10, 11]
     elif not is_biz and job_pts >= biz_pts + 6:
-        c_tag = _kp_pick(lang, "Salaried Job / Corporate Career (2+6+10+11)", "স্থায়ী চাকরি ও পদোন্নতি (২+৬+১০+১১)", "स्थायी नौकरी एवं पदोन्नति (2+6+10+11)")
+        c_tag = _kp_pick(lang, "A steady job with promotion suits you", "স্থায়ী চাকরি ও পদোন্নতি মানায়", "स्थायी नौकरी और पदोन्नति आपके अनुकूल है")
         c_fav = [2, 6, 10, 11]
     elif is_biz:
-        c_tag = _kp_pick(lang, "Independent Business & Enterprise (2+7+10+11)", "স্বাধীন ব্যবসা ও বাণিজ্য (২+৭+১০+১১)", "स्वतंत्र व्यापार एवं व्यवसाय (2+7+10+11)")
+        c_tag = _kp_pick(lang, "Your own business suits you", "নিজের ব্যবসা মানায়", "अपना व्यापार आपके अनुकूल है")
         c_fav = [2, 7, 10, 11]
     else:
-        c_tag = _kp_pick(lang, "Balanced Dual Path (Service + Side Venture)", "চাকরি ও ব্যবসা উভয়ের সমন্বিত যোগ", "नौकरी व व्यापार दोनों का संतुलित योग")
+        c_tag = _kp_pick(lang, "A job with a side business suits you", "চাকরির পাশে ছোট ব্যবসা মানায়", "नौकरी के साथ छोटा व्यापार आपके अनुकूल है")
         c_fav = [2, 6, 10, 11]
 
     c_fav_hits = [h for h in c_fav if h in all10]
@@ -1437,16 +1507,18 @@ def evaluate_unified_event_timing(
     c_status = "no" if (len(c_fav_hits) == 0 and len(c_neg_hits) > 0) else ("conditional" if 8 in c_neg_hits else "yes")
     c_score = max(25, min(96, 52 + len(c_fav_hits) * 10 + (6 if sav10 >= 28 else 0) - len(c_neg_hits) * 6))
     c_badge = (
-        _kp_pick(lang, "YES · Strong Rise", "হ্যাঁ · শক্তিশালী কর্মযোগ", "हाँ · प्रबल कार्ययोग")
+        _kp_pick(lang, "Yes, a strong rise", "হ্যাঁ, কর্মে জোরালো উন্নতি", "हाँ, कर्म में प्रबल उन्नति")
         if c_status == "yes"
-        else _kp_pick(lang, "STEADY · Guard 8th Risk", "মধ্যম · পরিবর্তনে সতর্কতা", "मध्यम · सतर्कता आवश्यक")
+        else _kp_pick(lang, "Steady, but change with care", "মাঝারি, বদলে সতর্ক থাকুন", "मध्यम, बदलाव में सावधानी")
+        if c_status == "conditional"
+        else _kp_pick(lang, "Little support now", "এখন সমর্থন কম", "अभी समर्थन कम")
     )
     gr_txt = _kp_pick(lang, *_GOLDEN_RULE_DOMAIN[golden_h]) if golden_h in _GOLDEN_RULE_DOMAIN else ""
     c_wins, c_dt = _scan_dasha_windows(c_fav, [5, 8, 12], ("career", "property"))
-    c_rng = f"{c_wins[0].start_date} → {c_wins[0].end_date}" if c_wins else _kp_pick(lang, "Next 10th-signifying Dasha", "পরবর্তী ১০ম-কারক দশা", "आगामी 10वें भाव की दशा")
+    c_rng = kp_words.dates(c_wins[0].start_date, c_wins[0].end_date, lang) if c_wins else _kp_pick(lang, *_NO_WINDOW)
     items.append(UnifiedEventTimingItem(
         question_key="career_vs_business",
-        question_title=_kp_pick(lang, "Govt Job / Service vs Business?", "সরকারি চাকরি নাকি ব্যবসা?", "सरकारी नौकरी या व्यापार?"),
+        question_title=_kp_pick(lang, "A job or a business?", "চাকরি না ব্যবসা?", "नौकरी या व्यापार?"),
         promise_status=c_status,  # type: ignore[arg-type]
         answer_badge=c_badge,
         recommendation_tag=c_tag,
@@ -1465,17 +1537,17 @@ def evaluate_unified_event_timing(
         primary_date_range=c_rng,
         timing_windows=c_wins,
         double_transit_active=c_dt,
-        summary=_kp_pick(
-            lang,
-            f"Verdict: {c_tag}. 10th CSL {_kp_pl(csl10, lang)} signifies {all10} (10th SAV: {sav10} bindus)." + (f" Golden Rule (Star Lord in H{golden_h}): excel in {gr_txt}." if golden_h and gr_txt else ""),
-            f"সিদ্ধান্ত: {c_tag}। ১০ম CSL {_kp_pl(csl10, lang)} {all10} নির্দেশ করছে (১০ম অষ্টকবর্গ: {sav10} বিন্দু)।" + (f" গোল্ডেন রুল (নক্ষত্র স্বামী H{golden_h}): {gr_txt} ক্ষেত্রে সাফল্য।" if golden_h and gr_txt else ""),
-            f"निर्णय: {c_tag}। 10वें CSL {_kp_pl(csl10, lang)} भाव {all10} दर्शाते हैं (अष्टकवर्ग: {sav10} बिंदु)।" + (f" स्वर्णिम नियम (नक्षत्र स्वामी H{golden_h}): {gr_txt} में सफलता।" if golden_h and gr_txt else ""),
+        summary=_kp_said(
+            _deciding_planet(csl10, csl10_star, 10, lang),
+            kp_words.supports(c_fav_hits, c_neg_hits, lang),
+            _house_points(10, sav10, lang),
+            _kp_pick(lang, f"You do best in {gr_txt}.", f"সবচেয়ে ভালো ক্ষেত্র: {gr_txt}।", f"सबसे अच्छा क्षेत्र: {gr_txt}।") if gr_txt else "",
         ),
         timing_verdict=_kp_pick(
             lang,
-            f"Breakthrough / promotion window: {c_rng}.",
-            f"পদোন্নতি বা নতুন শুরু: {c_rng}।",
-            f"पदोन्नति या नई शुरुआत: {c_rng}।",
+            f"Best time for a new start or promotion: {c_rng}." + (" Jupiter and Saturn both support this time." if c_dt else ""),
+            f"নতুন শুরু বা পদোন্নতির ভালো সময়: {c_rng}।" + (" এই সময়ে বৃহস্পতি ও শনি দুজনেই সহায়।" if c_dt else ""),
+            f"नई शुरुआत या पदोन्नति का अच्छा समय: {c_rng}।" + (" इस समय बृहस्पति और शनि दोनों सहायक हैं।" if c_dt else ""),
         ),
     ))
 
@@ -1486,7 +1558,6 @@ def evaluate_unified_event_timing(
     csl12_pl = planet_map.get(csl12)
     csl12_star = csl12_pl.star_lord if csl12_pl else ""
     all12 = _sigs_with_star(csl12)
-    sub12 = _sub_sigs(csl12)
     f_fav = [h for h in (3, 9, 12) if h in all12]
     f_neg = [h for h in (4, 11) if h in all12]
     sav12 = sav[11]
@@ -1494,27 +1565,27 @@ def evaluate_unified_event_timing(
     if f_denied:
         f_status = "no"
         f_score = max(20, 40 - len(f_neg) * 6)
-        f_badge = _kp_pick(lang, "DOMESTIC · Stay Rooted", "স্বদেশেই স্থিতি প্রবল", "स्वदेश में ही स्थिरता")
+        f_badge = _kp_pick(lang, "Home suits you better", "দেশেই বেশি মানায়", "देश में रहना अधिक अनुकूल")
     elif f_neg and len(f_fav) <= 2:
         f_status = "conditional"
         f_score = min(75, 50 + len(f_fav) * 10 - len(f_neg) * 3)
-        f_badge = _kp_pick(lang, "CONDITIONAL · Work/Study Trips", "শর্তসাপেক্ষ বিদেশ ভ্রমণ", "अल्पकालिक विदेश यात्रा संभव")
+        f_badge = _kp_pick(lang, "Short trips are possible", "অল্প দিনের যাত্রা সম্ভব", "छोटी यात्राएँ संभव हैं")
     else:
         f_status = "yes"
         f_score = max(62, min(95, 55 + len(f_fav) * 12 + (5 if 9 in _sigs_with_star(c9.sub_lord) else 0)))
-        f_badge = _kp_pick(lang, "YES · Foreign Yoga Active", "হ্যাঁ · বিদেশ যাত্রা/নিবাস যোগ", "हाँ · प्रबल विदेश योग")
+        f_badge = _kp_pick(lang, "Yes, a strong promise", "হ্যাঁ, জোরালো যোগ", "हाँ, प्रबल योग")
     f_wins, f_dt = _scan_dasha_windows([3, 9, 12], [4], ("wealth", "career"))
-    f_rng = f"{f_wins[0].start_date} → {f_wins[0].end_date}" if f_wins else _kp_pick(lang, "During 3/9/12 Dasha sub-period", "৩/৯/১২ দশা অন্তর্দশায়", "3/9/12 भाव की दशा में")
+    f_rng = kp_words.dates(f_wins[0].start_date, f_wins[0].end_date, lang) if f_wins else _kp_pick(lang, *_NO_WINDOW)
     items.append(UnifiedEventTimingItem(
         question_key="foreign",
-        question_title=_kp_pick(lang, "Will I Travel or Settle Abroad?", "বিদেশ যাত্রা ও প্রবাস হবে কি?", "क्या विदेश यात्रा या निवास होगा?"),
+        question_title=_kp_pick(lang, "Will I travel or settle abroad?", "বিদেশে যাওয়া বা থাকা হবে কি?", "क्या विदेश जाना या बसना होगा?"),
         promise_status=f_status,  # type: ignore[arg-type]
         answer_badge=f_badge,
         recommendation_tag=_kp_pick(
             lang,
-            "Long-Term Overseas / MNC Link" if f_status == "yes" else ("Short International Travel" if f_status == "conditional" else "Homeland Prosperity"),
-            "দীর্ঘমেয়াদি প্রবাস / বিদেশ যোগ" if f_status == "yes" else ("সংক্ষিপ্ত বিদেশ ভ্রমণ" if f_status == "conditional" else "স্বদেশে উন্নতি"),
-            "दीर्घकालिक विदेश निवास" if f_status == "yes" else ("अल्पकालिक विदेश भ्रमण" if f_status == "conditional" else "स्वदेश में उन्नति"),
+            "A long stay abroad" if f_status == "yes" else ("Short journeys abroad" if f_status == "conditional" else "Progress in your own country"),
+            "বিদেশে দীর্ঘ বসবাসের যোগ" if f_status == "yes" else ("অল্প দিনের বিদেশ ভ্রমণ" if f_status == "conditional" else "নিজের দেশেই উন্নতি"),
+            "विदेश में लंबे निवास का योग" if f_status == "yes" else ("कुछ दिनों की विदेश यात्रा" if f_status == "conditional" else "अपने देश में ही उन्नति"),
         ),
         primary_cusp=12,
         cuspal_sub_lord=csl12,
@@ -1530,17 +1601,16 @@ def evaluate_unified_event_timing(
         primary_date_range=f_rng,
         timing_windows=f_wins,
         double_transit_active=f_dt,
-        summary=_kp_pick(
-            lang,
-            f"12th CSL {_kp_pl(csl12, lang)} signifies {all12} (Sub-Lord: {sub12}; 12th SAV: {sav12}).",
-            f"১২শ CSL {_kp_pl(csl12, lang)} {all12} নির্দেশ করছে (সাব: {sub12}, ১২শ অষ্টকবর্গ: {sav12})।",
-            f"12वें CSL {_kp_pl(csl12, lang)} भाव {all12} दर्शा रहे हैं (उपस्वामी: {sub12}, अष्टकवर्ग: {sav12})।",
+        summary=_kp_said(
+            _deciding_planet(csl12, csl12_star, 12, lang),
+            kp_words.supports(f_fav, f_neg, lang),
+            _house_points(12, sav12, lang),
         ),
         timing_verdict=_kp_pick(
             lang,
-            f"Visa / overseas travel timing: {f_rng}.",
-            f"ভিসা ও বিদেশ যাত্রার সময়: {f_rng}।",
-            f"वीजा एवं विदेश यात्रा समय: {f_rng}।",
+            f"Best time for a visa or journey: {f_rng}." + (" Jupiter and Saturn both support this time." if f_dt else ""),
+            f"ভিসা বা যাত্রার ভালো সময়: {f_rng}।" + (" এই সময়ে বৃহস্পতি ও শনি দুজনেই সহায়।" if f_dt else ""),
+            f"वीज़ा या यात्रा का अच्छा समय: {f_rng}।" + (" इस समय बृहस्पति और शनि दोनों सहायक हैं।" if f_dt else ""),
         ),
     ))
 
@@ -1556,18 +1626,24 @@ def evaluate_unified_event_timing(
     p_status = "no" if (len(p_fav) == 0 and len(p_neg) > 0) else ("conditional" if len(p_neg) > len(p_fav) else "yes")
     p_score = max(25, min(95, 52 + len(p_fav) * 12 + (5 if sav4 >= 28 else 0) - len(p_neg) * 5))
     p_badge = (
-        _kp_pick(lang, "YES · Asset Acquisition", "হ্যাঁ · গৃহ ও বাহন যোগ", "हाँ · भवन एवं वाहन योग")
+        _kp_pick(lang, "Yes, home and vehicle", "হ্যাঁ, গৃহ ও বাহনের যোগ", "हाँ, भवन और वाहन का योग")
         if p_status == "yes"
-        else _kp_pick(lang, "CONDITIONAL · Caution Deeds", "দলিল যাচাই করে ক্রয়", "दस्तावेज़ जाँचकर निर्णय लें")
+        else _kp_pick(lang, "Possible, check the papers", "সম্ভব, দলিল দেখে নিন", "संभव, दस्तावेज़ जाँच लें")
+        if p_status == "conditional"
+        else _kp_pick(lang, "Little support now", "এখন সমর্থন কম", "अभी समर्थन कम")
     )
     p_wins, p_dt = _scan_dasha_windows([4, 11, 12, 2], [3, 5, 8], ("property", "wealth"))
-    p_rng = f"{p_wins[0].start_date} → {p_wins[0].end_date}" if p_wins else _kp_pick(lang, "Next 4/11 Dasha cycle", "পরবর্তী ৪/১১ দশা চক্রে", "आगामी 4/11 दशा चक्र में")
+    p_rng = kp_words.dates(p_wins[0].start_date, p_wins[0].end_date, lang) if p_wins else _kp_pick(lang, *_NO_WINDOW)
     items.append(UnifiedEventTimingItem(
         question_key="property_wealth",
-        question_title=_kp_pick(lang, "Own House, Land & Vehicle?", "বাড়ি, জমি ও বাহন সুখ?", "मकान, भूमि व वाहन सुख?"),
+        question_title=_kp_pick(lang, "When will I own a home or vehicle?", "নিজের বাড়ি বা গাড়ি কবে হবে?", "अपना मकान या वाहन कब होगा?"),
         promise_status=p_status,  # type: ignore[arg-type]
         answer_badge=p_badge,
-        recommendation_tag=_kp_pick(lang, "4th CSL (4+11+12) + SAV Check", "৪র্থ CSL ও অষ্টকবর্গ সমন্বয়", "4था CSL एवं अष्टकवर्ग संयोग"),
+        recommendation_tag=(
+            _kp_pick(lang, "Property of your own", "নিজস্ব সম্পত্তির যোগ", "अपनी संपत्ति का योग")
+            if p_status == "yes"
+            else _kp_pick(lang, "Go slowly and check every paper", "ধীরে এগোন, সব কাগজ দেখে নিন", "धीरे चलें, हर काग़ज़ जाँच लें")
+        ),
         primary_cusp=4,
         cuspal_sub_lord=csl4,
         cuspal_sub_lord_local=_kp_pl(csl4, lang),
@@ -1582,21 +1658,20 @@ def evaluate_unified_event_timing(
         primary_date_range=p_rng,
         timing_windows=p_wins,
         double_transit_active=p_dt,
-        summary=_kp_pick(
-            lang,
-            f"4th CSL {_kp_pl(csl4, lang)} signifies {all4} (4th SAV: {sav4} bindus; H11 gains SAV: {sav[10]}).",
-            f"৪র্থ CSL {_kp_pl(csl4, lang)} {all4} নির্দেশ করছে (৪র্থ অষ্টকবর্গ: {sav4}, ১১শ লাভ: {sav[10]} বিন্দু)।",
-            f"4थे CSL {_kp_pl(csl4, lang)} भाव {all4} दर्शाते हैं (4था अष्टकवर्ग: {sav4}, 11वाँ लाभ: {sav[10]} बिंदु)।",
+        summary=_kp_said(
+            _deciding_planet(csl4, csl4_star, 4, lang),
+            kp_words.supports(p_fav, p_neg, lang),
+            _house_points(4, sav4, lang),
         ),
         timing_verdict=_kp_pick(
             lang,
-            f"Registry / purchase window: {p_rng}." + (" Double-Transit on 4th/11th strengthens it." if p_dt else ""),
-            f"ক্রয় ও রেজিস্ট্রির শুভ সময়: {p_rng}।" + (" ৪র্থ/১১শ ভাবে ডাবল-ট্রানজিট সহায়ক।" if p_dt else ""),
-            f"खरीद व रजिस्ट्री की अवधि: {p_rng}।" + (" 4थे/11वें पर डबल-ट्रांजिट सहायक है।" if p_dt else ""),
+            f"Best time to buy: {p_rng}." + (" Jupiter and Saturn both support this time." if p_dt else ""),
+            f"কেনার ভালো সময়: {p_rng}।" + (" এই সময়ে বৃহস্পতি ও শনি দুজনেই সহায়।" if p_dt else ""),
+            f"खरीदने का अच्छा समय: {p_rng}।" + (" इस समय बृहस्पति और शनि दोनों सहायक हैं।" if p_dt else ""),
         ),
     ))
 
-    # Apply Book P54-55 Untenanted CSL Boost & Horary Retrograde Rejection Guards consistently
+    # Apply the untenanted CSL Boost & Horary Retrograde Rejection Guards consistently
     for item in items:
         csl_pl = planet_map.get(item.cuspal_sub_lord)
         star_pl = planet_map.get(item.csl_star_lord) if item.csl_star_lord else None
@@ -1606,29 +1681,18 @@ def evaluate_unified_event_timing(
 
         if is_untenanted and item.promise_status != "no":
             item.promise_score = min(98, item.promise_score + 6)
-            item.recommendation_tag += _kp_pick(lang, " · Untenanted CSL Boost", " · Untenanted CSL বল", " · Untenanted CSL बल")
 
         if is_horary and is_star_retro:
             item.promise_status = "no"
             item.promise_score = 15
-            item.answer_badge = _kp_pick(lang, "DENIED · CSL Star Retrograde", "অস্বীকৃত · CSL নক্ষত্র বক্রী", "अस्वीकृत · CSL नक्षत्र वक्री")
-            item.summary += _kp_pick(
-                lang,
-                f" Horary Rule (P54): {item.cuspal_sub_lord}'s Star Lord ({item.csl_star_lord}) is retrograde — matter will not fructify.",
-                f" হোরারি বিধি (পৃষ্ঠা ৫৪): {item.cuspal_sub_lord_local}-এর নক্ষত্র পতি ({item.csl_star_lord_local}) বক্রী হওয়ায় হোরারিতে কাজটি হবে না।",
-                f" होरारी नियम (पृष्ठ 54): {item.cuspal_sub_lord_local} का नक्षत्र स्वामी ({item.csl_star_lord_local}) वक्री होने से कार्य सिद्ध नहीं होगा।",
-            )
+            item.answer_badge = _kp_pick(lang, "Not this time", "এবার নয়", "इस बार नहीं")
+            item.summary += " " + _horary_hold(item.cuspal_sub_lord, item.csl_star_lord, True, lang)
         elif is_horary and is_csl_retro:
             if item.promise_status == "yes":
                 item.promise_status = "conditional"
             item.promise_score = min(item.promise_score, 52)
-            item.answer_badge = _kp_pick(lang, "HOLD · Until CSL Direct", "স্থগিত · CSL মার্গী হওয়া পর্যন্ত", "प्रतीक्षा · CSL मार्गी होने तक")
-            item.summary += _kp_pick(
-                lang,
-                f" Horary Rule (P54): Cuspal Sub Lord {item.cuspal_sub_lord} is retrograde — progress resumes once it turns direct.",
-                f" হোরারি বিধি (পৃষ্ঠা ৫৪): মূল CSL {item.cuspal_sub_lord_local} বক্রী থাকায় মার্গী না হওয়া পর্যন্ত কাজটি আটকে থাকবে।",
-                f" होरारी नियम (पृष्ठ 54): मुख्य CSL {item.cuspal_sub_lord_local} वक्री है — मार्गी होने के बाद ही कार्य बनेगा।",
-            )
+            item.answer_badge = _kp_pick(lang, "On hold for now", "আপাতত থেমে আছে", "अभी रुका हुआ")
+            item.summary += " " + _horary_hold(item.cuspal_sub_lord, item.csl_star_lord, False, lang)
 
     return items
 
@@ -1747,7 +1811,7 @@ def _calculate_kp_remedies(
     running_ad: str = "",
 ) -> list[KPRemedyItem]:
     """Provides 43-day Lal Kitab and classical Vedic remedies prioritizing running MD/AD
-    plus afflicted planets occupying 6th, 8th, or 12th houses (per Rahul Kaushik Ch. 9).
+    plus afflicted planets occupying 6th, 8th, or 12th houses (per the client's KP rules).
     """
     from app.services.astrology.dasha_extensions import PLANET_REMEDY_DATA
 
@@ -1756,7 +1820,7 @@ def _calculate_kp_remedies(
             "problem_en": "Obstacles, chronic delays, bone/joint stiffness, or career stagnation",
             "problem_bn": "কাজে বিলম্ব, বাতের সমস্যা, হাড়ের কষ্ট বা পেশাগত বাধা",
             "problem_hi": "कार्यों में विलंब, जोड़ो का दर्द अथवा आजीविका में बाधा",
-            "upaya_en": "Chhaya Daan: Look at your reflection in mustard oil in a steel bowl and donate on Saturdays for 43 days (Rahul Kaushik Ch. 9).",
+            "upaya_en": "Chhaya Daan: Look at your reflection in mustard oil in a steel bowl and donate on Saturdays for 43 days.",
             "upaya_bn": "ছায়াদান: শনিবার স্টিলের বাটিতে সর্ষের তেলে নিজের মুখ দেখে তা দান করুন (টানা ৪৩ দিন)।",
             "upaya_hi": "छाया दान: शनिवार को कटोरी में सरसों के तेल में अपना चेहरा देखकर दान करें।",
             "mantra": "Om Pram Preem Proum Sah Shanaishcharaya Namah (108 times)",
@@ -1768,7 +1832,7 @@ def _calculate_kp_remedies(
             "problem_en": "Impatience, anger, sudden injury, blood pressure, or property disputes",
             "problem_bn": "অতিরিক্ত রাগ, রক্তচাপ, আঘাতের আশঙ্কা বা জমি সংক্রান্ত বিরোধ",
             "problem_hi": "क्रोध, रक्तचाप, चोट-चपेट अथवा भूमि विवाद",
-            "upaya_en": "Throw sweet revadiyan or patisha in flowing water on Tuesdays (Rahul Kaushik Ch. 9).",
+            "upaya_en": "Throw sweet revadiyan or patisha in flowing water on Tuesdays.",
             "upaya_bn": "মঙ্গলবার মিষ্টি রেউড়ি বা বাতাসা প্রবাহিত জলে বিসর্জন দিন।",
             "upaya_hi": "मंगलवार को बहते पानी में रेवड़ियां या बताशे प्रवाहित करें।",
             "mantra": "Om Kram Kreem Kroum Sah Bhaumaya Namah (108 times)",
@@ -2678,6 +2742,12 @@ def _calculate_kp_inner(
         moon_lon=moon_lon,
         current_dt=now_local_dt,
     )
+    from app.services.astrology.dasha_insights_i18n import dasha_insight
+
+    for md in dashas_list:
+        md.insight = dasha_insight(md.lord, payload.language)
+        for ad in md.sub_periods:
+            ad.insight = dasha_insight(ad.lord, payload.language)
 
     # 8. Advanced KP Modules (Significators, Life Events, Aspects, Badhaka/Maraka, Remedies)
     planet_sigs, house_sigs = _calculate_significators(planets_table, cusps_table)
