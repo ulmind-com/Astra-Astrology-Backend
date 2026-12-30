@@ -80,6 +80,9 @@ def test_knowledge_bundle_v5_completeness():
         "app/services/face_cv/face_knowledge.py",
         "app/services/face_cv/face_knowledge.py#mole",
         "app/services/face_cv/face_knowledge.py#trait",
+        "app/services/face_cv/face_knowledge.py#life",
+        "app/services/face_cv/face_knowledge.py#full",
+        "app/services/face_cv/face_knowledge.py#palace",
     )
     for substr in expected_source_substrings:
         assert any(substr in s for s in sources), f"Missing source containing {substr!r}"

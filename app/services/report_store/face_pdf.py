@@ -15,6 +15,7 @@ from app.services.astrology.kundli_royal_theme import (
     CREAM_FILL_RGB,
     _draw_ornate_box_mupdf,
 )
+from app.services.face_cv.face_details import MEASURED_WITH, build_details, enrich_insights
 from app.services.report_store.pdf_kit import (
     A4,
     MARGIN,
@@ -51,6 +52,29 @@ def _decode_data_url(raw: str | None) -> bytes | None:
         return data if len(data) > 128 else None
     except Exception:
         return None
+
+
+def _glance(data: dict[str, Any], lang: str) -> str:
+    """The cover's short list: what leads on this face, and what asks for care."""
+    d, ins = data.get("face_details") or {}, data.get("face_insights") or {}
+    planets, palaces = _dicts(d.get("planets")), _dicts(d.get("palaces"))
+
+    def names(rows: list[dict[str, Any]]) -> str:
+        return ", ".join(_own(r, "name", lang) for r in rows)
+
+    face = next((s for s in _dicts(data.get("sections")) if s.get("feature") == "face_shape"), None)
+    standout = next((t for t in _dicts(ins.get("traits")) if t.get("topic") == "standout"), None)
+    rows = [
+        (_t(lang, "Face shape", "মুখের আকৃতি", "चेहरे का आकार"), _own(face, "label", lang)),
+        (_t(lang, "Strongest feature", "সবচেয়ে জোরালো অঙ্গ", "सबसे प्रभावी अंग"), _own(standout, "title", lang)),
+        (_t(lang, "Nature of the face", "মুখের প্রকৃতি", "चेहरे की प्रकृति"), _own(ins, "element_name", lang)),
+        (_t(lang, "Leading planets", "প্রধান গ্রহ", "प्रमुख ग्रह"), names([p for p in planets if p.get("role") in ("lead", "second")])),
+        (_t(lang, "Two halves of the face", "মুখের দুই দিক", "चेहरे के दोनों पक्ष"), _own(d.get("symmetry"), "title", lang)),
+        (_t(lang, "Bright areas of life now", "এখন উজ্জ্বল দিক", "अभी उजले पक्ष"), names([p for p in palaces if p.get("state") == "clear"][:4])),
+        (_t(lang, "Areas asking for care", "যত্ন চায় যে দিক", "देखभाल चाहने वाले पक्ष"), names([p for p in palaces if p.get("state") == "dull"][:4])),
+    ]
+    cells = [[f"<b>{esc(k)}</b>", esc(v)] for k, v in rows if v]
+    return table([_t(lang, "Looked at", "বিষয়", "विषय"), _t(lang, "Your face", "আপনার মুখ", "आपका चेहरा")], cells) if cells else ""
 
 
 def _draw_cover(pdf: ReportPdf, data: dict[str, Any], subject_name: str) -> None:
@@ -160,9 +184,10 @@ def _draw_cover(pdf: ReportPdf, data: dict[str, Any], subject_name: str) -> None
     )
     pdf.html_box(
         batch,
-        pymupdf.Rect(MARGIN, y + 228, A4.width - MARGIN, y + 360),
-        f"<h2>{esc(_t(lang, 'Core Physiognomy Summary', 'মূল সামুদ্রিক সারসংক্ষেপ', 'मुख्य मुखाकृति सारांश'))}</h2>"
-        f"<div class='box'><p>{esc(tz_desc)}</p></div>",
+        pymupdf.Rect(MARGIN, y + 226, A4.width - MARGIN, 684),
+        f"<h2>{esc(_t(lang, 'At a glance', 'এক নজরে', 'एक नज़र में'))}</h2>"
+        f"<div class='box'><p>{esc(tz_desc)}</p></div>" + _glance(data, lang),
+        fit=True,
     )
     batch.flush()
 
@@ -202,6 +227,17 @@ def _box(*lines: str) -> str:
     return f"<div class='box'>{body}</div>" if body else ""
 
 
+_TRY = ("Try this", "করে দেখুন", "यह करके देखें")
+
+
+def _lines(*parts: str) -> str:
+    return "<br/>".join(esc(p) for p in parts if p)
+
+
+def _labelled(label: str, text: str) -> str:
+    return f"{label}: {text}" if text else ""
+
+
 def _pct(value: Any, lang: str) -> str:
     try:
         return f"{num(round(float(value), 1), lang)}%"
@@ -212,7 +248,7 @@ def _pct(value: Any, lang: str) -> str:
 def _traits(data: dict[str, Any], lang: str) -> str:
     ins = data.get("face_insights") or {}
     rows = [
-        [_cell(_own(t, "title", lang), _own(t, "topic", lang)), esc(_own(t, "text", lang))]
+        [_cell(_own(t, "title", lang), _own(t, "topic", lang)), _lines(_own(t, "text", lang), _own(t, "more", lang))]
         for t in _dicts(ins.get("traits"))
     ]
     if not rows:
@@ -224,7 +260,7 @@ def _features(data: dict[str, Any], lang: str) -> str:
     rows = [
         [
             _cell(_own(s, "feature_label", lang) or str(s.get("feature") or ""), _own(s, "label", lang)),
-            esc(_own(s, "meaning", lang)),
+            _lines(_own(s, "meaning", lang), _labelled(_t(lang, *_TRY), _own(s, "tip", lang))),
         ]
         for s in _dicts(data.get("sections"))
     ]
@@ -262,12 +298,24 @@ def _elements(data: dict[str, Any], lang: str) -> str:
     scores = pm.get("scores") or {}
     if not scores:
         return ""
+    words = {e.get("id"): e for e in _dicts((data.get("face_details") or {}).get("elements"))}
     rows = [
-        [f"<b>{esc(_element(k, lang))}</b>", esc(_pct(v, lang))]
+        [
+            _cell(_element(k, lang), _pct(v, lang)),
+            _lines(*(_own(words.get(str(k).split(" ")[0].lower()), part, lang) for part in ("about", "text"))),
+        ]
         for k, v in sorted(scores.items(), key=lambda kv: -float(kv[1] or 0))
     ]
-    return _box(_own(pm, "traits", lang)) + table(
-        [_t(lang, "Element", "তত্ত্ব", "तत्व"), _t(lang, "Strength", "মাত্রা", "मात्रा")], rows
+    note = _t(
+        lang,
+        "50% is an ordinary face; more means this element is stronger in you.",
+        "৫০% মানে সাধারণ মুখ; বেশি মানে এই তত্ত্ব আপনার মধ্যে বেশি জোরালো।",
+        "50% यानी सामान्य चेहरा; अधिक यानी यह तत्व आपमें अधिक प्रबल है।",
+    )
+    return (
+        _box(_own(pm, "traits", lang))
+        + table([_t(lang, "Element", "তত্ত্ব", "तत्व"), _t(lang, "In you", "আপনার মধ্যে", "आपमें")], rows)
+        + f"<p class='small'>{esc(note)}</p>"
     )
 
 
@@ -315,7 +363,7 @@ def _forehead(data: dict[str, Any], lang: str) -> str:
                 _own(ln, "name", lang),
                 _t(lang, "Clear", "স্পষ্ট", "स्पष्ट") if ln.get("clear") else _t(lang, "Broken", "ভাঙা", "खंडित"),
             ),
-            esc(_own(ln, "text", lang)),
+            _lines(_own(ln, "about", lang), _own(ln, "text", lang), _own(ln, "more", lang)),
         ]
         for ln in _dicts(fh.get("lines"))
     ]
@@ -362,6 +410,8 @@ def _ages(data: dict[str, Any], lang: str) -> str:
 
 
 def _skin(data: dict[str, Any], lang: str) -> str:
+    if (data.get("face_details") or {}).get("palaces"):
+        return ""  # the same patches are read, more fully, in the areas of life
     return bullets(
         [
             f"{_own(x, 'title', lang)}: {_own(x, 'text', lang)}"
@@ -403,15 +453,37 @@ def _body_map(data: dict[str, Any], lang: str) -> str:
     zones = _dicts((ins.get("health") or {}).get("zones"))
     if zones:
         out += f"<p class='small'>{esc(_own(ins['health'], 'note', lang))}</p>" + table(
-            [_t(lang, "Part of the face", "মুখের অংশ", "चेहरे का भाग"), _t(lang, "Linked with", "যার সঙ্গে যুক্ত", "किससे जुड़ा")],
-            [[_cell(_own(z, "area", lang), care if z.get("flag") else ""), esc(_own(z, "organ", lang))] for z in zones],
+            [
+                _t(lang, "Part of the face", "মুখের অংশ", "चेहरे का भाग"),
+                _t(lang, "What may show here", "কী দেখা যেতে পারে", "क्या दिख सकता है"),
+                _t(lang, "What helps", "কী করলে ভালো", "क्या लाभ देता है"),
+            ],
+            [
+                [
+                    _cell(
+                        _own(z, "area", lang),
+                        " | ".join(x for x in (_own(z, "organ", lang), care if z.get("flag") else "") if x),
+                    ),
+                    esc(_own(z, "sign", lang)),
+                    esc(_own(z, "care", lang)),
+                ]
+                for z in zones
+            ],
         )
     chakras = _dicts(ins.get("chakras"))
     if chakras:
         out += f"<h3>{esc(_t(lang, 'Energy centres on the face', 'মুখের চক্র', 'चेहरे के चक्र'))}</h3>" + table(
             [_t(lang, "Centre", "চক্র", "चक्र"), _t(lang, "Meaning", "অর্থ", "अर्थ"), _t(lang, "Care", "যত্ন", "देखभाल")],
             [
-                [_cell(_own(c, "name", lang), _own(c, "place", lang)), esc(_own(c, "theme", lang)), esc(_own(c, "care", lang))]
+                [
+                    _cell(_own(c, "name", lang), _own(c, "place", lang)),
+                    _lines(
+                        _own(c, "theme", lang),
+                        _labelled(_t(lang, "In balance", "ভারসাম্যে", "संतुलन में"), _own(c, "balanced", lang)),
+                        _labelled(_t(lang, "When low", "কমে গেলে", "कम होने पर"), _own(c, "low", lang)),
+                    ),
+                    esc(_own(c, "care", lang)),
+                ]
                 for c in chakras
             ],
         )
@@ -449,11 +521,110 @@ def _kundli(data: dict[str, Any], lang: str) -> str:
     return out
 
 
-def _remedies(data: dict[str, Any], lang: str) -> str:
-    items = [
-        f"{_own(r, 'title', lang)}: {_own(r, 'text', lang)}"
-        for r in _dicts((data.get("face_insights") or {}).get("remedies"))
+def _topics(data: dict[str, Any], lang: str) -> str:
+    out = ""
+    for t in _dicts((data.get("face_details") or {}).get("topics")):
+        out += f"<h3>{esc(_own(t, 'title', lang))}</h3>" + table(
+            [_t(lang, "Seen in", "যেখানে দেখা", "कहाँ दिखा"), _t(lang, "Reading", "ফল", "फल")],
+            [
+                [_cell(_own(i, "feature", lang), _own(i, "option", lang)), esc(_own(i, "text", lang))]
+                for i in _dicts(t.get("items"))
+            ],
+        )
+    return out
+
+
+def _planets(data: dict[str, Any], lang: str) -> str:
+    d = data.get("face_details") or {}
+    planets = _dicts(d.get("planets"))
+    if not planets:
+        return ""
+    roles = {
+        "lead": _t(lang, "Strongest on your face", "আপনার মুখে সবচেয়ে জোরালো", "आपके चेहरे पर सबसे प्रबल"),
+        "second": _t(lang, "Second strongest", "দ্বিতীয় জোরালো", "दूसरा प्रबल"),
+        "quiet": _t(lang, "Quiet on your face; it grows with practice", "আপনার মুখে মৃদু; চর্চায় বাড়ে", "आपके चेहरे पर मंद; अभ्यास से बढ़ता है"),
+    }
+    labels = (
+        ("part", _t(lang, "Seen in", "যেখানে দেখা যায়", "कहाँ दिखता है")),
+        ("nature", _t(lang, "Nature", "স্বভাব", "स्वभाव")),
+        ("work", _t(lang, "Work", "কাজ", "काम")),
+        ("care", _t(lang, "Take care", "খেয়াল রাখুন", "ध्यान रखें")),
+        ("practice", _t(lang, "Practice", "অভ্যাস", "अभ्यास")),
+    )
+    out = table(
+        [_t(lang, "Planet", "গ্রহ", "ग्रह"), _t(lang, "Strength", "মাত্রা", "मात्रा"), _t(lang, "Its quality", "গুণ", "गुण")],
+        [
+            [
+                _cell(_own(p, "name", lang), roles.get(str(p.get("role")), "")),
+                esc(_pct(p.get("percent"), lang)),
+                esc(_own(p, "nature", lang)),
+            ]
+            for p in planets
+        ],
+    )
+    for p in planets:
+        if role := roles.get(str(p.get("role"))):
+            rows = "".join(f"<p><b>{esc(label)}:</b> {esc(_own(p, key, lang))}</p>" for key, label in labels)
+            out += f"<h3>{esc(_own(p, 'name', lang))} | {esc(role)}</h3><div class='box'>{rows}</div>"
+    return out + f"<p class='small'>{esc(_own(d, 'planet_note', lang))}</p>"
+
+
+def _palaces(data: dict[str, Any], lang: str) -> str:
+    rows = [
+        [
+            _cell(_own(p, "name", lang), _own(p, "place", lang)),
+            esc(_state(p.get("state"), lang)),
+            f"<span class='small'>{esc(_own(p, 'governs', lang))}</span><br/>{esc(_own(p, 'text', lang))}",
+        ]
+        for p in _dicts((data.get("face_details") or {}).get("palaces"))
     ]
+    if not rows:
+        return ""
+    note = _t(
+        lang,
+        "Read from the skin in this photo. Light, sleep and health change it, so look again after some weeks.",
+        "এই ছবির ত্বক দেখে পড়া। আলো, ঘুম ও স্বাস্থ্যে তা বদলায়, তাই কয়েক সপ্তাহ পরে আবার দেখুন।",
+        "इस फ़ोटो की त्वचा से पढ़ा गया। रोशनी, नींद और सेहत से यह बदलता है, इसलिए कुछ हफ़्तों बाद फिर देखें।",
+    )
+    return table(
+        [_t(lang, "Area of life", "জীবনের দিক", "जीवन का पक्ष"), _t(lang, "Now", "এখন", "अभी"), _t(lang, "Reading", "ফল", "फल")], rows
+    ) + f"<p class='small'>{esc(note)}</p>"
+
+
+def _symmetry(data: dict[str, Any], lang: str) -> str:
+    sym = (data.get("face_details") or {}).get("symmetry")
+    if not isinstance(sym, dict):
+        return ""
+    return _box(_own(sym, "title", lang), _own(sym, "text", lang)) + bullets(
+        [f"{_own(p, 'name', lang)}: {_own(p, 'text', lang)}" for p in _dicts(sym.get("parts"))]
+    )
+
+
+def _compare(data: dict[str, Any], lang: str) -> str:
+    rows = [
+        [f"<b>{esc(_own(r, 'name', lang))}</b>", esc(num(r.get("percent") or "", lang)), esc(_own(r, "text", lang))]
+        for r in _dicts((data.get("face_details") or {}).get("measures"))
+    ]
+    if not rows:
+        return ""
+    note = _t(
+        lang,
+        "Out of 100 measured faces, how many are below yours. 50 is the middle.",
+        "মাপা ১০০টি মুখের মধ্যে কতগুলি আপনার চেয়ে কম। ৫০ মানে মাঝামাঝি।",
+        "मापे गए 100 चेहरों में कितने आपसे कम हैं। 50 यानी बीच में।",
+    )
+    return f"<p class='small'>{esc(note)}</p>" + table(
+        [_t(lang, "Measure", "মাপ", "माप"), _t(lang, "Place", "স্থান", "स्थान"), _t(lang, "Read as", "যা বোঝায়", "अर्थ")], rows
+    )
+
+
+def _remedies(data: dict[str, Any], lang: str) -> str:
+    out = ""
+    for r in _dicts((data.get("face_insights") or {}).get("remedies")):
+        out += f"<h3>{esc(_own(r, 'title', lang))}</h3><p>{esc(_own(r, 'text', lang))}</p>" + bullets(
+            [_own(step, "text", lang) for step in _dicts(r.get("steps"))]
+        )
+    items = []
     for r in _dicts((data.get("kundli_sync") or {}).get("remedies")):
         text = _own(r, "upaya", lang) or _own(r, "remedy", lang)
         if not text:
@@ -467,7 +638,9 @@ def _remedies(data: dict[str, Any], lang: str) -> str:
                 f"रत्न: {stone}, ज्योतिषी से कुंडली दिखाने के बाद ही।",
             )
         items.append(f"{_own(r, 'category', lang) or _own(r, 'planet', lang)}: {text}")
-    return bullets(items)
+    if items:
+        out += f"<h3>{esc(_t(lang, 'From your birth chart', 'জন্মকুণ্ডলী থেকে', 'जन्मकुंडली से'))}</h3>" + bullets(items)
+    return out
 
 
 def generate_face_reading_pdf(
@@ -478,11 +651,19 @@ def generate_face_reading_pdf(
 ) -> bytes:
     """The whole reading in one language. Parts the reading lacks are left out."""
     norm_lang = lang if lang in ("en", "bn", "hi") else "en"
+    # Worked out here, so a saved reading and a page left open since before an
+    # update print the same detail.
+    data = {**data, "face_insights": enrich_insights(data.get("face_insights"))}
+    data["face_details"] = build_details(data, data.get("measurement_version") or MEASURED_WITH)
     pdf = ReportPdf(norm_lang)
     _draw_cover(pdf, data, subject_name)
     chapters = (
         (("Your face, measured", "আপনার মুখের মাপ যা বলে", "आपके चेहरे का माप क्या कहता है"), _traits),
         (("Feature by feature", "অঙ্গ ধরে বিচার", "अंग-अंग का विचार"), _features),
+        (("Your life by topic", "বিষয় ধরে আপনার জীবন", "विषय के अनुसार आपका जीवन"), _topics),
+        (("Planets on your face", "আপনার মুখে গ্রহের প্রভাব", "आपके चेहरे पर ग्रहों का प्रभाव"), _planets),
+        (("Areas of life on the face", "মুখে জীবনের নানা দিক", "चेहरे पर जीवन के पक्ष"), _palaces),
+        (("The two halves of your face", "মুখের দুই অর্ধেক", "चेहरे के दो आधे"), _symmetry),
         (("Three zones of life", "জীবনের তিন অঞ্চল", "जीवन के तीन क्षेत्र"), _zones),
         (("Life by age", "বয়স অনুযায়ী জীবন", "आयु के अनुसार जीवन"), _ages),
         (("Five elements", "পঞ্চ মহাভূত", "पंच महाभूत"), _elements),
@@ -493,6 +674,7 @@ def generate_face_reading_pdf(
         (("What you told us", "আপনি যা জানিয়েছেন", "जो आपने बताया"), _answers),
         (("Face and body", "মুখ ও শরীর", "चेहरा और शरीर"), _body_map),
         (("Face and birth chart", "মুখ ও জন্মকুণ্ডলী", "चेहरा और जन्मकुंडली"), _kundli),
+        (("How your face compares", "অন্যদের তুলনায় আপনার মুখ", "दूसरों की तुलना में आपका चेहरा"), _compare),
         (("Remedies", "প্রতিকার", "उपाय"), _remedies),
     )
     parts = []
@@ -500,7 +682,7 @@ def generate_face_reading_pdf(
         if body := build(data, norm_lang):
             parts.append(f"<h2>{esc(num(len(parts) + 1, norm_lang))}. {esc(_t(norm_lang, *title))}</h2>{body}")
     if parts:
-        pdf.story("".join(parts))
+        pdf.story(pdf.tidy("".join(parts)))
     footer = _t(
         norm_lang,
         f"DivinLink Face Reading | {subject_name}",

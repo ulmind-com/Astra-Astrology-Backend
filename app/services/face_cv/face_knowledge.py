@@ -9,8 +9,12 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 
 from app.data import face_course_photo as photo
+from app.data import face_detail_maps as long
 from app.data.face_course_ask import GROUPS, QUESTIONS
 from app.data.face_course_moles import BODY, FORM, MONEY_POINTS, OFF_FACE_POINTS, POINTS, ZONE_POINT
+from app.data.face_detail_life import FACETS
+from app.data.face_rule_text import FEATURE_NAMES, RULE_TEXT
+from app.data.face_rules_seed import RULES
 from app.services.face_cv.mole_rules import MOLE_ZONES
 
 Tri = tuple[str, str, str]
@@ -99,6 +103,9 @@ def _health() -> Iterator[tuple[str, str]]:
         ("body parts seen on the face", "মুখে শরীরের অংশ", "चेहरे पर शरीर के अंग"),
         (photo.HEALTH_NOTE, *(_say(area, organ) for _, area, organ, _ in photo.HEALTH_ZONES)),
     )
+    for zone, area, organ, _ in photo.HEALTH_ZONES:
+        name: Tri = tuple(f"{a}, {o}" for a, o in zip(area, organ))  # type: ignore[assignment]
+        yield from _pack(name, long.HEALTH_MORE.get(zone, ()))
 
 
 def _chakras() -> Iterator[tuple[str, str]]:
@@ -109,10 +116,15 @@ def _chakras() -> Iterator[tuple[str, str]]:
             for _, name, place, theme, care, _, _ in photo.CHAKRAS
         ),
     )
+    balance: tuple[Tri, Tri] = (("In balance", "ভারসাম্যে", "संतुलन में"), ("When low", "কমে গেলে", "कम होने पर"))
+    for chakra, name, *_ in photo.CHAKRAS:
+        yield from _pack(name, (_say(b, t) for b, t in zip(balance, long.CHAKRA_MORE.get(chakra, ()))))
 
 
 def _remedies() -> Iterator[tuple[str, str]]:
     yield from _pack(("remedies", "প্রতিকার", "उपाय"), (_say(*v) for v in photo.REMEDIES.values()))
+    for key, (name, _) in photo.REMEDIES.items():
+        yield from _pack(name, long.REMEDY_STEPS.get(key, ()))
 
 
 def _pairs() -> Iterator[tuple[str, str]]:
@@ -214,6 +226,72 @@ def _body_moles() -> Iterator[tuple[str, str]]:
         yield from _pack(title, _named(title, row))
 
 
+def _option(key: str, english: str) -> Tri:
+    feature, (bn, hi) = FEATURE_NAMES[key.split(":")[0]], RULE_TEXT[key]["label"]
+    return (f"{feature[0]}, {english}", f"{feature[1]}, {bn}", f"{feature[2]}, {hi}")
+
+
+def _options() -> Iterator[tuple[str, Tri]]:
+    for rule in RULES:
+        key = f"{getattr(rule['feature'], 'value', rule['feature'])}:{rule['option']}"
+        if key in RULE_TEXT:
+            yield key, _option(key, rule["label"])
+
+
+def _full() -> Iterator[tuple[str, str]]:
+    """The full reading in Bengali and Hindi; the English is a passage of its own."""
+    for key, name in _options():
+        yield _title(name), "\n".join(RULE_TEXT[key]["meaning"])
+
+
+def _life() -> Iterator[tuple[str, str]]:
+    topics: dict[str, Tri] = {
+        "work": ("Work", "কাজ", "काम"),
+        "money": ("Money", "অর্থ", "धन"),
+        "love": ("Love and family", "ভালোবাসা ও পরিবার", "प्रेम और परिवार"),
+        "mind": ("Mind", "মন", "मन"),
+        "tip": ("Try this", "করে দেখুন", "यह करके देखें"),
+    }
+    for key, name in _options():
+        if key in FACETS:
+            yield from _pack(name, (_say(topics[t], text) for t, text in FACETS[key].items()))
+
+
+def _planets() -> Iterator[tuple[str, str]]:
+    parts: dict[str, Tri] = {
+        "part": ("Seen in", "যেখানে দেখা যায়", "कहाँ दिखता है"),
+        "nature": ("Nature", "স্বভাব", "स्वभाव"),
+        "work": ("Work", "কাজ", "काम"),
+        "care": ("Take care", "খেয়াল রাখুন", "ध्यान रखें"),
+        "practice": ("Practice", "অভ্যাস", "अभ्यास"),
+    }
+    for planet, row in long.PLANET_FACE.items():
+        n = photo.PLANETS[planet]
+        name: Tri = (f"{n[0]} on the face", f"মুখে {n[1]}", f"चेहरे पर {n[2]}")
+        yield from _pack(name, (_say(parts[k], text) for k, text in row.items()))
+
+
+def _palaces() -> Iterator[tuple[str, str]]:
+    states: tuple[Tri, ...] = (
+        ("Clear skin", "পরিষ্কার ত্বক", "साफ़ त्वचा"),
+        ("Ordinary skin", "স্বাভাবিক ত্বক", "सामान्य त्वचा"),
+        ("Dark or uneven skin", "গাঢ় বা অসমান ত্বক", "गहरी या असमान त्वचा"),
+    )
+    for _, name, place, governs, clear, normal, dull, _spots in long.PALACES:
+        title: Tri = tuple(f"{n}, {p}" for n, p in zip(name, place))  # type: ignore[assignment]
+        yield from _pack(title, (_say(name, governs), *(_say(s, t) for s, t in zip(states, (clear, normal, dull)))))
+
+
+def _elements() -> Iterator[tuple[str, str]]:
+    for element, texts in long.BHUTA.items():
+        n = long.BHUTA_NAMES[element]
+        yield from _pack((f"{n[0]} element", f"{n[1]} তত্ত্ব", f"{n[2]} तत्व"), texts)
+    yield from _pack(
+        ("the two halves of the face", "মুখের দুই অর্ধেক", "चेहरे के दो आधे"),
+        (*(_say(*v) for v in long.SYMMETRY.values()), *(_say(*v) for v in long.UNEVEN_PART.values())),
+    )
+
+
 def passages() -> list[tuple[str, str, str]]:
     """(title, text, source). One source per kind: the AI takes at most two
     passages from a source, so a single one would crowd out the rest."""
@@ -226,6 +304,11 @@ def passages() -> list[tuple[str, str, str]]:
         f"{SOURCE}#remedy": _remedies(),
         f"{SOURCE}#couple": _pairs(),
         f"{SOURCE}#trait": _asked(),
+        f"{SOURCE}#full": _full(),
+        f"{SOURCE}#life": _life(),
+        f"{SOURCE}#planet": _planets(),
+        f"{SOURCE}#palace": _palaces(),
+        f"{SOURCE}#element": _elements(),
         f"{SOURCE}#mole": _moles(),
         f"{SOURCE}#body-mole": _body_moles(),
     }

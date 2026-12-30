@@ -39,7 +39,8 @@ from app.data.face_course_photo import (
     Tri,
 )
 
-INSIGHTS_VERSION = 1
+# 2: `patches` kept, so the twelve life areas can be read from a saved scan.
+INSIGHTS_VERSION = 2
 
 # Lightness against the face's own skin: (10th, 50th percentile), and the 90th
 # percentile of redness, for each patch of `course_measure.REGIONS`.
@@ -389,6 +390,7 @@ def build_insights(
         "forehead": read_forehead(forehead_lines) if forehead_lines is not None else None,
         "ages": ages,
         "skin_signs": signs,
+        "patches": {p: state for p in _TONE if (state := patch_state(regions, p))},
         "health": {**tri("note", HEALTH_NOTE), **tri("hint", HEALTH_HINT), "zones": health}
         if health else None,
         "chakras": chakras,

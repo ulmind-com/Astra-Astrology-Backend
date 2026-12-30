@@ -120,6 +120,7 @@ def localize(section: dict[str, Any]) -> dict[str, Any]:
     it is: we hold no translation of it.
     """
     from app.data.face_rule_text import AREA_NAMES, FEATURE_NAMES, RULE_TEXT
+    from app.services.face_cv.face_details import feature_tip
 
     out = dict(section)
     if name := FEATURE_NAMES.get(section["feature"]):
@@ -127,6 +128,7 @@ def localize(section: dict[str, Any]) -> dict[str, Any]:
     if area := AREA_NAMES.get(section.get("area") or ""):
         out["area_label_en"], out["area_label_bn"], out["area_label_hi"] = area
     key = f"{section['feature']}:{section['option']}"
+    out |= feature_tip(key)
     ours = _seed_text().get(key)
     text = RULE_TEXT.get(key)
     if ours is None or text is None:

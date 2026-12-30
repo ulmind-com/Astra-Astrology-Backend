@@ -24,21 +24,28 @@ from app.services.astrology.vastu_ayadi import NAKSHATRA as NAKSHATRAS
 
 # 12 Zodiac Signs and their Lords (Bansal Lesson 2 & 9)
 SIGN_LORDS = {
-    1: ("Aries", "Mars", "মেষ", "मंगल"),
-    2: ("Taurus", "Venus", "বৃষ", "शुक्र"),
-    3: ("Gemini", "Mercury", "মিথুন", "बुध"),
-    4: ("Cancer", "Moon", "কর্কট", "चंद्र"),
-    5: ("Leo", "Sun", "সিংহ", "सूर्य"),
-    6: ("Virgo", "Mercury", "কন্যা", "बुध"),
-    7: ("Libra", "Venus", "তুলা", "शुक्र"),
-    8: ("Scorpio", "Mars", "বৃশ্চিক", "मंगल"),
-    9: ("Sagittarius", "Jupiter", "ধনু", "बृहस्पति"),
-    10: ("Capricorn", "Saturn", "মকর", "शनि"),
-    11: ("Aquarius", "Saturn", "কুম্ভ", "शनि"),
-    12: ("Pisces", "Jupiter", "মীন", "बृहस्पति"),
+    1: ("Aries", "Mars", "মেষ", "मेष"),
+    2: ("Taurus", "Venus", "বৃষ", "वृषभ"),
+    3: ("Gemini", "Mercury", "মিথুন", "मिथुन"),
+    4: ("Cancer", "Moon", "কর্কট", "कर्क"),
+    5: ("Leo", "Sun", "সিংহ", "सिंह"),
+    6: ("Virgo", "Mercury", "কন্যা", "कन्या"),
+    7: ("Libra", "Venus", "তুলা", "तुला"),
+    8: ("Scorpio", "Mars", "বৃশ্চিক", "वृश्चिक"),
+    9: ("Sagittarius", "Jupiter", "ধনু", "धनु"),
+    10: ("Capricorn", "Saturn", "মকর", "मकर"),
+    11: ("Aquarius", "Saturn", "কুম্ভ", "कुंभ"),
+    12: ("Pisces", "Jupiter", "মীন", "मीन"),
 }
 
 # 9 Planets Physiognomy & Complexion (Bansal Lesson 7, 8, 9)
+
+def with_sign_names(sync: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Readings saved before 30 Dec 2026 kept the planet as the Hindi sign name."""
+    row = SIGN_LORDS.get((sync or {}).get("ascendant_sign_num") or 0)
+    return {**(sync or {}), "ascendant_sign_hi": row[3]} if row else sync
+
+
 PLANET_PHYSIOGNOMY = {
     "Sun": {
         "complexion_en": "Wheatish to golden complexion with royal dignity.",
@@ -611,7 +618,7 @@ def synchronize_face_with_kundli(
 
     # 1. Extract Ascendant / Lagna Details
     asc_sign_num = getattr(kundli_res, "d1_asc_sign", 1)
-    sign_info = SIGN_LORDS.get(asc_sign_num, ("Aries", "Mars", "মেষ", "मंगल"))
+    sign_info = SIGN_LORDS.get(asc_sign_num, ("Aries", "Mars", "মেষ", "मेष"))
     sign_name_en, lagna_lord, sign_name_bn, sign_name_hi = sign_info
 
     lord_phys = PLANET_PHYSIOGNOMY.get(lagna_lord, PLANET_PHYSIOGNOMY["Sun"])

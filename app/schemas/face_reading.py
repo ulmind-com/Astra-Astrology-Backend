@@ -39,6 +39,10 @@ class ReadingSectionOut(BaseModel):
     area_label_en: str = ""
     area_label_bn: str = ""
     area_label_hi: str = ""
+    # One practical suggestion for this option.
+    tip_en: str = ""
+    tip_bn: str = ""
+    tip_hi: str = ""
 
 
 class TriZoneEraDetail(BaseModel):
@@ -144,6 +148,8 @@ class FaceReadingOut(BaseModel):
     name_vibration_insight: dict[str, Any] = Field(default_factory=dict)
     # Kept with the reading since 30 Dec 2026; older readings have none.
     face_insights: dict[str, Any] | None = None
+    # The long form, worked out on the way out (services/face_cv/face_details.py)
+    face_details: dict[str, Any] | None = None
     self_traits: list[dict[str, Any]] = Field(default_factory=list)
 
 

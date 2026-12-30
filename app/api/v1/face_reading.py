@@ -41,28 +41,41 @@ from app.schemas.face_reading import (
 from app.data.face_measure_names import measure_names
 from app.services import face_reading as service
 from app.services.face_cv.birth_rectification import evaluate_birth_time_rectification
+from app.services.face_cv.face_details import build_details, enrich_insights
 from app.services.face_cv.couple_matching import calculate_couple_face_compatibility
 from app.services.face_cv.timeline_100 import get_timeline_forecast_for_age
-from app.services.face_reading_kundli import synchronize_face_with_kundli
+from app.services.face_reading_kundli import synchronize_face_with_kundli, with_sign_names
 
 router = APIRouter(prefix="/face-reading", tags=["face reading"])
 
 
 
 
-def _out(reading: FaceReading) -> FaceReadingOut:
+def _out(reading: FaceReading, *, long: bool = True) -> FaceReadingOut:
+    sections = [service.localize(s.model_dump()) for s in reading.sections]
     return FaceReadingOut(
         id=str(reading.id),
-        sections=[ReadingSectionOut(**service.localize(s.model_dump())) for s in reading.sections],
+        sections=[ReadingSectionOut(**s) for s in sections],
         coins_charged=reading.coins_charged,
         quality=reading.quality,
         created_at=reading.created_at,
         tri_zone_analysis=reading.tri_zone_analysis,
         pancha_mahabhuta=reading.pancha_mahabhuta,
-        kundli_sync=reading.kundli_sync,
+        kundli_sync=with_sign_names(reading.kundli_sync),
         subject_name=getattr(reading, "subject_name", None),
         name_vibration_insight=getattr(reading, "name_vibration_insight", {}) or {},
-        face_insights=reading.face_insights,
+        face_insights=enrich_insights(reading.face_insights) if long else reading.face_insights,
+        face_details=build_details(
+            {
+                "measurements": reading.measurements,
+                "sections": sections,
+                "pancha_mahabhuta": reading.pancha_mahabhuta,
+                "face_insights": reading.face_insights,
+            },
+            reading.measurement_version,
+        )
+        if long
+        else None,
         self_traits=reading.self_traits,
     )
 
@@ -77,6 +90,7 @@ _SAVED_SCAN_FIELDS = (
     "timeline_100_summary",
     "birth_rectification",
     "measurements",
+    "measurement_version",
 )
 
 
@@ -399,6 +413,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
         for k, v in cv_result.measurement_details.items()
     }
 
+    reading_out = _out(reading)
     tri_zone_out = TriZoneAnalysisOut(**cv_result.tri_zone_analysis) if cv_result.tri_zone_analysis else None
     mahabhuta_out = PanchaMahabhutaOut(**cv_result.pancha_mahabhuta) if cv_result.pancha_mahabhuta else None
     kundli_sync_out = KundliFaceSyncOut(**kundli_sync_dict) if kundli_sync_dict else None
@@ -417,7 +432,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
                 "valid" if cv_result.status == QualityStatus.ACCEPTED else "retake_recommended"
             ),
             visualization_image=cv_result.visualization_image,
-            reading=_out(reading),
+            reading=reading_out,
             coins_charged=reading.coins_charged,
             forehead_lines_count=cv_result.forehead_lines_count,
             forehead_lines_data=cv_result.forehead_lines_data,
@@ -431,7 +446,7 @@ async def scan(user: CurrentUser, request: Request) -> ApiResponse[FaceScanRespo
             ayurvedic_prakriti=cv_result.ayurvedic_prakriti,
             timeline_100_summary=cv_result.timeline_100_summary,
             birth_rectification=birth_rect_dict,
-            face_insights=cv_result.face_insights,
+            face_insights=reading_out.face_insights,
             subject_name=subject_name or None,
             name_vibration_insight=name_vib,
             landmark_mapping_version=cv_result.landmark_mapping_version,
@@ -669,7 +684,8 @@ async def mine(
 ) -> ApiResponse[list[FaceReadingOut]]:
     result = await service.for_user(user.id, page)
     result.apply_headers(response)
-    return ApiResponse(message="Readings fetched.", data=[_out(r) for r in result.items])
+    # The long form is sent with one reading (`/{reading_id}`), not with a list.
+    return ApiResponse(message="Readings fetched.", data=[_out(r, long=False) for r in result.items])
 
 
 class FacePdfRequest(BaseModel):

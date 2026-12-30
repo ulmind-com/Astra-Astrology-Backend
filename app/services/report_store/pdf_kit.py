@@ -9,6 +9,7 @@ from __future__ import annotations
 import gc
 import html
 import io
+import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -257,6 +258,70 @@ class ReportPdf:
             self.doc.insert_pdf(part)
         for i in range(prev_len, len(self.doc)):
             apply_royal_page_bg(self.doc[i], is_cover=False, xref_cache=self._bg_xref_cache)
+
+    def tidy(self, body_html: str) -> str:
+        """Start a new page where a heading would be left alone or a box cut in two."""
+        kwargs: dict[str, Any] = {"user_css": self.css}
+        if self.archive is not None:
+            kwargs["archive"] = self.archive
+        body = pymupdf.Rect(MARGIN, 48, A4.width - MARGIN, A4.height - 52)
+        pieces = re.split(r"(?=<h[23]>|<div class='box'>)", body_html)
+        marked = [bool(re.match(r"<h[23]>|<div class='box'>", x)) for x in pieces]
+        breaks: set[int] = set()
+
+        def html() -> str:
+            out = []
+            for i, piece in enumerate(pieces):
+                if marked[i]:
+                    style = " style='page-break-before: always'" if i in breaks else ""
+                    piece = re.sub(r"^<(h[23]|div)", rf"<\1 id='k{i}'{style}", piece, count=1)
+                out.append(piece)
+            return "".join(out)
+
+        def first_bad() -> int | None:
+            seen: list[tuple[int, int, float]] = []  # piece, page, top
+            bad: list[int] = []
+
+            def note(pos: Any) -> None:
+                if not (pos.id or "").startswith("k"):
+                    return
+                i = int(pos.id[1:])
+                if not pos.open_close & 1:
+                    return
+                top, bottom = pos.rect[1], pos.rect[3]
+                seen.append((i, pos.page, top))
+                if pieces[i].startswith("<h"):
+                    alone = body.y1 - top < (105 if pieces[i].startswith("<h2") else 80)
+                else:
+                    alone = bottom > body.y1 - 2  # runs on to the next page
+                if alone:
+                    bad.append(i)
+
+            story = pymupdf.Story(html=html(), **kwargs)
+            more, page = 1, 0
+            while more and page < 120:
+                more, _ = story.place(body)
+                story.element_positions(note, {"page": page})
+                if bad:
+                    break
+                story.draw(None)
+                page += 1
+            if not bad:
+                return None
+            # A heading right above goes to the new page together with what it heads.
+            at = next(n for n, row in enumerate(seen) if row[0] == bad[0])
+            while at and seen[at - 1][1] == seen[at][1] and seen[at][2] - seen[at - 1][2] < 45:
+                if not pieces[seen[at - 1][0]].startswith("<h"):
+                    break
+                at -= 1
+            return seen[at][0]
+
+        for _ in range(24):
+            piece = first_bad()
+            if piece is None or piece in breaks:
+                break
+            breaks.add(piece)
+        return html()
 
     def finish(self, footer: str) -> bytes:
         """Stamp Cover DivinLink Brand Card (if clear) & Royal inner header/footer/page numbers."""

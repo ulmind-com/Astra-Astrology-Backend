@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.data.face_course_photo import AGE_REGIONS, REGION_STATE, Tri
+from app.data.face_course_photo import AGE_REGIONS, Tri
+from app.data.face_detail_maps import AGE_TEXT
 
 _SPANS = {rid: (span, name, theme) for rid, span, name, theme, _ in AGE_REGIONS if span}
 
@@ -40,6 +41,9 @@ _PART: tuple[Tri, Tri, Tri] = (
         "इस चरण का अंतिम भाग: फल समेटें और अगले चरण की तैयारी करें।",
     ),
 )
+
+
+_BN_DIGITS = str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯")
 
 
 def region_for_age(age: int) -> str:
@@ -80,13 +84,13 @@ def get_timeline_forecast_for_age(
     }
     lead = (
         f"Age {age} belongs to this part of the face: {theme[0]}.",
-        f"{age} বছর বয়স মুখের এই অংশের: {theme[1]}।",
+        f"{str(age).translate(_BN_DIGITS)} বছর বয়স মুখের এই অংশের: {theme[1]}।",
         f"{age} वर्ष की आयु चेहरे के इस भाग की है: {theme[2]}।",
     )
     for i, lang in enumerate(("en", "bn", "hi")):
         out[f"epoch_name_{lang}"] = name[i]
         out[f"governor_{lang}"] = planets[i]
         out[f"focus_{lang}"] = theme[i][:1].upper() + theme[i][1:]
-        sentences = [lead[i], REGION_STATE[state][i] if state else "", part[i]]
+        sentences = [lead[i], AGE_TEXT[region][state][i] if state else "", part[i]]
         out[f"prediction_{lang}"] = " ".join(x for x in sentences if x)
     return out

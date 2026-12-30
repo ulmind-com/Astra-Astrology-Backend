@@ -177,7 +177,7 @@ async def seed_initial_knowledge_from_resources(force_reseed: bool = False) -> i
     ).count()
     # Present only from bundle v9 on, so an older corpus is replaced once.
     v9_sentinel = await AIKnowledgeDoc.find_one(
-        AIKnowledgeDoc.source_file == "app/services/face_cv/face_knowledge.py",
+        AIKnowledgeDoc.source_file == "app/services/face_cv/face_knowledge.py#life",
         AIKnowledgeDoc.is_active == True,
     )
     general_leak = await AIKnowledgeDoc.find_one(
