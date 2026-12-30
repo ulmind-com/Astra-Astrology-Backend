@@ -136,6 +136,7 @@ FACETS: dict[str, dict[str, Tri]] = {
         "tip": ("Praise in detail, not only criticise in detail.", "শুধু ভুল নয়, ভালো দিকও খুঁটিয়ে বলুন।", "सिर्फ़ कमी नहीं, अच्छाई भी विस्तार से बताएँ।"),
     },
     "eyebrows:joined": {
+        "tip": ("Before a big worry, ask one person you trust to look at it with you.", "বড় চিন্তার আগে বিশ্বাসের একজনকে সঙ্গে নিয়ে বিষয়টি দেখুন।", "बड़ी चिंता से पहले किसी भरोसेमंद व्यक्ति के साथ बात को देखें।"),
         "work": ("Deep focus suits investigation, research, planning, chess-like strategy and work done alone.", "গভীর মনোযোগ তদন্ত, গবেষণা, পরিকল্পনা, কৌশল ও একা করার কাজে মানায়।", "गहरा ध्यान जाँच, शोध, योजना, रणनीति और अकेले करने वाले काम में जँचता है।"),
         "love": ("You remember hurt for long. Settle small quarrels the same day.", "কষ্টের কথা অনেক দিন মনে রাখেন। ছোট ঝগড়া সেদিনই মিটিয়ে ফেলুন।", "चोट की बात लंबे समय तक याद रखते हैं। छोटा झगड़ा उसी दिन सुलझा लें।"),
         "mind": ("Thought turns in a circle. A walk or physical work breaks it.", "ভাবনা একই চক্রে ঘোরে। হাঁটা বা শারীরিক কাজ সেই চক্র ভাঙে।", "सोच एक ही चक्कर में घूमती है। टहलना या शारीरिक काम उसे तोड़ता है।"),
@@ -157,6 +158,7 @@ FACETS: dict[str, dict[str, Tri]] = {
     },
     # ------------------------------------------------------------ eyes
     "eyes:large": {
+        "tip": ("Wait one night before you say yes to a request made with feeling.", "আবেগের অনুরোধে হ্যাঁ বলার আগে এক রাত সময় নিন।", "भावुक अनुरोध पर हाँ कहने से पहले एक रात रुकें।"),
         "work": ("Art, music, acting, teaching, care work and anything that needs feeling and quick observation.", "শিল্প, সংগীত, অভিনয়, শিক্ষকতা, সেবা এবং যে কাজে অনুভূতি ও দ্রুত পর্যবেক্ষণ লাগে।", "कला, संगीत, अभिनय, शिक्षण, सेवा और हर वह काम जिसमें भावना और तेज़ नज़र चाहिए।"),
         "love": ("You love openly and expect the same. Your partner's quietness is not always coldness.", "আপনি মন খুলে ভালোবাসেন ও তেমনই আশা করেন। সঙ্গীর চুপ থাকা মানেই শীতলতা নয়।", "आप खुलकर प्यार करते हैं और वही चाहते हैं। साथी की चुप्पी हमेशा ठंडापन नहीं होती।"),
         "mind": ("You trust quickly. Check facts before lending money or sharing a secret.", "আপনি তাড়াতাড়ি বিশ্বাস করেন। টাকা ধার বা গোপন কথা বলার আগে যাচাই করুন।", "आप जल्दी भरोसा कर लेते हैं। पैसा उधार देने या राज़ बताने से पहले जाँच लें।"),
@@ -182,6 +184,7 @@ FACETS: dict[str, dict[str, Tri]] = {
         "tip": ("Ask what could go wrong, once, before each big step.", "প্রতিটি বড় পদক্ষেপের আগে একবার ভাবুন, কী ভুল হতে পারে।", "हर बड़े क़दम से पहले एक बार सोचें कि क्या ग़लत हो सकता है।"),
     },
     "eyes:downturned": {
+        "tip": ("Keep one evening a week only for yourself.", "সপ্তাহে একটি সন্ধ্যা শুধু নিজের জন্য রাখুন।", "हफ़्ते की एक शाम सिर्फ़ अपने लिए रखें।"),
         "work": ("People confide in you: counselling, medicine, social work, human resources, writing.", "মানুষ আপনাকে মনের কথা বলে: পরামর্শ, চিকিৎসা, সমাজসেবা, মানবসম্পদ, লেখালেখি।", "लोग आपको मन की बात बताते हैं: परामर्श, चिकित्सा, समाज सेवा, मानव संसाधन, लेखन।"),
         "love": ("You give care before it is asked for. Ask for the same in return; it is fair.", "চাওয়ার আগেই আপনি যত্ন দেন। বিনিময়ে নিজের জন্যও চান, সেটা ন্যায্য।", "माँगने से पहले ही आप देखभाल करते हैं। बदले में अपने लिए भी माँगें, यह उचित है।"),
         "mind": ("Sadness stays a while with you. Sunlight, music and company lift it.", "মন খারাপ কিছুদিন থেকে যায়। রোদ, গান ও সঙ্গ তা হালকা করে।", "उदासी कुछ समय रह जाती है। धूप, संगीत और साथ उसे हल्का करते हैं।"),
@@ -213,11 +216,13 @@ FACETS: dict[str, dict[str, Tri]] = {
         "tip": ("Ask for your price clearly; do not lower it first.", "নিজের পারিশ্রমিক স্পষ্ট বলুন, আগে নিজে কমাবেন না।", "अपना मेहनताना साफ़ बताएँ, पहले ख़ुद कम न करें।"),
     },
     "nose:broad": {
+        "tip": ("Put a fixed part of each income aside before you give or spend.", "দেওয়া বা খরচের আগে প্রতি আয়ের একটি নির্দিষ্ট অংশ সরিয়ে রাখুন।", "देने या ख़र्च करने से पहले हर आय का एक तय हिस्सा अलग रखें।"),
         "money": ("Goodwill brings you income: partnership, food, property, retail and any business built on people.", "সুনাম আপনার আয় আনে: অংশীদারি, খাদ্য, সম্পত্তি, খুচরো ও মানুষ-নির্ভর যেকোনো ব্যবসা।", "साख से आपकी आय आती है: साझेदारी, खाद्य, संपत्ति, खुदरा और लोगों पर टिका कोई भी व्यापार।"),
         "love": ("You give freely to family. Keep a written record of money lent to relatives and friends.", "পরিবারকে মন খুলে দেন। আত্মীয় ও বন্ধুকে ধার দিলে লিখে রাখুন।", "परिवार को दिल खोलकर देते हैं। रिश्तेदारों और मित्रों को उधार दें तो लिखकर रखें।"),
         "work": ("People like to work for you, so you do well as a manager, organiser or employer.", "মানুষ আপনার সঙ্গে কাজ করতে ভালোবাসে, তাই পরিচালক, সংগঠক বা নিয়োগকর্তা হিসেবে ভালো করেন।", "लोग आपके साथ काम करना पसंद करते हैं, इसलिए आप प्रबंधक, आयोजक या मालिक के रूप में अच्छा करते हैं।"),
     },
     "nose:narrow": {
+        "tip": ("Set a small sum each month for something you simply enjoy.", "শুধু আনন্দের জন্য প্রতি মাসে অল্প কিছু টাকা রাখুন।", "सिर्फ़ आनंद के लिए हर महीने थोड़ी रकम रखें।"),
         "money": ("You spend with care and prefer quality. Compare less for small things and more for large ones.", "আপনি বুঝে খরচ করেন ও মান পছন্দ করেন। ছোট জিনিসে কম, বড় জিনিসে বেশি যাচাই করুন।", "आप सोच-समझकर ख़र्च करते हैं और गुणवत्ता चाहते हैं। छोटी चीज़ों में कम, बड़ी में ज़्यादा तुलना करें।"),
         "work": ("Exact, refined work suits you: audit, design, laboratory, watch or jewellery trade, editing.", "নিখুঁত ও পরিশীলিত কাজ মানায়: নিরীক্ষা, ডিজাইন, পরীক্ষাগার, ঘড়ি বা গয়না, সম্পাদনা।", "सटीक और सुरुचिपूर्ण काम जँचता है: ऑडिट, डिज़ाइन, प्रयोगशाला, घड़ी या आभूषण, संपादन।"),
         "mind": ("Criticism touches you more than you show. Rest settles you sooner than argument.", "সমালোচনা যতটা দেখান তার চেয়ে বেশি লাগে। তর্কের চেয়ে বিশ্রামে তাড়াতাড়ি শান্ত হন।", "आलोचना आपको जितना दिखाते हैं उससे ज़्यादा लगती है। बहस से जल्दी आराम आपको शांत करता है।"),
@@ -233,6 +238,7 @@ FACETS: dict[str, dict[str, Tri]] = {
         "tip": ("Learn about one safe way for savings to grow, from a qualified adviser.", "সঞ্চয় বাড়ানোর একটি নিরাপদ উপায় যোগ্য পরামর্শদাতার কাছে জেনে নিন।", "बचत बढ़ाने का एक सुरक्षित तरीक़ा किसी योग्य सलाहकार से समझें।"),
     },
     "nose:deviated": {
+        "tip": ("Plan the month on your lowest income, not on your best one.", "সবচেয়ে ভালো মাস নয়, সবচেয়ে কম আয়ের মাস ধরে খরচ ঠিক করুন।", "सबसे अच्छे नहीं, सबसे कम आय वाले महीने को मानकर ख़र्च तय करें।"),
         "money": ("Income moves in waves. In good months save for the thin ones, and avoid fixed heavy instalments.", "আয় ঢেউয়ের মতো ওঠানামা করে। ভালো মাসে কম আয়ের মাসের জন্য রাখুন, ভারী কিস্তি এড়ান।", "आय लहरों में चलती है। अच्छे महीनों में कमज़ोर महीनों के लिए बचाएँ और भारी किस्तों से बचें।"),
         "work": ("Change of direction has taught you more than a straight road would. Use that experience openly.", "পথ বদলে আপনি সোজা রাস্তার চেয়ে বেশি শিখেছেন। সেই অভিজ্ঞতা খোলাখুলি কাজে লাগান।", "रास्ता बदलने से आपने सीधी राह से ज़्यादा सीखा है। उस अनुभव को खुलकर काम में लाएँ।"),
         "mind": ("When you feel stuck, change one small routine first, not the whole plan.", "আটকে গেছেন মনে হলে পুরো পরিকল্পনা নয়, আগে একটি ছোট অভ্যাস বদলান।", "अटका हुआ लगे तो पूरी योजना नहीं, पहले एक छोटी आदत बदलें।"),
@@ -254,6 +260,7 @@ FACETS: dict[str, dict[str, Tri]] = {
         "tip": ("Promise a little less and deliver a little more.", "একটু কম কথা দিন, একটু বেশি করে দেখান।", "थोड़ा कम वादा करें, थोड़ा ज़्यादा निभाएँ।"),
     },
     "lips:thin": {
+        "tip": ("Say one kind thing aloud each day instead of only thinking it.", "ভালো কথাটি শুধু মনে না রেখে রোজ একবার মুখে বলুন।", "अच्छी बात सिर्फ़ मन में न रखें, रोज़ एक बार बोलकर कहें।"),
         "love": ("You take time to trust and love quietly. Short, regular words of affection mean a lot to your partner.", "বিশ্বাস করতে সময় নেন, ভালোবাসেন নীরবে। নিয়মিত ছোট ছোট ভালোবাসার কথা সঙ্গীর কাছে অনেক।", "भरोसा करने में समय लेते हैं और चुपचाप प्यार करते हैं। नियमित छोटे-छोटे प्यार भरे शब्द साथी के लिए बहुत हैं।"),
         "work": ("Discretion makes you fit for legal, financial, medical, administrative and confidential work.", "গোপনীয়তা রাখতে পারেন বলে আইন, অর্থ, চিকিৎসা, প্রশাসন ও গোপন দায়িত্বে মানান।", "गोपनीयता रख पाने से आप कानून, वित्त, चिकित्सा, प्रशासन और गोपनीय काम के योग्य हैं।"),
         "mind": ("Feelings kept inside turn into tightness of jaw and shoulders. Speak or write them out.", "চেপে রাখা আবেগ চোয়াল ও কাঁধে টান হয়ে জমে। বলে ফেলুন বা লিখে ফেলুন।", "दबी भावना जबड़े और कंधों में तनाव बन जाती है। बोलें या लिख डालें।"),
@@ -264,6 +271,7 @@ FACETS: dict[str, dict[str, Tri]] = {
         "tip": ("Tell someone when you are not fine; a cheerful face hides it.", "মন ভালো না থাকলে কাউকে জানান; হাসিমুখে তা ঢাকা পড়ে যায়।", "जब मन ठीक न हो तो किसी को बताएँ; हँसता चेहरा उसे छिपा लेता है।"),
     },
     "lips:downturned": {
+        "tip": ("At night, write down one thing that went right today.", "রাতে লিখুন, আজ কোন একটি কাজ ভালো হলো।", "रात को लिखें कि आज कौन सी एक बात अच्छी हुई।"),
         "love": ("Your affection is sincere but looks serious. A smile at the door changes the evening at home.", "আপনার ভালোবাসা খাঁটি, তবে গম্ভীর দেখায়। দরজায় একটু হাসি ঘরের সন্ধ্যা বদলে দেয়।", "आपका प्यार सच्चा है पर गंभीर दिखता है। दरवाज़े पर एक मुस्कान घर की शाम बदल देती है।"),
         "work": ("Serious roles trust you: audit, safety, law, medicine, quality, judging and administration.", "গুরুতর দায়িত্বে মানুষ আপনাকে ভরসা করে: নিরীক্ষা, নিরাপত্তা, আইন, চিকিৎসা, মান, বিচার ও প্রশাসন।", "गंभीर भूमिकाओं में आप पर भरोसा होता है: ऑडिट, सुरक्षा, कानून, चिकित्सा, गुणवत्ता, निर्णय और प्रशासन।"),
         "mind": ("You think of the problem first. Each night name three things that went well.", "আপনি আগে সমস্যাটাই দেখেন। প্রতি রাতে তিনটি ভালো ঘটনার কথা মনে করুন।", "आप पहले समस्या देखते हैं। हर रात तीन अच्छी बातें याद करें।"),
@@ -280,11 +288,13 @@ FACETS: dict[str, dict[str, Tri]] = {
     },
     # ------------------------------------------------------------ chin
     "chin:square": {
+        "tip": ("In one talk this week, let the other person's way be tried first.", "এ সপ্তাহে একবার অন্যের পথটি আগে পরখ করতে দিন।", "इस हफ़्ते एक बार दूसरे का तरीका पहले आज़माने दें।"),
         "work": ("Endurance is your capital: long projects, command, law, land, industry and rebuilding what failed.", "সহনশক্তিই আপনার মূলধন: দীর্ঘ প্রকল্প, নেতৃত্ব, আইন, জমি, শিল্প ও ভেঙে পড়া কাজ নতুন করে গড়া।", "सहनशक्ति आपकी पूँजी है: लंबे प्रोजेक्ट, नेतृत्व, कानून, ज़मीन, उद्योग और बिगड़े काम को फिर खड़ा करना।"),
         "money": ("Later life is read as secure, with property and support built by your own effort.", "শেষ জীবন সুরক্ষিত ধরা হয়, নিজের চেষ্টায় গড়া সম্পত্তি ও সহায়তা নিয়ে।", "बाद का जीवन सुरक्षित माना जाता है, अपनी मेहनत से बनी संपत्ति और सहारे के साथ।"),
         "love": ("You stay through hard times. Learn to say sorry first; it does not weaken you.", "কঠিন সময়েও আপনি পাশে থাকেন। আগে দুঃখিত বলতে শিখুন, তাতে আপনি ছোট হন না।", "कठिन समय में भी आप साथ रहते हैं। पहले माफ़ी माँगना सीखें, इससे आप छोटे नहीं होते।"),
     },
     "chin:pointed": {
+        "tip": ("Fix a finishing date for one task and tell someone about it.", "একটি কাজ শেষের দিন ঠিক করে কাউকে জানিয়ে রাখুন।", "एक काम पूरा करने की तारीख़ तय करें और किसी को बता दें।"),
         "work": ("Fine taste and quick perception suit art, fashion, writing, diplomacy, beauty and design.", "সূক্ষ্ম রুচি ও দ্রুত বোধ শিল্প, ফ্যাশন, লেখা, কূটনীতি, সৌন্দর্য ও ডিজাইনে মানায়।", "बारीक रुचि और तेज़ समझ कला, फ़ैशन, लेखन, कूटनीति, सौंदर्य और डिज़ाइन में जँचती है।"),
         "love": ("You want attention and gentleness. Tell your partner what you need instead of testing them.", "আপনি মনোযোগ ও কোমলতা চান। সঙ্গীকে পরীক্ষা না করে কী দরকার বলুন।", "आप ध्यान और कोमलता चाहते हैं। साथी को परखने के बजाय बताएँ कि क्या चाहिए।"),
         "mind": ("Long pressure drains you. Work in short, strong stretches with rest between.", "দীর্ঘ চাপ আপনাকে ক্লান্ত করে। অল্প সময় জোর দিয়ে কাজ করে মাঝে বিশ্রাম নিন।", "लंबा दबाव आपको थका देता है। थोड़ी देर ज़ोर से काम करें और बीच में आराम लें।"),
@@ -301,11 +311,13 @@ FACETS: dict[str, dict[str, Tri]] = {
         "tip": ("Thank the people behind your success by name.", "সাফল্যের পেছনের মানুষদের নাম ধরে ধন্যবাদ দিন।", "सफलता के पीछे के लोगों को नाम लेकर धन्यवाद दें।"),
     },
     "cheeks:full": {
+        "tip": ("Before helping others, check that your own work of the day is done.", "অন্যকে সাহায্যের আগে দেখুন নিজের দিনের কাজ শেষ হয়েছে কি না।", "दूसरों की मदद से पहले देखें कि अपना आज का काम पूरा हुआ या नहीं।"),
         "love": ("You make a home warm, and elders and children both come to you.", "আপনি ঘরকে উষ্ণ রাখেন; বড়রা ও ছোটরা দুজনেই আপনার কাছে আসে।", "आप घर को स्नेह से भरते हैं; बड़े और बच्चे दोनों आपके पास आते हैं।"),
         "money": ("Plenty is read here: food, support and help at the right time. Share it, but keep a reserve.", "এখানে প্রাচুর্য পড়া হয়: খাদ্য, সহায়তা ও ঠিক সময়ে সাহায্য। ভাগ করুন, তবে কিছু রেখে দিন।", "यहाँ बरकत पढ़ी जाती है: अन्न, सहारा और सही समय पर मदद। बाँटें, पर कुछ बचाकर रखें।"),
         "mind": ("You soothe yourself with food and rest. Keep meals simple in stressful weeks.", "মন ভালো করতে খাবার ও আরামের দিকে যান। চাপের সপ্তাহে খাবার সাদাসিধে রাখুন।", "मन बहलाने को आप भोजन और आराम की ओर जाते हैं। तनाव वाले हफ़्तों में खाना सादा रखें।"),
     },
     "cheeks:hollow": {
+        "tip": ("Eat one meal a day with company and without a phone.", "রোজ একবেলা কারও সঙ্গে, ফোন ছাড়া খান।", "रोज़ एक समय का भोजन किसी के साथ और बिना फ़ोन के करें।"),
         "work": ("You work past the point where others stop: research, endurance sport, writing, spiritual or creative work.", "অন্যেরা যেখানে থামে আপনি তার পরেও এগোন: গবেষণা, সহনশীলতার খেলা, লেখা, আধ্যাত্মিক বা সৃজনশীল কাজ।", "जहाँ दूसरे रुकते हैं आप उससे आगे जाते हैं: शोध, सहनशक्ति वाले खेल, लेखन, आध्यात्मिक या रचनात्मक काम।"),
         "mind": ("You forget to eat and rest when absorbed. Fixed meal times protect your strength.", "কাজে ডুবলে খাওয়া ও বিশ্রাম ভুলে যান। নির্দিষ্ট সময়ে খাওয়া শক্তি রক্ষা করে।", "काम में डूबकर खाना और आराम भूल जाते हैं। तय समय पर भोजन आपकी शक्ति बचाता है।"),
         "love": ("Few know how much you care. Give time, not only results.", "আপনি কতটা ভাবেন, অল্প মানুষই জানে। শুধু ফল নয়, সময়ও দিন।", "आप कितनी परवाह करते हैं, कम लोग जानते हैं। सिर्फ़ नतीजे नहीं, समय भी दें।"),

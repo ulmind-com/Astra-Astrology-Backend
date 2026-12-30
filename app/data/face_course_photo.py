@@ -192,10 +192,17 @@ REMEDIES: dict[str, tuple[Tri, Tri]] = {
     "forehead": (("Keep the forehead open", "কপাল খোলা রাখুন", "माथा खुला रखें"), ("Keep hair off the forehead and relax it often during the day; it supports career and clear thinking.", "কপালে চুল পড়তে দেবেন না, দিনে কয়েকবার কপাল শিথিল করুন; কর্ম ও চিন্তায় সহায়ক।", "माथे से बाल हटाकर रखें और दिन में कई बार उसे ढीला छोड़ें; करियर और सोच में सहायक।")),
     "brows": (("Shape the eyebrows", "ভ্রু পরিপাটি রাখুন", "भौंहें सँवारें"), ("Keep eyebrows neat and gently arched, without gaps; it softens temper and helps relationships.", "ভ্রু পরিপাটি, হালকা বাঁকা ও ফাঁকহীন রাখুন; রাগ নরম হয়, সম্পর্ক ভালো থাকে।", "भौंहें साफ़, हल्की घुमावदार और बिना अंतर के रखें; गुस्सा नरम पड़ता है और रिश्ते सुधरते हैं।")),
     "eyes": (("Care for the eyes", "চোখের যত্ন", "आँखों की देखभाल"), ("Sleep on time and rest your eyes from screens; bright eyes are read as a bright mind.", "সময়মতো ঘুমান, স্ক্রিন থেকে চোখকে বিশ্রাম দিন; উজ্জ্বল চোখ মানে উজ্জ্বল মন।", "समय पर सोएँ और स्क्रीन से आँखों को आराम दें; चमकीली आँखें उजले मन का संकेत हैं।")),
-    "chin": (("Support the chin", "চিবুকের জোর বাড়ান", "ठोड़ी को सहारा"), ("Sit straight with the chin level and decide one small thing firmly each day. Men may keep a neat beard to strengthen this area.", "সোজা বসুন, চিবুক সমান রাখুন, রোজ একটি ছোট সিদ্ধান্ত দৃঢ়ভাবে নিন। পুরুষেরা পরিপাটি দাড়ি রাখতে পারেন।", "सीधे बैठें, ठोड़ी समतल रखें और रोज़ एक छोटा फ़ैसला दृढ़ता से लें। पुरुष साफ़-सुथरी दाढ़ी रख सकते हैं।")),
+    "chin": (("Support the chin", "চিবুকের জোর বাড়ান", "ठोड़ी को सहारा"), ("Sit straight with the chin level and decide one small thing firmly each day.", "সোজা বসুন, চিবুক সমান রাখুন, রোজ একটি ছোট সিদ্ধান্ত দৃঢ়ভাবে নিন।", "सीधे बैठें, ठोड़ी समतल रखें और रोज़ एक छोटा फ़ैसला दृढ़ता से लें।")),
     "smile": (("Smile more", "বেশি হাসুন", "अधिक मुस्कुराएँ"), ("Lift the corners of the mouth while greeting people; it opens doors and draws support.", "মানুষকে সম্ভাষণের সময় ঠোঁটের কোণ তুলুন; পথ খোলে, সহায়তা আসে।", "लोगों से मिलते समय होंठों के कोने उठाएँ; रास्ते खुलते हैं और सहयोग मिलता है।")),
     "nose": (("Keep the nose area bright", "নাকের অংশ উজ্জ্বল রাখুন", "नाक का भाग उजला रखें"), ("Keep the nose clean and blemish-free, and write down expenses for a month; both support money.", "নাক পরিষ্কার ও দাগমুক্ত রাখুন, এক মাস খরচ লিখুন; দুটোই অর্থে সহায়ক।", "नाक साफ़ और बेदाग़ रखें, और एक महीने ख़र्च लिखें; दोनों धन में सहायक हैं।")),
 }
+
+# Added to the chin remedy for men only.
+CHIN_REMEDY_MEN: Tri = (
+    " A neat beard also strengthens this area.",
+    " পরিপাটি দাড়িও এই অংশের জোর বাড়ায়।",
+    " साफ़-सुथरी दाढ़ी भी इस भाग को बल देती है।",
+)
 
 # ---------------------------------------------------------------- elements together
 ELEMENT_NAMES: dict[str, Tri] = {

@@ -90,6 +90,13 @@ TOPIC_NAMES: dict[str, Tri] = {
     "money": ("Money", "অর্থ", "धन"),
     "love": ("Love and family", "ভালোবাসা ও পরিবার", "प्रेम और परिवार"),
 }
+# Two leading planets this close (percent) may change places in another photo.
+_NEAR_TIE = 8
+_TIE_NOTE: Tri = (
+    "On your face {a} and {b} are almost equal, so read both as your main planets. ",
+    "আপনার মুখে {a} ও {b} প্রায় সমান, তাই দুটিকেই আপনার প্রধান গ্রহ হিসেবে পড়ুন। ",
+    "आपके चेहरे पर {a} और {b} लगभग बराबर हैं, इसलिए दोनों को अपना मुख्य ग्रह मानकर पढ़ें। ",
+)
 _PLANET_NOTE: Tri = (
     "This order comes from single features. The type under the five elements comes from the build of the whole face, so the two may name different planets.",
     "এই ক্রম আলাদা আলাদা অঙ্গ দেখে ঠিক হয়। পঞ্চ তত্ত্বের ধরনটি পুরো মুখের গড়ন দেখে, তাই দুটিতে আলাদা গ্রহ আসতে পারে।",
@@ -154,6 +161,18 @@ def _planets(m: dict[str, Any], scores: dict[str, Any]) -> list[dict[str, Any]]:
         }
         for i, (_, planet, percent) in enumerate(out)
     ]
+
+
+def _planet_note(planets: list[dict[str, Any]]) -> Tri:
+    first, second = planets[0], planets[1]
+    if first["percent"] - second["percent"] > _NEAR_TIE:
+        return _PLANET_NOTE
+    pair = (PLANETS[first["id"]], PLANETS[second["id"]])
+    lines = [
+        tie.format(a=pair[0][i], b=pair[1][i]) + note
+        for i, (tie, note) in enumerate(zip(_TIE_NOTE, _PLANET_NOTE, strict=True))
+    ]
+    return (lines[0], lines[1], lines[2])
 
 
 def _palaces(patches: dict[str, Any]) -> list[dict[str, Any]]:
@@ -271,7 +290,7 @@ def build_details(reading: dict[str, Any], measurement_version: str | None = MEA
     return {
         "topics": _topics(sections),
         "planets": planets,
-        **(_tri("planet_note", _PLANET_NOTE) if planets else {}),
+        **(_tri("planet_note", _planet_note(planets)) if planets else {}),
         "palaces": _palaces(patches) if isinstance(patches, dict) else [],
         "symmetry": _symmetry(m, options, traits) if m else None,
         "measures": _measures(m),

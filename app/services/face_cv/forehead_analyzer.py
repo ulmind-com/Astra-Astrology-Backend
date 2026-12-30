@@ -1,8 +1,7 @@
 """Forehead wrinkle and line detection (Samudrika Shastra planetary line analysis).
 
-Uses multi-scale Gabor filter banks, CLAHE illumination normalization, and
-connected-component ridge clustering to detect, classify, and count horizontal
-forehead lines according to Vedic physiognomy principles.
+Straightens the forehead, finds creases darker than the skin on both sides of
+them, follows each one, and names its planet by its height.
 """
 
 from dataclasses import dataclass, field
@@ -90,249 +89,215 @@ def assign_planets(
         used.add(order[band])
 
 
-def _build_gabor_bank(
-    ksize: int = 17, sigma: float = 2.5, lambd: float = 7.0
-) -> list[np.ndarray]:
-    """Generates Gabor kernels tuned for human skin horizontal wrinkle detection.
+# Everything below is for a face 560 px wide, about 4 px per millimetre.
+_WORK_WIDTH = 560.0
+_DARKER = 2.2  # how much darker (0-255) a crease is than the skin above and below
+_CLEAR = 3.6  # the darkest part of a real crease reaches this
+_MIN_SHARE = 0.17  # shortest line, as a share of the forehead's width
+_WEIGHT = 0.85  # depth times share: a faint line must be long, a short one deep
+_REACH = 1.45  # how far above landmark 10 there is still forehead
 
-    Wrinkles are dark linear depressions primarily oriented along the
-    horizontal axis (theta ~ 0 rad).
-    """
-    kernels = []
-    # Evaluate at 0 deg, +12 deg, and -12 deg to handle natural facial curved folds
-    for theta in [-0.21, -0.10, 0.0, 0.10, 0.21]:
-        kernel = cv2.getGaborKernel(
-            ksize=(ksize, ksize),
-            sigma=sigma,
-            theta=theta,
-            lambd=lambd,
-            gamma=0.5,
-            psi=0,
-            ktype=cv2.CV_32F,
-        )
-        kernels.append(kernel)
-    return kernels
+
+def _valleys(light: np.ndarray, skin: np.ndarray) -> np.ndarray:
+    """How much darker each point is than the skin just above AND just below it."""
+    best = np.zeros_like(light)
+    for half, gap in ((2, 5), (3, 8)):
+        centre = cv2.blur(light, (5, half))
+        side = cv2.blur(light, (5, 5))
+        above = np.roll(side, gap, axis=0)
+        below = np.roll(side, -gap, axis=0)
+        depth = np.minimum(above, below) - centre
+        whole = np.roll(skin, gap, axis=0) & np.roll(skin, -gap, axis=0) & skin
+        best = np.maximum(best, np.where(whole, depth, 0))
+    # A crease runs on; pores, spots and single hairs do not.
+    runs = []
+    for degrees in (-24, -16, -8, 0, 8, 16, 24):
+        slope = np.tan(np.radians(degrees))
+        kernel = np.zeros((25, 41), np.float32)
+        for x in range(41):
+            kernel[int(round(12 + slope * (x - 20))), x] = 1 / 41
+        runs.append(cv2.filter2D(np.clip(best, 0, 14), cv2.CV_32F, kernel))
+    strength = np.maximum.reduce(runs)
+    # One crease, one line: keep only the darkest row of each fold.
+    return np.where(strength >= cv2.dilate(strength, np.ones((19, 1), np.uint8)), strength, 0)
+
+
+def _strands(light: np.ndarray) -> np.ndarray:
+    """Where the texture is hair: strong, and running steeply across the forehead."""
+    gx = cv2.Sobel(light, cv2.CV_32F, 1, 0, ksize=3) / 8
+    gy = cv2.Sobel(light, cv2.CV_32F, 0, 1, ksize=3) / 8
+    xx, yy, xy = (cv2.GaussianBlur(q, (0, 0), 7) for q in (gx * gx, gy * gy, gx * gy))
+    energy = np.sqrt(xx + yy)
+    # Angle of the texture's own direction from the horizontal, 0..90 degrees.
+    lean = np.abs(np.degrees(0.5 * np.arctan2(2 * xy, yy - xx)))
+    # Strands all run one way; rough or grainy skin runs every way at once.
+    one_way = np.sqrt((yy - xx) ** 2 + 4 * xy * xy) / (xx + yy + 1e-6)
+    return (energy > 2.4) & (lean > 20) & (one_way > 0.4)
+
+
+def _trace(strength: np.ndarray) -> list[np.ndarray]:
+    """Follow each crease from its strongest point both ways; [x, y, strength] rows."""
+    h, w = strength.shape
+    left = strength.copy()
+    lines = []
+    for _ in range(24):
+        y, x = np.unravel_index(int(np.argmax(left)), left.shape)
+        if left[y, x] < _CLEAR:
+            break
+        points = [(int(x), int(y), float(left[y, x]))]
+        for step in (-1, 1):
+            cy, cx, missed = float(y), int(x), 0
+            while 0 <= cx + step < w and missed < 14:
+                cx += step
+                lo, hi = max(0, int(cy) - 2), min(h, int(cy) + 3)
+                window = left[lo:hi, cx]
+                k = int(np.argmax(window))
+                if window[k] >= _DARKER:
+                    cy, missed = 0.6 * cy + 0.4 * (lo + k), 0
+                    points.append((cx, lo + k, float(window[k])))
+                else:
+                    missed += 1
+        for px, py, _s in points:
+            left[max(0, py - 9) : py + 10, max(0, px - 2) : px + 3] = 0
+        lines.append(np.array(sorted(points), dtype=np.float64))
+    return lines
 
 
 def analyze_forehead_lines(
     img_rgb: np.ndarray,
     landmarks_px: list[tuple[float, float, float]],
 ) -> ForeheadAnalysisResult:
-    """Detects and measures horizontal forehead lines / wrinkles using biometrics and OpenCV.
+    """Creases that really are darker than the skin on both sides of them.
 
-    Args:
-        img_rgb: RGB input image.
-        landmarks_px: 478 pixel landmark coordinates.
-
-    Returns:
-        ForeheadAnalysisResult containing lines count, prominence, continuity, and Vedic meanings.
+    The limits are fixed, not relative to the photo: a relative one always finds
+    "the darkest line", so it drew lines on smooth skin and missed real folds.
     """
-    h_img, w_img, _ = img_rgb.shape
     if len(landmarks_px) < 468:
         return _empty_result(0.0, 0.0)
-
-    # 1. Extract Forehead Polygonal Boundary
-    # Hairline landmarks (top): 10, 109, 338, 67, 297, 108, 337
-    # Brow landmarks (bottom): 68, 107, 70, 63, 105, 334, 293, 300, 276
-    try:
-        poly_pts = [
-            (int(landmarks_px[10][0]), int(landmarks_px[10][1])),
-            (int(landmarks_px[338][0]), int(landmarks_px[338][1])),
-            (int(landmarks_px[297][0]), int(landmarks_px[297][1])),
-            (int(landmarks_px[332][0]), int(landmarks_px[332][1])),
-            (int(landmarks_px[284][0]), int(landmarks_px[284][1])),
-            # Eyebrow tops (with a 6px clearance margin above brows to avoid brow hairs)
-            (int(landmarks_px[334][0]), int(landmarks_px[334][1] - 8)),
-            (int(landmarks_px[9][0]), int(landmarks_px[9][1] - 8)),
-            (int(landmarks_px[105][0]), int(landmarks_px[105][1] - 8)),
-            (int(landmarks_px[54][0]), int(landmarks_px[54][1])),
-            (int(landmarks_px[103][0]), int(landmarks_px[103][1])),
-            (int(landmarks_px[67][0]), int(landmarks_px[67][1])),
-            (int(landmarks_px[109][0]), int(landmarks_px[109][1])),
-        ]
-    except (IndexError, TypeError):
+    p = np.asarray(landmarks_px, dtype=np.float64)[:, :2]
+    face_w = float(np.linalg.norm(p[454] - p[234]))
+    if face_w < 90:
         return _empty_result(0.0, 0.0)
+    k = _WORK_WIDTH / face_w
+    # The forehead, straightened: columns run up from the brows.
+    brow_ids = (54, 70, 63, 105, 66, 107, 9, 336, 296, 334, 293, 300, 284)
+    brow = p[list(brow_ids)]
+    up = p[10] - p[152]
+    up /= max(1e-6, float(np.linalg.norm(up)))
+    side = np.array([-up[1], up[0]])
+    base = p[9]
+    height = float(np.dot(p[10] - base, up)) * _REACH
+    half = 0.36 * face_w
+    cols, rows = int(2 * half * k), int(height * k)
+    if rows < 40 or cols < 120:
+        return _empty_result(2 * half, height)
+    xs = np.linspace(-half, half, cols)
+    ys = np.linspace(height, 0, rows)
+    gx, gy = np.meshgrid(xs, ys)
+    map_x = (base[0] + side[0] * gx + up[0] * gy).astype(np.float32)
+    map_y = (base[1] + side[1] * gx + up[1] * gy).astype(np.float32)
+    flat = cv2.remap(img_rgb, map_x, map_y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    h_img, w_img = img_rgb.shape[:2]
+    inside = (map_x >= 0) & (map_y >= 0) & (map_x < w_img - 1) & (map_y < h_img - 1)
 
-    pts_arr = np.array(poly_pts, dtype=np.int32)
-    x_min = max(0, int(np.min(pts_arr[:, 0])))
-    y_min = max(0, int(np.min(pts_arr[:, 1])))
-    x_max = min(w_img, int(np.max(pts_arr[:, 0])))
-    y_max = min(h_img, int(np.max(pts_arr[:, 1])))
+    # Clear of the brows, whose upper edge is itself a dark line.
+    order = np.argsort((brow - base) @ side)
+    bx, by = ((brow - base) @ side)[order], ((brow - base) @ up)[order]
+    floor = np.interp(xs, bx, by) + 0.030 * face_w
+    clear = gy > floor[None, :]
+    # The forehead rounds off: nothing outside an ellipse from temple to temple.
+    # On a turned head one temple is close: stop there.
+    inside &= (gx > bx[0]) & (gx < bx[-1])
+    curve = (gx / half) ** 2 + (np.maximum(0, gy) / height) ** 2 < 1.0
 
-    forehead_w = float(x_max - x_min)
-    forehead_h = float(y_max - y_min)
+    lab = cv2.cvtColor(flat, cv2.COLOR_RGB2LAB).astype(np.float32)
+    core = lab[int(rows * 0.45) : int(rows * 0.8), int(cols * 0.3) : int(cols * 0.7)].reshape(-1, 3)
+    tone = np.median(core, axis=0)
+    # A full fringe: the "forehead" does not look like the cheeks at all.
+    r = max(3, int(0.03 * face_w))
+    cheeks = [
+        img_rgb[max(0, int(y) - r) : int(y) + r, max(0, int(x) - r) : int(x) + r].reshape(-1, 3)
+        for x, y in (p[50], p[280], p[205], p[425])
+    ]
+    cheek_px = np.concatenate(cheeks)
+    if len(cheek_px):
+        cheek = np.median(cv2.cvtColor(cheek_px[None], cv2.COLOR_RGB2LAB)[0].astype(np.float32), axis=0)
+        if cheek[0] - tone[0] > 55:
+            return _empty_result(2 * half, height)
+    soft = cv2.GaussianBlur(lab, (0, 0), 5)
+    # Hair, a fringe or a cap: far from the skin's own light and colour.
+    off = np.abs(soft[:, :, 0] - tone[0]) > 62
+    off |= np.linalg.norm(soft[:, :, 1:] - tone[1:], axis=2) > 24
+    off |= _strands(cv2.GaussianBlur(lab[:, :, 0], (0, 0), 1.0)) & (gy > floor[None, :] + 0.02 * face_w)
+    off = cv2.dilate(off.astype(np.uint8), np.ones((13, 13), np.uint8)) > 0
+    area = inside & clear & curve
+    skin = area & ~off
+    # More than half covered by hair: what is left shows strands, not creases.
+    if skin.sum() < 0.16 * skin.size or skin.sum() < 0.45 * area.sum():
+        return _empty_result(2 * half, height)
 
-    if forehead_w < 35 or forehead_h < 15:
-        return _empty_result(forehead_w, forehead_h)
+    light = cv2.GaussianBlur(lab[:, :, 0], (0, 0), 1.1)
+    strength = np.where(skin, _valleys(light, skin), 0)
+    traces = [
+        t for t in _trace(strength)
+        if len(t) >= 0.5 * (t[-1, 0] - t[0, 0] + 1) and np.ptp(t[:, 1]) < 0.45 * max(1.0, np.ptp(t[:, 0]))
+    ]
 
-    # 2. Create forehead mask
-    mask_full = np.zeros((h_img, w_img), dtype=np.uint8)
-    cv2.fillPoly(mask_full, [pts_arr], 255)
-
-    # Inset mask slightly to avoid boundary hair or eyebrow noise
-    erode_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-    mask_full = cv2.erode(mask_full, erode_kernel, iterations=1)
-
-    # Crop Forehead ROI
-    roi_gray = cv2.cvtColor(img_rgb[y_min:y_max, x_min:x_max], cv2.COLOR_RGB2GRAY)
-    mask_roi = mask_full[y_min:y_max, x_min:x_max]
-
-    if roi_gray.size == 0 or mask_roi.size == 0:
-        return _empty_result(forehead_w, forehead_h)
-
-    # 3. Illumination Normalization via CLAHE and Bilateral Edge-Preserving Filter
-    clahe = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(8, 8))
-    enhanced = clahe.apply(roi_gray)
-    smoothed = cv2.bilateralFilter(enhanced, d=7, sigmaColor=35, sigmaSpace=35)
-
-    # 4. Multi-Scale Gabor Filter Bank for directional horizontal folds
-    gabor_kernels = _build_gabor_bank()
-    gabor_responses = [cv2.filter2D(smoothed, cv2.CV_32F, k) for k in gabor_kernels]
-    gabor_max = np.maximum.reduce(gabor_responses)
-    gabor_norm = cv2.normalize(gabor_max, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
-
-    # Vertical gradient response (detects valleys where intensity dips locally)
-    sobel_y = cv2.Sobel(smoothed, cv2.CV_32F, 0, 1, ksize=3)
-    sobel_mag = np.abs(sobel_y)
-    sobel_norm = cv2.normalize(sobel_mag, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
-
-    # Combined wrinkle energy map
-    combined = cv2.addWeighted(gabor_norm, 0.70, sobel_norm, 0.30, 0)
-    combined = cv2.bitwise_and(combined, combined, mask=mask_roi)
-
-    # 5. Adaptive Thresholding on Forehead Skin Energy
-    valid_pixels = combined[mask_roi > 0]
-    if len(valid_pixels) == 0:
-        return _empty_result(forehead_w, forehead_h)
-
-    mean_val = float(np.mean(valid_pixels))
-    std_val = float(np.std(valid_pixels))
-
-    # Prominent wrinkle threshold: significantly higher than flat skin microtexture
-    thresh_val = min(245.0, mean_val + 1.25 * std_val)
-    _, binary = cv2.threshold(combined, thresh_val, 255, cv2.THRESH_BINARY)
-
-    # Horizontal bridging morphological closing
-    morph_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (11, 2))
-    closed = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, morph_kernel)
-
-    # 6. Connected Component & Contour Analysis
-    contours, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-
-    min_line_len = forehead_w * 0.18  # Must span at least 18% of forehead width
-    candidates = []
-
-    for c in contours:
-        x, y, w, h = cv2.boundingRect(c)
-        aspect_ratio = float(w) / max(1.0, float(h))
-        # Wrinkles must be primarily horizontal and exceed minimum width
-        if w >= min_line_len and aspect_ratio >= 1.9:
-            # Measure contrast prominence inside the wrinkle segment
-            c_mask = np.zeros_like(roi_gray)
-            cv2.drawContours(c_mask, [c], -1, 255, -1)
-            prominence = float(np.mean(combined[c_mask > 0])) / 255.0
-
-            candidates.append({
-                "y_center": int(y_min + y + h / 2.0),
-                "x_start": int(x_min + x),
-                "x_end": int(x_min + x + w),
-                "width_px": int(w),
-                "prominence": min(1.0, prominence * 1.3),
-                "contour": [(int(p[0][0] + x_min), int(p[0][1] + y_min)) for p in c],
-            })
-
-    # 7. Cluster and merge lines occurring at nearly the same Y height
-    # (Two segments on the same horizontal level are parts of one broken line)
-    merged_lines: list[ForeheadLine] = []
-    candidates.sort(key=lambda item: item["y_center"])
-
-    y_tolerance = max(4.0, forehead_h * 0.12)
-    clusters: list[list[dict]] = []
-
-    for cand in candidates:
-        matched_cluster = None
-        for cluster in clusters:
-            avg_y = sum(c["y_center"] for c in cluster) / len(cluster)
-            if abs(cand["y_center"] - avg_y) <= y_tolerance:
-                matched_cluster = cluster
+    # Pieces at one height are one broken line.
+    groups: list[list[np.ndarray]] = []
+    for t in sorted(traces, key=lambda t: -len(t)):
+        for g in groups:
+            last = g[0]
+            y_there = np.interp(np.clip(t[:, 0].mean(), last[0, 0], last[-1, 0]), last[:, 0], last[:, 1])
+            apart = all(t[-1, 0] < q[0, 0] + 6 or t[0, 0] > q[-1, 0] - 6 for q in g)
+            if apart and abs(t[:, 1].mean() - y_there) < 0.075 * rows + 4:
+                g.append(t)
                 break
-        if matched_cluster is not None:
-            matched_cluster.append(cand)
         else:
-            clusters.append([cand])
+            groups.append([t])
 
-    # Convert clusters to unified ForeheadLine entries
-    for cluster in clusters:
-        y_c = int(sum(c["y_center"] for c in cluster) / len(cluster))
-        x_s = min(c["x_start"] for c in cluster)
-        x_e = max(c["x_end"] for c in cluster)
-        span_w = x_e - x_s
-        total_w = sum(c["width_px"] for c in cluster)
-
-        # If total segment width covers >= 75% of overall span, it is considered continuous
-        is_cont = (total_w / max(1.0, float(span_w))) >= 0.75
-        avg_prom = float(sum(c["prominence"] for c in cluster) / len(cluster))
-
-        all_pts = []
-        for c in cluster:
-            all_pts.extend(c["contour"])
-
-        merged_lines.append(
+    found: list[ForeheadLine] = []
+    for g in groups:
+        points = np.vstack(sorted(g, key=lambda t: t[0, 0]))
+        span = float(points[:, 0].max() - points[:, 0].min() + 1)
+        drawn = float(sum(len(t) for t in g))
+        if drawn < _MIN_SHARE * cols or float(np.median(points[:, 2])) * drawn / cols < _WEIGHT:
+            continue
+        # Only out by the temple: hair or shadow, not a line of the forehead.
+        if abs(points[:, 0].mean() - cols / 2) > 0.36 * cols:
+            continue
+        # A slanting line that runs out of the hair is a strand of it.
+        slope = abs(float(np.polyfit(points[:, 0], points[:, 1], 1)[0]))
+        ends = [points[0, :2].astype(int), points[-1, :2].astype(int)]
+        if slope > 0.2 and any(off[max(0, y - 9) : y + 10, max(0, x - 14) : x + 15].any() for x, y in ends):
+            continue
+        at = points[:, :2].astype(int)
+        image_xy = [(int(map_x[y, x]), int(map_y[y, x])) for x, y in at[:: max(1, len(at) // 60)]]
+        found.append(
             ForeheadLine(
-                y_center=y_c,
-                x_start=x_s,
-                x_end=x_e,
-                width_px=span_w,
-                prominence=round(avg_prom, 2),
-                is_continuous=is_cont,
-                contour_points=all_pts,
+                y_center=int(np.mean([q[1] for q in image_xy])),
+                x_start=min(q[0] for q in image_xy),
+                x_end=max(q[0] for q in image_xy),
+                width_px=int(span / k),
+                prominence=round(min(1.0, float(np.median(points[:, 2])) / 12.0), 2),
+                is_continuous=drawn / span >= 0.75,
+                contour_points=image_xy,
             )
         )
-
-    # Sort lines from top (near hairline) to bottom (near eyebrows)
-    merged_lines.sort(key=lambda line: line.y_center)
-
-    # Limit to maximum 7 planetary lines as per Samudrika Shastra
-    merged_lines = merged_lines[:7]
-    lines_count = len(merged_lines)
-
-    assign_planets(merged_lines, landmarks_px)
-
-    # Overall Metrics
-    avg_prom = (
-        round(float(np.mean([item.prominence for item in merged_lines])), 2)
-        if merged_lines
-        else 0.0
-    )
-    cont_ratio = (
-        round(float(np.mean([1.0 if item.is_continuous else 0.5 for item in merged_lines])), 2)
-        if merged_lines
-        else 1.0
-    )
-
-    # Area type classification
-    if lines_count == 0:
-        area_type = "smooth"
-    elif lines_count == 1:
-        area_type = "single_line"
-    elif lines_count == 2:
-        area_type = "two_lines"
-    elif lines_count == 3:
-        area_type = "three_lines"
-    else:
-        area_type = "multi_lines"
-
-    interp = _get_shastra_interpretation(lines_count)
-
+    # At most seven, the clearest ones, listed from the hairline down.
+    found = sorted(found, key=lambda x: -x.prominence * x.width_px)[:7]
+    found.sort(key=lambda x: x.y_center)
+    assign_planets(found, landmarks_px)
+    count = len(found)
     return ForeheadAnalysisResult(
-        lines_count=lines_count,
-        lines=merged_lines,
-        avg_prominence=avg_prom,
-        continuity_ratio=cont_ratio,
-        forehead_height_px=round(forehead_h, 1),
-        forehead_width_px=round(forehead_w, 1),
-        area_type=area_type,
-        shastra_interpretation=interp,
+        lines_count=count,
+        lines=found,
+        avg_prominence=round(float(np.mean([x.prominence for x in found])), 2) if found else 0.0,
+        continuity_ratio=round(float(np.mean([1.0 if x.is_continuous else 0.5 for x in found])), 2) if found else 1.0,
+        forehead_height_px=round(height, 1),
+        forehead_width_px=round(2 * half, 1),
+        area_type=("smooth", "single_line", "two_lines", "three_lines", "multi_lines")[min(count, 4)],
+        shastra_interpretation=_get_shastra_interpretation(count),
     )
 
 

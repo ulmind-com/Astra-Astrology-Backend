@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from app.data.face_course_photo import PLANETS
+from app.services.face_cv.align import standard_face, standard_pose
 from app.services.face_cv.ayurveda import analyze_ayurvedic_prakriti
 from app.services.face_cv.config import DEFAULT_CONFIG, FaceScanConfig
 from app.services.face_cv.course_measure import measure_course
@@ -165,13 +166,17 @@ def execute_scan_pipeline(
 
     # --- Stage E: Facial feature extraction with 3D Pose Normalization ---
     assert detection.landmarks_norm is not None, "Landmarks must be present for accepted image"
-    pose_checks = quality_assessment.checks.head_pose
-    rot_mat = pose_checks.rotation_matrix if pose_checks else None
+    # Every measurement below is taken from one standard view of the face, so a
+    # tilted, darker or smaller photo of the same person reads the same.
+    assert detection.landmarks_px is not None
+    std = standard_face(img_rgb, detection.landmarks_px, lambda view: detector.detect(view).landmarks_px)
+    face_img, face_points = std.image, std.landmarks
+    rot_mat = standard_pose(face_points, config).rotation_matrix
     # Measure in pixel space. MediaPipe's normalised x is divided by the image
     # width and y by its height, so on anything but a square photo every
     # width-to-height ratio was stretched by the aspect ratio: the same face
     # read as "long" from a landscape webcam and "round" from a portrait phone.
-    canonical_landmarks = canonicalize_landmarks_3d(detection.landmarks_px, rot_mat)
+    canonical_landmarks = canonicalize_landmarks_3d(face_points, rot_mat)
     measurements, details = extract_measurements(canonical_landmarks)
 
     # 3D Volumetric Depth Calculations
@@ -188,8 +193,7 @@ def execute_scan_pipeline(
         )
 
     # --- Stage F: Biometric Forehead Wrinkle & Planetary Line Analysis ---
-    assert detection.landmarks_px is not None
-    forehead_analysis = analyze_forehead_lines(img_rgb, detection.landmarks_px)
+    forehead_analysis = analyze_forehead_lines(face_img, face_points)
 
     measurements["forehead_lines"] = float(forehead_analysis.lines_count)
     measurements["forehead_lines_depth"] = float(forehead_analysis.avg_prominence)
@@ -224,15 +228,15 @@ def execute_scan_pipeline(
 
     # --- Stage G: Face mesh visualization ---
     vis_data_url = draw_facial_mesh_overlay(
-        img_rgb=img_rgb,
-        landmarks_px=detection.landmarks_px,
+        img_rgb=std.plain,
+        landmarks_px=face_points,
         quality_status=quality_assessment.status,
         forehead_lines=forehead_analysis.lines,
     )
 
     tri_zone_res = calculate_tri_zone_analysis(
         measurements=measurements,
-        heights=tri_zone_heights(img_rgb, detection.landmarks_px),
+        heights=tri_zone_heights(face_img, face_points),
     )
     mahabhuta_res = calculate_pancha_mahabhuta(measurements)
 
@@ -242,8 +246,13 @@ def execute_scan_pipeline(
     # reading and are told it was assumed.
     gender_known = gender in ("male", "female")
     detected_moles_res, mole_meta = detect_and_interpret(
-        img_rgb, detection.landmarks_px, gender if gender_known else "male"
+        face_img, face_points, gender if gender_known else "male", steady=True,
+        photo_face_width=float(abs(detection.landmarks_px[454][0] - detection.landmarks_px[234][0])),
     )
+    # The user marks and sees moles on their own photo, not on the standard view.
+    for mole in detected_moles_res:
+        x, y = std.to_photo(mole["x"], mole["y"])
+        mole.update(x=round(x), y=round(y), x_norm=round(x / w, 4), y_norm=round(y / h, 4))
     mole_meta["gender_assumed"] = not gender_known
     anchors_res = (
         mole_anchors(detection.landmarks_px, img_rgb.shape[1], img_rgb.shape[0])
@@ -268,9 +277,10 @@ def execute_scan_pipeline(
     # The client's face-reading course: extra measurements, then its readings.
     insights = build_insights(
         measurements,
-        measure_course(img_rgb, detection.landmarks_px, canonical_landmarks),
+        measure_course(face_img, face_points, canonical_landmarks),
         tri_zone_res,
         lines_data,
+        gender=gender if gender_known else None,
     )
     ayurveda_res = analyze_ayurvedic_prakriti(measurements, img_rgb)
     # The reading opens on the person's own age when their birth date is known.

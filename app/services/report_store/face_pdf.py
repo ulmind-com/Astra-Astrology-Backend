@@ -240,7 +240,7 @@ def _labelled(label: str, text: str) -> str:
 
 def _pct(value: Any, lang: str) -> str:
     try:
-        return f"{num(round(float(value), 1), lang)}%"
+        return f"{num(f'{float(value):.1f}'.removesuffix('.0'), lang)}%"
     except (TypeError, ValueError):
         return ""
 

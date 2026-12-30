@@ -548,18 +548,72 @@ def detect_facial_moles(
     return moles
 
 
+# Where lashes, the mouth's corner, the wing of the nose, a frown or hair at the edge look
+# like a small dark spot: (landmarks, how near, as a share of the face width).
+_FOLDS: tuple[tuple[tuple[int, ...], float], ...] = (
+    ((*LEFT_EYE_INDICES, *RIGHT_EYE_INDICES), 0.075),
+    ((61, 291), 0.06),
+    ((64, 98, 129, 294, 327, 358), 0.05),
+    ((55, 107, 285, 336, 8, 9), 0.045),
+    # the hairline, from temple to temple
+    ((10, 338, 297, 332, 284, 251, 389, 356, 127, 162, 21, 54, 103, 67, 109), 0.05),
+)
+
+
+def _in_a_fold(x: float, y: float, p: np.ndarray, face_w: float) -> bool:
+    return any(
+        float(np.linalg.norm(p[list(ids)] - (x, y), axis=1).min()) < share * face_w for ids, share in _FOLDS
+    )
+
+
+def _seen_again(
+    img_rgb: np.ndarray, landmarks_px: list[Any], first: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Only spots also found in a dimmer or a smaller copy of the photo."""
+    small = cv2.resize(img_rgb, None, fx=0.8, fy=0.8, interpolation=cv2.INTER_AREA)
+    dim = np.clip(img_rgb.astype(np.float32) * 0.86, 0, 255).astype(np.uint8)
+    others = [
+        (1.0, detect_moles(dim, landmarks_px)[0]),
+        (0.8, detect_moles(small, [[c * 0.8 for c in q] for q in landmarks_px])[0]),
+    ]
+    out = []
+    for m in first:
+        reach = max(6.0, m["diameter_px"])
+        near = [
+            n for k, moles in others for n in moles
+            if math.hypot(n["x"] / k - m["x"], n["y"] / k - m["y"]) <= reach
+        ]
+        if near:
+            m["confidence"] = round(float(np.median([m["confidence"], *(n["confidence"] for n in near)])), 2)
+            out.append(m)
+    return out
+
+
 def detect_and_interpret(
     img_rgb: np.ndarray,
     landmarks_px: list[list[int]] | None,
     gender: str = "male",
+    *,
+    steady: bool = False,
+    photo_face_width: float | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     raw, meta = detect_moles(img_rgb, landmarks_px)
+    if photo_face_width is not None and meta["status"] == "ok":
+        meta["face_width_px"] = int(round(photo_face_width))
+        if photo_face_width < MIN_FACE_WIDTH_PX:  # enlarging adds no detail
+            meta["status"], raw = "low_resolution", []
+    if steady and raw and landmarks_px is not None:
+        raw = _seen_again(img_rgb, landmarks_px, raw)
     out = []
+    p = _pts(landmarks_px) if raw and landmarks_px is not None else None
     for m in raw:
         if m["confidence"] < MIN_CONFIDENCE:
             continue
         bar = LIKELY_CONFIDENCE_HAIR_ZONE if m["zone_id"] in HAIR_ZONES else LIKELY_CONFIDENCE
         m["detection"] = "likely" if m["confidence"] >= bar else "possible"
+        # In a fold a real mole and a shadow look alike, so the user decides.
+        if p is not None and _in_a_fold(m["x"], m["y"], p, _axes(p)[2]):
+            m["detection"] = "possible"
         reading = mole_rules.interpret(
             m["zone_id"],
             gender,

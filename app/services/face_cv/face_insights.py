@@ -22,6 +22,7 @@ from app.data.face_course_photo import (
     BREAKS,
     BUILDS,
     CHAKRAS,
+    CHIN_REMEDY_MEN,
     ELEMENT_NAMES,
     HEALTH_HINT,
     HEALTH_NOTE,
@@ -336,11 +337,19 @@ def _remedy_ids(sizes: dict[str, float], ids: list[str], regions: dict[str, Any]
     return out[:4]
 
 
+def _remedy_text(key: str, gender: str | None) -> Tri:
+    en, bn, hi = REMEDIES[key][1]
+    if key != "chin" or gender != "male":
+        return en, bn, hi
+    return en + CHIN_REMEDY_MEN[0], bn + CHIN_REMEDY_MEN[1], hi + CHIN_REMEDY_MEN[2]
+
+
 def build_insights(
     measurements: dict[str, float],
     course: dict[str, Any] | None = None,
     tri_zone: dict[str, Any] | None = None,
     forehead_lines: list[dict[str, Any]] | None = None,
+    gender: str | None = None,
 ) -> dict[str, Any]:
     """The course reading of one face, ready to store and to show."""
     c = course or {}
@@ -395,7 +404,7 @@ def build_insights(
         if health else None,
         "chakras": chakras,
         "remedies": [
-            {"id": k, **tri("title", REMEDIES[k][0]), **tri("text", REMEDIES[k][1])}
+            {"id": k, **tri("title", REMEDIES[k][0]), **tri("text", _remedy_text(k, gender))}
             for k in _remedy_ids(sizes, ids, regions, measurements)
         ],
     }

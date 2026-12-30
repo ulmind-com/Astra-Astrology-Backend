@@ -446,7 +446,24 @@ PLANET_NAMES: dict[str, tuple[str, str, str]] = {
     "Ketu": ("Ketu", "কেতু", "केतु"),
 }
 
-# house -> (measurement, usual value, reading when larger, reading when smaller)
+# The middle third of the 98 calibration portraits: neither large nor small.
+_USUAL: dict[str, tuple[float, float]] = {
+    "brow_cheek": (0.7214, 0.7333), "eye_size": (0.2001, 0.2110), "brow_gap": (0.9137, 0.9643),
+    "eye_open": (0.3126, 0.3484), "lip_thick": (0.3355, 0.4030), "forehead_h": (0.1963, 0.2114),
+    "cheek_full": (0.8831, 0.9050), "eye_gap": (1.1504, 1.2311),
+}
+_HOUSE_USUAL: dict[int, tuple[str, str, str]] = {
+    1: ("Your forehead is of usual width: calm self-belief, without a need to show it.", "কপাল মাঝারি চওড়া: শান্ত আত্মবিশ্বাস, দেখানোর দরকার হয় না।", "माथा सामान्य चौड़ा है: शांत आत्मविश्वास, दिखाने की ज़रूरत नहीं।"),
+    2: ("Your eyes are of usual size: speech and savings both stay in measure.", "চোখ মাঝারি: কথা ও সঞ্চয় দুটোই পরিমিত থাকে।", "आँखें सामान्य आकार की हैं: बोली और बचत दोनों संतुलित रहती हैं।"),
+    4: ("The space between your brows is usual: home life stays steady with small daily care.", "দুই ভ্রুর মাঝের জায়গা মাঝারি: রোজকার ছোট যত্নে ঘরের জীবন স্থির থাকে।", "भौंहों के बीच की जगह सामान्य है: रोज़ की छोटी देखभाल से घर स्थिर रहता है।"),
+    5: ("Your eyelids are of usual opening: you listen first and then answer.", "চোখের পাতা মাঝারি খোলা: আগে শোনেন, তারপর উত্তর দেন।", "पलकें सामान्य खुली हैं: पहले सुनते हैं, फिर उत्तर देते हैं।"),
+    7: ("Your lips are of usual fullness: in partnership you give and expect in equal measure.", "ঠোঁট মাঝারি: অংশীদারিত্বে যতটা দেন, ততটাই আশা করেন।", "होंठ सामान्य भरे हैं: साझेदारी में जितना देते हैं, उतना ही चाहते हैं।"),
+    9: ("Your forehead is of usual height: learning and practice together open fortune.", "কপালের উচ্চতা মাঝারি: শেখা ও অভ্যাস মিলে ভাগ্য খোলে।", "माथे की ऊँचाई सामान्य है: सीखना और अभ्यास मिलकर भाग्य खोलते हैं।"),
+    10: ("Your cheeks are of usual fullness: your work speaks for you, and people support it.", "গাল মাঝারি: কাজই আপনার হয়ে কথা বলে, মানুষও পাশে থাকে।", "गाल सामान्य भरे हैं: आपका काम आपकी पहचान है और लोग साथ देते हैं।"),
+    12: ("Your eyes are set at the usual distance: spending and rest stay balanced.", "দুই চোখের দূরত্ব মাঝারি: খরচ ও বিশ্রামে ভারসাম্য থাকে।", "आँखों की दूरी सामान्य है: ख़र्च और आराम में संतुलन रहता है।"),
+}
+
+# house -> (measurement, middle value, reading when larger, reading when smaller)
 _HOUSE_FACE: dict[int, tuple[str, float, tuple[str, str, str], tuple[str, str, str]]] = {
     1: ("brow_cheek", 0.728,
         ("Your forehead is broad for your face: presence and self-belief support this house.", "মুখের তুলনায় কপাল চওড়া: ব্যক্তিত্ব ও আত্মবিশ্বাস এই ভাবকে শক্তি দেয়।", "चेहरे की तुलना में माथा चौड़ा है: व्यक्तित्व और आत्मविश्वास इस भाव को बल देते हैं।"),
@@ -474,18 +491,52 @@ _HOUSE_FACE: dict[int, tuple[str, float, tuple[str, str, str], tuple[str, str, s
          ("Your eyes are set close: watch small expenses, they add up.", "দুই চোখ কাছাকাছি: ছোট খরচে নজর রাখুন, জমে বড় হয়।", "आँखें पास-पास हैं: छोटे ख़र्चों पर ध्यान दें, वे जुड़कर बड़े हो जाते हैं।")),
 }
 _HOUSE_UNSEEN = (
-    "A front photo does not show this part, so read this house from its planets.",
-    "সামনের ছবিতে এই অংশ দেখা যায় না, তাই গ্রহ দেখেই এই ভাব বিচার করুন।",
-    "सामने की फ़ोटो में यह भाग नहीं दिखता, इसलिए इस भाव को ग्रहों से देखें।",
+    "A front photo does not show this part, so this house is read from the planet in it.",
+    "সামনের ছবিতে এই অংশ দেখা যায় না, তাই এই ভাব এখানে বসা গ্রহ থেকে পড়া হয়।",
+    "सामने की फ़ोटो में यह भाग नहीं दिखता, इसलिए यह भाव यहाँ बैठे ग्रह से पढ़ा जाता है।",
 )
+# With no planet in an unseen house, its lord's place speaks for it.
+_HOUSE_FROM_LORD = (
+    "A front photo does not show this part and no planet sits here. Its lord {lord} is in house {house}, so this area moves with {topic}.",
+    "সামনের ছবিতে এই অংশ দেখা যায় না, এখানে কোনো গ্রহও নেই। এই ভাবের অধিপতি {lord} আছে {house} নম্বর ভাবে, তাই এই দিকটি নির্ভর করে এগুলির ওপর: {topic}।",
+    "सामने की फ़ोटो में यह भाग नहीं दिखता और यहाँ कोई ग्रह भी नहीं है। इस भाव का स्वामी {lord} भाव {house} में है, इसलिए यह पक्ष {topic} के साथ चलता है।",
+)
+_HOUSE_TOPIC: dict[int, tuple[str, str, str]] = {
+    1: ("your own effort and health", "নিজের চেষ্টা ও স্বাস্থ্য", "अपने प्रयास और स्वास्थ्य"),
+    2: ("family, speech and savings", "পরিবার, কথা ও সঞ্চয়", "परिवार, वाणी और बचत"),
+    3: ("courage, brothers and sisters", "সাহস ও ভাই-বোন", "साहस और भाई-बहन"),
+    4: ("home, mother and property", "ঘর, মা ও সম্পত্তি", "घर, माता और संपत्ति"),
+    5: ("study, children and creative work", "পড়াশোনা, সন্তান ও সৃষ্টির কাজ", "अध्ययन, संतान और रचनात्मक काम"),
+    6: ("daily work, service and good habits", "রোজকার কাজ, সেবা ও ভালো অভ্যাস", "रोज़ के काम, सेवा और अच्छी आदतों"),
+    7: ("marriage and partnership", "বিবাহ ও অংশীদারিত্ব", "विवाह और साझेदारी"),
+    8: ("change, research and shared money", "পরিবর্তন, গবেষণা ও যৌথ অর্থ", "परिवर्तन, शोध और साझा धन"),
+    9: ("fortune, teachers and long journeys", "ভাগ্য, গুরু ও দূরযাত্রা", "भाग्य, गुरु और लंबी यात्राओं"),
+    10: ("work and position", "কাজ ও প্রতিষ্ঠা", "काम और पद"),
+    11: ("income, friends and wishes", "আয়, বন্ধু ও ইচ্ছাপূরণ", "आय, मित्रों और इच्छाओं"),
+    12: ("expenses, rest and far places", "খরচ, বিশ্রাম ও দূরের জায়গা", "ख़र्च, आराम और दूर के स्थानों"),
+}
 
 
-def _house_note(house: int, measurements: dict[str, float]) -> tuple[str, str, str]:
+def _house_note(
+    house: int, measurements: dict[str, float], planets: dict[int, list[str]], asc_sign: int
+) -> tuple[str, str, str]:
     row = _HOUSE_FACE.get(house)
     value = measurements.get(row[0]) if row else None
-    if row is None or value is None:
+    if row is not None and value is not None:
+        low, high = _USUAL[row[0]]
+        return row[2] if value >= high else row[3] if value <= low else _HOUSE_USUAL[house]
+    if planets.get(house):
         return _HOUSE_UNSEEN
-    return row[2] if value >= row[1] else row[3]
+    lord = SIGN_LORDS[(asc_sign + house - 2) % 12 + 1][1]
+    seat = next((h for h, names in planets.items() if lord in names), None)
+    if seat is None:
+        return _HOUSE_UNSEEN
+    names, topic = PLANET_NAMES[lord], _HOUSE_TOPIC[seat]
+    out = []
+    for i, text in enumerate(_HOUSE_FROM_LORD):
+        number = str(seat).translate(str.maketrans("0123456789", ("0123456789", "০১২৩৪৫৬৭৮৯", "0123456789")[i]))
+        out.append(text.format(lord=names[i], house=number, topic=topic[i]))
+    return out[0], out[1], out[2]
 
 
 # planets -> (title, practice, stones)
@@ -657,9 +708,9 @@ def synchronize_face_with_kundli(
             "title_en": f"{lagna_lord}, lord of your ascendant",
             "title_bn": f"লগ্নাধিপতি {PLANET_NAMES[lagna_lord][1]}-এর মুখচ্ছবি",
             "title_hi": f"लग्नेश {PLANET_NAMES[lagna_lord][2]} का मुख-प्रभाव",
-            "meaning_en": lord_phys["facial_traits_en"],
-            "meaning_bn": lord_phys["facial_traits_bn"],
-            "meaning_hi": lord_phys["facial_traits_hi"],
+            "meaning_en": "By tradition this planet gives: " + lord_phys["facial_traits_en"],
+            "meaning_bn": "শাস্ত্রমতে এই গ্রহ যে মুখ দেয়: " + lord_phys["facial_traits_bn"],
+            "meaning_hi": "शास्त्र के अनुसार यह ग्रह ऐसा चेहरा देता है: " + lord_phys["facial_traits_hi"],
         }
 
     # 4. Correlate All 12 Houses to Facial Zones
@@ -671,7 +722,7 @@ def synchronize_face_with_kundli(
         planets_str, planets_bn, planets_hi = (
             ", ".join(n[i] for n in names) for i in range(3)
         )
-        note = _house_note(h_idx, measurements)
+        note = _house_note(h_idx, measurements, house_planets_map, int(asc_sign_num))
 
         house_correlations.append({
             "house": h_idx,
