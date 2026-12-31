@@ -1104,9 +1104,9 @@ def condense_followup_query(messages: Sequence[dict[str, Any]], latest_text: str
     cur_tokens = tokenize(cur_clean)
     cur_subjects = _subject_hits(cur_tokens)
     has_anaphora = bool(set(tokenize(cur_clean, keep_stopwords=True)) & _FOLLOWUP_HINTS)
-    if len(cur_subjects) >= 2 and not has_anaphora:
-        return cur_clean
-    if len(cur_tokens) > 7 and not has_anaphora and cur_subjects:
+    # A question that names its own subject stands alone. Carrying the last
+    # topic into it put vastu rules into a question about a birth number.
+    if cur_subjects and not has_anaphora:
         return cur_clean
 
     user_history = [

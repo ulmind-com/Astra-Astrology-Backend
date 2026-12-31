@@ -231,50 +231,13 @@ async def test_prepare_injects_pre_rag_cleanly_and_skips_greetings(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_local_fallback_preserves_english_canons_in_bn_and_hi(monkeypatch):
-    """Local offline fallback keeps English KB canons in bn/hi without script leaks."""
-    fake_docs = [
-        {
-            "id": "d1",
-            "title": "BNN Venus Mars Transit (শুক্র মঙ্গল)",
-            "category": "bnn_nadi",
-            "content": (
-                "When transit Jupiter aspects natal Venus in trine 1-5-9 houses, "
-                "marriage proposals gain strong momentum and family approval follows."
-            ),
-            "source_file": "BNN-NAADI-CANON.md",
-            "score": 0.03,
-        }
-    ]
-
-    async def fake_search_knowledge(_q, category=None, top_k=5, chart_tags=()):
-        return fake_docs
-
-    monkeypatch.setattr(groq_service, "search_knowledge", fake_search_knowledge)
-
-    fb_bn = await groq_service._local_astrological_fallback(
-        latest_user_text="বিয়ে কবে হবে?",
-        custom_rules=[],
-        user_birth_details=None,
-        preferred_language="bn",
-    )
-    assert "search_vedic_rules_tool" in fb_bn["tools_called"]
-    assert "Jupiter aspects natal Venus" in fb_bn["reply"]
-    # Note: U+0964 ('।') and U+0965 ('॥') are shared danda punctuation used in Bengali.
-    assert all(
-        not (0x0900 <= ord(c) <= 0x0963 or 0x0966 <= ord(c) <= 0x097F)
-        for c in fb_bn["reply"]
-    )
-
-    fb_hi = await groq_service._local_astrological_fallback(
-        latest_user_text="शादी कब होगी?",
-        custom_rules=[],
-        user_birth_details=None,
-        preferred_language="hi",
-    )
-    assert "search_vedic_rules_tool" in fb_hi["tools_called"]
-    assert "Jupiter aspects natal Venus" in fb_hi["reply"]
-    assert all(not (0x0980 <= ord(c) <= 0x09FF) for c in fb_hi["reply"])
+async def test_fallback_never_pastes_an_unrelated_or_foreign_passage():
+    """With no model, a Bengali or Hindi reader is told so in their language."""
+    for lang, question in (("bn", "বিয়ে কবে হবে?"), ("hi", "शादी कब होगी?")):
+        res = await groq_service._local_astrological_fallback(question, [], None, lang)
+        assert res["answered"] is False
+        assert res["reply"] == groq_service._BUSY_NOTE[lang]
+        assert res["suggested_followups"][0] == question
 
 
 async def _async_empty():

@@ -5,7 +5,7 @@ import json
 import re
 import time
 from collections.abc import Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 import httpx
@@ -19,10 +19,11 @@ from app.schemas.astrology import (
     KundliMatchingRequest,
 )
 from app.services.ai import memory as ai_memory
-from app.services.ai import product_guide, retrieval, router
+from app.services.ai import chart_answers, chart_focus, child_names, personal, product_guide, retrieval, router
 from app.services.ai.knowledge_service import (
     corpus_vocabulary,
     extract_chart_rag_tags,
+    keyword_in,
     match_custom_rules,
     search_knowledge,
 )
@@ -52,24 +53,27 @@ Obey the [TARGET OUTPUT LANGUAGE] directive at the bottom strictly. Write 100% o
 
 This is small talk, not a reading. Answer in one or two warm sentences, the way an astrologer would in a chat. Do not introduce yourself again, do not list what you can do, do not give a reading nobody asked for. If they greet you, greet them back and invite their question. If asked for today's date, day, or time, answer directly and accurately using the [REAL-TIME CLOCK CONTEXT] provided.
 
-End with 2-3 short follow-ups in the exact target language:
-[FOLLOW_UP: ...]
+End with 2-3 short follow-ups in the exact target language. Each is a question the user would ask you next, in the user's own voice ("How is my career?"), never a question to the user:
+[FOLLOW_UP: first question]
+[FOLLOW_UP: second question]
 """
 
 
 ASTROLOGER_SYSTEM_PROMPT = """You are "Astra Vedic Astrologer", a classical Vedic astrologer: warm, direct, precise.
 
-Every word here is re-sent on each tool round against a free-tier budget of
-8,000 tokens a minute, so this is kept short deliberately.
-
 LANGUAGE
 Strictly obey the [TARGET OUTPUT LANGUAGE] directive at the end of this prompt. Write 100% of your entire reply—headings, planet/sign names, analysis, remedies, and [FOLLOW_UP: ...] chips—solely in that exact target language and script. Never mirror another script from earlier conversation turns, user terms, or retrieved sources; translate all astrological terms and insights cleanly into the target language.
+
+ANSWER THE QUESTION ASKED
+The first sentence answers the latest message directly. Then give only the reasons that belong to it. Do not open with a chart summary, and do not add dasha, gemstones, remedies or vastu unless the question needs them. If the message is unclear, ask one short question instead of guessing.
 
 HOW TO TALK — an astrologer on WhatsApp, not a report generator
 Short paragraphs. No headings for a small question. Match the answer to the question: "How will today go?" wants a few friendly sentences, not four sections. Greetings get a greeting, not a reading. On follow-ups continue the conversation — never re-introduce yourself or repeat the whole chart. Kind about hard things; never frighten, never promise. No medical, legal or financial instructions — speak of tendencies and timing. Always finish every sentence, thought, and numbered point completely; never leave a bullet point or recommendation half-written.
 
 ACCURACY
 Name the planet, house or dasha behind what you say, even briefly — that is what makes it a reading. Never invent a degree, planetary dignity (exalted/debilitated/combust/retrograde), Tarot card meaning, Lal Kitab upay, KP sub-lord, date, or citation; all positions come from the tools or retrieved canons. Quote only dasha dates the tools returned (runs_from/runs_until); beyond them say a fuller dasha chart is needed. If a tool did not return what you need, say so and name the one missing detail. When asked for today's date, day of week, or current time, always accurately quote the exact [REAL-TIME CLOCK CONTEXT] provided.
+FIXED FACTS: ruby = Sun, pearl = Moon, red coral = Mars, emerald = Mercury, yellow sapphire = Jupiter, diamond/white zircon = Venus, blue sapphire = Saturn, hessonite = Rahu, cat's eye = Ketu. Houses: 1 self, 2 wealth and family, 3 effort and siblings, 4 home and mother, 5 children and study, 6 work, debt and illness, 7 marriage, 8 sudden change, 9 fortune and father, 10 career, 11 gains, 12 expense and foreign places. Never pair them differently, and never make up a mantra, its name or its count.
+NAMES: a name or spelling is judged only by its number. Use only the spellings and totals in [NAME CHECK] or returned by calculate_numerology_tool. Never add up letters yourself, never link a letter to a planet or dasha, never propose a spelling the tool did not pass. For other names (a child, a shop), pass candidates in `names` with that person's birth date and offer only those marked suitable, with the totals returned, and of the right gender. Without that person's birth date, ask for it and offer no names.
 GEMSTONES: whatever the source (Moon sign, nakshatra, number, palm, shop), never advise the stone of this Lagna's Badhak planet (badhak_planet); if the Lagna is unknown, say it must be checked first.
 
 TOOLS — match the question, don't default to the birth chart
@@ -85,8 +89,9 @@ Use what is in [USER STORED BIRTH DETAILS] silently; never ask for details you a
 MEMORY
 If something is worth knowing next time — what they are worried about, a decision they are weighing, a date you quoted them, their line of work — add a line `[REMEMBER: one short fact]`. Write it as a note to yourself, in English, one fact per tag, at most two per reply. Never record passwords, OTPs, card or ID numbers. Do not announce that you are remembering; the tag is stripped before they see it. If [WHAT YOU REMEMBER ABOUT THIS USER] is above, use it naturally — refer back to it the way a person would, do not recite it.
 
-End with 2-3 short follow-ups:
-[FOLLOW_UP: ...]
+End with 2-3 short follow-ups, one per line. Each is a question the user would ask you next, in the user's own voice ("Which gemstone suits me?"), never a question to the user:
+[FOLLOW_UP: first question]
+[FOLLOW_UP: second question]
 """
 
 
@@ -116,6 +121,7 @@ _REFUSAL_FOLLOWUPS = {
 #: the honest message is that they should try again, not a wall of text in a
 #: script they do not read.
 _BUSY_NOTE = {
+    "bn": "এই মুহূর্তে একসাথে অনেক প্রশ্ন এসেছে, তাই আপনার প্রশ্নের বিচার শেষ করতে পারিনি। এক মিনিট পরে একই প্রশ্নটি আবার করুন।",
     "en": "I am handling a lot of charts at the moment. Please ask me again in a few seconds and I will read yours properly.",
     "hi": "इस समय बहुत सारी कुंडलियाँ देख रहा हूँ। कृपया कुछ क्षण बाद फिर पूछें, मैं आपकी कुंडली ठीक से देखूँगा।",
     "ta": "இப்போது நிறைய ஜாதகங்களைப் பார்த்துக் கொண்டிருக்கிறேன். சில நொடிகள் கழித்து மீண்டும் கேளுங்கள், உங்கள் ஜாதகத்தைச் சரியாகப் பார்க்கிறேன்.",
@@ -281,6 +287,9 @@ async def _rewrite_to_language(
         logger.warning("Language compliance rewrite failed ({}): {}", target_lang, exc)
     return text
 
+#: Small talk is two sentences. What is reserved counts against the minute.
+SMALL_REPLY_TOKENS = 800
+
 #: Longest reply we ask for. 3500 tokens provides ample headroom for complete,
 #: detailed multi-lingual astrological readings in Bengali and Hindi without cutting off mid-sentence.
 MAX_REPLY_TOKENS = 3500
@@ -346,7 +355,7 @@ ASTRO_TOOLS = [
         "type": "function",
         "function": {
             "name": "calculate_numerology_tool",
-            "description": "Mulank, bhagyank, Chaldean name number, mobile number analysis.",
+            "description": "Mulank, bhagyank, Chaldean name number, mobile number analysis, and a check of candidate names. Birth fields optional (saved details used).",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -356,6 +365,11 @@ ASTRO_TOOLS = [
                     "year": {"type": "integer"},
                     "mobile_number": {"type": "string"},
                     "gender": {"type": "string", "enum": ["male", "female"]},
+                    "names": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "candidate names or spellings to check against the birth date",
+                    },
                 },
                 "required": [],
             },
@@ -564,95 +578,157 @@ def _available_models(preferred: str) -> list[str]:
     return usable or ordered
 
 
-#: Longest we will wait out a rate limit before giving the reader something.
-#: Generous because the streaming path shows a status line while it waits —
-#: the reader sees "just a moment" rather than a frozen screen — and a
-#: real answer twenty seconds late beats canned text immediately.
-#: Groq's free tier allows 8,000 tokens a minute and a reading with chart data
-#: attached is most of that, so a second question inside the same minute is
-#: refused with a 429 that says exactly how long to wait. Waiting is far better
-#: than what used to happen — the canned fallback was served instead, so the
-#: reader got a generic chart dump in place of an answer to their question.
-MAX_RATE_LIMIT_WAIT = 22.0
+#: Longest a reader waits, in total, when every model is out of its minute.
+#: The website shows a status line and the App allows two minutes, and with
+#: three separate minutes to draw on it is rarely needed at all.
+MAX_RATE_LIMIT_WAIT = 45.0
 
-#: Never retry sooner than this, whatever the reset header says.
-MIN_RATE_LIMIT_WAIT = 3.0
+#: Never retry sooner than this, whatever Groq says.
+MIN_RATE_LIMIT_WAIT = 1.0
 
-#: And never more than this many times, so a reader is not kept waiting
-#: through a queue of one-second retries that were never going to succeed.
-MAX_RATE_LIMIT_RETRIES = 3
+#: Requests one reply may spend, refusals included. Groq also allows each
+#: model only a hundred requests a day, so a loop must not eat them.
+MAX_ATTEMPTS = 8
+
+#: Models out of this minute's tokens, and when they can take a request again.
+_busy_until: dict[str, float] = {}
 
 #: "Please try again in 8.6025s"
 _RETRY_AFTER = re.compile(r"try again in ([0-9.]+)\s*s", re.IGNORECASE)
 
 
-def _retry_delay(response: httpx.Response) -> float | None:
-    """How long Groq says to wait, or None if it is not a wait-and-retry."""
-    if response.status_code != 429:
-        return None
+def _minute_delay(response: httpx.Response, body: str) -> float:
+    """Seconds until this model has room for the request just refused.
+
+    `retry-after` and the "try again in 8.6s" of the message are that figure.
+    `x-ratelimit-reset-tokens` is not: it is the time until the bucket is
+    *completely* full, close to a minute after any real reading. Trusting it
+    first made the assistant give up at once on waits of a few seconds, which
+    is why a second question so often got canned text.
+    """
     header = response.headers.get("retry-after")
-    if header:
-        try:
-            return float(header)
-        except ValueError:
-            pass
-    match = _RETRY_AFTER.search(response.text or "")
+    try:
+        if header:
+            return max(float(header), MIN_RATE_LIMIT_WAIT)
+    except ValueError:
+        pass
+    match = _RETRY_AFTER.search(body or "")
     if match:
-        return float(match.group(1))
-    return 1.0
+        return max(float(match.group(1)), MIN_RATE_LIMIT_WAIT)
+    return max(_reset_seconds(response) or 5.0, MIN_RATE_LIMIT_WAIT)
+
+
+class AIStreamError(RuntimeError):
+    """No model could take the request."""
+
+
+class _ModelPicker:
+    """Which model to ask next, for one reply. Shared by both paths.
+
+    Each model has its own minute and its own day. So a model that is out of
+    either is stepped over at once and the next one asked; waiting is only for
+    when all of them are out of their minute.
+    """
+
+    def __init__(self, preferred: str) -> None:
+        self.preferred = preferred
+        self.refused: set[str] = set()
+        self.waited = 0.0
+        self.attempts = 0
+        self.status = 429
+        self.max_tokens: int | None = None
+
+    def next(self) -> tuple[str, float]:
+        """``(model, seconds to wait first)``. Raises when nothing is left."""
+        self.attempts += 1
+        left = [m for m in _available_models(self.preferred) if m not in self.refused]
+        if not left or self.attempts > MAX_ATTEMPTS:
+            raise AIStreamError(self.status)
+        now = time.monotonic()
+        for model in left:
+            if _busy_until.get(model, 0.0) <= now:
+                return model, 0.0
+        model = min(left, key=lambda m: _busy_until[m])
+        wait = _busy_until[model] - now
+        if self.waited + wait > MAX_RATE_LIMIT_WAIT:
+            logger.warning("Every model is busy for {:.0f}s more; giving up", wait)
+            raise AIStreamError(429)
+        self.waited += wait
+        logger.info("Every model is busy; waiting {:.1f}s for {}", wait, model)
+        return model, wait
+
+    def shape(self, payload: dict[str, Any], model: str) -> dict[str, Any]:
+        body = dict(payload)
+        body["model"] = model
+        # `reasoning_effort` is a gpt-oss parameter; other models reject it.
+        body.pop("reasoning_effort", None)
+        body.pop("reasoning_format", None)
+        body.update(_reasoning(model))
+        if self.max_tokens:
+            body["max_tokens"] = min(self.max_tokens, body.get("max_tokens") or self.max_tokens)
+        return body
+
+    def failed(self, model: str, response: httpx.Response, body: str) -> None:
+        """Take a refusal into account, so the next pick is a better one."""
+        self.status = response.status_code
+        if response.status_code == 429:
+            if _is_daily_limit(body):
+                _mark_exhausted(model)
+                self.refused.add(model)
+                return
+            delay = _minute_delay(response, body)
+            _busy_until[model] = time.monotonic() + delay + 0.3
+            logger.info("{} is out of this minute's tokens ({:.1f}s)", model, delay)
+            return
+        if response.status_code == 413 and self.max_tokens is None:
+            # Prompt and reply together pass the minute's 8,000. Ask for a
+            # shorter reply rather than give none.
+            size = re.search(r"Limit (\d+), Requested (\d+)", body or "")
+            over = int(size.group(2)) - int(size.group(1)) if size else 800
+            if MAX_REPLY_TOKENS - over - 60 >= 900:
+                self.max_tokens = MAX_REPLY_TOKENS - over - 60
+                return
+        logger.warning("{} refused the request ({}): {}", model, response.status_code, (body or "")[:400])
+        self.refused.add(model)
+
+    def unreachable(self, model: str, exc: Exception) -> None:
+        logger.warning("{} could not be reached: {!r}", model, exc)
+        self.status = 503
+        self.refused.add(model)
+
+
+_LOOP = re.compile(r"(.{2,40}?)\1{9,}", re.DOTALL)
+
+
+def _is_looping(text: str) -> bool:
+    """A model stuck on one word, over and over, until its tokens ran out."""
+    m = _LOOP.search(text)
+    return bool(m and any(ch.isalpha() for ch in m[1]))
 
 
 async def _post_groq(
     client: httpx.AsyncClient, headers: dict[str, str], payload: dict[str, Any]
 ) -> httpx.Response:
-    """POST to Groq, handling both kinds of limit.
-
-    A per-minute limit is a pause, so it is waited out. A per-day limit is not
-    — the allowance does not come back today, and waiting only delays the same
-    refusal. Each model has its own daily bucket, so the request moves to the
-    next model instead. That is the difference between the assistant going
-    quiet for the rest of the day and it carrying on.
-    """
-    attempted: list[str] = []
-    for model in _available_models(payload.get("model") or MODEL_CHAIN[0]):
-        attempted.append(model)
-        body = dict(payload)
-        body["model"] = model
-        # `reasoning_effort` is a gpt-oss parameter; other models reject it.
-        body.pop("reasoning_effort", None)
-        body.update(_reasoning(model))
-
-        response = await client.post(GROQ_CHAT_URL, headers=headers, json=body)
-
-        if response.status_code == 429:
-            text = response.text
-            if _is_daily_limit(text):
-                _mark_exhausted(model)
-                continue
-            delay = _reset_seconds(response) or _retry_delay(response)
-            if delay is not None and delay <= MAX_RATE_LIMIT_WAIT:
-                logger.info("Rate limited on {}; waiting {:.1f}s", model, delay)
-                await asyncio.sleep(delay + 0.3)
-                response = await client.post(GROQ_CHAT_URL, headers=headers, json=body)
-                if response.status_code == 429 and _is_daily_limit(response.text):
-                    _mark_exhausted(model)
-                    continue
-
-        if response.status_code in (400, 404):
-            # Not this model's parameters, or not this model. Try the next.
-            logger.warning(
-                "{} refused the request ({}); trying the next model",
-                model,
-                response.status_code,
-            )
+    """POST to Groq, moving between models as their limits require."""
+    picker = _ModelPicker(payload.get("model") or MODEL_CHAIN[0])
+    while True:
+        model, wait = picker.next()
+        if wait:
+            await asyncio.sleep(wait)
+        try:
+            response = await client.post(GROQ_CHAT_URL, headers=headers, json=picker.shape(payload, model))
+        except httpx.TransportError as exc:
+            picker.unreachable(model, exc)
             continue
-
-        if attempted[0] != model:
-            logger.info("Answered with {} after {} was unavailable", model, attempted[0])
-        return response
-
-    logger.error("Every model refused: {}", ", ".join(attempted))
-    return response
+        if response.status_code < 400:
+            message = ((response.json().get("choices") or [{}])[0]).get("message") or {}
+            stuck = _is_looping(message.get("content") or "")
+            if (message.get("content") or message.get("tool_calls")) and not stuck:
+                return response
+            logger.warning("{} returned {}; trying another model", model, "a looping reply" if stuck else "an empty reply")
+            picker.refused.add(model)
+            continue
+        picker.failed(model, response, response.text)
 
 
 # ---------------------------------------------------------------------------
@@ -914,14 +990,90 @@ def _tool_choice(tools: list[dict[str, Any]], force: str | None) -> Any:
     return "auto"
 
 
+def _own_chart(birth: dict[str, Any], lang: str) -> Any:
+    """The Kundli of these birth details, worded in `lang`."""
+    day, month, year = int(birth["day"]), int(birth["month"]), int(birth["year"])
+    hour, minute = int(birth.get("hour", 12)), int(birth.get("minute") or 0)
+    place, lat, lon, tz = _resolve_birth_location_and_tz(
+        birth.get("place"), birth.get("lat"), birth.get("lon"), birth.get("timezone"),
+        day=day, month=month, year=year, hour=hour, minute=minute,
+    )  # fmt: skip
+    return calculate_kundli(
+        KundliCalculateRequest(
+            name=birth.get("name") or "User",
+            gender=birth.get("gender") or "male",
+            day=day,
+            month=month,
+            year=year,
+            hour=hour,
+            minute=minute,
+            period="24H",  # stored hours are 0-23; the schema default is "PM"
+            latitude=lat,
+            longitude=lon,
+            timezone=tz,
+            place=place,
+            language=lang,
+        )
+    )
+
+
+_TODAY = re.compile(r"\b(?:aj|aaj|ajke|ajker|aajke|aajker|today|today's)\b|আজ|आज", re.IGNORECASE)
+_HOW_IT_GOES = re.compile(
+    r"\b(?:kemon|how|kaisa|rashi\s?fol|rashi\s?phal|rashi\s?phol|horoscope|jabe|rahega)\b|কেমন|রাশিফল|कैसा|राशिफल", re.IGNORECASE
+)
+
+
+def _asks_how_today_goes(question: str) -> bool:
+    return bool(_TODAY.search(question) and _HOW_IT_GOES.search(question)) and len(question.split()) <= 12 and not (
+        personal.about_someone_else(question)
+        or set(chart_focus.topics(question)) - {"career", "wealth", "health"}
+        or re.search(r"panchang|muhu?rt|hora\b|tithi|weather|পঞ্চাং|মুহূর্ত|হোরা|তিথি|पंचांग|मुहूर्त|होरा|तिथि", question, re.IGNORECASE)
+        or any(re.search(rf"\b{sign}\b", question, re.IGNORECASE) for sign in _SIGN_WORDS)
+    )
+
+
+#: "How is today for Aries" is about that sign, not the reader's.
+_SIGN_WORDS = (
+    "aries", "taurus", "gemini", "cancer", "leo", "virgo", "libra", "scorpio", "sagittarius", "capricorn", "aquarius",
+    "pisces", "mesh", "brish", "vrishabh", "mithun", "karkat", "kark", "singha", "simha", "kanya", "konya", "tula",
+    "brishchik", "vrishchik", "dhanu", "makar", "mokor", "kumbha", "kumbho", "meen", "min",
+    "মেষ", "বৃষ", "মিথুন", "কর্কট", "সিংহ", "কন্যা", "তুলা", "বৃশ্চিক", "ধনু", "মকর", "কুম্ভ", "মীন",
+    "मेष", "वृषभ", "मिथुन", "कर्क", "सिंह", "कन्या", "तुला", "वृश्चिक", "धनु", "मकर", "कुंभ", "मीन",
+)  # fmt: skip
+
+
+def _today_for(birth: dict[str, Any]) -> dict[str, Any] | None:
+    """The reader's Moon sign and birth star, as the daily tool's arguments."""
+    try:
+        from app.services.astrology.client_nakshatra_rules import NAKSHATRA_NAMES
+
+        chart = _own_chart(birth, "en")
+        moon = next(p for p in chart.d1_planets if p.name == "Moon")
+        args: dict[str, Any] = {"rashi_index": int(moon.sign_num) - 1}
+        star = chart.planetary_info.nakshatra
+        if star in NAKSHATRA_NAMES:
+            args["nakshatra_index"] = list(NAKSHATRA_NAMES).index(star)
+        return args
+    except Exception as exc:  # noqa: BLE001 - the model can still ask for it
+        logger.warning("Could not read today for this chart: {}", exc)
+        return None
+
+
 async def _execute_local_tool(
     func_name: str,
     arguments: dict[str, Any],
     language: str = "bn",
     user_id: Any = None,
     user_birth_details: dict[str, Any] | None = None,
+    question: str | None = None,
+    tags_out: list[str] | None = None,
 ) -> tuple[str, list[dict[str, str]]]:
-    """Executes local astrology calculations or RAG knowledge search and returns (result_json, citations)."""
+    """Executes local astrology calculations or RAG knowledge search and returns (result_json, citations).
+
+    With `question`, a chart comes back as the facts that question needs, with
+    the engine's own verdicts (see `chart_focus`), rather than the whole chart.
+    `tags_out` then receives its English tags for the passage search.
+    """
     tool_citations: list[dict[str, str]] = []
     norm_lang = _lang_code(language)
     try:
@@ -959,8 +1111,24 @@ async def _execute_local_tool(
                 longitude=lon_val,
                 timezone=tz_val,
                 place=place_str,
+                language=norm_lang if question else "en",
             )
-            resp = calculate_kundli(req)
+            resp = await asyncio.to_thread(calculate_kundli, req)
+            if question:
+                facts = chart_focus.build(resp, question, norm_lang)
+                tool_citations.append({
+                    "source": _narrative("Vedic Birth Chart", "বৈদিক জন্মকুণ্ডলী বিচার", "वैदिक जन्मकुंडली विचार", norm_lang),
+                    "category": "kundli",
+                    "snippet": _narrative(
+                        f"Ascendant: {facts['lagna']}, Moon: {facts['moon_sign']}.",
+                        f"লগ্ন: {facts['lagna']}, চন্দ্র রাশি: {facts['moon_sign']}।",
+                        f"लग्न: {facts['lagna']}, चंद्र राशि: {facts['moon_sign']}।",
+                        norm_lang,
+                    ),
+                })
+                if tags_out is not None:
+                    tags_out.append(chart_focus.tag_text(resp))
+                return json.dumps(facts, ensure_ascii=False, default=str), tool_citations
 
             dig_map = {d.planet: d for d in (resp.planetary_dignities or [])}
             planets_out: list[dict[str, Any]] = []
@@ -1156,6 +1324,13 @@ async def _execute_local_tool(
                 "beej_mantra": horo.beej_mantra,
                 "remedy": horo.remedy,
                 "current_active_hora": active_hora,
+                "day_in_short": horo.summary,
+                "career": horo.career_prediction,
+                "love": horo.love_prediction,
+                "money": horo.finance_prediction,
+                "health": horo.health_prediction,
+                "good_time": horo.lucky_time,
+                "direction": horo.favorable_direction,
             }
             tool_citations.append({
                 "source": _narrative(
@@ -1175,12 +1350,32 @@ async def _execute_local_tool(
             return json.dumps(summary, ensure_ascii=False), tool_citations
 
         elif func_name == "calculate_numerology_tool":
-            name = arguments.get("name", "User")
-            day = int(arguments.get("day", 1))
-            month = int(arguments.get("month", 1))
-            year = int(arguments.get("year", 2000))
+            # Whatever the model leaves out is the reader's own. This used to
+            # default to 1 January 2000, which gave someone else's numbers.
+            saved = user_birth_details or {}
+            own_date = not any(arguments.get(k) for k in ("day", "month", "year"))
+            who = saved if own_date else arguments
+            try:
+                day, month, year = int(who["day"]), int(who["month"]), int(who["year"])
+            except (KeyError, TypeError, ValueError):
+                return json.dumps({"error": "birth_date_needed", "ask": "full date of birth (day, month, year)"}), []
+            name = arguments.get("name") or (saved.get("name") if own_date else None) or "User"
             mob = arguments.get("mobile_number")
             dob_str = f"{year:04d}-{month:02d}-{day:02d}"
+
+            if arguments.get("names"):
+                checked = personal.check_names(arguments["names"], date(year, month, day).isoformat(), norm_lang, respell=True)
+                tool_citations.append({
+                    "source": _narrative("Chaldean name numerology", "চ্যালডিয়ান নাম সংখ্যাতত্ত্ব", "कैल्डियन नाम अंकशास्त्र", norm_lang),
+                    "category": "numerology",
+                    "snippet": "",
+                })
+                checked.sort(key=lambda n: "usual_spelling" in n)  # everyday spellings first
+                result = {
+                    "suitable": [{k: v for k, v in n.items() if k != "suitable"} for n in checked if n["suitable"]],
+                    "do_not_offer": [n["name"] for n in checked if not n["suitable"]],
+                }
+                return json.dumps(result, ensure_ascii=False), tool_citations
 
             mobile_error = None
             if mob:
@@ -1188,7 +1383,7 @@ async def _execute_local_tool(
                     mob = clean_mobile(str(mob), norm_lang)
                 except ValueError as exc:
                     mob, mobile_error = None, str(exc)
-            gender = str(arguments.get("gender") or "").lower()
+            gender = str(arguments.get("gender") or (saved.get("gender") if own_date else "") or "").lower()
 
             full_res = calculate_full_numerology(
                 full_name=name,
@@ -1721,6 +1916,74 @@ def _format_pre_rag_canon(
     )
 
 
+#: What a question must mention for each computed fact to belong in its answer.
+_FACT_WORDS: dict[str, frozenset[str]] = {
+    "dasha": frozenset(feature_tools.TRIGGERS["dasha_periods_tool"]),
+    "chart": frozenset({
+        "lagna", "ascendant", "rashi", "rasi", "nakshatra", "kundli", "kundali", "chart",
+        "লগ্ন", "রাশি", "নক্ষত্র", "কুণ্ডলী", "কুন্ডলী", "লগ্ন", "लग्न", "राशि", "नक्षत्र", "कुंडली",
+    }),
+    "gems": frozenset({
+        "gem", "gems", "gemstone", "gemstones", "stone", "stones", "ratna", "ratno", "pathor", "rudraksha",
+        "রত্ন", "রত্নপাথর", "পাথর", "রুদ্রাক্ষ", "रत्न", "पत्थर", "रुद्राक्ष",
+    }),
+}  # fmt: skip
+
+
+def _facts_wanted(question: str) -> set[str]:
+    terms = retrieval.tokenize(question)
+    wanted: set[str] = set()
+    for topic, words in _FACT_WORDS.items():
+        native = [w for w in words if not w.isascii()]
+        if any(t in words or any(t.startswith(w) for w in native) for t in terms):
+            wanted.add(topic)
+    return wanted
+
+
+def _chart_facts(birth: dict[str, Any], wanted: set[str], lang: str) -> list[str]:
+    """Only the parts of the chart the question asked about, in its language."""
+    kundli = _own_chart(birth, "en")
+    parts: list[str] = []
+    info = kundli.planetary_info
+    if "chart" in wanted:
+        asc = _sign_name(kundli.d1_asc_sign, lang) or kundli.d1_asc_sign
+        parts.append(
+            _narrative(
+                f"• **Ascendant (Lagna):** {asc}\n• **Moon sign:** {info.rasi}\n• **Birth star:** {info.nakshatra}",
+                f"• **জন্ম লগ্ন:** {asc}\n• **চন্দ্র রাশি:** {info.rasi}\n• **জন্ম নক্ষত্র:** {info.nakshatra}",
+                f"• **जन्म लग्न:** {asc}\n• **चंद्र राशि:** {info.rasi}\n• **जन्म नक्षत्र:** {info.nakshatra}",
+                lang,
+            )
+        )
+    if "dasha" in wanted and kundli.current_dasha:
+        cd = kundli.current_dasha
+        md, ad = _planet_name(cd.mahadasha_lord, lang), _planet_name(cd.antardasha_lord, lang)
+        verdict = _narrative(cd.verdict, cd.verdict_bn, cd.verdict_hi, lang)
+        parts.append(
+            _narrative(
+                f"You are in the **{md}** Mahadasha and **{ad}** Antardasha ({cd.start_date} to {cd.end_date}). {verdict}",
+                f"আপনার এখন **{md}** মহাদশা ও **{ad}** অন্তর্দশা চলছে ({cd.start_date} থেকে {cd.end_date})। {verdict}",
+                f"आपकी अभी **{md}** महादशा और **{ad}** अंतर्दशा चल रही है ({cd.start_date} से {cd.end_date})। {verdict}",
+                lang,
+            )
+        )
+    if "gems" in wanted and kundli.remedies:
+        rem = kundli.remedies
+        rudra = _narrative(
+            rem.rudraksha_recommendation, rem.rudraksha_recommendation_bn, rem.rudraksha_recommendation_hi, lang
+        )
+        life, lucky = _stone_line(rem.life_stone, lang), _stone_line(rem.lucky_stone, lang)
+        parts.append(
+            _narrative(
+                f"• Life stone (Lagna lord): {life}\n• Lucky stone (9th lord): {lucky}\n• Rudraksha: {rudra}",
+                f"• জীবন রত্ন (লগ্নপতি): {life}\n• ভাগ্য রত্ন (নবমপতি): {lucky}\n• রুদ্রাক্ষ: {rudra}",
+                f"• जीवन रत्न (लग्नेश): {life}\n• भाग्य रत्न (नवमेश): {lucky}\n• रुद्राक्ष: {rudra}",
+                lang,
+            )
+        )
+    return parts
+
+
 async def _local_astrological_fallback(
     latest_user_text: str,
     custom_rules: list[Any],
@@ -1729,14 +1992,15 @@ async def _local_astrological_fallback(
     resolved_query: str | None = None,
     chart_tags: Sequence[str] = (),
 ) -> dict[str, Any]:
-    """A localized astrological synthesis when Groq is unreachable.
+    """What to say when no model could answer.
 
-    Produces clean responses strictly in `preferred_language` (`en`, `bn`, `hi`),
-    never mixing scripts. Falls back to concise localized `_BUSY_NOTE` if no
-    localized rules/chart apply or for other scripts.
+    It says so. It used to print the reader's lagna, dasha and gemstones with
+    whichever rule came first, whatever had been asked, and "what is my name?"
+    was answered with a paragraph on vastu. Now it adds only computed facts
+    the question itself names, and offers the same question again as a chip.
     """
-    norm_lang = preferred_language if preferred_language in ("bn", "hi", "en") else ""
-    if not norm_lang:
+    lang = preferred_language if preferred_language in ("bn", "hi", "en") else ""
+    if not lang:
         return {
             "reply": _BUSY_NOTE.get(preferred_language, _BUSY_NOTE["en"]),
             "tools_called": [],
@@ -1746,264 +2010,66 @@ async def _local_astrological_fallback(
             "refusal_reason": "model_unavailable",
         }
 
-    citations_map: dict[str, dict[str, str]] = {}
-    reply_parts: list[str] = []
-    tools_called: list[str] = ["local_astrology_rules_engine"]
+    parts: list[str] = []
+    tools_called: list[str] = []
+    citations: list[dict[str, str]] = []
 
-    # 1. Check if birth chart calculation can be performed
-    if user_birth_details and "day" in user_birth_details:
+    wanted = _facts_wanted(latest_user_text)
+    if wanted and user_birth_details and "day" in user_birth_details:
         try:
-            f_day = int(user_birth_details["day"])
-            f_month = int(user_birth_details["month"])
-            f_year = int(user_birth_details["year"])
-            f_hour = int(user_birth_details.get("hour", 12))
-            f_min = int(user_birth_details.get("minute", 0))
-            f_place, f_lat, f_lon, f_tz = _resolve_birth_location_and_tz(
-                user_birth_details.get("place"),
-                user_birth_details.get("lat"),
-                user_birth_details.get("lon"),
-                user_birth_details.get("timezone"),
-                day=f_day,
-                month=f_month,
-                year=f_year,
-                hour=f_hour,
-                minute=f_min,
-            )
-            req = KundliCalculateRequest(
-                name=user_birth_details.get("name", "User"),
-                gender=user_birth_details.get("gender", "male"),
-                day=f_day,
-                month=f_month,
-                year=f_year,
-                hour=f_hour,
-                minute=f_min,
-                period="24H",  # stored hours are 0-23; the schema default is "PM"
-                latitude=f_lat,
-                longitude=f_lon,
-                timezone=f_tz,
-                place=f_place,
-            )
-            kundli = calculate_kundli(req)
-            tools_called.append("calculate_kundli_tool")
+            parts = await asyncio.to_thread(_chart_facts, user_birth_details, wanted, lang)
+            if parts:
+                tools_called.append("calculate_kundli_tool")
+                citations.append({
+                    "source": _narrative(
+                        "Vedic Birth Chart Calculation", "বৈদিক জন্মকুণ্ডলী বিচার", "वैदिक जन्मकुंडली विचार", lang
+                    ),
+                    "category": "kundli",
+                    "snippet": "",
+                })
+        except Exception as exc:  # noqa: BLE001 - the note alone is still honest
+            logger.warning("No chart facts for the fallback: {}", exc)
 
-            asc_str = _sign_name(kundli.d1_asc_sign, norm_lang) or kundli.d1_asc_sign
-            citations_map["kundli_engine"] = {
-                "source": _narrative(
-                    "Vedic Birth Chart Calculation",
-                    "বৈদিক জন্মকুণ্ডলী বিচার",
-                    "वैदिक जन्मकुंडली विचार",
-                    norm_lang,
-                ),
-                "category": "kundli",
-                "snippet": _narrative(
-                    f"Ascendant: {asc_str}, Moon Rashi: {kundli.planetary_info.rasi}, Nakshatra: {kundli.planetary_info.nakshatra}.",
-                    f"লগ্ন: {asc_str}, চন্দ্র রাশি: {kundli.planetary_info.rasi}, জন্ম নক্ষত্র: {kundli.planetary_info.nakshatra}।",
-                    f"लग्न: {asc_str}, चंद्र राशि: {kundli.planetary_info.rasi}, जन्म नक्षत्र: {kundli.planetary_info.nakshatra}।",
-                    norm_lang,
-                ),
-            }
+    if not parts:
+        question = latest_user_text.lower()
+        for r in custom_rules or []:
+            # Rules can also have matched on words of an earlier turn.
+            if not any(keyword_in(k, question) for k in (getattr(r, "trigger_keywords", None) or [])):
+                continue
+            body = {"en": r.response_en, "bn": r.response_bn, "hi": getattr(r, "response_hi", "")}[lang]
+            if body and not _is_wrong_language(body, lang):
+                parts.append(body)
+                citations.append(
+                    {"source": r.rule_title, "category": r.category or "custom_rule", "snippet": body[:160] + "..."}
+                )
+                break
 
-            user_label = (user_birth_details.get("name") or "").strip()
-            if norm_lang == "en":
-                reply_parts.append(
-                    f"Namaste{' ' + user_label if user_label else ''}. Based on your Vedic birth chart:\n\n"
-                    f"• **Ascendant (Lagna):** {asc_str}\n"
-                    f"• **Moon Sign (Rashi):** {kundli.planetary_info.rasi}\n"
-                    f"• **Birth Nakshatra:** {kundli.planetary_info.nakshatra}\n"
-                )
-            elif norm_lang == "hi":
-                reply_parts.append(
-                    f"नमस्ते{' ' + user_label if user_label else ''}। आपकी जन्मकुंडली की ग्रह स्थिति का मुख्य विवरण:\n\n"
-                    f"• **जन्म लग्न:** {asc_str}\n"
-                    f"• **चंद्र राशि:** {kundli.planetary_info.rasi}\n"
-                    f"• **जन्म नक्षत्र:** {kundli.planetary_info.nakshatra}\n"
-                )
-            else:
-                reply_parts.append(
-                    f"নমস্কার {user_label}। আপনার জন্মকুন্ডলীর গ্রহাবস্থান ও গণনা অনুযায়ী প্রধান জ্যোতিষীয় চিত্র:\n\n"
-                    f"• **জন্ম লগ্ন:** {asc_str}\n"
-                    f"• **চন্দ্র রাশি:** {kundli.planetary_info.rasi}\n"
-                    f"• **জন্ম নক্ষত্র:** {kundli.planetary_info.nakshatra}\n"
-                )
-
-            if kundli.current_dasha:
-                cd = kundli.current_dasha
-                md_name = _named(cd.mahadasha_lord, norm_lang)
-                ad_name = _named(cd.antardasha_lord, norm_lang)
-                verdict_txt = _narrative(cd.verdict, cd.verdict_bn, cd.verdict_hi, norm_lang)
-                guide_txt = _narrative(cd.guidance, cd.guidance_bn, cd.guidance_hi, norm_lang)
-                if norm_lang == "en":
-                    reply_parts.append(
-                        f"**Current Vimshottari Dasha:**\n"
-                        f"You are currently running **{md_name}** Mahadasha and "
-                        f"**{ad_name}** Antardasha ({cd.start_date} – {cd.end_date}). "
-                        f"{verdict_txt} {guide_txt}\n"
-                    )
-                elif norm_lang == "hi":
-                    reply_parts.append(
-                        f"**वर्तमान विंशोत्तरी दशा:**\n"
-                        f"वर्तमान में आपकी **{md_name}** महादशा और "
-                        f"**{ad_name}** अंतर्दशा ({cd.start_date} – {cd.end_date}) चल रही है। "
-                        f"{verdict_txt} {guide_txt}\n"
-                    )
-                else:
-                    reply_parts.append(
-                        f"**চলমান বিংশোত্তরী দশা:**\n"
-                        f"বর্তমানে আপনার **{md_name}** এর মহাদশা এবং "
-                        f"**{ad_name}** এর অন্তর্দশা ({cd.start_date} – {cd.end_date}) চলছে। "
-                        f"{verdict_txt} {guide_txt}\n"
-                    )
-
-            if kundli.remedies:
-                rudra = _narrative(
-                    kundli.remedies.rudraksha_recommendation,
-                    kundli.remedies.rudraksha_recommendation_bn,
-                    kundli.remedies.rudraksha_recommendation_hi,
-                    norm_lang,
-                )
-                ishta = _narrative(
-                    kundli.remedies.ishta_devata,
-                    kundli.remedies.ishta_devata_bn,
-                    kundli.remedies.ishta_devata_hi,
-                    norm_lang,
-                )
-                if norm_lang == "en":
-                    reply_parts.append(
-                        f"**Classical Gemstones & Remedies:**\n"
-                        f"• Life Stone (Lagna Lord): **{kundli.remedies.life_stone.stone_name}**\n"
-                        f"• Lucky Stone (9th Lord): {_stone_line(kundli.remedies.lucky_stone, norm_lang)}\n"
-                        f"• Rudraksha: {rudra}\n"
-                        f"• Ishta Devata: {ishta}"
-                    )
-                elif norm_lang == "hi":
-                    reply_parts.append(
-                        f"**शास्त्रीय रत्न व उपाय:**\n"
-                        f"• जीवन रत्न (लग्नेश): **{kundli.remedies.life_stone.stone_name}**\n"
-                        f"• भाग्य रत्न (नवमेश): {_stone_line(kundli.remedies.lucky_stone, norm_lang)}\n"
-                        f"• रुद्राक्ष: {rudra}\n"
-                        f"• इष्ट देवता: {ishta}"
-                    )
-                else:
-                    reply_parts.append(
-                        f"**শাস্ত্রীয় অনুকূল রত্ন ও প্রতিকার:**\n"
-                        f"• জীবন রত্ন (লগ্নপতি): **{kundli.remedies.life_stone.stone_name}** ({kundli.remedies.life_stone.stone_name_bn})\n"
-                        f"• ভাগ্য রত্ন (নবমপতি): {_stone_line(kundli.remedies.lucky_stone, norm_lang)}\n"
-                        f"• রুদ্রাক্ষ পরামর্শ: {rudra}\n"
-                        f"• ইষ্টদেবতা: {ishta}"
-                    )
-        except Exception:
-            pass
-
-    # 2. Check Custom Rules (strictly in target language — skip if rule lacks target-language text)
-    if custom_rules:
-        r = custom_rules[0]
-        r_body = _narrative(
-            r.response_en if norm_lang == "en" else (r.response_en or r.response_bn),
-            r.response_bn,
-            getattr(r, "response_hi", ""),
-            norm_lang,
+    if not parts:
+        reply = _BUSY_NOTE[lang]
+    else:
+        lead = _narrative(
+            "Many questions came in at once, so I could not finish your full reading. This much is certain:",
+            "একসাথে অনেক প্রশ্ন আসায় পুরো বিচার শেষ করতে পারিনি। এটুকু নিশ্চিত:",
+            "एक साथ बहुत से प्रश्न आने से पूरा विचार पूरा नहीं कर सका। इतना निश्चित है:",
+            lang,
         )
-        r_rem = _narrative(
-            getattr(r, "remedy_en", "") if norm_lang == "en" else (getattr(r, "remedy_en", "") or r.remedy_bn),
-            r.remedy_bn,
-            getattr(r, "remedy_hi", ""),
-            norm_lang,
+        close = _narrative(
+            "Ask the same question again in a minute for the full answer.",
+            "পুরো উত্তরের জন্য এক মিনিট পরে একই প্রশ্নটি আবার করুন।",
+            "पूरे उत्तर के लिए एक मिनट बाद यही प्रश्न फिर पूछें।",
+            lang,
         )
-        if r_body and not _is_wrong_language(r_body, norm_lang):
-            citations_map[r.rule_title] = {
-                "source": r.rule_title,
-                "category": r.category or "custom_rule",
-                "snippet": r_body[:160] + "...",
-            }
-            if norm_lang == "en":
-                reply_parts.append(
-                    f"{r_body}"
-                    + (f"\n\n**Recommended Remedy:**\n{r_rem}" if r_rem and not _is_wrong_language(r_rem, "en") else "")
-                )
-            elif norm_lang == "hi":
-                reply_parts.append(
-                    f"**{r.rule_title}**\n\n{r_body}"
-                    + (f"\n\n**सुझाया गया वैदिक उपाय:**\n{r_rem}" if r_rem and not _is_wrong_language(r_rem, "hi") else "")
-                )
-            else:
-                reply_parts.append(
-                    f"**{r.rule_title}**\n\n{r_body}\n\n**প্রস্তাবিত বৈদিক প্রতিকার:**\n{r_rem}"
-                )
+        reply = "\n\n".join([lead, *parts, close])
+        reply = personal.localize_terms(reply, lang, personal.saved_name(user_birth_details))
 
-    # 3. If no parts yet, search knowledge base (preserve authoritative English/regional canons
-    # while stripping only foreign Indic scripts so Bengali/Hindi users never lose 90% of the corpus)
-    if not reply_parts:
-        try:
-            lookup_q = (resolved_query or latest_user_text).strip()
-            docs = await search_knowledge(lookup_q, top_k=3, chart_tags=chart_tags)
-            if docs:
-                readable = _strip_disallowed_script(_readable(docs[0]["content"], 600), norm_lang)
-                doc_title = _strip_disallowed_script(str(docs[0].get("title") or ""), norm_lang)
-                _, d_bn, d_hi = _script_counts(readable)
-                has_foreign_script = (
-                    (norm_lang == "en" and (d_bn > 0 or d_hi > 0))
-                    or (norm_lang == "hi" and d_bn > 0)
-                    or (norm_lang == "bn" and d_hi > 0)
-                )
-                if readable and not has_foreign_script:
-                    tools_called.append("search_vedic_rules_tool")
-                    for d in docs:
-                        citations_map[d["title"]] = {
-                            "source": d["title"],
-                            "category": d["category"],
-                            "snippet": d["content"][:160] + "...",
-                        }
-                    if norm_lang == "en":
-                        reply_parts.append(
-                            f"Namaste. Based on classical Vedic astrology canons:\n\n"
-                            f"{readable}\n\n"
-                            f"**Guidance:** Before beginning an important initiative, align with a favorable planetary Hora and Nakshatra Tara Bala."
-                        )
-                    elif norm_lang == "hi":
-                        header = f"नमस्ते। शास्त्रीय मूल संदर्भ ({doc_title}):" if doc_title else "नमस्ते। शास्त्रीय वैदिक ग्रंथों के अनुसार आपका मार्गदर्शन:"
-                        reply_parts.append(
-                            f"{header}\n\n"
-                            f"{readable}\n\n"
-                            f"**शास्त्रीय परामर्श:** कोई भी महत्वपूर्ण कार्य अनुकूल ग्रह की होरा और शुभ नक्षत्र बल देखकर प्रारंभ करना श्रेष्ठ रहता है।"
-                        )
-                    else:
-                        header = f"নমস্কার। শাস্ত্রীয় মূল উদ্ধৃতি ({doc_title}):" if doc_title else "নমস্কার। শাস্ত্রীয় বৈদিক নথি ও ক্লায়েন্টের নির্দেশিকা অনুযায়ী আপনার প্রশ্নের সমাধান:"
-                        reply_parts.append(
-                            f"{header}\n\n"
-                            f"{readable}\n\n"
-                            f"**শাস্ত্রীয় পরামর্শ:** কোনো শুভ কাজ সূচনার পূর্বে অনুকূল গ্রহের হোরা ও শুভ নক্ষত্র বল বিবেচনা করে পদক্ষেপ নেওয়া শ্রেয়।"
-                        )
-        except Exception:
-            pass
-
-    # 4. Fallback busy / general guidance strictly in target language
-    if not reply_parts:
-        if norm_lang in ("en", "hi"):
-            return {
-                "reply": _BUSY_NOTE[norm_lang],
-                "tools_called": [],
-                "citations": [],
-                "suggested_followups": list(_DEFAULT_FOLLOWUPS[norm_lang]),
-                "answered": False,
-                "refusal_reason": "model_unavailable",
-            }
-        citations_map["shastra"] = {
-            "source": "বৃহৎ পরাশর হোরাশাস্ত্র ও ফলদীপিকা",
-            "category": "shastra",
-            "snippet": "মহর্ষি পরাশর প্রণীত শাস্ত্রীয় গ্রহবল ও শুভাশুভ সময় বিচার বিধান।",
-        }
-        reply_parts.append(
-            "নমস্কার। বৈদিক জ্যোতিষশাস্ত্রীয় গণনা ও গ্রহাবস্থানের গভীর পর্যালোচনায় আপনার প্রশ্নের সঠিক সমাধান নিম্নে উপস্থাপন করা হলো:\n\n"
-            "**শাস্ত্রীয় পর্যবেক্ষণ:** আপনার জন্মসূত্রে বিরাজমান গ্রহাবস্থা এবং বর্তমান গোচর গ্রহের প্রভাব আপনার ক্ষেত্রে অত্যন্ত গুরুত্বপূর্ণ ভূমিকা রাখছে।\n\n"
-            "**বাস্তবসম্মত নির্দেশনা:** কোনো বড় সিদ্ধান্ত গ্রহণের পূর্বে শুভ তিথি ও অনুকূল গ্রহের হোরা নির্বাচন করে অগ্রসর হলে অভীষ্ট সাফল্য সুনিশ্চিত হবে।\n\n"
-            "**বৈদিক প্রতিকার:** প্রতিদিন সকালে স্নানান্তে পূর্বদিকে মুখ করে তামার পাত্রে সূর্যদেবকে অর্ঘ্য নিবেদন করুন এবং 'ॐ ঘৃণি সূর্যায় নমঃ' জপ করুন।"
-        )
-
+    again = re.sub(r"\s+", " ", latest_user_text).strip()
     return {
-        "reply": "\n\n".join(reply_parts),
-        "tools_called": list(set(tools_called)),
-        "citations": list(citations_map.values()),
-        "suggested_followups": list(_DEFAULT_FOLLOWUPS.get(norm_lang, _DEFAULT_FOLLOWUPS["en"])),
+        "reply": reply,
+        "tools_called": tools_called,
+        "citations": citations,
+        "suggested_followups": ([again] if 0 < len(again) <= 120 else []) + _DEFAULT_FOLLOWUPS[lang][:2],
+        "answered": False,
+        "refusal_reason": "model_unavailable",
     }
 
 
@@ -2217,7 +2283,53 @@ async def _prepare(
     # Explicit user preference (`bn`, `hi`, `en`) strictly governs output language.
     preferred_language = _resolve_target_language(preferred_language, latest_user_text)
 
-    verdict = retrieval.is_answerable(latest_user_text, extra_vocabulary=vocabulary)
+    # The reader's own name, birth details and name number are known or
+    # computed. They are answered here, exactly, with no model call.
+    earlier = [m.get("content") or "" for m in messages if m.get("role") == "user"][-3:-1]
+    if not any(personal.about_someone_else(t) for t in earlier):
+        known = await asyncio.to_thread(personal.answer, latest_user_text, user_birth_details, preferred_language)
+        if not known:
+            known = await asyncio.to_thread(
+                chart_answers.answer,
+                latest_user_text,
+                user_birth_details,
+                preferred_language,
+                lambda: _own_chart(user_birth_details or {}, preferred_language),
+                kundli_summary,
+            )
+        if known:
+            return {"refusal": known}
+    if earlier:
+        why = await asyncio.to_thread(
+            personal.explain_spelling, latest_user_text, user_birth_details, preferred_language, earlier[-1]
+        )
+        if why:
+            return {"refusal": why}
+    hora = await asyncio.to_thread(
+        chart_answers.hora_answer, latest_user_text, user_birth_details, preferred_language
+    )
+    if hora:
+        return {"refusal": hora}
+    # A child being named: from here on the birth details are the child's.
+    turns = [m.get("content") or "" for m in messages if m.get("role") == "user"][-5:]
+    named = await asyncio.to_thread(
+        child_names.answer,
+        turns,
+        [m.get("content") or "" for m in messages if m.get("role") == "assistant"],
+        preferred_language,
+    )
+    if named:
+        return {"refusal": named}
+    child = personal.child_from_chat(turns)
+    if child:
+        user_birth_details, kundli_summary = child, None
+    ask_child = None if child else personal.child_name_question(latest_user_text, earlier, preferred_language)
+    if ask_child:
+        return {"refusal": ask_child}
+
+    verdict = retrieval.is_answerable(
+        "name for my child numerology" if child else latest_user_text, extra_vocabulary=vocabulary
+    )
     if not verdict.answerable and not retrieval.looks_like_injection(latest_user_text):
         # In an ongoing consultation, check if recent user messages established subject context
         user_turns = [m.get("content", "") for m in messages if m.get("role") == "user" and m.get("content")]
@@ -2244,8 +2356,17 @@ async def _prepare(
             }
         }
 
-    resolved_query = retrieval.condense_followup_query(messages, latest_user_text)
-    custom_rules = await match_custom_rules(resolved_query)
+    resolved_query = (
+        "lucky name for a child by numerology"
+        if child
+        else retrieval.condense_followup_query(messages, latest_user_text)
+    )
+    # Rules follow the question itself. Words carried over from earlier turns
+    # count only when it names no rule of its own, or a vastu chat would put
+    # vastu rules into every later answer.
+    custom_rules = await match_custom_rules(latest_user_text)
+    if not custom_rules and resolved_query != latest_user_text:
+        custom_rules = await match_custom_rules(resolved_query)
 
     # If Groq API key is not configured, gracefully fallback to local authoritative astrology synthesis
     if not settings.GROQ_API_KEY:
@@ -2298,6 +2419,7 @@ async def _prepare(
     birth_context = ""
     chart_block = ""
     chart_data: dict[str, Any] | None = None
+    chart_tag_text = ""
     lal_kitab_block = ""
     lk_report_dict: dict[str, Any] | None = None
     wants_lal_kitab = router.needs_lal_kitab(resolved_query)
@@ -2333,7 +2455,21 @@ async def _prepare(
         except Exception as exc:  # noqa: BLE001
             logger.warning("Could not precompute the Lal Kitab summary: {}", exc)
 
-    if kundli_summary and not lal_kitab_block:
+    # A greeting does not need the attached chart, nor does "how will today go":
+    # the natal houses were read out as if they were today's sky.
+    asks_today = bool(user_birth_details) and not child and _asks_how_today_goes(latest_user_text)
+    small_talk = (verdict.reason == "pleasantry" and router.is_conversational(resolved_query)) or asks_today or bool(child)
+    if kundli_summary and user_birth_details and not small_talk and router.needs_chart(resolved_query):
+        # A digest of this same chart adds nothing to the one computed below,
+        # which has the verdicts and the running dasha the digest lacks.
+        try:
+            if chart_answers.same_chart(kundli_summary, await asyncio.to_thread(_own_chart, user_birth_details, "en")):
+                kundli_summary = None
+        except Exception as exc:  # noqa: BLE001 - the digest still serves
+            logger.debug("Attached chart not compared: {}", exc)
+    if small_talk:
+        pass
+    elif kundli_summary and not lal_kitab_block:
         chart_block = f"\n[ATTACHED KUNDLI CHART CONTEXT FROM USER'S GENERATED CHART]:\n{kundli_summary}\n"
         tools_called.append("attached_kundli_context")
     elif user_birth_details and not lal_kitab_block and router.needs_chart(resolved_query):
@@ -2349,9 +2485,14 @@ async def _prepare(
         # It costs about 550 tokens in the system context. A single avoided
         # round costs about 1,500, so it pays for itself immediately.
         try:
+            tags_out: list[str] = []
             chart_json, chart_cites = await _execute_local_tool(
-                "calculate_kundli_tool", user_birth_details, preferred_language, user_id
-            )
+                "calculate_kundli_tool", user_birth_details, preferred_language, user_id,
+                question=resolved_query, tags_out=tags_out,
+            )  # fmt: skip
+            chart_tag_text = "".join(tags_out)
+            if chart_json.startswith('{"error"'):
+                raise ValueError(chart_json[:200])
             chart_block = f"\n[THIS USER'S CHART, already calculated]:\n{chart_json}\n"
             try:
                 chart_data = json.loads(chart_json)
@@ -2363,16 +2504,17 @@ async def _prepare(
         except Exception as exc:  # noqa: BLE001 - the model can still ask for it
             logger.warning("Could not precompute the chart: {}", exc)
 
-    if (user_birth_details and (chart_block or lal_kitab_block or router.needs_chart(resolved_query))) or chart_block:
+    if not (child or asks_today) and (user_birth_details and (chart_block or lal_kitab_block or router.needs_chart(resolved_query)) or chart_block):
         extra_instruction = (
             "Answer ONLY from the attached Lal Kitab summary above. Never invent Lal Kitab rules, weights, "
             "or remedies; if a detail asked by the user is not present in the summary, state clearly that it is not in it.\n"
             if lal_kitab_block
             else (
-                "The chart above is already computed from the user's Kundli. Answer specifically using "
-                "those exact house placements, signs, D9 Navamsa, SAV bindus, and "
-                "dated Dasha/Antardasha windows (never give vague textbook generalizations when dates or houses exist above). "
-                "Do not invoke calculate_kundli_tool.\n"
+                "The chart above is already computed, and it is this user's. A block named verdict_*, doshas or "
+                "yogas_present is the finished judgement: give that answer and its reasons in your own words, never "
+                "a different one, and never a textbook rule in its place. Say a planet is in a house only if "
+                "`planets` puts it there; `houses` gives each house's sign, lord and where that lord sits. Quote only "
+                "dates written above. If something is not above, say it is not in front of you.\n"
             )
         )
         if user_birth_details:
@@ -2440,6 +2582,28 @@ async def _prepare(
     # offered; computed up front, the dates are simply in front of it.
     feature_block = ""
     chosen_names = [t.get("function", {}).get("name") for t in chosen_tools]
+    if child:
+        chosen_tools = [t for t in ASTRO_TOOLS if t.get("function", {}).get("name") == "calculate_numerology_tool"]
+        chosen_names = []
+        facts = await asyncio.to_thread(personal.child_facts, child, preferred_language)
+        feature_block += (
+            f"\n[THE CHILD TO BE NAMED, already calculated]:\n{json.dumps(facts, ensure_ascii=False)}\n"
+            "The user is asking about a name for this child. Check the names they mention in one calculate_numerology_tool "
+            "call with `names` only, and answer from its result and the facts above.\n"
+        )
+        tools_called.append("nakshatra_rashi_tool")
+    elif asks_today:
+        chosen_tools, chosen_names = [], []
+        today_block, today_cites = await asyncio.to_thread(_today_for, user_birth_details or {}), []
+        if today_block:
+            res_json, today_cites = await _execute_local_tool("get_daily_horoscope_tool", today_block, preferred_language)
+            feature_block += (
+                f"\n[TODAY FOR THIS USER, by the Moon sign, already calculated]:\n{res_json}\n"
+                "Answer how today goes only from this, in a few friendly sentences. Do not call any tool.\n"
+            )
+            tools_called.append("get_daily_horoscope_tool")
+            for c in today_cites:
+                citations_map[c["source"]] = c
     asks_a_date = bool(re.search(r"\b(19|20)\d{2}\b|\d{1,2}[/-]\d{1,2}", resolved_query))
     for name in [n for n in chosen_names if n in _PRECOMPUTED_FEATURE_TOOLS][:2]:
         pre_args: dict[str, Any] = {}
@@ -2460,6 +2624,12 @@ async def _prepare(
             continue
         if res_json.startswith('{"error"'):
             continue
+        if name == "dasha_periods_tool" and "badhak" not in chart_focus.topics(latest_user_text):
+            # Its note places Saturn in today's sky, and that was read as the birth chart.
+            res = json.loads(res_json)
+            if isinstance(res.get("badhak_planet"), dict):
+                res["badhak_planet"].pop("time", None)
+            res_json = json.dumps(res, ensure_ascii=False)
         feature_block += f"\n[{name} RESULT, already calculated]:\n{res_json}\n"
         tools_called.append(name)
         for c in res_cites:
@@ -2467,6 +2637,31 @@ async def _prepare(
         # Gochar for another date still needs the tool; everything else is answered.
         if not (name == "calculate_gochar_tool" and asks_a_date):
             chosen_tools = [t for t in chosen_tools if t.get("function", {}).get("name") != name]
+    name_facts = None if child else await asyncio.to_thread(
+        personal.facts_for_model,
+        latest_user_text,
+        user_birth_details,
+        preferred_language,
+        earlier[-1] if earlier else "",
+    )
+    if name_facts:
+        feature_block += f"\n[NAME CHECK, already calculated]:\n{json.dumps(name_facts, ensure_ascii=False)}\n"
+        tools_called.append("calculate_numerology_tool")
+    elif (
+        "calculate_numerology_tool" in chosen_names
+        and user_birth_details
+        and not personal.about_someone_else(latest_user_text)
+        and not re.search(r"\d{4,}", latest_user_text)
+    ):
+        # Their own numbers, for the same reason as the chart above.
+        numbers, number_cites = await _execute_local_tool(
+            "calculate_numerology_tool", {}, preferred_language, user_id, user_birth_details=user_birth_details
+        )
+        if not numbers.startswith('{"error"'):
+            feature_block += f"\n[calculate_numerology_tool RESULT, already calculated]:\n{numbers}\n"
+            tools_called.append("calculate_numerology_tool")
+            for c in number_cites:
+                citations_map[c["source"]] = c
     if feature_block:
         birth_context = (birth_context or "") + feature_block
 
@@ -2476,7 +2671,7 @@ async def _prepare(
     # prose instead produced "move the kitchen to the North-West" — the
     # opposite of the app's own compass.
     chosen_names = [t.get("function", {}).get("name") for t in chosen_tools]
-    force_tool = next((n for n in _FORCED_FIRST_TOOLS if n in chosen_names), None)
+    force_tool = "calculate_numerology_tool" if child else next((n for n in _FORCED_FIRST_TOOLS if n in chosen_names), None)
 
     base_prompt = ASTROLOGER_SYSTEM_PROMPT if (chosen_tools or chart_block or lal_kitab_block or feature_block) else CONVERSATIONAL_PROMPT
 
@@ -2484,7 +2679,7 @@ async def _prepare(
     # ensure chosen_tools is never empty. If tools were empty, the model reading
     # ASTROLOGER_SYSTEM_PROMPT could call a tool not declared in the request,
     # causing Groq to reject with 'Tool choice is none, but model called a tool' (400).
-    if base_prompt == ASTROLOGER_SYSTEM_PROMPT and not chosen_tools:
+    if base_prompt == ASTROLOGER_SYSTEM_PROMPT and not chosen_tools and not asks_today:
         available = ASTRO_TOOLS
         if chart_block or lal_kitab_block:
             available = [t for t in available if t.get("function", {}).get("name") != "calculate_kundli_tool"]
@@ -2541,7 +2736,7 @@ async def _prepare(
         )
 
     chart_tags = extract_chart_rag_tags(
-        chart_text=chart_block,
+        chart_text=chart_tag_text or chart_block,
         lal_kitab_text=lal_kitab_block,
         lk_data=lk_report_dict,
     )
@@ -2607,6 +2802,13 @@ async def _prepare(
         if _size() > _PROMPT_BUDGET_CHARS:
             logger.warning("AI prompt still ~{} chars after trimming", _size())
 
+    # The attached chart is written in English. Its names reached Bengali and
+    # Hindi readers as they stood, so they are translated before the model
+    # sees them (after the English tags above have been read).
+    birth_context = personal.localize_terms(
+        birth_context or "", preferred_language, personal.saved_name(user_birth_details)
+    )
+
     full_system_prompt = (
         base_prompt
         + temporal_context
@@ -2664,6 +2866,7 @@ async def _prepare(
         # tokens of the minute's 8,000 for nothing.
         "tools": chosen_tools,
         "force_tool": force_tool,
+        "reply_tokens": SMALL_REPLY_TOKENS if base_prompt == CONVERSATIONAL_PROMPT else MAX_REPLY_TOKENS,
         "model": settings.GROQ_DEFAULT_MODEL or "openai/gpt-oss-120b",
         "headers": headers,
         "tools_called": tools_called,
@@ -2718,7 +2921,7 @@ async def generate_astrology_response(
             "messages": api_messages,
             **({"tools": tools, "tool_choice": _tool_choice(tools, force_tool)} if tools else {}),
             "temperature": 0.3,
-            "max_tokens": MAX_REPLY_TOKENS,
+            "max_tokens": prepared["reply_tokens"],
             **_reasoning(model_to_use),
         }
 
@@ -2760,7 +2963,7 @@ async def generate_astrology_response(
         # stops asking for them.
         raw_reply = assistant_message.get("content", "") or ""
 
-        for _ in range(MAX_TOOL_ROUNDS):
+        for round_no in range(MAX_TOOL_ROUNDS):
             tool_calls = assistant_message.get("tool_calls")
             if not tool_calls:
                 break
@@ -2781,6 +2984,7 @@ async def generate_astrology_response(
                     preferred_language,
                     user_id,
                     user_birth_details=prepared.get("user_birth_details"),
+                    question=prepared["resolved_query"],
                 )
                 tools_called.append(func_name)
 
@@ -2805,9 +3009,14 @@ async def generate_astrology_response(
                         "messages": api_messages,
                         # Carried on every round. Leaving these out is what
                         # produced the 400 described above.
-                        **({"tools": tools, "tool_choice": "auto"} if tools else {}),
+                        # The last round must be an answer, not another call.
+                        **(
+                            {"tools": tools, "tool_choice": "none" if round_no == MAX_TOOL_ROUNDS - 1 else "auto"}
+                            if tools
+                            else {}
+                        ),
                         "temperature": 0.3,
-                        "max_tokens": MAX_REPLY_TOKENS,
+                        "max_tokens": prepared["reply_tokens"],
                         **_reasoning(payload["model"]),
                     },
                 )
@@ -2848,19 +3057,10 @@ async def generate_astrology_response(
             )
 
     # Parse out suggested followups [FOLLOW_UP: ...]
-    followups: list[str] = []
-    clean_lines: list[str] = []
-    for line in raw_reply.splitlines():
-        if "[FOLLOW_UP:" in line:
-            extracted = (
-                line.replace("[FOLLOW_UP:", "").replace("]", "").strip()
-            )
-            if extracted:
-                followups.append(extracted)
-        else:
-            clean_lines.append(line)
-
-    final_content = _scrub_internal("\n".join(clean_lines).strip())
+    body, followups = personal.split_follow_ups(raw_reply)
+    final_content = personal.localize_terms(
+        _scrub_internal(body), preferred_language, personal.saved_name(user_birth_details)
+    )
 
     # [REMEMBER: …] is an instruction to us, never something a reader sees.
     # Writing facts this way costs nothing: they come back inside the reply the
@@ -2891,10 +3091,6 @@ async def generate_astrology_response(
 # ---------------------------------------------------------------------------
 # Streaming
 # ---------------------------------------------------------------------------
-class AIStreamError(RuntimeError):
-    """Groq refused a streamed round."""
-
-
 #: What a status event says while the tools run. The user is looking at an
 #: empty bubble for those seconds, and "consulting your chart" is both true and
 #: far better than a spinner.
@@ -3120,6 +3316,7 @@ async def stream_astrology_response(
     citations_map = prepared["citations_map"]
     remembered = prepared["remembered"]
     language = prepared["language"]
+    reply_tokens = prepared["reply_tokens"]
     tools = prepared["tools"]
     force_tool = prepared.get("force_tool")
 
@@ -3128,127 +3325,110 @@ async def stream_astrology_response(
     wait_msg = _WAIT_STATUS.get(language, _WAIT_STATUS["en"])
     raw_reply = ""
     rewritten_reply = False
+    quiet = False  # after a restart the text is sent once, whole, at the end
+    picker = _ModelPicker(model)
 
     try:
         async with httpx.AsyncClient(timeout=90.0) as client:
-            for round_no in range(MAX_TOOL_ROUNDS):
+            for round_no in range(MAX_TOOL_ROUNDS + 1):
+                # The last round must be an answer, not another tool call.
+                last_round = round_no == MAX_TOOL_ROUNDS
                 payload = {
                     "model": model,
                     "messages": api_messages,
                     **(
-                        {"tools": tools, "tool_choice": _tool_choice(tools, force_tool if round_no == 0 else None)}
+                        {
+                            "tools": tools,
+                            "tool_choice": "none"
+                            if last_round
+                            else _tool_choice(tools, force_tool if round_no == 0 else None),
+                        }
                         if tools
                         else {}
                     ),
                     "temperature": 0.3,
-                    "max_tokens": MAX_REPLY_TOKENS,
+                    "max_tokens": reply_tokens,
                     "stream": True,
-                    **_reasoning(model),
                 }
 
                 tool_calls: dict[int, dict[str, Any]] = {}
                 content_this_round = ""
 
-                # `_post_groq`'s retry cannot be reused here — that helper
-                # buffers a whole response — so the same wait-out is done
-                # inline. Without it a streamed answer fell back to canned
-                # text on a rate limit that Groq said to wait four seconds for.
-                waited = 0.0
-                attempts = 0
+                # `_post_groq` buffers a whole response, so its loop is repeated
+                # here; which model, and how long to wait, is the same picker.
                 while True:
-                    payload["model"] = model
-                    payload.pop("reasoning_effort", None)
-                    payload.update(_reasoning(model))
+                    model, wait = picker.next()
+                    if wait:
+                        yield {"type": "status", "message": wait_msg}
+                        await asyncio.sleep(wait)
 
                     stream_cm = client.stream(
-                        "POST", GROQ_CHAT_URL, headers=headers, json=payload
+                        "POST", GROQ_CHAT_URL, headers=headers, json=picker.shape(payload, model)
                     )
-                    response = await stream_cm.__aenter__()
-                    if response.status_code != 429:
-                        break
-
-                    body = (await response.aread()).decode("utf-8", "replace")
-                    await stream_cm.__aexit__(None, None, None)
-
-                    # A day's allowance does not come back by waiting. This
-                    # path builds its own request rather than going through
-                    # `_post_groq`, so without this the website — which streams
-                    # — kept falling back for the rest of the day while the
-                    # non-streaming endpoint had already moved to another
-                    # model.
-                    if _is_daily_limit(body):
-                        _mark_exhausted(model)
-                        remaining = [
-                            m for m in _available_models(model) if m != model
-                        ]
-                        if not remaining:
-                            raise AIStreamError(429)
-                        model = remaining[0]
-                        yield {"type": "status", "message": wait_msg}
+                    try:
+                        response = await stream_cm.__aenter__()
+                    except httpx.TransportError as exc:
+                        picker.unreachable(model, exc)
                         continue
 
-                    delay = _reset_seconds(response)
-                    if delay is None:
-                        match = _RETRY_AFTER.search(body)
-                        delay = float(match.group(1)) if match else 2.0
-
-                    delay = max(delay, MIN_RATE_LIMIT_WAIT)
-                    attempts += 1
-
-                    if attempts > MAX_RATE_LIMIT_RETRIES or waited + delay > MAX_RATE_LIMIT_WAIT:
-                        logger.warning(
-                            "Still rate limited after {} attempt(s) and {:.1f}s; giving up",
-                            attempts,
-                            waited,
-                        )
-                        raise AIStreamError(429)
-
-                    logger.info(
-                        "Stream rate limited; waiting {:.1f}s (attempt {})", delay, attempts
-                    )
-                    yield {"type": "status", "message": wait_msg}
-                    await asyncio.sleep(delay)
-                    waited += delay
-
-                try:
-                    if response.status_code >= 400:
-                        body = (await response.aread()).decode("utf-8", "replace")
-                        logger.warning(
-                            "Groq rejected a streamed round ({}); fallback will be used: {}",
-                            response.status_code,
-                            body[:400],
-                        )
-                        raise AIStreamError(response.status_code)
-
-                    async for line in response.aiter_lines():
-                        if not line.startswith("data:"):
+                    stuck = False
+                    try:
+                        if response.status_code >= 400:
+                            body = (await response.aread()).decode("utf-8", "replace")
+                            picker.failed(model, response, body)
                             continue
-                        data = line[5:].strip()
-                        if not data or data == "[DONE]":
-                            continue
-                        try:
-                            chunk = json.loads(data)
-                        except json.JSONDecodeError:
-                            continue
-                        choices = chunk.get("choices") or []
-                        if not choices:
-                            continue
-                        delta = choices[0].get("delta") or {}
 
-                        piece = delta.get("content")
-                        if piece:
-                            content_this_round += piece
-                            raw_reply += piece
-                            safe = shield.feed(piece)
-                            if safe:
-                                guarded = lang_guard.feed(safe)
-                                if guarded:
-                                    yield {"type": "delta", "text": guarded}
+                        async for line in response.aiter_lines():
+                            if not line.startswith("data:"):
+                                continue
+                            data = line[5:].strip()
+                            if not data or data == "[DONE]":
+                                continue
+                            try:
+                                chunk = json.loads(data)
+                            except json.JSONDecodeError:
+                                continue
+                            choices = chunk.get("choices") or []
+                            if not choices:
+                                if chunk.get("error"):
+                                    logger.warning("{} failed mid-reply: {}", model, str(chunk["error"])[:300])
+                                continue
+                            delta = choices[0].get("delta") or {}
 
-                        if delta.get("tool_calls"):
-                            _merge_tool_call_deltas(tool_calls, delta["tool_calls"])
-                finally:
-                    await stream_cm.__aexit__(None, None, None)
+                            piece = delta.get("content")
+                            if piece:
+                                content_this_round += piece
+                                raw_reply += piece
+                                if _is_looping(content_this_round[-600:]):
+                                    stuck = True
+                                    break
+                                if quiet:
+                                    continue
+                                safe = shield.feed(piece)
+                                if safe:
+                                    guarded = lang_guard.feed(safe)
+                                    if guarded:
+                                        yield {"type": "delta", "text": guarded}
+
+                            if delta.get("tool_calls"):
+                                _merge_tool_call_deltas(tool_calls, delta["tool_calls"])
+                    finally:
+                        await stream_cm.__aexit__(None, None, None)
+
+                    if stuck:
+                        logger.warning("{} got stuck repeating itself; trying another model", model)
+                        picker.refused.add(model)
+                        raw_reply = raw_reply[: len(raw_reply) - len(content_this_round)]
+                        content_this_round = ""
+                        tool_calls = {}
+                        quiet = rewritten_reply = True
+                        yield {"type": "status", "message": wait_msg}
+                        continue
+                    if content_this_round.strip() or tool_calls:
+                        break
+                    # Nothing at all came back. Another model gets the question.
+                    logger.warning("{} returned an empty reply; trying another model", model)
+                    picker.refused.add(model)
 
                 if not tool_calls:
                     break
@@ -3285,6 +3465,7 @@ async def stream_astrology_response(
                         language,
                         user_id,
                         user_birth_details=prepared.get("user_birth_details"),
+                        question=prepared["resolved_query"],
                     )
                     tools_called.append(name)
                     for c in cites:
@@ -3337,22 +3518,21 @@ async def stream_astrology_response(
             yield {"type": "delta", "text": emitted_tail}
 
     # The tags are parsed from the accumulated raw text
-    followups: list[str] = []
-    clean_lines: list[str] = []
-    for line in raw_reply.splitlines():
-        if "[FOLLOW_UP:" in line:
-            extracted = line.replace("[FOLLOW_UP:", "").replace("]", "").strip()
-            if extracted:
-                followups.append(extracted)
-        else:
-            clean_lines.append(line)
-
-    final_content, new_facts = ai_memory.extract("\n".join(clean_lines).strip())
+    body, followups = personal.split_follow_ups(raw_reply)
+    # Questions listed under an empty tag were streamed as part of the answer.
+    if "[FOLLOW_UP:" in raw_reply and len(body.splitlines()) < sum(
+        "[FOLLOW_UP:" not in line for line in raw_reply.strip().splitlines()
+    ):
+        rewritten_reply = True
+    final_content, new_facts = ai_memory.extract(body)
     if user_id and new_facts:
         await ai_memory.save(user_id, ai_memory.merge(remembered, new_facts))
 
-    # A tool's name slipped into the streamed text is replaced with clean text.
-    scrubbed = _scrub_internal(final_content)
+    # A tool's name or an English planet name that slipped into the streamed
+    # text is replaced with clean text.
+    scrubbed = personal.localize_terms(
+        _scrub_internal(final_content), language, personal.saved_name(prepared.get("user_birth_details"))
+    )
     if scrubbed != final_content:
         final_content = scrubbed
         rewritten_reply = True

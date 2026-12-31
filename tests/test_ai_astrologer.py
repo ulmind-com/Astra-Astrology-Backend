@@ -173,12 +173,12 @@ async def test_preferred_language_strictly_governs_prepare_and_fallback(monkeypa
 
     # 3. Local fallback produces matching language with birth chart and zero Bengali leakage for en/hi
     birth = {"name": "Arjun", "day": 10, "month": 5, "year": 1992, "hour": 14, "minute": 20, "place": "Kolkata"}
-    fb_en = await groq_service._local_astrological_fallback("career advice", [], birth, "en")
+    fb_en = await groq_service._local_astrological_fallback("What is my lagna and rashi?", [], birth, "en")
     assert not groq_service._is_wrong_language(fb_en["reply"], "en")
     assert "Ascendant" in fb_en["reply"]
     assert all(not groq_service._is_wrong_language(f, "en") for f in fb_en["suggested_followups"])
 
-    fb_hi = await groq_service._local_astrological_fallback("करियर", [], birth, "hi")
+    fb_hi = await groq_service._local_astrological_fallback("मेरा लग्न और राशि क्या है?", [], birth, "hi")
     assert all(not (0x0980 <= ord(c) <= 0x09FF) for c in fb_hi["reply"])
     assert "जन्म लग्न" in fb_hi["reply"]
     assert all(not groq_service._is_wrong_language(f, "hi") for f in fb_hi["suggested_followups"])

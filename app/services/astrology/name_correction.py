@@ -1286,7 +1286,12 @@ def _mutable(words: list[str], mode: str) -> set[int]:
 
 
 def _search(
-    words: list[str], person: Person, mode: str, target: int | None, lang: str
+    words: list[str],
+    person: Person,
+    mode: str,
+    target: int | None,
+    lang: str,
+    limit: int = MAX_SUGGESTIONS,
 ) -> list[tuple[list[str], bool]]:
     """Best new spellings, most suitable first."""
     free = _mutable(words, mode)
@@ -1353,12 +1358,12 @@ def _search(
         if per_total[total] >= cap or form in seen_forms:
             continue
         # After a few good spellings, do not fill the list with far weaker ones.
-        if len(out) >= 3 and score < top - 40:
+        if len(out) >= max(3, limit - 2) and score < top - 40:
             break
         seen_forms.add(form)
         per_total[total] += 1
         out.append((new, slight))
-        if len(out) == MAX_SUGGESTIONS:
+        if len(out) == limit:
             break
     return out
 
@@ -1379,6 +1384,7 @@ def build_name_correction(
     birth_date: str | None = None,
     calling_names_count: int = 1,
     correction_mode: str = "full_auto",
+    limit: int = MAX_SUGGESTIONS,
 ) -> NameCorrectionResponse:
     lang = get_lang(language)
     person, iso = _person(mulank, bhagyank, birth_date)
@@ -1409,7 +1415,7 @@ def build_name_correction(
             )
             target = None
 
-    found = _search(words, person, correction_mode, target, lang)
+    found = _search(words, person, correction_mode, target, lang, limit)
     suggestions: list[NameCorrectionSuggestion] = []
     if (
         audit.verdict_key == "keep"
@@ -1418,7 +1424,7 @@ def build_name_correction(
     ):
         suggestions.append(_suggestion(words, words, False, person, lang, dots))
     for new, slight in found:
-        if len(suggestions) == MAX_SUGGESTIONS:
+        if len(suggestions) == limit:
             break
         suggestions.append(_suggestion(words, new, slight, person, lang, dots))
     if (

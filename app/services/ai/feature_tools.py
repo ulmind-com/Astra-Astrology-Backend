@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from loguru import logger
@@ -864,10 +864,12 @@ def _panchang(
     from app.services.astrology.muhurat_engine import calculate_muhurat_report
 
     raw = (arguments.get("date") or "").strip()[:10]
+    # The server's clock is UTC: until 05:30 its date is still yesterday's in India.
+    today = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
     try:
-        on = datetime.strptime(raw, "%Y-%m-%d").date() if raw else date.today()
+        on = datetime.strptime(raw, "%Y-%m-%d").date() if raw else today
     except ValueError:
-        on = date.today()
+        on = today
     place, lat, lon, tz = _place_coords(arguments.get("place"), stored, on)
     m = calculate_muhurat_report(
         MuhuratRequest(date=on.isoformat(), latitude=lat, longitude=lon, timezone=tz, language=lang)

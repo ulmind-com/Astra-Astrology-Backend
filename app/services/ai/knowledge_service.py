@@ -1066,6 +1066,32 @@ async def _seed_default_custom_rules(force_reseed: bool = False) -> None:
     await AICustomRule.insert_many(defaults)
 
 
+#: What may follow a keyword and make it another word: Saturday is not Saturn,
+#: and the sign Virgo is not a daughter.
+_NOT_THE_KEYWORD = {
+    "শনি": ("বার",), "মঙ্গল": ("বার",), 
+    "কন্যা": (" রাশি", " লগ্ন", "রাশি", "লগ্ন"),
+}  # fmt: skip
+
+
+def keyword_in(keyword: str, query: str) -> bool:
+    """Whether a rule's trigger is really a word of the question.
+
+    A plain substring test found "pr" in "problem", "ese" in "these" and
+    "king" in "making", and each hit put an unrelated rule in front of the
+    model marked as mandatory.
+    """
+    kw = (keyword or "").strip().lower()
+    if not kw:
+        return False
+    if kw.isascii():
+        return re.search(rf"(?<![a-z0-9]){re.escape(kw)}(?:s|'s|er|e|r)?(?![a-z0-9])", query) is not None
+    # Bengali and Hindi add endings, so only the start has to be a word's start.
+    tail = "|".join(re.escape(x) for x in _NOT_THE_KEYWORD.get(kw, ()))
+    guard = f"(?!{tail})" if tail else ""
+    return re.search(rf"(?<![\u0900-\u09FF]){re.escape(kw)}{guard}", query) is not None
+
+
 async def match_custom_rules(query: str) -> list[AICustomRule]:
     """Finds active custom rules where trigger keywords appear in the user query."""
     from app.db.mongodb import is_ready
@@ -1079,7 +1105,7 @@ async def match_custom_rules(query: str) -> list[AICustomRule]:
 
     for rule in rules:
         for kw in rule.trigger_keywords:
-            if kw.lower() in query_lower:
+            if keyword_in(kw, query_lower):
                 matched.append(rule)
                 break
 
