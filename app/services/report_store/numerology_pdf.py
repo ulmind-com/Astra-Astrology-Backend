@@ -1851,12 +1851,8 @@ def _deva_css() -> str:
 
 
 def render_numerology_pdf_from_data(person: ReportPerson, lang: str, data: dict[str, Any]) -> bytes:
-    from app.services.report_store.pdf_kit import FONT_DIR
-
     pdf = ReportPdf(lang)
     # The beej mantras are Sanskrit in Devanagari, so every language needs that font.
-    if pdf.archive is None:
-        pdf.archive = pymupdf.Archive(FONT_DIR)
     pdf.css = pdf.css + _deva_css()
     nd = data["numerology"]
     _cover(pdf, person, data)

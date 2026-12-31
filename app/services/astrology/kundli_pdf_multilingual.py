@@ -28,6 +28,7 @@ from app.services.astrology.kundli_royal_theme import (
 )
 from app.services.astrology.kundli_service import GEMSTONES_MASTER
 from app.services.astrology.north_chart_layout import fit_indic_labels, sign_position
+from app.services.astrology.planet_marks import mark_html, pdf_archive, stamp_credit
 
 ASSET_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../assets/kundli_template")
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../assets/fonts")
@@ -619,7 +620,7 @@ def build_multilingual_kundli_pdf(
 ) -> bytes:
     """Builds the DivinLink Kundli Master Dossier purely in Bengali (`bn`) or Hindi (`hi`)."""
     doc = pymupdf.open()
-    archive = pymupdf.Archive(FONT_DIR)
+    archive = pdf_archive()
     css = _page_css(lang)
 
     is_bn = lang == "bn"
@@ -705,7 +706,7 @@ def build_multilingual_kundli_pdf(
             content_rect = pymupdf.Rect(38, 48, w - 38, h - 46)
 
         if body_html:
-            page.insert_htmlbox(content_rect, body_html, css=css, archive=archive)
+            page.insert_htmlbox(content_rect, mark_html(body_html), css=css, archive=archive)
         return page
 
     def _emit_grouped(blocks: list[str], per_page: int) -> None:
@@ -729,7 +730,7 @@ def build_multilingual_kundli_pdf(
         if toc_title:
             flow_markers[len(flow_blocks)] = toc_title
         cleaned = block.strip().replace("\u00b7", "•").replace("⚠️", "(!)").replace("⚠", "(!)")
-        flow_blocks.append(cleaned)
+        flow_blocks.append(mark_html(cleaned))
 
     def _flush_flow() -> None:
         if not flow_blocks:
@@ -3270,6 +3271,7 @@ def build_multilingual_kundli_pdf(
     chunks.clear()
     master.insert_pdf(toc_doc, start_at=1)
     toc_doc.close()
+    stamp_credit(master)
     pdf_bytes = master.tobytes(garbage=4, deflate=True)
     master.close()
     pymupdf.TOOLS.store_shrink(100)

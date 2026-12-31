@@ -30,6 +30,7 @@ from app.services.astrology.kundli_royal_theme import (
     draw_royal_cover_header,
     stamp_royal_inner_header_footer,
 )
+from app.services.astrology.planet_marks import mark_html, pdf_archive, stamp_credit
 
 FONT_DIR = os.path.abspath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../assets/fonts")
@@ -553,7 +554,7 @@ def generate_lal_kitab_pdf(
     report = precomputed_report if precomputed_report is not None else L.build_report(payload)
     lang = report["language"]
     t = _LABELS[lang]
-    archive = pymupdf.Archive(FONT_DIR) if lang in ("bn", "hi") else None
+    archive = pdf_archive()
     a4 = pymupdf.paper_rect("a4")
 
     doc = pymupdf.open()
@@ -694,7 +695,7 @@ def generate_lal_kitab_pdf(
             m_batch.flush()
 
         # 3. Paginated Story pages for detailed tables, remedies, debts, attributes, conventions
-        story_html = _build_story_html(report, payload, lang)
+        story_html = mark_html(_build_story_html(report, payload, lang))
         kwargs: dict[str, Any] = {"user_css": story_css}
         if archive is not None:
             kwargs["archive"] = archive
@@ -730,6 +731,7 @@ def generate_lal_kitab_pdf(
                 archive=archive,
             )
 
+        stamp_credit(doc)
         out = doc.tobytes(deflate=True, garbage=4)
         return out
     finally:

@@ -59,7 +59,7 @@ from reportlab.platypus import (
     NextPageTemplate,
     PageBreak,
     PageTemplate,
-    Paragraph,
+    Paragraph as _Paragraph,
     Spacer,
     Table,
     TableStyle,
@@ -76,9 +76,17 @@ from app.services.astrology.annual_horoscope_engine import generate_annual_lal_k
 from app.services.astrology.graha_drishti import aspect_tables
 from app.services.astrology.tajika import calculate_varshaphala
 from app.services.astrology.jaimini import compute_jaimini_chara_karakas, jaimini_report
+from app.services.astrology.planet_marks import CREDIT, mark_reportlab
 from app.services.astrology.north_chart_layout import fit_labels, sign_position, stack_labels
 from app.services.astrology.numerology_engine import calculate_full_numerology
 from app.services.report_store.numerology_text import PLANET
+
+
+class Paragraph(_Paragraph):
+    """A paragraph whose planet labels carry the planet's picture."""
+
+    def __init__(self, text, *args, **kwargs):
+        super().__init__(mark_reportlab(text) if isinstance(text, str) else text, *args, **kwargs)
 
 
 # =============================================================================
@@ -173,6 +181,10 @@ class DivinLinkNumberedCanvas(canvas.Canvas):
                 self.setFont("Helvetica-Bold", 8)
                 self.setFillColor(colors.HexColor("#6E1515"))
                 self.drawCentredString(w - 55, 33, str(self._pageNumber))
+                if self._pageNumber == num_pages:
+                    self.setFont("Helvetica", 5)
+                    self.setFillColor(colors.HexColor("#EDD6AD"))
+                    self.drawCentredString(w / 2.0, 6, CREDIT)
                 self.restoreState()
             super().showPage()
         super().save()

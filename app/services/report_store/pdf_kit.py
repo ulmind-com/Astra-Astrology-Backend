@@ -30,10 +30,10 @@ from app.services.astrology.kundli_royal_theme import (
 from app.services.astrology.lal_kitab_pdf import (
     _HOUSE_CENTERS,
     _PLANET_SHORT,
-    FONT_DIR,
     _label_css,
     _story_css,
 )
+from app.services.astrology.planet_marks import mark_html, pdf_archive, stamp_credit
 from app.services.report_store.terms import num
 
 A4 = pymupdf.paper_rect("a4")
@@ -121,7 +121,7 @@ class ReportPdf:
 
     def __init__(self, lang: str) -> None:
         self.lang = lang if lang in ("en", "bn", "hi") else "en"
-        self.archive = pymupdf.Archive(FONT_DIR) if self.lang in ("bn", "hi") else None
+        self.archive = pdf_archive()
         self.doc = pymupdf.open()
         self.css = css(self.lang)
         self._bg_xref_cache: dict[str, int] = {}
@@ -161,7 +161,7 @@ class ReportPdf:
         )
 
     def html_box(self, batch: _PageHtmlBatch, rect: pymupdf.Rect, snippet: str, *, fit: bool = False) -> None:
-        batch.add(rect, snippet, self.css, fit=fit)
+        batch.add(rect, mark_html(snippet), self.css, fit=fit)
 
     def vedic_chart(
         self,
@@ -240,7 +240,7 @@ class ReportPdf:
         kwargs: dict[str, Any] = {"user_css": self.css}
         if self.archive is not None:
             kwargs["archive"] = self.archive
-        story = pymupdf.Story(html=body_html, **kwargs)
+        story = pymupdf.Story(html=mark_html(body_html), **kwargs)
         buf = io.BytesIO()
         writer = pymupdf.DocumentWriter(buf)
         body = pymupdf.Rect(MARGIN, 48, A4.width - MARGIN, A4.height - 52)
@@ -265,7 +265,7 @@ class ReportPdf:
         if self.archive is not None:
             kwargs["archive"] = self.archive
         body = pymupdf.Rect(MARGIN, 48, A4.width - MARGIN, A4.height - 52)
-        pieces = re.split(r"(?=<h[23]>|<div class='box'>)", body_html)
+        pieces = re.split(r"(?=<h[23]>|<div class='box'>)", mark_html(body_html))
         marked = [bool(re.match(r"<h[23]>|<div class='box'>", x)) for x in pieces]
         breaks: set[int] = set()
 
@@ -353,6 +353,7 @@ class ReportPdf:
                     css=self.css,
                     archive=self.archive,
                 )
+            stamp_credit(self.doc)
             # garbage=4 merges identical font streams & background XObjects across pages.
             return self.doc.tobytes(deflate=True, garbage=4)
         finally:
