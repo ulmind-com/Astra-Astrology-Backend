@@ -331,7 +331,9 @@ def expected_hand_length_from_height(
     total_inches = max(48, min(88, int(height_ft) * 12 + int(height_in)))
     baseline = FEMALE_BASELINE_CM if gender == "female" else MALE_BASELINE_CM
     expected_cm = round(baseline + (total_inches - BASE_MIN_INCHES) / INCHES_PER_CM, 2)
-    snapped_cm = snap_half_cm(expected_cm)
+    # A chart row covers two inches, so 5'4" and 5'5" share one row; rounding the
+    # expected length half-up would put every odd inch on the taller row.
+    snapped_cm = round(baseline + (total_inches - BASE_MIN_INCHES) // 2 / 2, 1)
     return {
         "gender": gender,
         "height_ft_in": f'{height_ft}ft {height_in}"',

@@ -359,3 +359,11 @@ def test_no_height_from_an_unbelievable_or_cropped_hand() -> None:
     assert predict_height_from_hand(hand_length_cm=19.5, **cropped)["available"] is True
     for lang in ("en", "bn", "hi"):
         assert cut[f"calibration_note_{lang}"]
+
+
+@pytest.mark.parametrize("gender", ["female", "male"])
+def test_known_height_lands_on_the_chart_row_that_covers_it(gender: str) -> None:
+    for total in range(48, 89):
+        row = expected_hand_length_from_height(total // 12, total % 12, gender)
+        height = predict_height_for_gender(row["nearest_chart_step_cm"], gender)
+        assert height["height_min_total_in"] <= total <= height["height_max_total_in"]
