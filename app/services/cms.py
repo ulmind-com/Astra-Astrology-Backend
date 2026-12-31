@@ -27,8 +27,12 @@ from app.schemas.cms import (
 
 def _fix_brand_text(val: str, lang: str) -> str:
     if lang == "bn":
-        return val.replace("ডিভাইনলিংক", "ডিভিনলিংক")
-    return val.replace("ডিवाइनलिंक", "डिविनलिंक").replace("डिवाइनलिंक", "डिविनलिंक")
+        return val.replace("ডিভিনলিংক", "ডিভাইনলিংক").replace("ডিভিনলিঙ্ক", "ডিভাইনলিংক")
+    return (
+        val.replace("ডিवाइनलिंक", "डिवाइनलिंक")
+        .replace("डिविनलिंक", "डिवाइनलिंक")
+        .replace("डिविन्लिंक", "डिवाइनलिंक")
+    )
 
 
 def to_homepage_out(doc: HomePageCMS) -> HomePageCMSOut:
