@@ -3397,6 +3397,7 @@ async def stream_astrology_response(
 
                             piece = delta.get("content")
                             if piece:
+                                piece = personal.plain_digits(piece)
                                 content_this_round += piece
                                 raw_reply += piece
                                 if _is_looping(content_this_round[-600:]):

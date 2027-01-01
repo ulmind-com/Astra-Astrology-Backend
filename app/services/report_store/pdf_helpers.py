@@ -208,7 +208,8 @@ _DAY_PARTS = (
 
 
 def local_times(text: Any, lang: str) -> str:
-    """ "5:02 PM – 12:10 AM (+1d)" the way people say it in Bengali or Hindi, with their digits."""
+    """ "5:02 PM – 12:10 AM (+1d)" the way people say it in Bengali or Hindi. Bengali has its own
+    digits; Hindi keeps 1, 2, 3, which every reader knows."""
     s = str(text or "")
     if lang not in ("bn", "hi"):
         return s.replace("(+1d)", "(next day)")
@@ -219,8 +220,7 @@ def local_times(text: Any, lang: str) -> str:
         return f"{part[1 if lang == 'bn' else 2]} {m[1]}:{m[2]}"
 
     s = _CLOCK_RE.sub(say, s).replace("(+1d)", "(পরদিন)" if lang == "bn" else "(अगले दिन)")
-    zero = 0x09E6 if lang == "bn" else 0x0966
-    return re.sub(r"[0-9]", lambda d: chr(zero + int(d[0])), s)
+    return re.sub(r"[0-9]", lambda d: chr(0x09E6 + int(d[0])), s) if lang == "bn" else s
 
 
 def sign_index_from_name(name: Any, default: int = 1) -> int:

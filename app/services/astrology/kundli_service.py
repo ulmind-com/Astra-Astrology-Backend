@@ -519,7 +519,7 @@ RUDRAKSHA_MASTER: dict[str, dict[str, str]] = {
     "Sun": {
         "mukhi": "1-Mukhi / 12-Mukhi",
         "bn": "১-মুখী বা ১২-মুখী রুদ্রাক্ষ",
-        "hi": "१-मुखी या १२-मुखी रुद्राक्ष",
+        "hi": "1-मुखी या 12-मुखी रुद्राक्ष",
         "deity": "Lord Shiva & Surya Dev",
         "deity_bn": "দেবাদিদেব মহাদেব ও সূর্যদেব",
         "deity_hi": "भगवान शिव एवं सूर्यदेव",
@@ -530,7 +530,7 @@ RUDRAKSHA_MASTER: dict[str, dict[str, str]] = {
     "Moon": {
         "mukhi": "2-Mukhi",
         "bn": "২-মুখী রুদ্রাক্ষ (অর্ধনারীশ্বর)",
-        "hi": "२-मुखी रुद्राक्ष (अर्धनारीश्वर)",
+        "hi": "2-मुखी रुद्राक्ष (अर्धनारीश्वर)",
         "deity": "Ardhanarishvara",
         "deity_bn": "ভগবান অর্ধনারীশ্বর",
         "deity_hi": "भगवान अर्धनारीश्वर",
@@ -541,7 +541,7 @@ RUDRAKSHA_MASTER: dict[str, dict[str, str]] = {
     "Mars": {
         "mukhi": "3-Mukhi",
         "bn": "৩-মুখী রুদ্রাক্ষ",
-        "hi": "३-मुखी रुद्राक्ष",
+        "hi": "3-मुखी रुद्राक्ष",
         "deity": "Agni Dev",
         "deity_bn": "অগ্নিদেব",
         "deity_hi": "अग्निदेव",
@@ -552,7 +552,7 @@ RUDRAKSHA_MASTER: dict[str, dict[str, str]] = {
     "Mercury": {
         "mukhi": "4-Mukhi",
         "bn": "৪-মুখী রুদ্রাক্ষ (চতুরানন ব্রহ্মা)",
-        "hi": "४-मुखी रुद्राक्ष (चतुरानन ब्रह्मा)",
+        "hi": "4-मुखी रुद्राक्ष (चतुरानन ब्रह्मा)",
         "deity": "Lord Brahma",
         "deity_bn": "ভগবান ব্রহ্মা",
         "deity_hi": "भगवान ब्रह्मा",
@@ -563,7 +563,7 @@ RUDRAKSHA_MASTER: dict[str, dict[str, str]] = {
     "Jupiter": {
         "mukhi": "5-Mukhi",
         "bn": "৫-মুখী রুদ্রাক্ষ (কালাগ্নি রুদ্র)",
-        "hi": "५-मुखी रुद्राक्ष (कालाग्नि रुद्र)",
+        "hi": "5-मुखी रुद्राक्ष (कालाग्नि रुद्र)",
         "deity": "Lord Kalagni Rudra",
         "deity_bn": "ভগবান কালাগ্নি রুদ্র",
         "deity_hi": "भगवान कालाग्नि रुद्र",
@@ -574,7 +574,7 @@ RUDRAKSHA_MASTER: dict[str, dict[str, str]] = {
     "Venus": {
         "mukhi": "6-Mukhi",
         "bn": "৬-মুখী রুদ্রাক্ষ",
-        "hi": "६-मुखी रुद्राक्ष",
+        "hi": "6-मुखी रुद्राक्ष",
         "deity": "Lord Kartikeya",
         "deity_bn": "ভগবান কার্তিকেয়",
         "deity_hi": "भगवान कार्तिकेय",
@@ -585,7 +585,7 @@ RUDRAKSHA_MASTER: dict[str, dict[str, str]] = {
     "Saturn": {
         "mukhi": "7-Mukhi / 14-Mukhi",
         "bn": "৭-মুখী রুদ্রাক্ষ (মহালক্ষ্মী রূপ)",
-        "hi": "७-मुखी / १४-मुखी रुद्राक्ष (महालक्ष्मी स्वरूप)",
+        "hi": "7-मुखी / 14-मुखी रुद्राक्ष (महालक्ष्मी स्वरूप)",
         "deity": "Goddess Mahalakshmi",
         "deity_bn": "দেবী মহালক্ষ্মী",
         "deity_hi": "माँ महालक्ष्मी",

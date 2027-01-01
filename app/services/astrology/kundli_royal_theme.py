@@ -131,11 +131,10 @@ _WEEKDAY_EN_MAP = {
 
 
 def loc_digits(val: Any, lang: str) -> str:
+    """Bengali digits for `bn`. Hindi keeps 1, 2, 3, which every reader knows."""
     s = str(val)
     if lang == "bn":
         return s.translate(str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯"))
-    if lang == "hi":
-        return s.translate(str.maketrans("0123456789", "०१२३४५६७८९"))
     return s
 
 

@@ -725,10 +725,10 @@ def calculate_kp_sub_lord(nakshatra_lord: str, offset_in_nakshatra_deg: float) -
 RASHI_PLANETARY_DIGNITIES: list[dict[str, Any]] = [
     # 0 Aries (Mesha) - Mars
     {
-        "exalted": {"en": ["Sun (Surya, 10°)"], "bn": ["সূর্য (১০°)"], "hi": ["सूर्य (१०°)"]},
-        "debilitated": {"en": ["Saturn (Shani, 20°)"], "bn": ["শনি (২০°)"], "hi": ["शनि (२०°)"]},
+        "exalted": {"en": ["Sun (Surya, 10°)"], "bn": ["সূর্য (১০°)"], "hi": ["सूर्य (10°)"]},
+        "debilitated": {"en": ["Saturn (Shani, 20°)"], "bn": ["শনি (২০°)"], "hi": ["शनि (20°)"]},
         "own_lord": {"en": "Mars (Mangal)", "bn": "মঙ্গল", "hi": "मंगल"},
-        "moolatrikona": {"en": "Mars (0°-12°)", "bn": "মঙ্গল (০°-১২°)", "hi": "मंगल (०°-१२°)"},
+        "moolatrikona": {"en": "Mars (0°-12°)", "bn": "মঙ্গল (০°-১২°)", "hi": "मंगल (0°-12°)"},
         "ruler_friends": {
             "en": ["Sun (Surya)", "Moon (Chandra)", "Jupiter (Guru)"],
             "bn": ["সূর্য", "চন্দ্র", "বৃহস্পতি"],
@@ -743,10 +743,10 @@ RASHI_PLANETARY_DIGNITIES: list[dict[str, Any]] = [
     },
     # 1 Taurus (Vrisha) - Venus
     {
-        "exalted": {"en": ["Moon (Chandra, 3°)"], "bn": ["চন্দ্র (৩°)"], "hi": ["चंद्र (३°)"]},
+        "exalted": {"en": ["Moon (Chandra, 3°)"], "bn": ["চন্দ্র (৩°)"], "hi": ["चंद्र (3°)"]},
         "debilitated": {"en": [], "bn": [], "hi": []},
         "own_lord": {"en": "Venus (Shukra)", "bn": "শুক্র", "hi": "शुक्र"},
-        "moolatrikona": {"en": "Moon (4°-30°)", "bn": "চন্দ্র (৪°-৩০°)", "hi": "चंद्र (४°-३०°)"},
+        "moolatrikona": {"en": "Moon (4°-30°)", "bn": "চন্দ্র (৪°-৩০°)", "hi": "चंद्र (4°-30°)"},
         "ruler_friends": {
             "en": ["Mercury (Budha)", "Saturn (Shani)"],
             "bn": ["বুধ", "শনি"],
@@ -783,8 +783,8 @@ RASHI_PLANETARY_DIGNITIES: list[dict[str, Any]] = [
     },
     # 3 Cancer (Karka) - Moon
     {
-        "exalted": {"en": ["Jupiter (Guru, 5°)"], "bn": ["বৃহস্পতি (৫°)"], "hi": ["बृहस्पति (५°)"]},
-        "debilitated": {"en": ["Mars (Mangal, 28°)"], "bn": ["মঙ্গল (২৮°)"], "hi": ["मंगल (२८°)"]},
+        "exalted": {"en": ["Jupiter (Guru, 5°)"], "bn": ["বৃহস্পতি (৫°)"], "hi": ["बृहस्पति (5°)"]},
+        "debilitated": {"en": ["Mars (Mangal, 28°)"], "bn": ["মঙ্গল (২৮°)"], "hi": ["मंगल (28°)"]},
         "own_lord": {"en": "Moon (Chandra)", "bn": "চন্দ্র", "hi": "चंद्र"},
         "moolatrikona": {"en": "", "bn": "", "hi": ""},
         "ruler_friends": {
@@ -804,7 +804,7 @@ RASHI_PLANETARY_DIGNITIES: list[dict[str, Any]] = [
         "exalted": {"en": [], "bn": [], "hi": []},
         "debilitated": {"en": [], "bn": [], "hi": []},
         "own_lord": {"en": "Sun (Surya)", "bn": "সূর্য", "hi": "सूर्य"},
-        "moolatrikona": {"en": "Sun (0°-20°)", "bn": "সূর্য (০°-২০°)", "hi": "सूर्य (०°-२०°)"},
+        "moolatrikona": {"en": "Sun (0°-20°)", "bn": "সূর্য (০°-২০°)", "hi": "सूर्य (0°-20°)"},
         "ruler_friends": {
             "en": ["Moon (Chandra)", "Mars (Mangal)", "Jupiter (Guru)"],
             "bn": ["চন্দ্র", "মঙ্গল", "বৃহস্পতি"],
@@ -819,10 +819,10 @@ RASHI_PLANETARY_DIGNITIES: list[dict[str, Any]] = [
     },
     # 5 Virgo (Kanya) - Mercury
     {
-        "exalted": {"en": ["Mercury (Budha, 15°)"], "bn": ["বুধ (১৫°)"], "hi": ["बुध (१५°)"]},
-        "debilitated": {"en": ["Venus (Shukra, 27°)"], "bn": ["শুক্র (২৭°)"], "hi": ["शुक्र (२७°)"]},
+        "exalted": {"en": ["Mercury (Budha, 15°)"], "bn": ["বুধ (১৫°)"], "hi": ["बुध (15°)"]},
+        "debilitated": {"en": ["Venus (Shukra, 27°)"], "bn": ["শুক্র (২৭°)"], "hi": ["शुक्र (27°)"]},
         "own_lord": {"en": "Mercury (Budha)", "bn": "বুধ", "hi": "बुध"},
-        "moolatrikona": {"en": "Mercury (16°-20°)", "bn": "বুধ (১৬°-২০°)", "hi": "बुध (१६°-२०°)"},
+        "moolatrikona": {"en": "Mercury (16°-20°)", "bn": "বুধ (১৬°-২০°)", "hi": "बुध (16°-20°)"},
         "ruler_friends": {
             "en": ["Sun (Surya)", "Venus (Shukra)"],
             "bn": ["সূর্য", "শুক্র"],
@@ -837,10 +837,10 @@ RASHI_PLANETARY_DIGNITIES: list[dict[str, Any]] = [
     },
     # 6 Libra (Tula) - Venus
     {
-        "exalted": {"en": ["Saturn (Shani, 20°)"], "bn": ["শনি (২০°)"], "hi": ["शनि (२०°)"]},
-        "debilitated": {"en": ["Sun (Surya, 10°)"], "bn": ["সূর্য (১০°)"], "hi": ["सूर्य (१०°)"]},
+        "exalted": {"en": ["Saturn (Shani, 20°)"], "bn": ["শনি (২০°)"], "hi": ["शनि (20°)"]},
+        "debilitated": {"en": ["Sun (Surya, 10°)"], "bn": ["সূর্য (১০°)"], "hi": ["सूर्य (10°)"]},
         "own_lord": {"en": "Venus (Shukra)", "bn": "শুক্র", "hi": "शुक्र"},
-        "moolatrikona": {"en": "Venus (0°-15°)", "bn": "শুক্র (০°-১৫°)", "hi": "शुक्र (०°-१५°)"},
+        "moolatrikona": {"en": "Venus (0°-15°)", "bn": "শুক্র (০°-১৫°)", "hi": "शुक्र (0°-15°)"},
         "ruler_friends": {
             "en": ["Mercury (Budha)", "Saturn (Shani)"],
             "bn": ["বুধ", "শনি"],
@@ -860,7 +860,7 @@ RASHI_PLANETARY_DIGNITIES: list[dict[str, Any]] = [
     # 7 Scorpio (Vrischika) - Mars
     {
         "exalted": {"en": [], "bn": [], "hi": []},
-        "debilitated": {"en": ["Moon (Chandra, 3°)"], "bn": ["চন্দ্র (৩°)"], "hi": ["चंद्र (३°)"]},
+        "debilitated": {"en": ["Moon (Chandra, 3°)"], "bn": ["চন্দ্র (৩°)"], "hi": ["चंद्र (3°)"]},
         "own_lord": {"en": "Mars (Mangal)", "bn": "মঙ্গল", "hi": "मंगल"},
         "moolatrikona": {"en": "", "bn": "", "hi": ""},
         "ruler_friends": {
@@ -880,7 +880,7 @@ RASHI_PLANETARY_DIGNITIES: list[dict[str, Any]] = [
         "exalted": {"en": ["Ketu (South Node)"], "bn": ["কেতু"], "hi": ["केतु"]},
         "debilitated": {"en": ["Rahu (North Node)"], "bn": ["রাহু"], "hi": ["राहु"]},
         "own_lord": {"en": "Jupiter (Guru)", "bn": "বৃহস্পতি", "hi": "बृहस्पति"},
-        "moolatrikona": {"en": "Jupiter (0°-10°)", "bn": "বৃহস্পতি (০°-১০°)", "hi": "बृहस्पति (०°-१०°)"},
+        "moolatrikona": {"en": "Jupiter (0°-10°)", "bn": "বৃহস্পতি (০°-১০°)", "hi": "बृहस्पति (0°-10°)"},
         "ruler_friends": {
             "en": ["Sun (Surya)", "Moon (Chandra)", "Mars (Mangal)"],
             "bn": ["সূর্য", "চন্দ্র", "মঙ্গল"],
@@ -895,8 +895,8 @@ RASHI_PLANETARY_DIGNITIES: list[dict[str, Any]] = [
     },
     # 9 Capricorn (Makara) - Saturn
     {
-        "exalted": {"en": ["Mars (Mangal, 28°)"], "bn": ["মঙ্গল (২৮°)"], "hi": ["मंगल (२८°)"]},
-        "debilitated": {"en": ["Jupiter (Guru, 5°)"], "bn": ["বৃহস্পতি (৫°)"], "hi": ["बृहस्पति (५°)"]},
+        "exalted": {"en": ["Mars (Mangal, 28°)"], "bn": ["মঙ্গল (২৮°)"], "hi": ["मंगल (28°)"]},
+        "debilitated": {"en": ["Jupiter (Guru, 5°)"], "bn": ["বৃহস্পতি (৫°)"], "hi": ["बृहस्पति (5°)"]},
         "own_lord": {"en": "Saturn (Shani)", "bn": "শনি", "hi": "शनि"},
         "moolatrikona": {"en": "", "bn": "", "hi": ""},
         "ruler_friends": {
@@ -916,7 +916,7 @@ RASHI_PLANETARY_DIGNITIES: list[dict[str, Any]] = [
         "exalted": {"en": [], "bn": [], "hi": []},
         "debilitated": {"en": [], "bn": [], "hi": []},
         "own_lord": {"en": "Saturn (Shani)", "bn": "শনি", "hi": "शनि"},
-        "moolatrikona": {"en": "Saturn (0°-20°)", "bn": "শনি (০°-২০°)", "hi": "शनि (०°-२०°)"},
+        "moolatrikona": {"en": "Saturn (0°-20°)", "bn": "শনি (০°-২০°)", "hi": "शनि (0°-20°)"},
         "ruler_friends": {
             "en": ["Mercury (Budha)", "Venus (Shukra)"],
             "bn": ["বুধ", "শুক্র"],
@@ -931,8 +931,8 @@ RASHI_PLANETARY_DIGNITIES: list[dict[str, Any]] = [
     },
     # 11 Pisces (Meena) - Jupiter
     {
-        "exalted": {"en": ["Venus (Shukra, 27°)"], "bn": ["শুক্র (২৭°)"], "hi": ["शुक्र (२७°)"]},
-        "debilitated": {"en": ["Mercury (Budha, 15°)"], "bn": ["বুধ (১৫°)"], "hi": ["बुध (१५°)"]},
+        "exalted": {"en": ["Venus (Shukra, 27°)"], "bn": ["শুক্র (২৭°)"], "hi": ["शुक्र (27°)"]},
+        "debilitated": {"en": ["Mercury (Budha, 15°)"], "bn": ["বুধ (১৫°)"], "hi": ["बुध (15°)"]},
         "own_lord": {"en": "Jupiter (Guru)", "bn": "বৃহস্পতি", "hi": "बृहस्पति"},
         "moolatrikona": {"en": "", "bn": "", "hi": ""},
         "ruler_friends": {
@@ -994,7 +994,7 @@ def calculate_chandra_bala(natal_rashi_idx: int, curr_moon_sign_idx: int, lang: 
         "chandrashtama": {
             "en": "Chandrashtama (8th House Moon - Critical Caution)",
             "bn": "চন্দ্রাষ্টম (৮ম ভাবে চন্দ্র - বিশেষ সতর্কতা)",
-            "hi": "चंद्राष्टम (८वें भाव में चंद्र - विशेष सावधानी)",
+            "hi": "चंद्राष्टम (8वें भाव में चंद्र - विशेष सावधानी)",
         },
     }
 
@@ -1111,7 +1111,7 @@ def calculate_sade_sati(natal_rashi_idx: int, curr_saturn_sign_idx: int, lang: s
         desc = {
             "en": "Saturn transits the 12th house from your natal Moon. Tests budget discipline, prompts relocation or foreign travels, and encourages spiritual introspection.",
             "bn": "শনি আপনার জন্ম রাশি থেকে ১২শ ভাবে অবস্থান করছে। এটি অতিরিক্ত ব্যয় নিয়ন্ত্রণ, বাসস্থান পরিবর্তন বা দূর ভ্রমণের ইঙ্গিত দেয়। ধৈর্য ধরুন।",
-            "hi": "शनि आपकी जन्म राशि से १२वें भाव में गोचरस्थ हैं। यह व्यय नियंत्रण, स्थान परिवर्तन और आध्यात्मिक आत्ममंथन की प्रेरणा देता है।",
+            "hi": "शनि आपकी जन्म राशि से 12वें भाव में गोचरस्थ हैं। यह व्यय नियंत्रण, स्थान परिवर्तन और आध्यात्मिक आत्ममंथन की प्रेरणा देता है।",
         }
         remedy = {
             "en": "Recite Hanuman Chalisa or Shani Stotram on Saturdays. Light a mustard oil lamp under a Peepal tree in the evening.",
@@ -1135,7 +1135,7 @@ def calculate_sade_sati(natal_rashi_idx: int, curr_saturn_sign_idx: int, lang: s
         remedy = {
             "en": "Chant 'Om Sham Shanaicharaya Namah' 108 times on Saturday mornings. Serve elderly, disabled, or needy workers with food or warm clothes.",
             "bn": "শনিবার সকালে 'ওঁ শং শনৈশ্চরায় নমঃ' ১০৮ বার জপ করুন। অসহায় ও বৃদ্ধ ব্যক্তিদের অন্ন ও বস্ত্র দান করুন।",
-            "hi": "शनिवार को 'ॐ शं शनैश्चराय नमः' का १०८ बार जप करें। वृद्ध व असहायजनों की सेवा व अन्नदान करें।",
+            "hi": "शनिवार को 'ॐ शं शनैश्चराय नमः' का 108 बार जप करें। वृद्ध व असहायजनों की सेवा व अन्नदान करें।",
         }
     elif sat_house == 2:
         is_active = True

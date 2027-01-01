@@ -306,4 +306,4 @@ def test_pdf_times_are_said_in_the_readers_language():
     text = "5:02 PM – 12:10 AM (+1d) | 6:15 AM"
     assert local_times(text, "en") == "5:02 PM – 12:10 AM (next day) | 6:15 AM"
     assert local_times(text, "bn") == "বিকেল ৫:০২ – রাত ১২:১০ (পরদিন) | সকাল ৬:১৫"
-    assert local_times(text, "hi") == "शाम ५:०२ – रात १२:१० (अगले दिन) | सुबह ६:१५"
+    assert local_times(text, "hi") == "शाम 5:02 – रात 12:10 (अगले दिन) | सुबह 6:15"

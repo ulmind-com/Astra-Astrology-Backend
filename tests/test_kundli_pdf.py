@@ -48,7 +48,7 @@ def test_generate_comprehensive_kundli_pdf_direct():
     cover_text = reader.pages[0].extract_text()
     assert "DIVINLINK" in cover_text
     assert "Arjun Roy" in cover_text
-    assert "MODULE 7 MASTER DOSSIER" in cover_text
+    assert "VEDIC HOROSCOPE MASTER DOSSIER" in cover_text
 
 
 def test_download_kundli_pdf_endpoint(client: TestClient):

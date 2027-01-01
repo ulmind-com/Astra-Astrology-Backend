@@ -598,3 +598,8 @@ def test_a_question_about_one_name_is_left_to_the_model():
     from app.services.ai import child_names as c
 
     assert c.answer(["amar cheler jonno name suggest kor", "12-03-2026 10:30", "Yogesh name ta kemon"], [], "bn") is None
+
+
+def test_hindi_numbers_are_written_with_the_digits_everyone_knows():
+    assert personal.localize_terms("कुल २८ / ३६ गुण", "hi") == "कुल 28 / 36 गुण"
+    assert personal.localize_terms("মোট ২৮ / ৩৬ গুণ", "bn") == "মোট ২৮ / ৩৬ গুণ"

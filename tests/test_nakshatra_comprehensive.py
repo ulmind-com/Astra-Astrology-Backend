@@ -383,6 +383,7 @@ def test_nakshatra_pdf_speaks_one_language(lang):
     if lang != "en":
         assert set(re.findall(r"[A-Za-z]{3,}", text)) <= {
             "Asha", "Kolkata", "DivinLink", "DIVINLINK", "ASTROLOGY", "www", "divinlink", "com", "support",
+            "Planet", "pictures", "Solar", "System", "Scope",  # the credit the pictures' licence asks for
         }
 
 

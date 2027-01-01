@@ -739,6 +739,15 @@ _BN_SPELLING = [
 ]
 
 
+#: The model sometimes writes numbers in Hindi digits; the whole site shows 1, 2, 3.
+_HINDI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+
+
+def plain_digits(text: str) -> str:
+    """Hindi digits as 1, 2, 3, which every reader knows. Bengali digits stay."""
+    return text.translate(_HINDI_DIGITS)
+
+
 def localize_terms(text: str, lang: str, keep: str = "") -> str:
     """English sign, star and planet names in a Bengali or Hindi text, translated.
 
@@ -748,6 +757,7 @@ def localize_terms(text: str, lang: str, keep: str = "") -> str:
     """
     if lang not in ("bn", "hi") or not text:
         return text
+    text = plain_digits(text)
     kept = set(keep.lower().split())
     for english, pattern, local in _terms(lang):
         if english in kept or not pattern.search(text):

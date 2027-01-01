@@ -236,13 +236,10 @@ def sign(index_0: int, lang: str) -> str:
     return {"bn": SIGNS_BN, "hi": SIGNS_HI}.get(lang, SIGNS_EN)[i]
 
 
-_DIGITS = {
-    "bn": str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯"),
-    "hi": str.maketrans("0123456789", "०१२३४५६७८९"),
-}
+_BN_DIGITS = str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯")
 
 
 def num(value: object, lang: str) -> str:
     """Bengali digits for `bn`; Hindi keeps Western digits (as Indian print media does)."""
     text = str(value)
-    return text.translate(_DIGITS["bn"]) if lang == "bn" else text
+    return text.translate(_BN_DIGITS) if lang == "bn" else text

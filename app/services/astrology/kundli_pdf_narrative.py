@@ -165,7 +165,7 @@ def build_life_story_chapters(
         lang,
         f"Chapter I: Who You Are — {c_name}'s Cosmic Personality Story",
         f"অধ্যায় ১: আপনার ব্যক্তিত্বের গল্প — {c_name}-এর জন্মগত স্বভাব ও আত্মপরিচয়",
-        f"अध्याय १: आपका व्यक्तित्व — {c_name} की जन्मजात प्रकृति एवं जीवन दृष्टि",
+        f"अध्याय 1: आपका व्यक्तित्व — {c_name} की जन्मजात प्रकृति एवं जीवन दृष्टि",
     )
     p_body = _pick(
         lang,
@@ -189,7 +189,7 @@ def build_life_story_chapters(
         lang,
         "Chapter II: Career Trajectory, Authority & Wealth DNA",
         "অধ্যায় ২: কর্মজীবন, সাফল্যের ধারা ও অর্থভাগ্যের গল্প",
-        "अध्याय २: करियर, पद-प्रतिष्ठा एवं धन-समृद्धि का मार्ग",
+        "अध्याय 2: करियर, पद-प्रतिष्ठा एवं धन-समृद्धि का मार्ग",
     )
     c_body = _pick(
         lang,
@@ -209,7 +209,7 @@ def build_life_story_chapters(
         lang,
         "Chapter III: Relationships, Marriage & Domestic Sanctuary",
         "অধ্যায় ৩: প্রেম, দাম্পত্য জীবন ও পারিবারিক শান্তির গল্প",
-        "अध्याय ३: प्रेम, विवाह, जीवनसाथी एवं पारिवारिक सुख",
+        "अध्याय 3: प्रेम, विवाह, जीवनसाथी एवं पारिवारिक सुख",
     )
     r_body = _pick(
         lang,
@@ -229,7 +229,7 @@ def build_life_story_chapters(
         lang,
         "Chapter IV: Vitality, Mental Balance & Preventive Care",
         "অধ্যায় ৪: স্বাস্থ্য, প্রাণশক্তি ও প্রতিরোধমূলক জীবনচর্চা",
-        "अध्याय ४: स्वास्थ्य, प्राणशक्ति एवं संतुलित जीवनशैली",
+        "अध्याय 4: स्वास्थ्य, प्राणशक्ति एवं संतुलित जीवनशैली",
     )
     h_body = _pick(
         lang,
@@ -260,7 +260,7 @@ def build_life_story_chapters(
         lang,
         f"Chapter V: Your Current Chapter — {md_lord} Mahadasha / {ad_lord} Antardasha & Live Gochar",
         f"অধ্যায় ৫: বর্তমান সময়কাল — {md_lord} মহাদশা / {ad_lord} অন্তর্দশা ও লাইভ গোচর",
-        f"अध्याय ५: वर्तमान समयचक्र — {md_lord} महादशा / {ad_lord} अंतर्दशा एवं लाइव गोचर",
+        f"अध्याय 5: वर्तमान समयचक्र — {md_lord} महादशा / {ad_lord} अंतर्दशा एवं लाइव गोचर",
     )
     k_body = _pick(
         lang,
@@ -280,7 +280,7 @@ def build_life_story_chapters(
         lang,
         "Chapter VI: Spiritual Dharma, Rahu-Ketu Axis & Soul Purpose",
         "অধ্যায় ৬: আধ্যাত্মিক ধর্ম, রাহু-কেতু কর্মধারা ও আত্মিক উদ্দেশ্য",
-        "अध्याय ६: आध्यात्मिक धर्म, राहु-केतु कर्मधारा एवं आत्मिक उद्देश्य",
+        "अध्याय 6: आध्यात्मिक धर्म, राहु-केतु कर्मधारा एवं आत्मिक उद्देश्य",
     )
     s_body = _pick(
         lang,
@@ -300,7 +300,7 @@ def build_life_story_chapters(
         lang,
         "Chapter VII: Intellect, Higher Learning, Friendships & Fulfillment of Desires",
         "অধ্যায় ৭: প্রজ্ঞা, উচ্চশিক্ষা, মিত্রমণ্ডল ও ইচ্ছাপূরণ",
-        "अध्याय ७: प्रज्ञा, उच्च शिक्षा, मित्र मंडल एवं इच्छापूर्ति",
+        "अध्याय 7: प्रज्ञा, उच्च शिक्षा, मित्र मंडल एवं इच्छापूर्ति",
     )
     e_body = _pick(
         lang,
@@ -320,7 +320,7 @@ def build_life_story_chapters(
         lang,
         f"Chapter VIII: Strategic 12-Month Roadmap & Daily Alignment for {c_name}",
         f"অধ্যায় ৮: আগামী ১২ মাসের কৌশলগত পরিকল্পনা ও দৈনন্দিন চর্চা — {c_name}",
-        f"अध्याय ८: आगामी १२ माह की रणनीतिक कार्ययोजना एवं दैनिक साधना — {c_name}",
+        f"अध्याय 8: आगामी 12 माह की रणनीतिक कार्ययोजना एवं दैनिक साधना — {c_name}",
     )
     a_body = _pick(
         lang,
@@ -882,7 +882,7 @@ def build_5_year_transit_and_sade_sati_story(
                 lang,
                 "Bhrigu Nandi Nadi (BNN) 6-Planet Natal Activation Overlays",
                 "ভৃগু নন্দী নাড়ী (BNN) ৬-গ্রহ জন্মকুণ্ডলি সংযোগ",
-                "भृगु नंदी नाड़ी (BNN) ६-ग्रह जन्म-कुंडली गोचर प्रभाव",
+                "भृगु नंदी नाड़ी (BNN) 6-ग्रह जन्म-कुंडली गोचर प्रभाव",
             ),
             "body": "\n".join(lines),
         })
@@ -1218,10 +1218,10 @@ def build_monthly_gochar_story(
     if not tl_data:
         return []
     quarters: list[tuple[tuple[str, str, str], list[dict[str, Any]]]] = [
-        (("Months 1–3: Immediate Transit Currents & Foundation", "আগামী ১–৩ মাস: তাৎক্ষণিক গোচর প্রবাহ", "आगामी १–३ माह: तात्कालिक गोचर प्रवाह"), tl_data[:6]),
-        (("Months 4–6: Mid-Term Adjustments & Career Execution", "৪–৬ মাস: মধ্যবর্তী পরিবর্তন ও কর্মসাধন", "४–६ माह: मध्यकालिक प्रगति एवं कर्म"), tl_data[6:12]),
-        (("Months 7–9: Consolidation, Travel & Domestic Shifts", "৭–৯ মাস: স্থিতি, ভ্রমণ ও পারিবারিক পদক্ষেপ", "७–९ माह: स्थिरता, यात्रा व पारिवारिक चरण"), tl_data[12:18]),
-        (("Months 10–12: Harvest, Long-Term Commitments & Review", "১০–১২ মাস: ফলপ্রাপ্তি ও দীর্ঘমেয়াদি পরিকল্পনা", "१०–१२ माह: फल प्राप्ति एवं दीर्घकालिक समीक्षा"), tl_data[18:24]),
+        (("Months 1–3: Immediate Transit Currents & Foundation", "আগামী ১–৩ মাস: তাৎক্ষণিক গোচর প্রবাহ", "आगामी 1–3 माह: तात्कालिक गोचर प्रवाह"), tl_data[:6]),
+        (("Months 4–6: Mid-Term Adjustments & Career Execution", "৪–৬ মাস: মধ্যবর্তী পরিবর্তন ও কর্মসাধন", "4–6 माह: मध्यकालिक प्रगति एवं कर्म"), tl_data[6:12]),
+        (("Months 7–9: Consolidation, Travel & Domestic Shifts", "৭–৯ মাস: স্থিতি, ভ্রমণ ও পারিবারিক পদক্ষেপ", "7–9 माह: स्थिरता, यात्रा व पारिवारिक चरण"), tl_data[12:18]),
+        (("Months 10–12: Harvest, Long-Term Commitments & Review", "১০–১২ মাস: ফলপ্রাপ্তি ও দীর্ঘমেয়াদি পরিকল্পনা", "10–12 माह: फल प्राप्ति एवं दीर्घकालिक समीक्षा"), tl_data[18:24]),
     ]
     blocks: list[dict[str, str]] = []
     for title_tri, items in quarters:
@@ -1299,7 +1299,7 @@ def build_yogini_and_chara_narrative(
                 f"Aligning weekly decisions on {cy.get('lord', '')}'s weekday and cultivating emotional equanimity deepens the auspiciousness of this 36-year sub-harmonic cycle.",
                 f"বর্তমানে {c_name} ৩৬-বর্ষীয় যোগিনী চক্রে {yn} দশার ({cy.get('lord', '')} শাসিত) মধ্য দিয়ে চলেছেন। "
                 f"সংশ্লিষ্ট গ্রহের বারে সৎ সংকল্প ও মানসিক স্থিরতা এই অধ্যায়ের শুভ ফলকে বহুলাংশে বাড়িয়ে তোলে।",
-                f"वर्तमान में {c_name} ३६-वर्षीय योगिनी चक्र की {yn} दशा ({cy.get('lord', '')} द्वारा शासित) से गुजर रहे हैं। "
+                f"वर्तमान में {c_name} 36-वर्षीय योगिनी चक्र की {yn} दशा ({cy.get('lord', '')} द्वारा शासित) से गुजर रहे हैं। "
                 f"संबंधित ग्रह के दिवस पर शुभ कर्म और मानसिक शांति रखने से इस चरण के उत्तम परिणाम प्राप्त होते हैं।",
             ),
         })

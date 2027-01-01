@@ -3134,7 +3134,7 @@ SPECIAL_MAHAUPAY: dict[str, dict[str, Any]] = {
     "key": "gomti_chakra",
     "icon": "ShieldCheck",
     "title": {
-      "hi": "गोमती चक्र के ८ अचूक शास्त्रीय उपाय",
+      "hi": "गोमती चक्र के 8 अचूक शास्त्रीय उपाय",
       "bn": "৮টি অলৌকিক গোমতী চক্র মহাপ্রতিকার",
       "en": "8 Sacred Gomti Chakra Miracle Remedies"
     },

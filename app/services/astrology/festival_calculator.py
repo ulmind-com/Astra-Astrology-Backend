@@ -55,7 +55,6 @@ HI_MONTHS = [
 ]
 
 BN_DIGITS = str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯")
-HI_DIGITS = str.maketrans("0123456789", "०१२३४५६७८९")
 
 # Amanta Lunar Month Names (0=Chaitra..11=Phalguna)
 HINDU_MONTHS: list[dict[str, str]] = [
@@ -145,14 +144,10 @@ def _to_bn(s: str) -> str:
     return s.translate(BN_DIGITS)
 
 
-def _to_hi(s: str) -> str:
-    return s.translate(HI_DIGITS)
-
-
 def format_localized_date(d: date) -> dict[str, str]:
     en_str = f"{MONTH_NAMES_EN[d.month]} {d.day}, {d.year}"
     bn_str = f"{_to_bn(str(d.day))} {BN_MONTHS[d.month]}, {_to_bn(str(d.year))}"
-    hi_str = f"{_to_hi(str(d.day))} {HI_MONTHS[d.month]} {_to_hi(str(d.year))}"
+    hi_str = f"{d.day} {HI_MONTHS[d.month]} {d.year}"
     return {"en": en_str, "bn": bn_str, "hi": hi_str}
 
 
@@ -218,7 +213,7 @@ def _time(tid: str, tz: tzinfo, start: float, end: float | None = None) -> Festi
 
 
 def _short_date(d: date) -> dict[str, str]:
-    """Day and month only: "8 October", "৮ অক্টোবর", "८ अक्तूबर"."""
+    """Day and month only: "8 October", "৮ অক্টোবর", "8 अक्तूबर"."""
     full = format_localized_date(d)
     return {
         "en": f"{d.day} {MONTH_NAMES_EN[d.month]}",
@@ -319,7 +314,7 @@ def _samvat(d: date, chaitra_start: date, boishakh_start: date) -> tuple[str, di
         {
             "en": f"Vikram Samvat {vikram} · Shaka {shaka} · Bengali year {bangabda}",
             "bn": f"বিক্রম সংবৎ {_to_bn(str(vikram))} · শকাব্দ {_to_bn(str(shaka))} · বঙ্গাব্দ {_to_bn(str(bangabda))}",
-            "hi": f"विक्रम संवत {_to_hi(str(vikram))} · शक {_to_hi(str(shaka))} · बंगाब्द {_to_hi(str(bangabda))}",
+            "hi": f"विक्रम संवत {vikram} · शक {shaka} · बंगाब्द {bangabda}",
         },
     )
 
@@ -1841,7 +1836,7 @@ def _eclipse_fields(ecl: Eclipse, tz: tzinfo) -> dict[str, Any]:
         seen = _ECLIPSE_TYPE[ecl.local_type]
         clk = _fmt_clock(top, tz)
         percent = min(100, round(ecl.magnitude * 100))
-        cover = str(percent), _to_bn(str(percent)), _to_hi(str(percent))
+        cover = str(percent), _to_bn(str(percent)), str(percent)
         muhurat = {
             "en": f"Seen here: {span} · deepest at {clk}",
             "bn": f"এখান থেকে দেখা যাবে: {span} · সবচেয়ে গভীর {clk}",

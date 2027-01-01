@@ -145,7 +145,7 @@ DOSHA_REMEDY_MAP: dict[str, dict[str, Any]] = {
         "planet": "sun",
         "keywords": ["gomti chakra", "copper", "sun", "surya"],
         "reason_bn": "৮টি গোমতী চক্র ও তাম্রপাত্রের বিশেষ লাল কিতাব নিয়মে পিতৃপুরুষের আশীর্বাদ লাভ।",
-        "reason_hi": "८ गोमती चक्र एवं ताम्र पात्र द्वारा पितृ शांति व पूर्वजों का दिव्य आशीर्वाद।",
+        "reason_hi": "8 गोमती चक्र एवं ताम्र पात्र द्वारा पितृ शांति व पूर्वजों का दिव्य आशीर्वाद।",
         "reason_en": "Sacred 8 Gomti Chakra Lal Kitab protocol for ancestral peace and progeny harmony.",
     },
     "blocked_money": {

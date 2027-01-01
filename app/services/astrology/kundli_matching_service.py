@@ -1481,7 +1481,7 @@ def _evaluate_dosha_cancellations(
     nadi_remedy = (
         ("প্রতিদিন ১০৮ বার মহামৃত্যুঞ্জয় মন্ত্র জপ এবং যোগ্য পাত্রে সুবর্ণ বা তিল দান।" if (has_nadi_dosha and not nadi_cancelled) else "কোনো প্রতিকারের প্রয়োজন নেই।")
         if lang == "bn"
-        else ("नित्य १०८ बार महामृत्युंजय मंत्र जप एवं सुवर्ण या तिल का दान करें।" if (has_nadi_dosha and not nadi_cancelled) else "किसी उपाय की आवश्यकता नहीं है।")
+        else ("नित्य 108 बार महामृत्युंजय मंत्र जप एवं सुवर्ण या तिल का दान करें।" if (has_nadi_dosha and not nadi_cancelled) else "किसी उपाय की आवश्यकता नहीं है।")
         if lang == "hi"
         else ("Chanting of Mahamrityunjaya Mantra (108 times daily) and offering gold/sesame seeds." if (has_nadi_dosha and not nadi_cancelled) else "No remedy required.")
     )
