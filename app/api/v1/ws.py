@@ -26,7 +26,7 @@ from typing import Any
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 from loguru import logger
 
-from app.services import realtime
+from app.services import live_usage, realtime
 
 router = APIRouter(tags=["live"])
 
@@ -153,11 +153,16 @@ async def _verify_whiteboard_peer(user_id: str, to_user: str, call_id: str | Non
 
 
 @router.websocket("/live")
-async def live(websocket: WebSocket, token: str | None = Query(default=None)) -> None:
+async def live(
+    websocket: WebSocket,
+    token: str | None = Query(default=None),
+    client: str | None = Query(default=None),
+) -> None:
     await websocket.accept()
 
     user_id, role = await _identify(token)
-    connection = realtime.Connection(websocket, user_id, role)
+    source = live_usage.source_of(client, websocket.headers.get("user-agent"))
+    connection = realtime.Connection(websocket, user_id, role, source)
     realtime.register(connection)
     verified_peers: dict[tuple[str | None, str], float] = {}
     _PEER_VERIFY_TTL_SECONDS = 30.0

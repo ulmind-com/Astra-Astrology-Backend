@@ -6,6 +6,7 @@ from app.api.v1 import (
     admin_abuse_reports,
     admin_astrologers,
     admin_course,
+    admin_live,
     admin_purohits,
     admin_reports,
     admin_settings,
@@ -55,6 +56,7 @@ api_router.include_router(astrology.router)
 api_router.include_router(admin_astrologers.router)
 api_router.include_router(admin_abuse_reports.router)
 api_router.include_router(wallet.router)
+api_router.include_router(admin_live.router)
 api_router.include_router(admin_wallets.router)
 api_router.include_router(admin_settings.router)
 api_router.include_router(calls.router)

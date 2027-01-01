@@ -165,6 +165,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     inventory_cleaner_task: asyncio.Task | None = None
     purohit_worker_task: asyncio.Task | None = None
     report_store_task: asyncio.Task | None = None
+    live_usage_task: asyncio.Task | None = None
 
     # Report Store: tell it as soon as a report PDF finishes, wherever it ran.
     try:
@@ -220,6 +221,14 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         except Exception as e:
             logger.warning("Could not start the Report Store sweep: {}", e)
 
+        # Keep each hour's highest number of live users, for the admin's graph
+        try:
+            from app.services.live_usage import sampler_loop
+
+            live_usage_task = asyncio.create_task(sampler_loop())
+        except Exception as e:
+            logger.warning("Could not start the live user count: {}", e)
+
         # Resume Kundli PDF jobs left queued or interrupted by a restart or deploy
         try:
             from app.services import kundli_pdf_jobs
@@ -256,6 +265,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         inventory_cleaner_task,
         purohit_worker_task,
         report_store_task,
+        live_usage_task,
     ):
         if bg_task and not bg_task.done():
             bg_task.cancel()

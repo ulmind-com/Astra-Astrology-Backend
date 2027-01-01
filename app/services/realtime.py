@@ -24,6 +24,7 @@ REST response is still the truth and the next poll still corrects the screen.
 """
 
 import asyncio
+from datetime import UTC, datetime
 from typing import Any
 
 from loguru import logger
@@ -45,8 +46,16 @@ class Connection:
 
     MAX_QUEUED = 64
 
-    def __init__(self, websocket: Any, user_id: str | None, role: str | None) -> None:
+    def __init__(
+        self,
+        websocket: Any,
+        user_id: str | None,
+        role: str | None,
+        source: str = "other",
+    ) -> None:
         self.websocket = websocket
+        self.source = source  # website, android, ios, admin (see live_usage)
+        self.opened_at = datetime.now(UTC)
         self.user_id = user_id
         self.role = role
         self.queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=self.MAX_QUEUED)
@@ -74,6 +83,10 @@ def unregister(connection: Connection) -> None:
 
 def connection_count() -> int:
     return len(_connections)
+
+
+def connections() -> list[Connection]:
+    return list(_connections)
 
 
 def is_connected(user_id: str) -> bool:
