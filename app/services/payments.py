@@ -18,7 +18,9 @@ import asyncio
 import hashlib
 import hmac
 import json
+import random
 import secrets
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -48,12 +50,41 @@ from app.services import wallet as wallet_service
 _client: razorpay.Client | None = None
 
 
+# Waits before asking again when Razorpay answers 429, in seconds. Short, because
+# a buyer is watching the button.
+_BUSY_WAITS = (0.6, 1.8)
+_BUSY_WAIT_MAX = 2.0
+
+
+def _busy_wait(response: requests.Response, planned: float) -> float:
+    """How long to wait: what Razorpay asked for if it said, but never long."""
+    asked = response.headers.get("Retry-After", "").strip()
+    if asked.isdecimal():
+        return min(float(asked), _BUSY_WAIT_MAX)
+    # A little spread, so buyers refused together do not all come back together.
+    return planned * random.uniform(0.85, 1.1)
+
+
 class _TimeoutSession(requests.Session):
-    """Requests session that guarantees every Razorpay HTTP call has a timeout."""
+    """Requests session that guarantees every Razorpay HTTP call has a timeout,
+    and asks again when Razorpay is too busy to take it.
+
+    Only a 429 is repeated: it means the request was turned away before anything
+    happened, so no second order, charge or refund can come of it. After a timeout
+    or a 5xx the first one may have gone through, so those are left alone.
+    """
 
     def request(self, *args: Any, **kwargs: Any) -> requests.Response:
         kwargs.setdefault("timeout", 15)
-        return super().request(*args, **kwargs)
+        response = super().request(*args, **kwargs)
+        for planned in _BUSY_WAITS:
+            if response.status_code != 429:
+                break
+            wait = _busy_wait(response, planned)
+            logger.warning("Razorpay is busy (429); asking again in {:.1f}s", wait)
+            time.sleep(wait)  # runs in a worker thread, never on the event loop
+            response = super().request(*args, **kwargs)
+        return response
 
 
 def is_enabled() -> bool:
