@@ -142,21 +142,24 @@ def _mark(markup: str, make) -> str:
     return "".join(out)
 
 
-def _keep_on_one_line(m: re.Match[str]) -> str:
-    """Adds a hairline as wide as picture and name together to the cell.
+def one_line_hairline(*names: str) -> str:
+    """A hairline as wide as these planets with their pictures, for the end of a table cell.
 
     MuPDF may break a line between a picture and its name and sizes a column by its widest
-    unbreakable part, so the hairline is what keeps the two side by side.
+    unbreakable part, so the hairline is what keeps them side by side.
     """
-    chars = sum(1 for c in m.group("name") if not unicodedata.category(c).startswith("M"))
-    width = _PT * (1.65 + 0.62 * chars)
-    body, end = m.group(0)[:-5], m.group("cell")
+    chars = sum(1 for n in names for c in n if not unicodedata.category(c).startswith("M"))
+    arrows = 1.9 * (len(names) - 1)
+    width = _PT * (1.65 * len(names) + 0.62 * chars + arrows)
     return (
-        f"{body}"
         '<div style="font-size:0.1pt;line-height:0;margin:0;padding:0">'
-        f'<img src="planets/spacer.png" style="width:{width:.1f}pt;height:0.1pt"/>'
-        f"</div></{end}>"
+        f'<img src="planets/spacer.png" style="width:{width:.1f}pt;height:0.1pt"/></div>'
     )
+
+
+def _keep_on_one_line(m: re.Match[str]) -> str:
+    """Keeps the first planet of a cell next to its picture."""
+    return f"{m.group(0)[:-5]}{one_line_hairline(m.group('name'))}</{m.group('cell')}>"
 
 
 def mark_html(markup: str) -> str:

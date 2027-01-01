@@ -28,7 +28,13 @@ from app.services.astrology.kundli_royal_theme import (
 )
 from app.services.astrology.kundli_service import GEMSTONES_MASTER
 from app.services.astrology.north_chart_layout import fit_indic_labels, sign_position
-from app.services.astrology.planet_marks import mark_html, pdf_archive, stamp_credit
+from app.services.astrology.pdf_flow import flow_html, html_fits
+from app.services.astrology.planet_marks import (
+    mark_html,
+    one_line_hairline,
+    pdf_archive,
+    stamp_credit,
+)
 
 ASSET_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../assets/kundli_template")
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../assets/fonts")
@@ -709,9 +715,29 @@ def build_multilingual_kundli_pdf(
             page.insert_htmlbox(content_rect, mark_html(body_html), css=css, archive=archive)
         return page
 
-    def _emit_grouped(blocks: list[str], per_page: int) -> None:
-        for i in range(0, len(blocks), per_page):
-            _new_page(0, '<div style="height:10pt;"></div>'.join(blocks[i : i + per_page]))
+    gap = '<div style="height:10pt;"></div>'
+    fit_rect = pymupdf.Rect(38, 48, 557, 790)
+
+    def _emit_blocks(blocks: list[tuple[int, str]]) -> None:
+        """Draws blocks that share a page; one that is taller than a page runs on to the next."""
+        first_page = page_counter + 1
+        body_html = gap.join(block for _, block in blocks)
+        if html_fits(body_html, css=css, archive=archive, rect=fit_rect):
+            _new_page(0, body_html)
+        else:
+            with flow_html(
+                body_html,
+                css=css,
+                archive=archive,
+                page=pymupdf.Rect(0, 0, w_a4, h_a4),
+                body=fit_rect,
+            ) as part:
+                for n in range(len(part)):
+                    pg = _new_page()
+                    pg.show_pdf_page(pg.rect, part, n)
+        for idx, _ in blocks:
+            if idx in flow_markers:
+                toc_entries.append((flow_markers.pop(idx), str(first_page)))
 
     flow_blocks: list[str] = []
     flow_markers: dict[int, str] = {}
@@ -735,26 +761,18 @@ def build_multilingual_kundli_pdf(
     def _flush_flow() -> None:
         if not flow_blocks:
             return
-        fit_rect = pymupdf.Rect(38, 48, 557, 790)
         cur: list[tuple[int, str]] = []
         for idx, blk in enumerate(flow_blocks):
-            candidate_parts = cur + [(idx, blk)]
-            candidate_html = '<div style="height:10pt;"></div>'.join(p for _, p in candidate_parts)
-            story = pymupdf.Story(html=candidate_html, user_css=css, archive=archive)
-            more, _filled = story.place(fit_rect)
-            if cur and more:
-                _new_page(0, '<div style="height:10pt;"></div>'.join(p for _, p in cur))
-                for c_idx, _ in cur:
-                    if c_idx in flow_markers:
-                        toc_entries.append((flow_markers.pop(c_idx), str(page_counter)))
+            candidate = [*cur, (idx, blk)]
+            if cur and not html_fits(
+                gap.join(b for _, b in candidate), css=css, archive=archive, rect=fit_rect
+            ):
+                _emit_blocks(cur)
                 cur = [(idx, blk)]
             else:
-                cur = candidate_parts
+                cur = candidate
         if cur:
-            _new_page(0, '<div style="height:10pt;"></div>'.join(p for _, p in cur))
-            for c_idx, _ in cur:
-                if c_idx in flow_markers:
-                    toc_entries.append((flow_markers.pop(c_idx), str(page_counter)))
+            _emit_blocks(cur)
         flow_blocks.clear()
         flow_markers.clear()
 
@@ -1604,7 +1622,8 @@ def build_multilingual_kundli_pdf(
             badge_lbl = f"<b>BNN ({_esc(str_lbl)})</b>" if (is_strong and str_lbl) else (f"BNN ({_esc(str_lbl)})" if str_lbl else "BNN")
             ot_rows.append(
                 f"<tr><td>{badge_lbl}</td>"
-                f"<td><b>{_esc(tp_loc)} → {_esc(np_loc)}</b><br/><small>{_esc(rel_txt)}</small></td>"
+                f"<td><b>{_esc(tp_loc)} → {_esc(np_loc)}</b><br/><small>{_esc(rel_txt)}</small>"
+                f"{one_line_hairline(tp_loc, np_loc)}</td>"
                 f"<td class='left'>{_esc(ov.get('effect', ''))}</td></tr>"
             )
         if ot_rows:

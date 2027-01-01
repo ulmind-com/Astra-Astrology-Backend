@@ -30,6 +30,7 @@ from app.services.astrology.kundli_royal_theme import (
     draw_royal_cover_header,
     stamp_royal_inner_header_footer,
 )
+from app.services.astrology.pdf_flow import flow_html
 from app.services.astrology.planet_marks import mark_html, pdf_archive, stamp_credit
 
 FONT_DIR = os.path.abspath(
@@ -696,23 +697,11 @@ def generate_lal_kitab_pdf(
 
         # 3. Paginated Story pages for detailed tables, remedies, debts, attributes, conventions
         story_html = mark_html(_build_story_html(report, payload, lang))
-        kwargs: dict[str, Any] = {"user_css": story_css}
-        if archive is not None:
-            kwargs["archive"] = archive
-        story = pymupdf.Story(html=story_html, **kwargs)
-        story_buf = io.BytesIO()
-        writer = pymupdf.DocumentWriter(story_buf)
         body_rect = pymupdf.Rect(42, 48, a4.width - 42, a4.height - 52)
-        more = 1
-        while more:
-            dev = writer.begin_page(a4)
-            more, _ = story.place(body_rect)
-            story.draw(device=dev, matrix=None)
-            writer.end_page()
-        writer.close()
-
         prev_len = len(doc)
-        with pymupdf.open("pdf", story_buf.getvalue()) as story_doc:
+        with flow_html(
+            story_html, css=story_css, archive=archive, page=a4, body=body_rect
+        ) as story_doc:
             doc.insert_pdf(story_doc)
         for i in range(prev_len, len(doc)):
             apply_royal_page_bg(doc[i], is_cover=False, xref_cache=bg_cache)

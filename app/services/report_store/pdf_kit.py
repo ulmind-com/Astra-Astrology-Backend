@@ -33,6 +33,7 @@ from app.services.astrology.lal_kitab_pdf import (
     _label_css,
     _story_css,
 )
+from app.services.astrology.pdf_flow import flow_html
 from app.services.astrology.planet_marks import mark_html, pdf_archive, stamp_credit
 from app.services.report_store.terms import num
 
@@ -237,24 +238,11 @@ class ReportPdf:
 
     def story(self, body_html: str) -> None:
         """Flows HTML over as many A4 pages as it needs inside royal inner margins."""
-        kwargs: dict[str, Any] = {"user_css": self.css}
-        if self.archive is not None:
-            kwargs["archive"] = self.archive
-        story = pymupdf.Story(html=mark_html(body_html), **kwargs)
-        buf = io.BytesIO()
-        writer = pymupdf.DocumentWriter(buf)
         body = pymupdf.Rect(MARGIN, 48, A4.width - MARGIN, A4.height - 52)
-        more = 1
-        pages_written = 0
-        while more and pages_written < 120:
-            dev = writer.begin_page(A4)
-            more, _ = story.place(body)
-            story.draw(device=dev, matrix=None)
-            writer.end_page()
-            pages_written += 1
-        writer.close()
         prev_len = len(self.doc)
-        with pymupdf.open("pdf", buf.getvalue()) as part:
+        with flow_html(
+            mark_html(body_html), css=self.css, archive=self.archive, page=A4, body=body
+        ) as part:
             self.doc.insert_pdf(part)
         for i in range(prev_len, len(self.doc)):
             apply_royal_page_bg(self.doc[i], is_cover=False, xref_cache=self._bg_xref_cache)
