@@ -166,6 +166,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     purohit_worker_task: asyncio.Task | None = None
     report_store_task: asyncio.Task | None = None
     live_usage_task: asyncio.Task | None = None
+    push_task: asyncio.Task | None = None
 
     # Report Store: tell it as soon as a report PDF finishes, wherever it ran.
     try:
@@ -229,6 +230,14 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         except Exception as e:
             logger.warning("Could not start the live user count: {}", e)
 
+        # Daily horoscope, holy day and own-chart notifications on people's phones
+        try:
+            from app.services.push.schedule import scheduler_loop
+
+            push_task = asyncio.create_task(scheduler_loop())
+        except Exception as e:
+            logger.warning("Could not start the phone notifications: {}", e)
+
         # Resume Kundli PDF jobs left queued or interrupted by a restart or deploy
         try:
             from app.services import kundli_pdf_jobs
@@ -266,6 +275,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         purohit_worker_task,
         report_store_task,
         live_usage_task,
+        push_task,
     ):
         if bg_task and not bg_task.done():
             bg_task.cancel()

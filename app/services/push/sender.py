@@ -1,0 +1,91 @@
+"""Hands notifications to Firebase, which takes them to the phones. Free of charge."""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import Literal
+
+from firebase_admin import exceptions, messaging
+
+from app.services import firebase
+from app.services.push.messages import Message
+
+#: Firebase's library opens one thread per message, and this server is small.
+BATCH = 25
+#: A phone that is off gets it when it comes back, but not the next day.
+KEEP_FOR = timedelta(hours=10)
+#: Made by every build of the App so far. An unknown channel would fall back to
+#: the one for incoming calls, which rings through Do Not Disturb.
+CHANNEL = "default"
+COLOUR = "#f39419"
+
+Outcome = Literal["sent", "dead", "retry", "failed"]
+
+
+@dataclass(frozen=True)
+class Result:
+    outcome: Outcome
+    error: str | None = None
+
+
+def is_ready() -> bool:
+    return firebase.is_enabled()
+
+
+def _build(token: str, message: Message) -> messaging.Message:
+    return messaging.Message(
+        token=token,
+        notification=messaging.Notification(title=message.title, body=message.body),
+        data={"url": message.url, "kind": message.kind},
+        android=messaging.AndroidConfig(
+            priority="high",
+            ttl=KEEP_FOR,
+            collapse_key=message.kind,
+            notification=messaging.AndroidNotification(
+                channel_id=CHANNEL,
+                color=COLOUR,
+                # Today's takes the place of yesterday's unread one.
+                tag=f"divinlink-{message.kind}",
+            ),
+        ),
+    )
+
+
+def _read(error: Exception | None) -> Result:
+    if error is None:
+        return Result("sent")
+    text = f"{type(error).__name__}: {error}"[:300]
+    if isinstance(error, messaging.UnregisteredError | messaging.SenderIdMismatchError):
+        return Result("dead", text)
+    if (
+        isinstance(error, exceptions.InvalidArgumentError)
+        and "registration token" in str(error).lower()
+    ):
+        return Result("dead", text)
+    if isinstance(
+        error,
+        exceptions.UnavailableError
+        | exceptions.InternalError
+        | exceptions.ResourceExhaustedError
+        | exceptions.DeadlineExceededError
+        | exceptions.UnknownError,
+    ):
+        return Result("retry", text)
+    return Result("failed", text)
+
+
+async def send(items: list[tuple[str, Message]]) -> list[Result]:
+    """One result for each (token, message), in order. Never raises."""
+    results: list[Result] = []
+    for start in range(0, len(items), BATCH):
+        part = items[start : start + BATCH]
+        try:
+            answer = await asyncio.to_thread(
+                messaging.send_each, [_build(token, m) for token, m in part], app=firebase.get_app()
+            )
+            results.extend(_read(r.exception) for r in answer.responses)
+        except Exception as exc:  # noqa: BLE001 - one bad batch must not stop the rest
+            results.extend([_read(exc)] * len(part))
+    return results

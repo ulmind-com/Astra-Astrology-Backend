@@ -185,8 +185,9 @@ def panel(monkeypatch: pytest.MonkeyPatch) -> TestClient:
 
 def test_the_panel(panel: TestClient) -> None:
     app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(role=UserRole.ADMIN)
-    join("website", "u1", at=NOW)
-    join("android", "u2", at=NOW + timedelta(minutes=1))
+    now = datetime.now(UTC)  # the page is asked for the real present
+    join("website", "u1", at=now - timedelta(minutes=5))
+    join("android", "u2", at=now - timedelta(minutes=4))
     join("website")
     data = panel.get("/api/v1/admin/live-users").json()["data"]
     assert (data["total"], data["signed_in"], data["guests"]) == (3, 2, 1)

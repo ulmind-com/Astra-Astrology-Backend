@@ -428,6 +428,8 @@ def test_dasha_pdf_holds_every_system_in_the_readers_language(lang):
     else:
         known = {"DIVINLINK", "DASHA", "ASTROLOGY", "DivinLink", "Kolkata", "India"}
         known |= {"www", "divinlink", "com", "support"}
+        # The planet pictures' credit, which their licence asks for.
+        known |= {"Planet", "pictures", "Solar", "System", "Scope", "CC", "BY"}
         assert not set(re.findall("[A-Za-z]{2,}", text)) - known
 
 

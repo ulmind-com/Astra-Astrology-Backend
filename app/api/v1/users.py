@@ -5,8 +5,15 @@ from fastapi import APIRouter, File, UploadFile, status
 from app.api.dependencies import CurrentUser
 from app.models.profile import Address
 from app.schemas.common import ApiResponse, MessageResponse
-from app.schemas.user import AddressInput, AddressUpdate, DeviceTokenInput, ProfileUpdate, UserProfile
+from app.schemas.user import (
+    AddressInput,
+    AddressUpdate,
+    DeviceTokenInput,
+    ProfileUpdate,
+    UserProfile,
+)
 from app.services import profile as profile_service
+from app.services.push import devices
 
 router = APIRouter(prefix="/users", tags=["profile"])
 
@@ -100,7 +107,7 @@ async def delete_address(address_id: str, user: CurrentUser) -> MessageResponse:
     summary="Register FCM/APNs device push token for background notifications",
 )
 async def register_device_token(payload: DeviceTokenInput, user: CurrentUser) -> MessageResponse:
-    await profile_service.register_device_token(user, payload.token)
+    await devices.register(payload.token, user_id=user.id, platform=payload.platform)
     return MessageResponse(message="Device token registered.")
 
 
@@ -110,6 +117,6 @@ async def register_device_token(payload: DeviceTokenInput, user: CurrentUser) ->
     summary="Unregister device push token upon logout",
 )
 async def unregister_device_token(payload: DeviceTokenInput, user: CurrentUser) -> MessageResponse:
-    await profile_service.unregister_device_token(user, payload.token)
+    await devices.forget(payload.token, user_id=user.id)
     return MessageResponse(message="Device token unregistered.")
 
