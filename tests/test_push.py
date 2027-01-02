@@ -454,7 +454,14 @@ def test_two_written_messages_do_not_replace_each_other() -> None:
         for topic in ("one", "two")
     )
     assert one.notification.tag != two.notification.tag
-    assert one.collapse_key is None and one.notification.channel_id == "default"
+    assert one.collapse_key is None and one.notification.channel_id == "updates"
+    # Firebase's own wording of it, or the phone stays quiet.
+    made = MessageEncoder().default(
+        sender._build(FCM, broadcast.message_for({"en": EN}, "app", "x", None))
+    )
+    heard = made["android"]["notification"]
+    assert heard["sound"] == "notification"
+    assert heard["notification_priority"] == "PRIORITY_HIGH"
 
 
 def phone(name: str) -> str:

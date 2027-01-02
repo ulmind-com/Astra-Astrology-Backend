@@ -18,9 +18,11 @@ BATCH = 25
 KEEP_FOR = timedelta(hours=10)
 #: What an admin writes is not tied to the day.
 KEEP_CUSTOM_FOR = timedelta(days=3)
-#: Made by every build of the App so far. An unknown channel would fall back to
-#: the one for incoming calls, which rings through Do Not Disturb.
-CHANNEL = "default"
+#: Made by the App, with its own sound: see its lib/notifications.ts. An App too
+#: old to have it uses another of its channels, which also has one.
+CHANNEL = "updates"
+#: Android 7 has no channels: there, the message itself names the sound.
+SOUND = "notification"
 COLOUR = "#f39419"
 
 Outcome = Literal["sent", "dead", "retry", "failed"]
@@ -48,6 +50,8 @@ def _build(token: str, message: Message) -> messaging.Message:
             collapse_key=None if custom else message.kind,
             notification=messaging.AndroidNotification(
                 channel_id=CHANNEL,
+                sound=SOUND,
+                priority="high",
                 color=COLOUR,
                 # Today's takes the place of yesterday's unread one. An admin's
                 # messages never replace each other.
