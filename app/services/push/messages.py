@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from app.models.push import Kind
+from app.models.push import AnyKind, Kind
 from app.schemas.astrology import DailyHoroscopeRequest, DailyHoroscopeResponse, FestivalItem
 from app.services.astrology.calculator import swe
 from app.services.astrology.daily_horoscope import (
@@ -43,7 +43,7 @@ MAX_BODY = 700
 
 @dataclass(frozen=True)
 class Message:
-    kind: Kind
+    kind: AnyKind
     topic: str
     title: str
     body: str

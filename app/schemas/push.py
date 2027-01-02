@@ -1,11 +1,33 @@
 """Phone notifications: registering a phone, and the admin's page."""
 
+import re
 from datetime import date, datetime
 from typing import Literal
+from uuid import UUID
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from app.models.push import Kind
+
+Language = Literal["en", "bn", "hi"]
+#: The pages of the App a message may open.
+PushPage = Literal[
+    "app",
+    "horoscope",
+    "panchang",
+    "festivals",
+    "kundli",
+    "matching",
+    "numerology",
+    "vastu",
+    "astrologers",
+    "ai_astrologer",
+    "purohits",
+    "reports",
+    "shop",
+    "courses",
+    "wallet",
+]
 
 CLOCK = r"^([01]\d|2[0-3]):[0-5]\d$"
 
@@ -57,6 +79,8 @@ class PushAudience(BaseModel):
     with_sign: int
     with_chart: int
     switched_off: int
+    # Phones an admin's message goes to: all but those of people who switched it off.
+    reach: int
     iphones_waiting: int
 
 
@@ -68,11 +92,58 @@ class PushRun(BaseModel):
     waiting: int
 
 
+class PushWords(BaseModel):
+    title: str = Field(min_length=1, max_length=80)
+    body: str = Field(min_length=1, max_length=500)
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def _one_line(cls, value: object) -> object:
+        return " ".join(value.split()) if isinstance(value, str) else value
+
+    @field_validator("body", mode="before")
+    @classmethod
+    def _tidy(cls, value: object) -> object:
+        """Lines are kept; spaces at their ends and rows of empty lines are not."""
+        if not isinstance(value, str):
+            return value
+        lines = "\n".join(" ".join(line.split()) for line in value.splitlines())
+        return re.sub(r"\n{3,}", "\n\n", lines).strip()
+
+
+class PushMessageInput(BaseModel):
+    """What an admin wrote. One language is enough: the others get that one."""
+
+    text: dict[Language, PushWords] = Field(min_length=1)
+    page: PushPage = "app"
+
+
+class PushBroadcastInput(PushMessageInput):
+    request_id: UUID
+
+
+class PushMessageTestInput(PushMessageInput):
+    email: EmailStr
+
+
+class PushBroadcastOut(BaseModel):
+    id: str
+    text: dict[str, PushWords]
+    page: PushPage
+    status: Literal["sending", "done"]
+    sent: int
+    failed: int
+    by: str | None = None
+    created_at: datetime
+
+
 class PushOverview(BaseModel):
     ready: bool
     settings: PushSettingsOut
     audience: PushAudience
     runs: list[PushRun]
+    # Written by an admin, newest first.
+    messages: list[PushBroadcastOut]
 
 
 class PushPreviewInput(BaseModel):

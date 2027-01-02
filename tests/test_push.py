@@ -4,18 +4,21 @@ from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
 from firebase_admin import exceptions, messaging
+from firebase_admin._messaging_encoder import MessageEncoder
 from httpx import AsyncClient
 
 from app.models.profile import BirthDetails, CurrentLocation, NotificationPreferences
-from app.models.push import PushDelivery, PushDevice, PushSettings
+from app.models.push import PushBroadcast, PushDelivery, PushDevice, PushSettings
 from app.schemas.astrology import KPCalculateRequest
+from app.schemas.push import PushBroadcastInput, PushWords
 from app.services.astrology.daily_horoscope import SIGN_NAMES_ORDERED
 from app.services.astrology.dasha_calculator import calculate_advanced_dasha
-from app.services.push import devices, messages, schedule, sender, wording
+from app.services.push import broadcast, devices, messages, schedule, sender, wording
 from app.services.push.messages import KINDS, plan
 from app.services.push.person import Person, person_of, zone_point
 
@@ -399,9 +402,147 @@ def test_a_dasha_is_announced_on_the_day_the_dasha_page_gives(born: date, clock:
         language="en",
         current_location=CurrentLocation(),
         birth=BirthDetails(
-            date_of_birth=born, time_of_birth=clock, is_time_known=True, timezone="Asia/Kolkata", **place
+            date_of_birth=born,
+            time_of_birth=clock,
+            is_time_known=True,
+            timezone="Asia/Kolkata",
+            **place,
         ),
     )
     person = person_of(user)
-    said = [messages._dasha_change(person, ends + timedelta(days=d)) is not None for d in (-1, 0, 1)]
+    said = [
+        messages._dasha_change(person, ends + timedelta(days=d)) is not None for d in (-1, 0, 1)
+    ]
     assert said == [False, True, False]
+
+
+# ------------------------------------------------ messages an admin writes
+BN = {"title": "নতুন বছরের শুভেচ্ছা", "body": "আজ সব রিপোর্টে ছাড়।"}
+EN = {"title": "Happy new year", "body": "All reports are on offer today."}
+
+
+def test_a_language_left_empty_gets_another() -> None:
+    both = {"en": EN, "bn": BN}
+    assert broadcast.words_for(both, "bn") == BN
+    assert broadcast.words_for(both, "hi") == broadcast.words_for(both, None) == EN
+    assert broadcast.words_for({"bn": BN}, "en") == BN
+
+
+def test_written_words_are_tidied_and_checked() -> None:
+    words = PushWords(title="  Happy \n new  year ", body=" One \r\n\n\n\n two  words \n")
+    assert (words.title, words.body) == ("Happy new year", "One\n\ntwo words")
+    for title, body in (("", "x"), ("  ", "x"), ("x", " \n "), ("x" * 81, "x"), ("x", "x" * 501)):
+        with pytest.raises(ValueError):
+            PushWords(title=title, body=body)
+    with pytest.raises(ValueError):
+        PushBroadcastInput(request_id=uuid4(), text={})
+    with pytest.raises(ValueError):
+        PushBroadcastInput(request_id=uuid4(), text={"en": EN}, page="https://example.com")
+
+
+def test_the_longest_message_fits_in_firebases_limit() -> None:
+    text = {"bn": {"title": "ক্ষ" * 26, "body": "ক্ষ" * 166}}
+    made = sender._build(FCM, broadcast.message_for(text, "ai_astrologer", "a" * 24, "bn"))
+    # Firebase takes 4096 bytes; a Bengali letter is three.
+    assert len(str(MessageEncoder().default(made)).encode()) < 4000
+    assert made.data == {"url": "/ai-astrologer", "kind": "custom"}
+
+
+def test_two_written_messages_do_not_replace_each_other() -> None:
+    one, two = (
+        sender._build(FCM, broadcast.message_for({"en": EN}, "app", topic, None)).android
+        for topic in ("one", "two")
+    )
+    assert one.notification.tag != two.notification.tag
+    assert one.collapse_key is None and one.notification.channel_id == "default"
+
+
+def phone(name: str) -> str:
+    return f"fcm_{name}_" + "x" * 40
+
+
+async def write(**text: dict[str, str]) -> PushBroadcast:
+    return await broadcast.create(
+        PushBroadcastInput(request_id=uuid4(), text=text, page="reports"), admin_id=None
+    )
+
+
+@requires_mongo
+async def test_everyone_gets_it_once_in_their_own_language(
+    client: AsyncClient, outbox: list[Any]
+) -> None:
+    await devices.register(phone("bn"), user_id=None, platform="android", language="bn")
+    await devices.register(phone("hi"), user_id=None, platform="android", language="hi")
+    await devices.register("b2" * 32, user_id=None, platform="ios")
+    doc = await write(en=EN, bn=BN)
+    await schedule.tick()  # with every daily kind switched off
+    await devices.register(phone("late"), user_id=None, platform="android")
+    await schedule.tick()
+    assert sorted((token, m.title) for token, m in outbox) == [
+        (phone("bn"), BN["title"]),
+        (phone("hi"), EN["title"]),
+    ]
+    doc = await PushBroadcast.get(doc.id)
+    assert doc is not None and (doc.status, doc.sent, doc.failed) == ("done", 2, 0)
+
+
+@requires_mongo
+async def test_a_restart_halfway_carries_on(client: AsyncClient, outbox: list[Any]) -> None:
+    await devices.register(phone("busy"), user_id=None, platform="android")
+    await devices.register(phone("fine"), user_id=None, platform="android")
+    await devices.register(phone("gone"), user_id=None, platform="android")
+    client.answers[phone("busy")] = sender.Result("retry", "busy")  # type: ignore[attr-defined]
+    client.answers[phone("gone")] = sender.Result("dead", "gone")  # type: ignore[attr-defined]
+    doc = await write(en=EN)
+    await schedule.tick()
+    found = await PushBroadcast.get(doc.id)
+    assert found is not None and (found.status, found.sent) == ("sending", 1)
+    client.answers.clear()  # type: ignore[attr-defined]
+    await schedule.tick()
+    await schedule.tick()
+    assert [token for token, _ in outbox].count(phone("fine")) == 1
+    found = await PushBroadcast.get(doc.id)
+    assert found is not None and (found.status, found.sent, found.failed) == ("done", 2, 1)
+    assert await PushDevice.find_all().count() == 2
+
+
+@requires_mongo
+async def test_a_second_click_and_a_switched_off_person(
+    client: AsyncClient, outbox: list[Any]
+) -> None:
+    from .test_profile import signed_in
+
+    auth = await signed_in(client, email="push_quiet@test.dev")
+    body = {"token": phone("quiet"), "platform": "android", "language": "en"}
+    await client.post("/api/v1/push/devices", headers=auth, json=body)
+    quiet = {"notifications": NotificationPreferences(push=False).model_dump()}
+    assert (await client.patch("/api/v1/users/me", headers=auth, json=quiet)).status_code == 200
+    await devices.register(phone("open"), user_id=None, platform="android")
+    asked = PushBroadcastInput(request_id=uuid4(), text={"en": EN})
+    first, second = [await broadcast.create(asked, admin_id=None) for _ in range(2)]
+    assert first.id == second.id
+    await schedule.tick()
+    assert [token for token, _ in outbox] == [phone("open")]
+
+
+@requires_mongo
+async def test_an_old_unfinished_message_is_closed(client: AsyncClient, outbox: list[Any]) -> None:
+    await devices.register(phone("busy"), user_id=None, platform="android")
+    client.answers[phone("busy")] = sender.Result("retry", "busy")  # type: ignore[attr-defined]
+    doc = await write(en=EN)
+    await schedule.tick(datetime.now(UTC) + timedelta(hours=25))
+    found = await PushBroadcast.get(doc.id)
+    assert found is not None and (found.status, found.failed) == ("done", 1)
+
+
+@requires_mongo
+async def test_only_admins_write_to_everyone(client: AsyncClient) -> None:
+    from .test_profile import signed_in
+
+    auth = await signed_in(client, email="push_nobody@test.dev")
+    body = {"request_id": str(uuid4()), "text": {"en": EN}}
+    for headers, status in ((None, 401), (auth, 403)):
+        for path in ("messages", "messages/test"):
+            answer = await client.post(f"/api/v1/admin/push/{path}", headers=headers, json=body)
+            assert answer.status_code == status
+    assert await PushBroadcast.find_all().count() == 0

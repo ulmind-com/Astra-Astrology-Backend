@@ -59,7 +59,7 @@ from app.models.astrologer_application import AstrologerApplication
 from app.models.annual_report import AnnualReportRecord
 from app.models.kundli_pdf_job import KundliPdfFile, KundliPdfJob
 from app.models.live_usage import LiveUsageHour
-from app.models.push import PushDelivery, PushDevice, PushSettings
+from app.models.push import PushBroadcast, PushDelivery, PushDevice, PushSettings
 from app.models.report_store import ReportOrder, ReportProduct
 from app.models.tarot_reading import TarotReading
 
@@ -125,6 +125,7 @@ DOCUMENT_MODELS: list[type[Document]] = [
     AnnualReportRecord,
     KundliPdfJob,
     LiveUsageHour,
+    PushBroadcast,
     PushDevice,
     PushDelivery,
     PushSettings,
@@ -140,6 +141,7 @@ __all__ = [
     "KundliPdfFile",
     "KundliPdfJob",
     "LiveUsageHour",
+    "PushBroadcast",
     "PushDelivery",
     "PushDevice",
     "PushSettings",

@@ -6,22 +6,21 @@ A phone in Delhi and one in London both get the 8:30 note at 8:30 in the morning
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from collections.abc import Sequence
-from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from beanie import PydanticObjectId
-from beanie.operators import In
 from loguru import logger
-from pymongo.errors import BulkWriteError, DuplicateKeyError
+from pymongo.errors import DuplicateKeyError
 
 from app.models.base import utcnow
-from app.models.enums import AccountStatus
-from app.models.push import SETTINGS_KEY, Kind, PushDelivery, PushDevice, PushSettings
+from app.models.push import SETTINGS_KEY, Kind, PushDevice, PushSettings
 from app.models.user import User
-from app.services.push import sender
+from app.services.push import broadcast, deliver, sender
+from app.services.push.deliver import Phone
 from app.services.push.devices import adopt_old_tokens, known_zone
 from app.services.push.messages import KINDS, Message, plan
 from app.services.push.person import person_of
@@ -29,22 +28,10 @@ from app.services.push.person import person_of
 TICK_SECONDS = 30
 #: A server that was down at the set time still sends, if it is back within this long.
 LATE = timedelta(hours=3)
-MAX_ATTEMPTS = 3
-CHUNK = 100
-KEEP_DAYS = 30
 
 #: (time zone, kind, day) with nobody left to send to. Only saves looking again:
 #: the stored rows are what prevent a second copy.
 _done: set[tuple[str, Kind, date]] = set()
-
-
-@dataclass(frozen=True)
-class Phone:
-    id: PydanticObjectId
-    token: str
-    user_id: PydanticObjectId | None
-    language: str | None
-    zone: str
 
 
 # --------------------------------------------------------------- settings
@@ -149,128 +136,27 @@ def _write(
     return made
 
 
-async def _claim(
-    made: list[tuple[Phone, Message]], day: date, retries: set[str]
-) -> list[tuple[Phone, Message]]:
-    """Writes each delivery down before it is sent, and returns the ones that are ours."""
-    now = utcnow()
-    rows = PushDelivery.get_pymongo_collection()
-    fresh, ours = [], []
-    for phone, message in made:
-        key = f"{phone.id}:{day.isoformat()}:{message.kind}"
-        if key in retries:
-            took = await rows.update_one(
-                {"_id": key, "status": "retry"},
-                {"$set": {"status": "sending"}, "$inc": {"attempts": 1}},
-            )
-            if took.modified_count:
-                ours.append((phone, message))
-            continue
-        fresh.append(
-            {
-                "_id": key,
-                "device_id": phone.id,
-                "user_id": phone.user_id,
-                "day": day.isoformat(),
-                "kind": message.kind,
-                "topic": message.topic,
-                "status": "sending",
-                "attempts": 1,
-                "error": None,
-                "created_at": now,
-                "expires_at": now + timedelta(days=KEEP_DAYS),
-            }
-        )
-    if fresh:
-        lost: set[str] = set()
-        try:
-            await rows.insert_many(fresh, ordered=False)
-        except BulkWriteError as exc:
-            errors = exc.details.get("writeErrors", [])
-            if any(e.get("code") != 11000 for e in errors):
-                raise
-            lost = {fresh[e["index"]]["_id"] for e in errors}  # another server has those
-        mine = {row["_id"] for row in fresh} - lost
-        ours += [(p, m) for p, m in made if f"{p.id}:{day.isoformat()}:{m.kind}" in mine]
-    return ours
-
-
-async def _settle(
-    ours: list[tuple[Phone, Message]], results: list[sender.Result], day: date
-) -> bool:
-    """Records how each went. Returns whether any should be tried again."""
-    rows = PushDelivery.get_pymongo_collection()
-    groups: dict[tuple[str, str | None], list[str]] = {}
-    dead: list[PydanticObjectId] = []
-    for (phone, message), result in zip(ours, results, strict=True):
-        key = f"{phone.id}:{day.isoformat()}:{message.kind}"
-        status: str = "failed" if result.outcome == "dead" else result.outcome
-        groups.setdefault((status, result.error), []).append(key)
-        if result.outcome == "dead":
-            dead.append(phone.id)
-    for (status, error), keys in groups.items():
-        await rows.update_many({"_id": {"$in": keys}}, {"$set": {"status": status, "error": error}})
-    if dead:  # the App was removed from those phones
-        await PushDevice.get_pymongo_collection().delete_many({"_id": {"$in": dead}})
-    if groups and all(r.outcome in ("failed", "retry") for r in results):
-        logger.error("No phone notification went through: {}", next(iter(groups))[1])
-    await rows.update_many(
-        {"_id": {"$in": [k for (s, _), keys in groups.items() if s == "retry" for k in keys]},
-         "attempts": {"$gte": MAX_ATTEMPTS}},
-        {"$set": {"status": "failed"}},
-    )  # fmt: skip
-    return any(status == "retry" for status, _ in groups)
-
-
-async def _users(ids: set[PydanticObjectId]) -> dict[Any, User]:
-    if not ids:
-        return {}
-    found = await User.find(In(User.id, list(ids)), User.status == AccountStatus.ACTIVE).to_list()
-    return {user.id: user for user in found}
-
-
 async def run(settings: PushSettings, zone: str, kind: Kind, day: date) -> bool:
     """Sends one kind to every phone in one time zone. True when all is finished."""
-    finished, last = True, None
-    sent = 0
-    while True:
-        query: dict[str, Any] = {"provider": "fcm", "timezone": zone}
-        if last is not None:
-            query["_id"] = {"$gt": last}
-        found = (
-            await PushDevice.get_pymongo_collection()
-            .find(query)
-            .sort("_id", 1)
-            .limit(CHUNK)
-            .to_list()
-        )
-        if not found:
-            break
+    finished, last, sent = True, None, 0
+    while found := await deliver.phones_after(last, {"timezone": zone}):
         last = found[-1]["_id"]
-        phones = [
-            Phone(
-                row["_id"], row["token"], row.get("user_id"), row.get("language"), known_zone(zone)
-            )
-            for row in found
-        ]
-        keys = {f"{phone.id}:{day.isoformat()}:{kind}": phone for phone in phones}
-        known = {
-            row["_id"]: row["status"]
-            async for row in PushDelivery.get_pymongo_collection().find(
-                {"_id": {"$in": list(keys)}}, {"status": 1}
-            )
+        keys = {
+            f"{phone.id}:{day.isoformat()}:{kind}": phone for phone in map(deliver.phone_of, found)
         }
+        known = await deliver.statuses(list(keys))
         waiting = [phone for key, phone in keys.items() if known.get(key, "retry") == "retry"]
         if not waiting:
             continue
-        users = await _users({phone.user_id for phone in waiting if phone.user_id})
+        users = await deliver.users_of({phone.user_id for phone in waiting if phone.user_id})
         made = await asyncio.to_thread(_write, waiting, users, settings, kind, day)
-        ours = await _claim(made, day, {key for key, status in known.items() if status == "retry"})
+        retries = {key for key, status in known.items() if status == "retry"}
+        ours = await deliver.claim(made, day, retries)
         if not ours:
             continue
         results = await sender.send([(phone.token, message) for phone, message in ours])
         sent += sum(result.outcome == "sent" for result in results)
-        finished = not await _settle(ours, results, day) and finished
+        finished = not await deliver.settle(ours, results, day) and finished
     if sent:
         logger.info("Sent the {} notification of {} to {} phone(s) in {}.", kind, day, sent, zone)
     return finished
@@ -280,6 +166,10 @@ async def tick(now: datetime | None = None) -> None:
     now = now or utcnow()
     if not sender.is_ready():
         return
+    try:
+        await broadcast.send_waiting(now)
+    except Exception as exc:  # noqa: BLE001 - the daily ones still go out
+        logger.warning("An admin's message will be tried again shortly: {!r}", exc)
     settings = await get_settings()
     if not enabled_kinds(settings):
         return
@@ -291,6 +181,7 @@ async def tick(now: datetime | None = None) -> None:
 
 
 async def scheduler_loop() -> None:
+    broadcast.wake = asyncio.Event()  # belongs to the loop that waits for it
     adopted = False
     while True:
         try:
@@ -302,4 +193,7 @@ async def scheduler_loop() -> None:
             raise
         except Exception as exc:  # noqa: BLE001 - never let the loop die
             logger.warning("Phone notifications will be tried again shortly: {!r}", exc)
-        await asyncio.sleep(TICK_SECONDS)
+        # An admin's message is not kept waiting for the next round.
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(broadcast.wake.wait(), TICK_SECONDS)
+        broadcast.wake.clear()

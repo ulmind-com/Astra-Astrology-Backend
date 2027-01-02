@@ -12,6 +12,8 @@ from app.models.base import TimestampedDocument
 SETTINGS_KEY = "push"
 
 Kind = Literal["daily", "tithi", "chart"]
+#: The same, and what an admin writes.
+AnyKind = Literal["daily", "tithi", "chart", "custom"]
 #: Which service a phone's token belongs to. Only "fcm" (Android) can be sent to
 #: today; iPhones are kept so they start working once Apple's key is set up.
 Provider = Literal["fcm", "apns", "expo"]
@@ -39,18 +41,19 @@ class PushDevice(TimestampedDocument):
 
 
 class PushDelivery(Document):
-    """One kind of notification, to one phone, on one day.
+    """One kind of notification, to one phone, on one day; or one admin's message to it.
 
-    The id is made of those three, so a second copy cannot be stored, and
+    The id is made of those, so a second copy cannot be stored, and
     nothing is sent before its row is: that is what rules out duplicates after a
     restart. The wording is not kept.
     """
 
-    id: str  # type: ignore[assignment]  # "<device id>:<date>:<kind>"
+    # "<device id>:<date>:<kind>", or "<broadcast id>:<device id>"
+    id: str  # type: ignore[assignment]
     device_id: PydanticObjectId
     user_id: PydanticObjectId | None = None
     day: str  # the phone's own date, YYYY-MM-DD
-    kind: Kind
+    kind: AnyKind
     topic: str = ""  # what it was about, e.g. "festival" or "dasha"
     status: Literal["sending", "sent", "retry", "failed"] = "sending"
     attempts: int = 1
@@ -92,3 +95,26 @@ class PushSettings(TimestampedDocument):
     class Settings(TimestampedDocument.Settings):
         name = "push_settings"
         indexes = [pymongo.IndexModel([("key", pymongo.ASCENDING)], unique=True)]
+
+
+class PushBroadcast(TimestampedDocument):
+    """A message an admin wrote, for every phone with the App."""
+
+    # Made by the page that sends it, so that a second click is the same message.
+    request_id: str
+    # Language -> {"title", "body"}. Someone whose language is missing gets another.
+    text: dict[str, dict[str, str]]
+    page: str = "app"
+    status: Literal["sending", "done"] = "sending"
+    sent: int = 0
+    failed: int = 0
+    created_by: PydanticObjectId | None = None
+    finished_at: datetime | None = None
+
+    class Settings(TimestampedDocument.Settings):
+        name = "push_broadcasts"
+        indexes = [
+            pymongo.IndexModel([("request_id", pymongo.ASCENDING)], unique=True),
+            pymongo.IndexModel([("status", pymongo.ASCENDING)]),
+            pymongo.IndexModel([("created_at", pymongo.DESCENDING)]),
+        ]

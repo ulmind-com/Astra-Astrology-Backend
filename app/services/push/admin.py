@@ -6,6 +6,7 @@ import asyncio
 from dataclasses import replace
 from datetime import date, timedelta
 from typing import Any, cast
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from beanie import PydanticObjectId
@@ -13,12 +14,15 @@ from beanie.operators import In
 
 from app.core.exceptions import BadRequestError, NotFoundError
 from app.models.base import utcnow
-from app.models.push import Kind, PushDelivery, PushDevice, PushSettings
+from app.models.push import Kind, PushBroadcast, PushDelivery, PushDevice, PushSettings
 from app.models.user import User
 from app.schemas.push import (
     PushAudience,
+    PushBroadcastOut,
     PushKindSettings,
+    PushMessageTestInput,
     PushOverview,
+    PushPage,
     PushPreviewInput,
     PushPreviewItem,
     PushPreviewOut,
@@ -27,8 +31,9 @@ from app.schemas.push import (
     PushTestInput,
     PushTestOut,
     PushText,
+    PushWords,
 )
-from app.services.push import sender
+from app.services.push import broadcast, sender
 from app.services.push.devices import LANGUAGES
 from app.services.push.messages import KINDS, Message, plan, sign_name
 from app.services.push.person import Lang, Person, person_of
@@ -37,6 +42,7 @@ from app.services.push.schedule import get_settings
 #: How far ahead a preview looks for the next holy day or chart event.
 LOOK_AHEAD = 45
 RUN_DAYS = 14
+MESSAGES_SHOWN = 20
 
 
 def settings_out(doc: PushSettings) -> PushSettingsOut:
@@ -54,9 +60,35 @@ def settings_out(doc: PushSettings) -> PushSettingsOut:
 
 
 async def overview() -> PushOverview:
-    settings, audience, runs = await asyncio.gather(get_settings(), _audience(), _runs())
+    settings, audience, runs, messages = await asyncio.gather(
+        get_settings(), _audience(), _runs(), _messages()
+    )
     return PushOverview(
-        ready=sender.is_ready(), settings=settings_out(settings), audience=audience, runs=runs
+        ready=sender.is_ready(),
+        settings=settings_out(settings),
+        audience=audience,
+        runs=runs,
+        messages=messages,
+    )
+
+
+async def _messages() -> list[PushBroadcastOut]:
+    found = await PushBroadcast.find_all().sort("-_id").limit(MESSAGES_SHOWN).to_list()
+    admins = {doc.created_by for doc in found if doc.created_by}
+    names = {user.id: user.full_name for user in await User.find(In(User.id, admins)).to_list()}
+    return [message_out(doc, names.get(doc.created_by)) for doc in found]
+
+
+def message_out(doc: PushBroadcast, by: str | None = None) -> PushBroadcastOut:
+    return PushBroadcastOut(
+        id=str(doc.id),
+        text={lang: PushWords(**words) for lang, words in doc.text.items()},
+        page=cast(PushPage, doc.page),
+        status=doc.status,
+        sent=doc.sent,
+        failed=doc.failed,
+        by=by,
+        created_at=doc.created_at,
     )
 
 
@@ -79,6 +111,14 @@ async def _audience() -> PushAudience:
         ),
         people.count_documents({**mine, "notifications.push": False}),
     )
+    unreached = await people.distinct(
+        "_id",
+        {
+            "_id": {"$in": ids},
+            "$or": [{"status": {"$ne": "active"}}, {"notifications.push": False}],
+        },
+    )
+    quiet = await phones.count_documents({"provider": "fcm", "user_id": {"$in": unreached}})
     return PushAudience(
         phones=total,
         guests=guests,
@@ -86,6 +126,7 @@ async def _audience() -> PushAudience:
         with_sign=with_sign,
         with_chart=with_chart,
         switched_off=off,
+        reach=total - quiet,
         iphones_waiting=iphones,
     )
 
@@ -94,7 +135,7 @@ async def _runs() -> list[PushRun]:
     since = (utcnow() - timedelta(days=RUN_DAYS)).date().isoformat()
     rows = PushDelivery.get_pymongo_collection().aggregate(
         [
-            {"$match": {"day": {"$gte": since}}},
+            {"$match": {"day": {"$gte": since}, "kind": {"$in": list(KINDS)}}},
             {"$group": {"_id": ["$day", "$kind", "$status"], "n": {"$sum": 1}}},
         ]
     )
@@ -170,20 +211,7 @@ async def _newest_phone(user_id: PydanticObjectId | None) -> dict[str, Any] | No
 
 async def send_test(payload: PushTestInput) -> PushTestOut:
     """Sends one now, to one account's own phones. Not counted in the day's limit."""
-    if not sender.is_ready():
-        raise BadRequestError("Firebase is not set up on this server.", error_code="push_not_ready")
-    user = await _account(payload.email)
-    phones = (
-        await PushDevice.find(PushDevice.user_id == user.id, In(PushDevice.provider, ["fcm"]))
-        .sort("-last_seen_at")
-        .to_list()
-    )
-    if not phones:
-        raise BadRequestError(
-            "No Android phone is signed in to the App with this account, or notifications are "
-            "not allowed on it.",
-            error_code="no_phone",
-        )
+    user, phones = await _phones_of(payload.email)
     settings = await get_settings()
 
     def write() -> list[Message]:
@@ -201,6 +229,41 @@ async def send_test(payload: PushTestInput) -> PushTestOut:
             "This account has nothing of this kind in the coming weeks. Add its birth details.",
             error_code="nothing_to_send",
         )
+    return await _try(phones, messages)
+
+
+async def send_message_test(payload: PushMessageTestInput) -> PushTestOut:
+    """Sends an admin's message to one account's own phones only."""
+    user, phones = await _phones_of(payload.email)
+    text, topic = broadcast.plain(payload), f"test-{uuid4().hex[:12]}"
+    return await _try(
+        phones,
+        [
+            broadcast.message_for(text, payload.page, topic, phone.language or user.language)
+            for phone in phones
+        ],
+    )
+
+
+async def _phones_of(email: str) -> tuple[User, list[PushDevice]]:
+    if not sender.is_ready():
+        raise BadRequestError("Firebase is not set up on this server.", error_code="push_not_ready")
+    user = await _account(email)
+    phones = (
+        await PushDevice.find(PushDevice.user_id == user.id, In(PushDevice.provider, ["fcm"]))
+        .sort("-last_seen_at")
+        .to_list()
+    )
+    if not phones:
+        raise BadRequestError(
+            "No Android phone is signed in to the App with this account, or notifications are "
+            "not allowed on it.",
+            error_code="no_phone",
+        )
+    return user, phones
+
+
+async def _try(phones: list[PushDevice], messages: list[Message]) -> PushTestOut:
     results = await sender.send(
         [(phone.token, message) for phone, message in zip(phones, messages, strict=True)]
     )

@@ -16,6 +16,8 @@ from app.services.push.messages import Message
 BATCH = 25
 #: A phone that is off gets it when it comes back, but not the next day.
 KEEP_FOR = timedelta(hours=10)
+#: What an admin writes is not tied to the day.
+KEEP_CUSTOM_FOR = timedelta(days=3)
 #: Made by every build of the App so far. An unknown channel would fall back to
 #: the one for incoming calls, which rings through Do Not Disturb.
 CHANNEL = "default"
@@ -35,19 +37,21 @@ def is_ready() -> bool:
 
 
 def _build(token: str, message: Message) -> messaging.Message:
+    custom = message.kind == "custom"
     return messaging.Message(
         token=token,
         notification=messaging.Notification(title=message.title, body=message.body),
         data={"url": message.url, "kind": message.kind},
         android=messaging.AndroidConfig(
             priority="high",
-            ttl=KEEP_FOR,
-            collapse_key=message.kind,
+            ttl=KEEP_CUSTOM_FOR if custom else KEEP_FOR,
+            collapse_key=None if custom else message.kind,
             notification=messaging.AndroidNotification(
                 channel_id=CHANNEL,
                 color=COLOUR,
-                # Today's takes the place of yesterday's unread one.
-                tag=f"divinlink-{message.kind}",
+                # Today's takes the place of yesterday's unread one. An admin's
+                # messages never replace each other.
+                tag=f"divinlink-{message.topic if custom else message.kind}",
             ),
         ),
     )
